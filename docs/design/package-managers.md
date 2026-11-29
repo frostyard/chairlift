@@ -1307,15 +1307,20 @@ the last update in `updex daemon status`. A failed write is only a warning; the
 results and the error stay the same. updex also marks its errors with an error
 class for that record; the mark keeps the error text byte for byte and
 `errors.Is` sees through it, so `ExitCode` and the toasts do not change.
-Since updex v2.4.0 (frostyard/updex#532), each feature entry of that record
-also carries `last_ok`: the time of the feature's last successful run
-(outcome `updated`, `current`, `held_by_rollback` or `needs_image`), carried
-from the previous record when the feature did not succeed in this run.
-`updex daemon status` lists an enabled feature as stale (`StaleFeatures`) when
-its `last_ok` is older than `LastOKWarnAge` (7 days), or when it has no
-`last_ok` and its outcome is `failed` or `skipped_unreachable`. An update from
-ChairLift therefore also moves the `last_ok` of each feature with one of those
-outcomes, also when it was already current. ChairLift reads neither `last_ok` nor `StaleFeatures`.
+Since updex v2.4.0 (frostyard/updex#532), a feature entry of that record can
+also carry `last_ok`, the time of the feature's last successful run. A
+successful outcome is `updated`, `current`, `held_by_rollback` or
+`needs_image`. updex sets `last_ok` to the entry's own `at` when the outcome
+is successful. Otherwise it carries the latest valid success time of the
+feature's previous entry (that entry's `last_ok`, or its `at` when its outcome
+was successful), and it leaves `last_ok` out when there is none.
+`updex daemon status` lists a feature as stale (`StaleFeatures`) when the
+latest success time of its entry, by the same rule, is more than
+`LastOKWarnAge` (7 days) old, or when the entry has none and its outcome is `failed` or `skipped_unreachable`. It checks
+only the features that are enabled and not masked, or every entry when the
+feature domain does not load. So the helper's live `update` sets `last_ok` to
+the entry's `at` for each feature with a successful outcome, `current` included.
+ChairLift reads neither `last_ok` nor `StaleFeatures`.
 Since updex v2.3.1, the vacuum after an install also removes old staged images
 of other suites (for a transfer whose target pattern holds `%w`), and a
 `ProtectVersion=` with an empty specifier stops the vacuum of that transfer

@@ -517,7 +517,11 @@ secrets or personal data because the directory is version-controlled.
   check cannot run, give the command and the reason. A fact carried from an
   old document or a research report becomes current-state text only after
   you read every call site it describes (`git grep` the function); a
-  plausible claim about where a value comes from is not evidence.
+  plausible claim about where a value comes from is not evidence. A doc that
+  describes a dependency's field or rule follows its writer and its reader in
+  the pinned source (every branch: optional, carried and fallback values), not
+  only the field's doc comment
+  (`.memory/corrections/2026-11-28-pr-337-updex-last-ok.json`).
 
 ## Security and risk paths
 
