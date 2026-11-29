@@ -1307,6 +1307,15 @@ the last update in `updex daemon status`. A failed write is only a warning; the
 results and the error stay the same. updex also marks its errors with an error
 class for that record; the mark keeps the error text byte for byte and
 `errors.Is` sees through it, so `ExitCode` and the toasts do not change.
+Since updex v2.4.0 (frostyard/updex#532), each feature entry of that record
+also carries `last_ok`: the time of the feature's last successful run
+(outcome `updated`, `current`, `held_by_rollback` or `needs_image`), carried
+from the previous record when the feature did not succeed in this run.
+`updex daemon status` lists an enabled feature as stale (`StaleFeatures`) when
+its `last_ok` is older than `LastOKWarnAge` (7 days), or when it has no
+`last_ok` and its outcome is `failed` or `skipped_unreachable`. An update from
+ChairLift therefore also moves the `last_ok` of each feature with one of those
+outcomes, also when it was already current. ChairLift reads neither `last_ok` nor `StaleFeatures`.
 Since updex v2.3.1, the vacuum after an install also removes old staged images
 of other suites (for a transfer whose target pattern holds `%w`), and a
 `ProtectVersion=` with an empty specifier stops the vacuum of that transfer
