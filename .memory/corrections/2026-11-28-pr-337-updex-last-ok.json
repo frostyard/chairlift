@@ -2,6 +2,6 @@
   "date": "2026-11-28",
   "scope": "docs/design/package-managers.md",
   "correction": "Belief: updex v2.4.0 writes last_ok on every feature entry of the last-run record, and updex daemon status compares that raw field with LastOKWarnAge. Reality: last_ok is optional (omitted when no valid success time exists); an ok entry gets its own at, another entry carries the latest valid success time of its previous entry (its last_ok, or its at when that outcome was ok); staleFeatures uses that effective time, only for enabled and unmasked features, or every entry when the domain does not load",
-  "evidence": "updex v2.4.0 updex/lastrun.go (LastRunFeature.LastOK, lastOKTime, staleFeatures, writeLastRun last_ok loop) and updex/daemon.go enabledFeatureSet; cross-review of frostyard/chairlift#337 at head 20def8e256d7adfff4799188941cfe409bc5db92",
+  "evidence": "updex v2.4.0 updex/lastrun.go (LastRunFeature.LastOK, lastOKTime, staleFeatures, storeLastRun last_ok loop) and updex/daemon.go enabledFeatureSet; cross-review of frostyard/chairlift#337 at head 20def8e256d7adfff4799188941cfe409bc5db92",
   "promoted_to": "docs/design/package-managers.md"
 }
