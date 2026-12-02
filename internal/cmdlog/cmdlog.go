@@ -228,24 +228,27 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 		if i < 0 {
 			w.buf = append(w.buf, p...)
 			if len(w.buf) > MaxLine {
-				w.run.line(w.stream, string(w.buf))
-				w.buf = w.buf[:0]
+				w.drain()
 			}
 			break
 		}
 		w.buf = append(w.buf, p[:i]...)
-		w.run.line(w.stream, string(w.buf))
-		w.buf = w.buf[:0]
+		w.drain()
 		p = p[i+1:]
 	}
 	return n, nil
+}
+
+// drain reports the pending line and resets the buffer. w.mu must be held.
+func (w *lineWriter) drain() {
+	w.run.line(w.stream, string(w.buf))
+	w.buf = w.buf[:0]
 }
 
 func (w *lineWriter) flush() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if len(w.buf) > 0 {
-		w.run.line(w.stream, string(w.buf))
-		w.buf = w.buf[:0]
+		w.drain()
 	}
 }
