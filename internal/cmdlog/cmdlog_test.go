@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 )
 
 type recorder struct {
@@ -157,5 +158,145 @@ func TestLaunchReportsAnInProcessLaunch(t *testing.T) {
 		if e.Launch {
 			t.Errorf("a command's event is marked Launch: %+v", e)
 		}
+	}
+}
+
+// TestLineWriterEmitsOnlyPastMaxLine pins the strict threshold: a buffer of
+// MaxLine bytes is a line exactly as written, and MaxLine+1 bytes are reported
+// clipped before End, with no partial line then repeated by the flush.
+func TestLineWriterEmitsOnlyPastMaxLine(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		size  int
+		early bool
+	}{
+		{"one under MaxLine", MaxLine - 1, false},
+		{"exactly MaxLine", MaxLine, false},
+		{"one past MaxLine", MaxLine + 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := &recorder{}
+			SetSink(rec.sink)
+			t.Cleanup(func() { SetSink(nil) })
+			r := Start("test")
+			w := r.Stdout(nil)
+			text := strings.Repeat("a", tc.size)
+			if _, err := w.Write([]byte(text)); err != nil {
+				t.Fatal(err)
+			}
+			if got := rec.lines(); tc.early != (len(got) == 1) {
+				t.Fatalf("after Write, lines = %q, want early=%v", got, tc.early)
+			}
+			r.End(nil)
+			want := text
+			if tc.early {
+				want = strings.Repeat("a", MaxLine-len("…")) + "…"
+			}
+			if got := rec.lines(); len(got) != 1 || got[0] != want {
+				t.Fatalf("lines = %q, want exactly %q", got, want)
+			}
+		})
+	}
+}
+
+// TestLineWriterClipsOnARuneBoundary makes the clip's cut land inside a
+// multi-byte rune: the reported line stays valid UTF-8 and ends with the
+// ellipsis.
+func TestLineWriterClipsOnARuneBoundary(t *testing.T) {
+	rec := &recorder{}
+	SetSink(rec.sink)
+	t.Cleanup(func() { SetSink(nil) })
+	r := Start("test")
+	w := r.Stdout(nil)
+	text := strings.Repeat("a", MaxLine-4) + "é" + "aaa" // one rune straddles the cut
+	if _, err := w.Write([]byte(text)); err != nil {
+		t.Fatal(err)
+	}
+	r.End(nil)
+	got := rec.lines()
+	if len(got) != 1 {
+		t.Fatalf("lines = %q, want one", got)
+	}
+	if !utf8.ValidString(got[0]) || !strings.HasSuffix(got[0], "…") || len(got[0]) > MaxLine {
+		t.Fatalf("clipped line is not valid UTF-8 ending in an ellipsis within MaxLine: %q (%d bytes)", got[0], len(got[0]))
+	}
+	if want := strings.Repeat("a", MaxLine-4) + "…"; got[0] != want {
+		t.Fatalf("clipped line = %q, want the rune boundary %q", got[0], want)
+	}
+}
+
+// TestLineWriterDrainsBeforeFreshInput: an oversized write reports its line,
+// and the next write starts a new line rather than continuing the old one.
+func TestLineWriterDrainsBeforeFreshInput(t *testing.T) {
+	rec := &recorder{}
+	SetSink(rec.sink)
+	t.Cleanup(func() { SetSink(nil) })
+	r := Start("test")
+	w := r.Stdout(nil)
+	if _, err := w.Write([]byte(strings.Repeat("a", MaxLine+1))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("tail\n")); err != nil {
+		t.Fatal(err)
+	}
+	r.End(nil)
+	got := rec.lines()
+	if len(got) != 2 || got[0] != strings.Repeat("a", MaxLine-len("…"))+"…" || got[1] != "tail" {
+		t.Fatalf("lines = %q, want the clipped line then %q", got, "tail")
+	}
+}
+
+// TestLineWriterResetsAfterAnOversizedLine: the flush at End has nothing left
+// from the line Write already reported, so it is neither repeated nor cut.
+func TestLineWriterResetsAfterAnOversizedLine(t *testing.T) {
+	rec := &recorder{}
+	SetSink(rec.sink)
+	t.Cleanup(func() { SetSink(nil) })
+	r := Start("test")
+	if _, err := r.Stdout(nil).Write([]byte(strings.Repeat("a", MaxLine+1))); err != nil {
+		t.Fatal(err)
+	}
+	r.End(nil)
+	if got := rec.lines(); len(got) != 1 {
+		t.Fatalf("lines = %q, want the one line Write reported", got)
+	}
+}
+
+// TestLineWritersKeepTheirStream: the delimiters \r, \n and \r\n end a line,
+// and each writer's lines carry its own stream and the run's ID.
+func TestLineWritersKeepTheirStream(t *testing.T) {
+	rec := &recorder{}
+	SetSink(rec.sink)
+	t.Cleanup(func() { SetSink(nil) })
+	r := Start("test")
+	if _, err := r.Stdout(nil).Write([]byte("out-a\rout-b\nout-c\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Stderr(nil).Write([]byte("err")); err != nil {
+		t.Fatal(err)
+	}
+	r.End(nil)
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	var out, errOut []string
+	for _, e := range rec.events {
+		if e.Kind != KindLine {
+			continue
+		}
+		if e.ID != r.id {
+			t.Errorf("line %q has another command's ID %d, want %d", e.Text, e.ID, r.id)
+		}
+		switch e.Stream {
+		case Stdout:
+			out = append(out, e.Text)
+		case Stderr:
+			errOut = append(errOut, e.Text)
+		}
+	}
+	if strings.Join(out, "|") != "out-a|out-b|out-c" {
+		t.Errorf("stdout lines = %q", out)
+	}
+	if strings.Join(errOut, "|") != "err" {
+		t.Errorf("stderr lines = %q", errOut)
 	}
 }
