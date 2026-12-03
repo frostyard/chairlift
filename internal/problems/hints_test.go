@@ -165,7 +165,7 @@ func TestTitles(t *testing.T) {
 // retiredAppIDs are the allowlisted v1 app IDs that deliberately have no
 // display name: the app is retired, so its old records keep the generic App
 // Problem title and hint. Keep this list explicit; do not drop coverage.
-var retiredAppIDs = []string{"org.frostyard.pilothouse"}
+var retiredAppIDs = []string{"org.frostyard.pilothouse", "org.frostyard.Frostread"}
 
 // TestAllowlistAppNamesCoverOnlyActiveApps requires every allowlisted app ID
 // to have a non-empty display name, except the retired ones, which must have
@@ -248,6 +248,67 @@ func TestRetiredAppReportKeepsGenericPresentation(t *testing.T) {
 		t.Errorf("payload schema = %q, want %q", doc.Schema, SchemaID)
 	}
 	if doc.Detail["app_id"] != "org.frostyard.pilothouse" {
+		t.Errorf("payload app_id = %v, want the raw v1 id", doc.Detail["app_id"])
+	}
+}
+
+// retiredFrostreadID is the allowlisted v1 app ID of the retired Frostread.
+const retiredFrostreadID = "org.frostyard.Frostread"
+
+// TestRetiredFrostreadJournalKeepsGenericPresentation runs the real Frostread
+// record of the user journal fixture through the page's presentation and the
+// v1 report builder: the ID stays valid, accepted and reportable, the title
+// and class hint name no retired product, and the raw app ID stays in the
+// recorded values and in the report detail.
+func TestRetiredFrostreadJournalKeepsGenericPresentation(t *testing.T) {
+	items := AppItems(fixtureJournal(t), fixtureSystem(t).Envelope)
+	var found bool
+	var it Item
+	for _, candidate := range items {
+		if candidate.ValidString("app_id") == retiredFrostreadID {
+			it, found = candidate, true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("the journal fixture yields no item for %s", retiredFrostreadID)
+	}
+	if !it.KnownKind || it.Kind != KindAppProblem || !it.Reportable {
+		t.Fatalf("old report: kind %q, known %v, reportable %v, want an accepted app problem",
+			it.Kind, it.KnownKind, it.Reportable)
+	}
+	f, ok := it.Field("app_id")
+	if !ok || !f.Valid || f.Value != retiredFrostreadID {
+		t.Fatalf("app_id field = %+v (found %v), want the valid v1 id", f, ok)
+	}
+	if got := it.ValidString("class"); got != "panic" {
+		t.Fatalf("class = %q, want the fixture's panic class", got)
+	}
+	wantTitle := kindTitles[KindAppProblem]
+	if got := Title(it); got != wantTitle {
+		t.Errorf("title = %q, want the generic %q", got, wantTitle)
+	}
+	wantHint := kindHints[KindAppProblem] + " " + valueHints["app_problem.class=panic"]
+	if got := Hint(it); got != wantHint {
+		t.Errorf("hint = %q, want the generic %q", got, wantHint)
+	}
+	for _, text := range []string{Title(it), Hint(it)} {
+		if strings.Contains(strings.ToLower(text), "frostread") {
+			t.Errorf("presentation %q names the retired app", text)
+		}
+	}
+	data, err := BuildPayload(it, "0b7f5c9e-3a1d-4c2b-8f6e-5d4c3b2a1908", "chairlift/0.14.0")
+	if err != nil {
+		t.Fatalf("BuildPayload() = %v, want a v1 report", err)
+	}
+	var doc payload
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("payload is not JSON: %v", err)
+	}
+	if doc.Schema != SchemaID {
+		t.Errorf("payload schema = %q, want %q", doc.Schema, SchemaID)
+	}
+	if doc.Detail["app_id"] != retiredFrostreadID {
 		t.Errorf("payload app_id = %v, want the raw v1 id", doc.Detail["app_id"])
 	}
 }

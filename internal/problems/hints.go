@@ -154,17 +154,17 @@ var hintFields = map[string][]string{
 
 // appNames are the display names of the allowlisted app IDs.
 //
-// org.frostyard.pilothouse is deliberately absent: Pilothouse is retired, so
-// its old records keep the generic App Problem title and hint instead of
-// naming a product that no longer exists. The ID stays in the allowlist
-// (appIDs) and its raw value stays in the recorded values of a report.
+// org.frostyard.pilothouse and org.frostyard.Frostread are deliberately
+// absent: both products are retired, so their old records keep the generic
+// App Problem title and hint instead of naming a product that no longer
+// exists. The IDs stay in the allowlist (appIDs) and their raw values stay
+// in the recorded values of a report.
 var appNames = map[string]string{
 	"org.frostyard.ChairLift":  "ChairLift",
 	"org.frostyard.nsl":        "nsl",
 	"org.frostyard.intuneme":   "intuneme",
 	"org.frostyard.Frostmail":  "Frostmail",
 	"org.frostyard.Frostnotes": "Frostnotes",
-	"org.frostyard.Frostread":  "Frostread",
 }
 
 // AppName returns the display name of an allowlisted app ID, or "".
