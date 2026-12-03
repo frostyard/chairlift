@@ -1,6 +1,7 @@
 package problems
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -133,7 +134,7 @@ func TestTitles(t *testing.T) {
 		"27d5ac0722e592bf": "A system service failed",
 		"955a8fafd851cd82": "The disk needed extra steps to unlock",
 		"b9022b0f28891801": "System files failed an integrity check",
-		"2b32f07ed829da93": "Pilothouse stopped unexpectedly",
+		"2b32f07ed829da93": "An app reported a problem",
 		"2d92745c3c95a97f": "Frostmail reported an error",
 		"658d8b6145a2afc2": "A program stopped unexpectedly",
 		"7353e332c0c70754": "gnome-shell stopped unexpectedly",
@@ -159,7 +160,94 @@ func TestTitles(t *testing.T) {
 			t.Errorf("AppName(%s) = %q", id, AppName(id))
 		}
 	}
-	if len(appNames) != len(appIDs) {
-		t.Errorf("appNames has %d names, the allowlist %d IDs", len(appNames), len(appIDs))
+}
+
+// retiredAppIDs are the allowlisted v1 app IDs that deliberately have no
+// display name: the app is retired, so its old records keep the generic App
+// Problem title and hint. Keep this list explicit; do not drop coverage.
+var retiredAppIDs = []string{"org.frostyard.pilothouse"}
+
+// TestAllowlistAppNamesCoverOnlyActiveApps requires every allowlisted app ID
+// to have a non-empty display name, except the retired ones, which must have
+// none, and every display name to belong to an allowlisted ID.
+func TestAllowlistAppNamesCoverOnlyActiveApps(t *testing.T) {
+	retired := map[string]bool{}
+	for _, id := range retiredAppIDs {
+		retired[id] = true
+		if !containsString(appIDs, id) {
+			t.Errorf("retired app %s is not in the v1 allowlist", id)
+		}
+		if name := AppName(id); name != "" {
+			t.Errorf("retired app %s has the display name %q, want none", id, name)
+		}
+	}
+	for _, id := range appIDs {
+		if retired[id] {
+			continue
+		}
+		if strings.TrimSpace(AppName(id)) == "" {
+			t.Errorf("allowlisted app %s has no display name", id)
+		}
+	}
+	for id, name := range appNames {
+		if !containsString(appIDs, id) {
+			t.Errorf("display name %s = %q is not in the v1 allowlist", id, name)
+		}
+	}
+	if AppName("org.example.Unknown") != "" {
+		t.Error("an app off the list has a display name")
+	}
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+// TestRetiredAppReportKeepsGenericPresentation runs the valid old Pilothouse
+// record of the snosi fixture through the page's presentation and the v1
+// report builder: the ID stays accepted and reportable, the title and hint
+// name no retired product, and the raw app ID stays in the report.
+func TestRetiredAppReportKeepsGenericPresentation(t *testing.T) {
+	const id = "2b32f07ed829da93"
+	it := itemByID(t, fixtureSystem(t).Items, id)
+	if !it.KnownKind || it.Kind != KindAppProblem || !it.Reportable {
+		t.Fatalf("old report %s: kind %q, known %v, reportable %v, want an accepted app problem",
+			id, it.Kind, it.KnownKind, it.Reportable)
+	}
+	f, ok := it.Field("app_id")
+	if !ok || !f.Valid || f.Value != "org.frostyard.pilothouse" {
+		t.Fatalf("app_id field = %+v (found %v), want the valid v1 id", f, ok)
+	}
+	wantTitle := kindTitles[KindAppProblem]
+	if got := Title(it); got != wantTitle {
+		t.Errorf("title = %q, want the generic %q", got, wantTitle)
+	}
+	wantHint := kindHints[KindAppProblem] + " " + valueHints["app_problem.class=panic"]
+	if got := Hint(it); got != wantHint {
+		t.Errorf("hint = %q, want the generic %q", got, wantHint)
+	}
+	for _, text := range []string{Title(it), Hint(it)} {
+		if strings.Contains(strings.ToLower(text), "pilothouse") {
+			t.Errorf("presentation %q names the retired app", text)
+		}
+	}
+	data, err := BuildPayload(it, "0b7f5c9e-3a1d-4c2b-8f6e-5d4c3b2a1908", "chairlift/0.14.0")
+	if err != nil {
+		t.Fatalf("BuildPayload() = %v, want a v1 report", err)
+	}
+	var doc payload
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("payload is not JSON: %v", err)
+	}
+	if doc.Schema != SchemaID {
+		t.Errorf("payload schema = %q, want %q", doc.Schema, SchemaID)
+	}
+	if doc.Detail["app_id"] != "org.frostyard.pilothouse" {
+		t.Errorf("payload app_id = %v, want the raw v1 id", doc.Detail["app_id"])
 	}
 }
