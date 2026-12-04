@@ -161,6 +161,77 @@ func TestLaunchReportsAnInProcessLaunch(t *testing.T) {
 	}
 }
 
+// TestWriteCountsAndEndFlushOrder: a successful Write returns the number of
+// bytes it was given (bytes, not runes: the stderr payload is multi-byte)
+// and no error, the unterminated tails stay pending until End, and End then
+// flushes stdout before stderr and emits exactly one end for the run.
+func TestWriteCountsAndEndFlushOrder(t *testing.T) {
+	rec := &recorder{}
+	SetSink(rec.sink)
+	t.Cleanup(func() { SetSink(nil) })
+
+	r := Start("test", "counts")
+	var out, errBuf bytes.Buffer
+	stdout := r.Stdout(&out)
+	stderr := r.Stderr(&errBuf)
+
+	// stderr is written first, so the stdout-before-stderr flush order at
+	// End cannot be an accident of the write order.
+	stderrPayload := []byte("err tail é") // 11 bytes, 10 runes
+	if n, err := stderr.Write(stderrPayload); n != len(stderrPayload) || err != nil {
+		t.Fatalf("stderr Write = (%d, %v), want (%d, nil)", n, err, len(stderrPayload))
+	}
+	stdoutPayload := []byte("out tail")
+	if n, err := stdout.Write(stdoutPayload); n != len(stdoutPayload) || err != nil {
+		t.Fatalf("stdout Write = (%d, %v), want (%d, nil)", n, err, len(stdoutPayload))
+	}
+	if out.String() != string(stdoutPayload) || errBuf.String() != string(stderrPayload) {
+		t.Errorf("downstreams = (%q, %q), want the payloads unchanged", out.String(), errBuf.String())
+	}
+	// Both distinct tails are still pending: no line has been reported yet.
+	if got := rec.lines(); len(got) != 0 {
+		t.Fatalf("lines before End = %q, want none", got)
+	}
+
+	r.End(nil)
+	r.End(nil) // the second End is ignored
+
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if len(rec.events) != 4 {
+		t.Fatalf("events = %+v, want start, stdout line, stderr line, one end", rec.events)
+	}
+	want := []struct {
+		kind   Kind
+		stream Stream
+		text   string
+	}{
+		{KindStart, Stdout, ""},
+		{KindLine, Stdout, "out tail"},
+		{KindLine, Stderr, "err tail é"},
+		{KindEnd, Stdout, ""},
+	}
+	for i, e := range rec.events {
+		if e.ID != r.id {
+			t.Errorf("event %d has ID %d, want the run's ID %d", i, e.ID, r.id)
+		}
+		if e.Kind != want[i].kind {
+			t.Fatalf("event %d kind = %d, want %d: %+v", i, e.Kind, want[i].kind, rec.events)
+		}
+		switch e.Kind {
+		case KindLine:
+			if e.Stream != want[i].stream || e.Text != want[i].text {
+				t.Errorf("event %d = (stream %d, %q), want (stream %d, %q)",
+					i, e.Stream, e.Text, want[i].stream, want[i].text)
+			}
+		case KindEnd:
+			if e.Err != nil {
+				t.Errorf("end Err = %v, want nil", e.Err)
+			}
+		}
+	}
+}
+
 // TestLineWriterEmitsOnlyPastMaxLine pins the strict threshold: a buffer of
 // MaxLine bytes is a line exactly as written, and MaxLine+1 bytes are reported
 // clipped before End, with no partial line then repeated by the flush.
