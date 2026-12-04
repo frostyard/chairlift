@@ -161,10 +161,12 @@ func TestLaunchReportsAnInProcessLaunch(t *testing.T) {
 	}
 }
 
-// TestWriteCountsAndEndFlushOrder: a successful Write returns the number of
-// bytes it was given (bytes, not runes: the stderr payload is multi-byte)
-// and no error, the unterminated tails stay pending until End, and End then
-// flushes stdout before stderr and emits exactly one end for the run.
+// TestWriteCountsAndEndFlushOrder: a successful Write returns the full
+// number of bytes it was given (bytes, not runes: the stderr payload is
+// multi-byte; not the pending buffer or the leftover after delimiters: each
+// payload carries a complete line and an unterminated tail) and no error,
+// only complete lines arrive before End, and End then flushes the stdout
+// tail before the stderr tail and emits exactly one end for the run.
 func TestWriteCountsAndEndFlushOrder(t *testing.T) {
 	rec := &recorder{}
 	SetSink(rec.sink)
@@ -175,31 +177,44 @@ func TestWriteCountsAndEndFlushOrder(t *testing.T) {
 	stdout := r.Stdout(&out)
 	stderr := r.Stderr(&errBuf)
 
-	// stderr is written first, so the stdout-before-stderr flush order at
+	// stderr is written first, so the stdout-before-stderr tail flush at
 	// End cannot be an accident of the write order.
-	stderrPayload := []byte("err tail é") // 11 bytes, 10 runes
+	stderrPayload := []byte("err first\r\nerr tail é") // 22 bytes, 21 runes
 	if n, err := stderr.Write(stderrPayload); n != len(stderrPayload) || err != nil {
 		t.Fatalf("stderr Write = (%d, %v), want (%d, nil)", n, err, len(stderrPayload))
 	}
-	stdoutPayload := []byte("out tail")
+	stdoutPayload := []byte("out first\nout tail")
 	if n, err := stdout.Write(stdoutPayload); n != len(stdoutPayload) || err != nil {
 		t.Fatalf("stdout Write = (%d, %v), want (%d, nil)", n, err, len(stdoutPayload))
 	}
 	if out.String() != string(stdoutPayload) || errBuf.String() != string(stderrPayload) {
 		t.Errorf("downstreams = (%q, %q), want the payloads unchanged", out.String(), errBuf.String())
 	}
-	// Both distinct tails are still pending: no line has been reported yet.
-	if got := rec.lines(); len(got) != 0 {
-		t.Fatalf("lines before End = %q, want none", got)
+	// Before End only the two complete lines have arrived, stderr first,
+	// each with the run's ID; both tails are still pending.
+	rec.mu.Lock()
+	got := rec.events
+	if len(got) != 3 || got[0].Kind != KindStart ||
+		got[1].Kind != KindLine || got[1].Stream != Stderr || got[1].Text != "err first" ||
+		got[2].Kind != KindLine || got[2].Stream != Stdout || got[2].Text != "out first" {
+		rec.mu.Unlock()
+		t.Fatalf("events before End = %+v, want start, then %q and %q lines",
+			got, "err first", "out first")
 	}
+	for _, e := range got {
+		if e.ID != r.id {
+			t.Errorf("event %+v has another command's ID", e)
+		}
+	}
+	rec.mu.Unlock()
 
 	r.End(nil)
 	r.End(nil) // the second End is ignored
 
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	if len(rec.events) != 4 {
-		t.Fatalf("events = %+v, want start, stdout line, stderr line, one end", rec.events)
+	if len(rec.events) != 6 {
+		t.Fatalf("events = %+v, want start, two lines, stdout tail, stderr tail, one end", rec.events)
 	}
 	want := []struct {
 		kind   Kind
@@ -207,6 +222,8 @@ func TestWriteCountsAndEndFlushOrder(t *testing.T) {
 		text   string
 	}{
 		{KindStart, Stdout, ""},
+		{KindLine, Stderr, "err first"},
+		{KindLine, Stdout, "out first"},
 		{KindLine, Stdout, "out tail"},
 		{KindLine, Stderr, "err tail é"},
 		{KindEnd, Stdout, ""},
