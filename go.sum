@@ -16,8 +16,8 @@ github.com/frostyard/frostui v0.10.1 h1:R2bETaWbTa08yh5lPVwMmbm0CTR5YlzrzN/SU+8I
 github.com/frostyard/frostui v0.10.1/go.mod h1:wi/n7ViwIyyB3jiyw3aK5pui5QLzqCh4Fh+/Cbva82M=
 github.com/frostyard/std v0.5.1 h1:VlCsHwlQrtagDTgX2bqBLZ6llpOMxdrK/PIRyCg1ajM=
 github.com/frostyard/std v0.5.1/go.mod h1:7D4hcxhYlJPV+VmxIvqGjlikFL+JPIU6dgjwE+oXPrE=
-github.com/frostyard/updex/v2 v2.4.0 h1:Zvp2lIaNqw7gC8Jg7+JOpTTJTZK9CeE6lhqqsxJd9nE=
-github.com/frostyard/updex/v2 v2.4.0/go.mod h1:Qsu3FnOV9ih0K+Iaf+KuMc7CShC1mWSELwx1BqH0GTA=
+github.com/frostyard/updex/v2 v2.4.1 h1:PN8cjd/3ETsA80do7sk8kPRSA17XxMJ20Aovu62VlVE=
+github.com/frostyard/updex/v2 v2.4.1/go.mod h1:Vpr/VR4RY2m7rPXWe63xDBVWnTh3HBV6uEsTR1cpUB8=
 github.com/go-text/typesetting v0.3.5 h1:XZPUooClHY0Vf/rFyUyuPRNEkawARaFzLMQcXLSEyPk=
 github.com/go-text/typesetting v0.3.5/go.mod h1:XZO1hD+nQVyvVa5IicQk7FsCa4PFQaJ2soWAP1f//68=
 github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc h1:8FGo2It5K75XkavhTiCKExUfVaVDS1feBnLCru5qeoY=
