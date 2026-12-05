@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-05",
+  "scope": "internal/firstrun completion, internal/window first-run fixture, test/e2e first-run startup",
+  "correction": "Belief: a dry-run first-run startup E2E that fails when a marker appears proves the completion dry-run gate. Reality: a Welcome-only startup stops before Progress and never calls DecideCompletion, so making DecideCompletion ignore dryRun left the startup E2E and its absent-marker checks green; only TestFirstRunDryRunWritesNoMarkers, which walks to Done in internal/window, failed. The completion fixture is the gate's guard.",
+  "evidence": "Scratch-only mutation 'if dryRun && false' in internal/firstrun/completion.go at branch docs/mygo-parity-baseline head c3ebe13763cc452deadbb05ed4e9ddc66548b8e2: test/e2e TestFirstRunStartsInDryRun PASS, internal/window TestFirstRunDryRunWritesNoMarkers FAIL (markers and config home written); the mutation was never committed",
+  "promoted_to": "docs/design/mygo-parity-baseline.md"
+}

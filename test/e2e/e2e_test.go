@@ -157,8 +157,7 @@ func TestApplicationStartsInDryRun(t *testing.T) {
 					t.Error(classProblem)
 					return
 				}
-				// A passed run names the app ID it found, not only the test.
-				t.Logf("e2e: main window WM_CLASS %q is present; every window instance: %q", mainWindowClass, instances)
+				t.Logf("e2e: startup: main window WM_CLASS %q is present; every window instance: %q", mainWindowClass, instances)
 				return
 			}
 		case <-timer.C:
@@ -349,7 +348,7 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 		t.Error(classProblem)
 	} else {
 		// A passed run names the second app ID it found, not only the test.
-		t.Logf("e2e: first-run window WM_CLASS %q is present; every window instance: %q", firstRunWindowClass, firstRunInstances)
+		t.Logf("e2e: startup (Welcome step only): first-run window WM_CLASS %q is present; every window instance: %q", firstRunWindowClass, firstRunInstances)
 	}
 
 	markersUntouched := true
@@ -374,11 +373,14 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 	} {
 		if info, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
 			markersUntouched = false
-			t.Errorf("dry-run first run created the marker directory %s: %v (info %v)", dir, err, info)
+			t.Errorf("dry-run first run created the marker directory %s: %v (mode %v)", dir, err, info.Mode())
 		}
 	}
 	if markersUntouched {
-		t.Logf("e2e: untouched first-run marker locations: %q, %q", filepath.Join(configHome, "chairlift"), filepath.Join(home, ".config", "chairlift"))
+		// Startup only reaches the Welcome step: these paths are what a
+		// Welcome-only dry run leaves untouched, not proof of the completion
+		// gate, which TestFirstRunDryRunWritesNoMarkers guards.
+		t.Logf("e2e: startup (Welcome step only): untouched first-run marker locations: %q, %q", filepath.Join(configHome, "chairlift"), filepath.Join(home, ".config", "chairlift"))
 	}
 }
 

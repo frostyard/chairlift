@@ -84,7 +84,7 @@ draws what it decides.
 | 1 | Welcome | always | Next (Start) yes, Back no |
 | 2 | Connectivity | always | Next waits for the check result; Back yes |
 | 3 | Style | always | Back yes; the scheme writer is serial, latest choice wins |
-| 4 | Reporting | `problems_reporting_group` enabled **and** the system problem file exists (`firstrun.ReportingAvailable`) | Back/Next yes |
+| 4 | Reporting | `problems_reporting_group` enabled, the system problem file exists as a regular file (`firstrun.ReportingAvailable`), **and** the per-user consent path resolves (`reportingStepAvailable`) | Back/Next yes |
 | 5 | Apps | the app list loaded, `first_run_apps_group` enabled, **and** the connectivity check said online | Back/Next yes; offline omits the step |
 | 6 | Progress | always | Back is refused before and after completion; Next only after every action, the scheme drain and the marker decision ended |
 | 7 | Done | always | Next no, Back no; Exit quits |
@@ -106,13 +106,15 @@ controls (`internal/window/firstrun_view.go`, `firstrun_reporting.go`):
   failed, and focus goes to Exit.
 
 The footer below the steps draws Back only while `Flow.CanBack` allows it and
-Next otherwise. There is no Cancel action anywhere in the wizard.
+Next otherwise, disabled until `Flow.CanNext` allows it; Welcome and Done draw
+no footer at all. There is no Cancel action anywhere in the wizard.
 
-Progress fixes its order on one worker goroutine (ADR-0014 decision 4): the
-Flathub remote add (`flatpak remote-add --user --if-not-exists flathub …`), one
-`flatpak install -y --user <id>` per selected app in selection order, then a
-drain of the scheme writer, then the completion. The Done step therefore shows
-only after the marker decision.
+Progress fixes its order on one worker goroutine (ADR-0014 decision 4).
+`PlanActions` plans nothing when no app is selected; with a selection it plans
+the Flathub remote add (`flatpak remote-add --user --if-not-exists flathub …`),
+one `flatpak install -y --user <id>` per selected app in selection order, then
+a drain of the scheme writer, then the completion. The Done step therefore
+shows only after the marker decision.
 
 #### Markers and dry-run gating
 
@@ -275,6 +277,9 @@ Outstanding on #289 and still open:
 - The Orca pass over Overview, Updates and a confirmation dialog (MyGo bridges
   its own widgets to ATK; libadwaita was native before).
 - A KDE Plasma (Sundog) start.
+- The snosi-images runtime dependency check for the shipped images (GTK 3,
+  Pango with cairo, libepoxy, EGL/Mesa, ATK/AT-SPI), which the issue's
+  cross-owner note raises.
 - The Homebrew-cask, rpm and apk host-library note (M9) and the release-note
   edits for `v0.16.0` or the next release. The issue still tracks both: as its
   2026-11-17 report says, the drafts exist and no checklist box was ticked at
@@ -304,26 +309,39 @@ libepoxy, Mesa (llvmpipe under Xvfb), `dbus-run-session`, `xvfb-run` and
 | --- | --- |
 | `make build` | Builds `build/chairlift`, `build/chairlift-updex-helper` and `build/chairlift-first-run` pure-Go, with the production MyGo flags |
 | `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestApplicationStartsInDryRun$'` | Dry-run startup of the command center: the four readiness markers, one second of stability, and a window whose `WM_CLASS` instance is `org.frostyard.ChairLift`; the pass line names every window instance it read |
-| `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestFirstRunStartsInDryRun$'` | First-run dry-run startup: `first-run: window presented`, a window whose `WM_CLASS` instance is `org.frostyard.ChairLift.FirstRun`, and no marker file **and no marker directory** under either the given config home or `$HOME/.config`; the pass lines name the instance and both untouched locations, and print only once their checks passed |
-| `go test -v -count=1 ./internal/window -run '^TestFirstRunDryRunWritesNoMarkers$'` | The wizard's own completion: a dry run writes no marker and does not create the config home; logs `[DRY-RUN] would write first-run markers: …` |
+| `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestFirstRunStartsInDryRun$'` | First-run dry-run **Welcome-only startup**: `first-run: window presented`, a window whose `WM_CLASS` instance is `org.frostyard.ChairLift.FirstRun`, and — at that moment, before Progress — no marker file and no marker directory under either the given config home or `$HOME/.config`; the pass lines say `startup` and name the instance and both untouched locations. It stops at Welcome, so it does not exercise the completion marker gate |
+| `go test -v -count=1 ./internal/window -run '^TestFirstRunDryRunWritesNoMarkers$'` | **The completion marker gate**: the fixture walks to Done in dry-run; it writes no marker, creates no config home, logs `[DRY-RUN] would write first-run markers: …`, and its pass line names the absent config home |
 | `go test -v -count=1 ./internal/views -run '^TestMaintenanceAsksBeforeRunning$'` | A cancelled confirmation with the fake backend: Cancel leaves no dialog, queues no job and dispatches no backend command; the pass line prints `jobs busy = false, backend commands ran = 0` |
 
 `-count=1` is required for the replay: the default test cache would otherwise
 report a cached startup result instead of starting the windows.
 
-Both windows run under a private D-Bus session and a private Xvfb display with
-sanitized environment (`LANG=C`, `LC_ALL=C`, `NO_AT_BRIDGE=1`, `GTK_A11Y=none`,
-`GSETTINGS_BACKEND=memory`, `HOME=` a temporary dir), and the command center
-reads its Problems page from `test/e2e/testdata/problems/`, never the host's
-sources (ADR-0008, ADR-0015).
+Both windows run under a private D-Bus session and a private Xvfb display. The
+tests override only the environment values they list (`LANG`, `LC_ALL`,
+`NO_AT_BRIDGE`, `GTK_A11Y`, `GSETTINGS_BACKEND`, `HOME`, and for the wizard
+`XDG_CONFIG_HOME`, plus `CHAIRLIFT_PROBLEMS_FIXTURES` for the command center),
+so other inherited values such as `XDG_RUNTIME_DIR` pass through, and the
+configuration search is the application's own: `/etc/chairlift/config.yml`,
+then `/usr/share/chairlift/config.yml`, then the development fallback
+`config.yml` beside the working directory (the repository root here). A host
+with a system config therefore reads it. Record the config a rerun actually
+used; on the run below neither system path existed, so it used the checked-in
+repository `config.yml`.
 
 Reading the evidence:
 
-- The two app IDs are the positive identity check. A missing instance means the
-  desktop would show a generic icon, and the test prints every instance it saw.
-- The marker absence is the dry-run gate. A dry run must leave no
-  `chairlift/first-run.done`, no `snow-first-setup.done` and no
-  `chairlift/` directory; the E2E failure names the path that appeared.
+- The two app IDs and the untouched marker paths come from a **Welcome-only
+  startup**: the process is stopped before Progress, so they prove the two
+  windows open with the right IDs and that startup alone writes nothing. They
+  say nothing about the completion gate.
+- The completion marker gate is `TestFirstRunDryRunWritesNoMarkers` in
+  `internal/window`, which walks to Done. Its pass line names the absent config
+  home. An adversarial check confirms the split: making `DecideCompletion`
+  ignore `dryRun` (`internal/firstrun/completion.go`) leaves the startup E2Es
+  green, marker checks included, and fails only this fixture. The fixture, not
+  the startup test, guards the gate.
+- A missing instance in the startup E2Es means the desktop would show a generic
+  icon, and the test prints every instance it saw.
 - The cancelled confirmation is a **fixture** result from
   `internal/views/maintenance_test.go` with the injected fake backend, not a
   click in a live window. It proves the Go rule (no queue entry, no dispatch)
@@ -344,8 +362,9 @@ document, which changes no production code.
 | Architecture | linux/amd64 |
 | Compositor / session | none: private Xvfb display and private D-Bus session inside the test, no window manager, no Wayland |
 | Renderer | **not observed** — the E2E prints only its readiness and Problems markers and does not capture the drawing-path line, so no renderer is claimed and none is inferred from the host's Mesa packages |
-| Actions | `--dry-run` command-center startup; `--first-run --dry-run` startup; cancelled-confirmation fixture |
-| Result | both windows presented with their own `WM_CLASS`, no marker file or directory written, cancel queued no job and ran no backend command |
+| Config | neither `/etc/chairlift/config.yml` nor `/usr/share/chairlift/config.yml` existed, so the runs loaded the checked-in repository `config.yml` |
+| Actions | command-center `--dry-run` startup (E2E); first-run `--first-run --dry-run` **Welcome-only** startup (E2E); first-run dry-run **completion** fixture (`internal/window`); cancelled-confirmation fixture (`internal/views`) |
+| Result | the command center and the wizard each presented with their own `WM_CLASS`; the Welcome-only startup left no marker file or directory; the completion fixture wrote no marker and created no config home; cancel queued no job and ran no backend command |
 | Evidence | the verbatim focused E2E and unit-test output of the replay, kept with the ticket's working files |
 
 ## References
