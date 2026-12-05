@@ -107,6 +107,8 @@ are listed in [org-adrs.md](org-adrs.md).
   machinery stays, reads an injectable `fs.FS`, and new catalogs must be
   contributed under MIT (amends ADR-0014's translations)
 
+- [adr/0019-switch-both-chairlift-windows-to-wails-together.md](adr/0019-switch-both-chairlift-windows-to-wails-together.md) — proposed joint Wails cutover and rollback
+
 ### Design
 
 - [design/overview.md](design/overview.md) — architecture entry point:
@@ -141,7 +143,9 @@ are listed in [org-adrs.md](org-adrs.md).
 
 ### Plans
 
-No open plans. A new plan starts from [plans/TEMPLATE.md](plans/TEMPLATE.md).
+- [plans/0001-wails-port.md](plans/0001-wails-port.md) — port both ChairLift windows to Wails v3 on Linux.
+
+A new plan starts from [plans/TEMPLATE.md](plans/TEMPLATE.md).
 The finished plans of past automated runs were deleted with
 [ADR-0016](adr/0016-adopt-the-repository-baseline.md); Git history keeps them.
 
