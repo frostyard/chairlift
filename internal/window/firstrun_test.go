@@ -478,7 +478,7 @@ func TestFirstRunDryRunWritesNoMarkers(t *testing.T) {
 	// Only a run whose every assertion passed, the Done text included, names
 	// the absent config home.
 	if !t.Failed() {
-		t.Logf("e2e fixture: dry-run completion wrote no marker and left the config home absent: %s", f.paths.ConfigHome)
+		t.Logf("completion fixture: dry-run completion wrote no marker and left the config home absent: %s", f.paths.ConfigHome)
 	}
 }
 

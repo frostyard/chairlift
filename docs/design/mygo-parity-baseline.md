@@ -91,21 +91,20 @@ draws what it decides.
 Connectivity is status only, not a gate: `firstrun.Connectivity` is checking,
 online or offline, and an offline user can finish. Each step draws its own
 controls (`internal/window/firstrun_view.go`, `firstrun_reporting.go`): Start
-and, with GNOME Settings available, Accessibility on Welcome; nothing while
-Connectivity checks, then offline Check Again and the Wi-Fi settings button;
-two scheme tiles on Style; a consent switch and the privacy link on Reporting;
-category and app switches on Apps; the action rows on Progress; Exit and a
-collapsible error log, with focus on Exit, on Done. The footer draws Back only
-while `Flow.CanBack` allows it and otherwise Next, disabled until
-`Flow.CanNext` allows it; Welcome and Done draw no footer, and no step has a
-Cancel action.
+and, with GNOME Settings available, Accessibility on Welcome; no buttons while
+Connectivity checks or is online, then offline Check Again and, only with GNOME
+Settings, Wi-Fi Settings; two scheme tiles on Style; a consent switch and the
+privacy link on Reporting; category and app switches on Apps; the action rows
+on Progress; Exit and a collapsible error log, focus on Exit, on Done. Outside
+Welcome and Done the footer always draws Next, disabled until `Flow.CanNext`
+allows it, with Back beside it only while `Flow.CanBack` allows it; no Cancel.
 
-Progress fixes its order on one worker goroutine (ADR-0014 decision 4).
-`PlanActions` plans nothing when no app is selected; with a selection it plans
-the Flathub remote add (`flatpak remote-add --user --if-not-exists flathub …`),
-one `flatpak install -y --user <id>` per selected app in selection order, then
-a drain of the scheme writer, then the completion, so Done shows only after the
-marker decision.
+Progress fixes its order on one worker goroutine (ADR-0014 decision 4). Only
+the Flatpak actions depend on the selection: `PlanActions` plans the Flathub
+remote add (`flatpak remote-add --user --if-not-exists flathub …`) and one
+`flatpak install -y --user <id>` per selected app, and nothing when none is
+selected. The scheme drain and completion run regardless, so Done shows only
+after the marker decision.
 
 #### Markers and dry-run gating
 
@@ -309,26 +308,27 @@ tests override only the values they list (`LANG`, `LC_ALL`, `NO_AT_BRIDGE`,
 `GTK_A11Y`, `GSETTINGS_BACKEND`, `HOME`, the wizard's `XDG_CONFIG_HOME`, and
 `CHAIRLIFT_PROBLEMS_FIXTURES`), so inherited values such as `XDG_RUNTIME_DIR`
 pass through and config follows the application's search: `/etc/chairlift`,
-then `/usr/share/chairlift`, then `config.yml` beside the working directory (the
-repository root here). Record the config a rerun used; here neither system path
-existed, so it used the checked-in `config.yml`.
+then `/usr/share/chairlift`, then the relative `config.yml` beside the
+executable and then beside the working directory (the repository root here).
+Record the config a rerun used; here none of those had one, so the runs used the
+checked-in `config.yml`.
 
 Reading the evidence:
 
 - The two app IDs and the untouched marker paths come from a **Welcome-only
-  startup** stopped before Progress: they prove the two windows open with the
-  right IDs and that startup alone writes nothing, and nothing about completion.
+  startup** stopped before Progress: they prove the windows open with the right
+  IDs and that startup alone writes nothing, and nothing about completion.
 - The completion marker gate is `TestFirstRunDryRunWritesNoMarkers` in
-  `internal/window`, which walks to Done. Its pass line names the absent config
+  `internal/window`, which walks to Done; its pass line names the absent config
   home. Making `DecideCompletion` ignore `dryRun`
-  (`internal/firstrun/completion.go`) leaves the startup E2Es green, marker
-  checks included, and fails only this fixture, which therefore guards the gate.
-- A missing instance in the startup E2Es means the desktop would show a generic
-  icon, and the test prints every instance it saw.
+  (`internal/firstrun/completion.go`) leaves the startup E2Es green but fails
+  that completion fixture and, in `internal/firstrun`, `TestDecideCompletion`,
+  `TestCompleteDryRunWritesNothing`, `TestCompleteAtReportsMissingConfigHome`
+  and `TestGate`: those unit guards and the fixture prove the gate.
 - The cancelled confirmation is a **fixture** result from
   `internal/views/maintenance_test.go` with its fake backend, not a click in a
-  live window: it proves no queue entry and no dispatch, not dialog pixels or
-  focus. A skipped E2E (`CHAIRLIFT_E2E_BUILD_DIR` unset) is not a pass.
+  live window: it proves no queue entry and no dispatch, not pixels or focus. A
+  skipped E2E (`CHAIRLIFT_E2E_BUILD_DIR` unset) is not a pass.
 
 #### Recorded fixture run
 
