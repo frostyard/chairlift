@@ -310,8 +310,8 @@ tests override only the values they list (`LANG`, `LC_ALL`, `NO_AT_BRIDGE`,
 pass through and config follows the application's search: `/etc/chairlift`,
 then `/usr/share/chairlift`, then the relative `config.yml` beside the
 executable and then beside the working directory (the repository root here).
-Record the config a rerun used; here none of those had one, so the runs used the
-checked-in `config.yml`.
+Here neither system path nor the executable directory had a config file, so both
+startup runs used the checked-in config.yml in their working directory.
 
 Reading the evidence:
 
