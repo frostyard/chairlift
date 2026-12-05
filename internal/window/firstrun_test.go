@@ -456,33 +456,28 @@ func TestFirstRunDryRunWritesNoMarkers(t *testing.T) {
 	}
 	// This fixture walks to Done, so it is the completion marker gate: the
 	// E2E first-run test stops at the Welcome step and never reaches here.
-	markersAbsent := true
 	for _, marker := range f.paths.MarkerPaths() {
 		info, err := os.Stat(marker)
 		switch {
 		case errors.Is(err, os.ErrNotExist):
 		case err != nil:
-			markersAbsent = false
 			t.Errorf("the dry-run marker %s could not be checked: %v", marker, err)
 		default:
-			markersAbsent = false
 			t.Errorf("a dry run wrote the marker %s (mode %v)", marker, info.Mode())
 		}
 	}
-	configHomeAbsent := true
 	info, err := os.Stat(f.paths.ConfigHome)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:
-		configHomeAbsent = false
 		t.Errorf("the dry-run config home %s could not be checked: %v", f.paths.ConfigHome, err)
 	default:
-		configHomeAbsent = false
 		t.Errorf("a dry run created the config home %s (mode %v)", f.paths.ConfigHome, info.Mode())
 	}
 	f.wantText(i18n.T(i18n.MsgDryRunFinished))
-	// Only a run whose every assertion passed names the absent config home.
-	if markersAbsent && configHomeAbsent && !t.Failed() {
+	// Only a run whose every assertion passed, the Done text included, names
+	// the absent config home.
+	if !t.Failed() {
 		t.Logf("e2e fixture: dry-run completion wrote no marker and left the config home absent: %s", f.paths.ConfigHome)
 	}
 }

@@ -351,7 +351,6 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 		t.Logf("e2e: startup (Welcome step only): first-run window WM_CLASS %q is present; every window instance: %q", firstRunWindowClass, firstRunInstances)
 	}
 
-	markersUntouched := true
 	for _, marker := range []string{
 		filepath.Join(configHome, "chairlift", "first-run.done"),
 		filepath.Join(configHome, "snow-first-setup.done"),
@@ -362,10 +361,8 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 		switch {
 		case errors.Is(err, os.ErrNotExist):
 		case err != nil:
-			markersUntouched = false
 			t.Errorf("dry-run first run marker %s could not be checked: %v", marker, err)
 		default:
-			markersUntouched = false
 			t.Errorf("dry-run first run left marker %s (mode %v)", marker, info.Mode())
 		}
 	}
@@ -381,17 +378,16 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 		switch {
 		case errors.Is(err, os.ErrNotExist):
 		case err != nil:
-			markersUntouched = false
 			t.Errorf("dry-run first run marker directory %s could not be checked: %v", dir, err)
 		default:
-			markersUntouched = false
 			t.Errorf("dry-run first run created the marker directory %s (mode %v)", dir, info.Mode())
 		}
 	}
-	if markersUntouched {
-		// Startup only reaches the Welcome step: these paths are what a
-		// Welcome-only dry run leaves untouched, not proof of the completion
-		// gate, which TestFirstRunDryRunWritesNoMarkers guards.
+	// Startup only reaches the Welcome step: these paths are what a Welcome-only
+	// dry run leaves untouched, not proof of the completion gate, which
+	// TestFirstRunDryRunWritesNoMarkers guards. Any marker above failed the test,
+	// so this line prints only once every check passed.
+	if !t.Failed() {
 		t.Logf("e2e: startup (Welcome step only): untouched first-run marker locations: %q, %q", filepath.Join(configHome, "chairlift"), filepath.Join(home, ".config", "chairlift"))
 	}
 }

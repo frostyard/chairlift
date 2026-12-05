@@ -39,12 +39,11 @@ cmd/chairlift-updex-helper ─────► privileged updex writes under Poli
 
 Both IDs come from `internal/app/app.go` (`AppID`, `FirstRunAppID`, `Options.ID`).
 `cmd/chairlift/main.go` passes `os.Args[1:]` to `app.ParseArgs`, which records
-`--first-run`; `Options.ID()` then returns the constant for that mode, and
-`App.Run` calls `frostui.SetAppID(o.ID(), "ChairLift")` and
-`mygo.App.SetName(o.ID())` before the single-instance lock and before any
-window exists. `frostui.SetAppID` sets the Wayland app ID and the GLib
-program name together, and GDK derives the X11 `WM_CLASS` from the program
-name — that is why the E2E test reads `WM_CLASS` instead of a window title.
+`--first-run`; `Options.ID()` then returns that mode's constant, and `App.Run`
+calls `frostui.SetAppID(o.ID(), "ChairLift")` and `mygo.App.SetName(o.ID())`
+before the single-instance lock and any window exists. `frostui.SetAppID` sets
+the Wayland app ID and the GLib program name together, and GDK derives the X11
+`WM_CLASS` from the program name — why the E2E test reads `WM_CLASS`.
 
 ### The six pages and their visibility
 
@@ -91,30 +90,22 @@ draws what it decides.
 
 Connectivity is status only, not a gate: `firstrun.Connectivity` is checking,
 online or offline, and an offline user can finish. Each step draws its own
-controls (`internal/window/firstrun_view.go`, `firstrun_reporting.go`):
-
-- Welcome: Start, and Accessibility only when GNOME Settings is available
-  (`firstrun.SettingsAvailable`).
-- Connectivity: while checking or online, no buttons; offline, Check Again and
-  Wi-Fi Settings, the latter only when GNOME Settings is available.
-- Style: two colour-scheme tiles; a choice is written serially, latest wins.
-- Reporting: one consent switch and the privacy link (`reporting.PrivacyURL`).
-- Apps: one category switch per section and one switch per app while its
-  category is on.
-- Progress: the action rows with their state, no navigation.
-- Done: Exit, plus a collapsible error log when an action or the completion
-  failed, and focus goes to Exit.
-
-The footer below the steps draws Back only while `Flow.CanBack` allows it and
-Next otherwise, disabled until `Flow.CanNext` allows it; Welcome and Done draw
-no footer at all. There is no Cancel action anywhere in the wizard.
+controls (`internal/window/firstrun_view.go`, `firstrun_reporting.go`): Start
+and, with GNOME Settings available, Accessibility on Welcome; nothing while
+Connectivity checks, then offline Check Again and the Wi-Fi settings button;
+two scheme tiles on Style; a consent switch and the privacy link on Reporting;
+category and app switches on Apps; the action rows on Progress; Exit and a
+collapsible error log, with focus on Exit, on Done. The footer draws Back only
+while `Flow.CanBack` allows it and otherwise Next, disabled until
+`Flow.CanNext` allows it; Welcome and Done draw no footer, and no step has a
+Cancel action.
 
 Progress fixes its order on one worker goroutine (ADR-0014 decision 4).
 `PlanActions` plans nothing when no app is selected; with a selection it plans
 the Flathub remote add (`flatpak remote-add --user --if-not-exists flathub …`),
 one `flatpak install -y --user <id>` per selected app in selection order, then
-a drain of the scheme writer, then the completion. The Done step therefore
-shows only after the marker decision.
+a drain of the scheme writer, then the completion, so Done shows only after the
+marker decision.
 
 #### Markers and dry-run gating
 
@@ -128,20 +119,19 @@ shows only after the marker decision.
 
 `IsDone` is true when either marker exists; that is the gate's whole decision
 and the wizard's `GateStateAt`. `DecideCompletion` is the single decision
-struct: a live run writes the markers and logs
-`first-run: markers written: <paths>`, a dry run writes nothing and logs
-`[DRY-RUN] would write first-run markers: <paths>`. Under `--dry-run` the run
-also writes no gsettings scheme and the Flatpak wrapper skips `remote-add` and
-`install`. A completion that cannot be recorded (unknown config home, `MarkDone`
-error) shows the warning icon and an error-log entry, and the Done text follows
-the real gate state rather than promising another run.
+struct: a live run writes the markers and logs `first-run: markers written:
+<paths>`, a dry run writes nothing and logs `[DRY-RUN] would write first-run
+markers: <paths>`. Under `--dry-run` the run also writes no gsettings scheme and
+the Flatpak wrapper skips `remote-add` and `install`. A completion that cannot
+be recorded (unknown config home, `MarkDone` error) shows the warning icon and
+an error-log entry, and the Done text follows the real gate state rather than
+promising another run.
 
 `cmd/chairlift-first-run` is the pure-Go gate: an unknown argument exits 2,
-`--help` exits 0, UID 0 exits 0 (the markers are per-user), an unknown config
-home exits 1, `--mark-done` writes the markers (or previews them with
-`--dry-run`) and exits 0/1, an existing marker exits 0, otherwise it execs the
-fixed `/usr/bin/chairlift --first-run [--dry-run]`. Each skip logs one
-`first-run: …` line to stderr.
+`--help` 0, UID 0 0 (the markers are per-user), an unknown config home 1,
+`--mark-done` writes the markers (or previews them with `--dry-run`) and exits
+0/1, an existing marker 0, else it execs the fixed `/usr/bin/chairlift
+--first-run [--dry-run]` and logs one `first-run: …` line per skip to stderr.
 
 ### Default close outcomes
 
@@ -159,10 +149,9 @@ Command center (`internal/window/main.go` `Main.CanClose`, wired in
 | A stoppable job running | allowed; the guard itself does not call `CancelAll` | — |
 | A job with `Unstoppable: true` running | **vetoed**, no default deadline | one info toast: `ChairLift cannot close yet: <job title> must finish first.` (toast ID `close-refused`, replaced not stacked) |
 
-The veto is only a veto, and it is not cancellation: `attachMain` answers the
-close event and moves no queue state, so a permitted close and an explicit
-Stop (`CancelAll`, which drops queued jobs and lets an unstoppable one finish)
-are separate decisions.
+The veto is not cancellation: `attachMain` answers the close event and moves no
+queue state, so a permitted close and an explicit Stop (`CancelAll`, which drops
+queued jobs and lets an unstoppable one finish) are separate decisions.
 
 Only the *running* job decides: the frostui queue's `Current()` is read, so an
 unstoppable job still waiting in the queue does not veto a close
@@ -292,11 +281,10 @@ no window manager and no screen reader.
 ### Recording a new desktop run
 
 Every new desktop observation — MyGo baseline or Wails candidate — records, on
-the same revision: the checked-out commit, whether it ran from a package or a
-source build (and which), the architecture, the compositor and session, the
-renderer actually used (from the application's own log line, not the intended
-one), the action performed, the result, and the evidence (log excerpt, frame,
-`xwininfo` output, screenshot path). Fixture and Xvfb runs say so; they never
+the same revision: the checked-out commit, package or source build, architecture,
+compositor and session, the renderer actually used (from the application's log
+line, not the intended one), the action, the result and the evidence (log
+excerpt, frame, `xwininfo`, screenshot). Fixture and Xvfb runs say so; they never
 count as a live desktop or Orca pass.
 
 ## Operational notes
@@ -313,47 +301,39 @@ libepoxy, Mesa (llvmpipe under Xvfb), `dbus-run-session`, `xvfb-run` and
 | `go test -v -count=1 ./internal/window -run '^TestFirstRunDryRunWritesNoMarkers$'` | **The completion marker gate**: the fixture walks to Done in dry-run; it writes no marker, creates no config home, logs `[DRY-RUN] would write first-run markers: …`, and its pass line names the absent config home |
 | `go test -v -count=1 ./internal/views -run '^TestMaintenanceAsksBeforeRunning$'` | A cancelled confirmation with the fake backend: Cancel leaves no dialog, queues no job and dispatches no backend command; the pass line prints `jobs busy = false, backend commands ran = 0` |
 
-`-count=1` is required for the replay: the default test cache would otherwise
-report a cached startup result instead of starting the windows.
+`-count=1` is required: the default test cache would report a cached startup
+result instead of starting the windows.
 
 Both windows run under a private D-Bus session and a private Xvfb display. The
-tests override only the environment values they list (`LANG`, `LC_ALL`,
-`NO_AT_BRIDGE`, `GTK_A11Y`, `GSETTINGS_BACKEND`, `HOME`, and for the wizard
-`XDG_CONFIG_HOME`, plus `CHAIRLIFT_PROBLEMS_FIXTURES` for the command center),
-so other inherited values such as `XDG_RUNTIME_DIR` pass through, and the
-configuration search is the application's own: `/etc/chairlift/config.yml`,
-then `/usr/share/chairlift/config.yml`, then the development fallback
-`config.yml` beside the working directory (the repository root here). A host
-with a system config therefore reads it. Record the config a rerun actually
-used; on the run below neither system path existed, so it used the checked-in
-repository `config.yml`.
+tests override only the values they list (`LANG`, `LC_ALL`, `NO_AT_BRIDGE`,
+`GTK_A11Y`, `GSETTINGS_BACKEND`, `HOME`, the wizard's `XDG_CONFIG_HOME`, and
+`CHAIRLIFT_PROBLEMS_FIXTURES`), so inherited values such as `XDG_RUNTIME_DIR`
+pass through and config follows the application's search: `/etc/chairlift`,
+then `/usr/share/chairlift`, then `config.yml` beside the working directory (the
+repository root here). Record the config a rerun used; here neither system path
+existed, so it used the checked-in `config.yml`.
 
 Reading the evidence:
 
 - The two app IDs and the untouched marker paths come from a **Welcome-only
-  startup**: the process is stopped before Progress, so they prove the two
-  windows open with the right IDs and that startup alone writes nothing. They
-  say nothing about the completion gate.
+  startup** stopped before Progress: they prove the two windows open with the
+  right IDs and that startup alone writes nothing, and nothing about completion.
 - The completion marker gate is `TestFirstRunDryRunWritesNoMarkers` in
   `internal/window`, which walks to Done. Its pass line names the absent config
-  home. An adversarial check confirms the split: making `DecideCompletion`
-  ignore `dryRun` (`internal/firstrun/completion.go`) leaves the startup E2Es
-  green, marker checks included, and fails only this fixture. The fixture, not
-  the startup test, guards the gate.
+  home. Making `DecideCompletion` ignore `dryRun`
+  (`internal/firstrun/completion.go`) leaves the startup E2Es green, marker
+  checks included, and fails only this fixture, which therefore guards the gate.
 - A missing instance in the startup E2Es means the desktop would show a generic
   icon, and the test prints every instance it saw.
 - The cancelled confirmation is a **fixture** result from
-  `internal/views/maintenance_test.go` with the injected fake backend, not a
-  click in a live window. It proves the Go rule (no queue entry, no dispatch)
-  and nothing about a real dialog's pixels or focus.
-- A skipped E2E test (`CHAIRLIFT_E2E_BUILD_DIR` unset) is not a pass. Set the
-  variable, as the commands above do.
+  `internal/views/maintenance_test.go` with its fake backend, not a click in a
+  live window: it proves no queue entry and no dispatch, not dialog pixels or
+  focus. A skipped E2E (`CHAIRLIFT_E2E_BUILD_DIR` unset) is not a pass.
 
 #### Recorded fixture run
 
-Behavior baseline: commit `d552f77335316b5334d00138900b2806b174f323`. The
-replay below ran on the checked-out tree of the commit that added this
-document, which changes no production code.
+Behavior baseline: commit `d552f77335316b5334d00138900b2806b174f323`; the replay
+ran on the documentation commit's tree, which changes no production code.
 
 | Field | Value |
 | --- | --- |
