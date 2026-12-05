@@ -310,9 +310,13 @@ func TestMaintenanceAsksBeforeRunning(t *testing.T) {
 	if f.env.Dialogs.Showing() || f.env.Jobs.Busy() {
 		t.Fatal("cancel left the dialog or queued a job")
 	}
-	if _, order := f.fake.ran(); len(order) != 0 {
+	_, order := f.fake.ran()
+	if len(order) != 0 {
 		t.Fatalf("ran %v after a cancel", order)
 	}
+	// A cancelled confirmation is a fixture result, not a live UI action: it
+	// proves that Cancel queued no job and dispatched no backend command.
+	t.Logf("cancelled confirmation: jobs busy = %v, backend commands ran = %d", f.env.Jobs.Busy(), len(order))
 
 	f.click(tt, "Clean: Homebrew downloads and old versions")
 	f.click(tt, "Run cleanup")

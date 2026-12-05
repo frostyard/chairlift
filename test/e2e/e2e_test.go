@@ -150,12 +150,15 @@ func TestApplicationStartsInDryRun(t *testing.T) {
 				continue
 			}
 			if time.Since(readyAt) >= stabilityWindow {
-				classProblem := windowClassProblem(xwininfo, output.String(), mainWindowClass)
+				instances, classProblem := windowClassProblem(xwininfo, output.String(), mainWindowClass)
 				stopProcessGroup(t, cmd, done)
 				logLinesWith(t, output.String(), "problems: ")
 				if classProblem != "" {
 					t.Error(classProblem)
+					return
 				}
+				// A passed run names the app ID it found, not only the test.
+				t.Logf("e2e: main window WM_CLASS %q is present; every window instance: %q", mainWindowClass, instances)
 				return
 			}
 		case <-timer.C:
@@ -315,6 +318,7 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 	defer timer.Stop()
 	var readyAt time.Time
 	var classProblem string
+	var firstRunInstances []string
 
 	for ready := false; !ready; {
 		select {
@@ -329,7 +333,8 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 				continue
 			}
 			if time.Since(readyAt) >= stabilityWindow {
-				classProblem = windowClassProblem(xwininfo, output.String(), firstRunWindowClass)
+				instances, problem := windowClassProblem(xwininfo, output.String(), firstRunWindowClass)
+				classProblem, firstRunInstances = problem, instances
 				stopProcessGroup(t, cmd, done)
 				ready = true
 			}
@@ -343,6 +348,8 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 	if classProblem != "" {
 		t.Error(classProblem)
 	}
+	// A passed run names the second app ID it found, not only the test.
+	t.Logf("e2e: first-run window WM_CLASS %q is present; every window instance: %q", firstRunWindowClass, firstRunInstances)
 
 	for _, marker := range []string{
 		filepath.Join(configHome, "chairlift", "first-run.done"),
@@ -354,6 +361,19 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 			t.Errorf("dry-run first run left marker %s: %v", marker, err)
 		}
 	}
+
+	// The marker directory is untouched too: a dry run must not create the
+	// 0700 <config home>/chairlift directory that MarkDone makes, and must not
+	// write into a home-relative config home when XDG_CONFIG_HOME is set.
+	for _, dir := range []string{
+		filepath.Join(configHome, "chairlift"),
+		filepath.Join(home, ".config", "chairlift"),
+	} {
+		if info, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("dry-run first run created the marker directory %s: %v (info %v)", dir, err, info)
+		}
+	}
+	t.Logf("e2e: untouched first-run marker locations: %q, %q", filepath.Join(configHome, "chairlift"), filepath.Join(home, ".config", "chairlift"))
 }
 
 func TestFirstRunGateHelp(t *testing.T) {
@@ -684,26 +704,28 @@ func windowInstances(tree string) []string {
 }
 
 // windowClassProblem asks the X server the app runs on for its windows and
-// says what is wrong unless one has the WM_CLASS instance want, or returns
-// "". GDK's client leader window keeps the name GLib had when GTK opened
-// the display, so only one window must have it. It reports instead of
-// failing, so the caller stops the app first.
-func windowClassProblem(xwininfo, output, want string) string {
+// returns every WM_CLASS instance it read plus what is wrong unless one has
+// want, or "". The instances come back either way, so a passing run can
+// report the app ID it found instead of only the assertion. GDK's client
+// leader window keeps the name GLib had when GTK opened the display, so only
+// one window must have it. It reports instead of failing, so the caller stops
+// the app first.
+func windowClassProblem(xwininfo, output, want string) ([]string, string) {
 	display, xauthority, ok := xDisplay(output)
 	if !ok {
-		return fmt.Sprintf("the shell under xvfb-run printed no %q line\noutput:\n%s", xDisplayMarker, output)
+		return nil, fmt.Sprintf("the shell under xvfb-run printed no %q line\noutput:\n%s", xDisplayMarker, output)
 	}
 	cmd := exec.Command(xwininfo, "-root", "-tree")
 	cmd.Env = append(os.Environ(), "DISPLAY="+display, "XAUTHORITY="+xauthority)
 	tree, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Sprintf("xwininfo -root -tree on %s failed: %v\n%s", display, err, tree)
+		return nil, fmt.Sprintf("xwininfo -root -tree on %s failed: %v\n%s", display, err, tree)
 	}
 	instances := windowInstances(string(tree))
 	if !slices.Contains(instances, want) {
-		return fmt.Sprintf("no window has the WM_CLASS instance %q, so the desktop shows a generic icon for it; window instances: %q", want, instances)
+		return instances, fmt.Sprintf("no window has the WM_CLASS instance %q, so the desktop shows a generic icon for it; window instances: %q", want, instances)
 	}
-	return ""
+	return instances, ""
 }
 
 func TestWindowInstancesReadsXwininfoTree(t *testing.T) {
