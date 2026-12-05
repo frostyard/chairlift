@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-04",
+  "scope": "repository-wide correction records",
+  "correction": "Belief: a test-only fix is exempt from the .memory/corrections record after a blocking review point, as the first brief stated. Reality: .memory/README.md requires 1 record for each blocking review point in the change that fixes it, whatever the scope, so a test-only change that fixes a blocker still needs its own record.",
+  "evidence": "frostyard/chairlift#338; retained test head 2357d5ebbe433695563e614bc6cabc832f098c7c; .memory/README.md:59; scripts/check-corrections.mjs",
+  "promoted_to": ".memory/README.md"
+}
