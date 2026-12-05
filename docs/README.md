@@ -127,6 +127,11 @@ are listed in [org-adrs.md](org-adrs.md).
   durable test, configuration-code and documentation rules learned from past
   defects and reviews (formerly the lesson files in `docs/agents/skills/`);
   code comments link its anchors
+- [design/mygo-parity-baseline.md](design/mygo-parity-baseline.md) — the
+  MyGo behavior the Wails port must preserve: both window IDs, the six pages
+  and their visibility, the first-run steps, marker and dry-run rules, the
+  default close outcomes, both package shapes and the PolicyKit boundaries,
+  plus the fixture commands that replay them and what issue #289 leaves open
 
 ### Specs
 
