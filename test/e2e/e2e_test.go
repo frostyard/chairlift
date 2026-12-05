@@ -358,9 +358,15 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 		filepath.Join(home, ".config", "chairlift", "first-run.done"),
 		filepath.Join(home, ".config", "snow-first-setup.done"),
 	} {
-		if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		info, err := os.Stat(marker)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+		case err != nil:
 			markersUntouched = false
-			t.Errorf("dry-run first run left marker %s: %v", marker, err)
+			t.Errorf("dry-run first run marker %s could not be checked: %v", marker, err)
+		default:
+			markersUntouched = false
+			t.Errorf("dry-run first run left marker %s (mode %v)", marker, info.Mode())
 		}
 	}
 
@@ -371,9 +377,15 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 		filepath.Join(configHome, "chairlift"),
 		filepath.Join(home, ".config", "chairlift"),
 	} {
-		if info, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		info, err := os.Stat(dir)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+		case err != nil:
 			markersUntouched = false
-			t.Errorf("dry-run first run created the marker directory %s: %v (mode %v)", dir, err, info.Mode())
+			t.Errorf("dry-run first run marker directory %s could not be checked: %v", dir, err)
+		default:
+			markersUntouched = false
+			t.Errorf("dry-run first run created the marker directory %s (mode %v)", dir, info.Mode())
 		}
 	}
 	if markersUntouched {
