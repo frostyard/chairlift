@@ -38,9 +38,11 @@ cmd/chairlift-updex-helper ─────► privileged updex writes under Poli
 | First-run wizard | `chairlift --first-run`, started by the gate | `org.frostyard.ChairLift.FirstRun` | 760×680, minimum 640×560 |
 
 Both IDs come from `internal/app/app.go` (`AppID`, `FirstRunAppID`, `Options.ID`).
-`Options.ID` adds `--first-run` to `os.Args` before the toolkit exists and
-registers it as an application option, so a running command center cannot
-swallow the wizard. `frostui.SetAppID` sets the Wayland app ID and the GLib
+`cmd/chairlift/main.go` passes `os.Args[1:]` to `app.ParseArgs`, which records
+`--first-run`; `Options.ID()` then returns the constant for that mode, and
+`App.Run` calls `frostui.SetAppID(o.ID(), "ChairLift")` and
+`mygo.App.SetName(o.ID())` before the single-instance lock and before any
+window exists. `frostui.SetAppID` sets the Wayland app ID and the GLib
 program name together, and GDK derives the X11 `WM_CLASS` from the program
 name — that is why the E2E test reads `WM_CLASS` instead of a window title.
 
@@ -79,20 +81,32 @@ draws what it decides.
 
 | Order | Step | Shows when | Back / Next |
 | --- | --- | --- | --- |
-| 1 | Welcome | always | Next yes, Back no |
+| 1 | Welcome | always | Next (Start) yes, Back no |
 | 2 | Connectivity | always | Next waits for the check result; Back yes |
 | 3 | Style | always | Back yes; the scheme writer is serial, latest choice wins |
 | 4 | Reporting | `problems_reporting_group` enabled **and** the system problem file exists (`firstrun.ReportingAvailable`) | Back/Next yes |
 | 5 | Apps | the app list loaded, `first_run_apps_group` enabled, **and** the connectivity check said online | Back/Next yes; offline omits the step |
-| 6 | Progress | always | Next and Back no until every action ended |
+| 6 | Progress | always | Back is refused before and after completion; Next only after every action, the scheme drain and the marker decision ended |
 | 7 | Done | always | Next no, Back no; Exit quits |
 
 Connectivity is status only, not a gate: `firstrun.Connectivity` is checking,
-online or offline, and an offline user can finish. The Welcome step greets the
-user by name and offers the accessibility and Wi-Fi settings buttons only when
-`gnome-control-center` is on `PATH`; the privacy link opens
-`reporting.PrivacyURL`. Start and Exit are the only wizard actions — there is no
-Cancel.
+online or offline, and an offline user can finish. Each step draws its own
+controls (`internal/window/firstrun_view.go`, `firstrun_reporting.go`):
+
+- Welcome: Start, and Accessibility only when GNOME Settings is available
+  (`firstrun.SettingsAvailable`).
+- Connectivity: while checking or online, no buttons; offline, Check Again and
+  Wi-Fi Settings, the latter only when GNOME Settings is available.
+- Style: two colour-scheme tiles; a choice is written serially, latest wins.
+- Reporting: one consent switch and the privacy link (`reporting.PrivacyURL`).
+- Apps: one category switch per section and one switch per app while its
+  category is on.
+- Progress: the action rows with their state, no navigation.
+- Done: Exit, plus a collapsible error log when an action or the completion
+  failed, and focus goes to Exit.
+
+The footer below the steps draws Back only while `Flow.CanBack` allows it and
+Next otherwise. There is no Cancel action anywhere in the wizard.
 
 Progress fixes its order on one worker goroutine (ADR-0014 decision 4): the
 Flathub remote add (`flatpak remote-add --user --if-not-exists flathub …`), one
@@ -140,8 +154,13 @@ Command center (`internal/window/main.go` `Main.CanClose`, wired in
 | --- | --- | --- |
 | Idle (no job) | allowed | — |
 | Queued job(s) only, nothing running | allowed | — |
-| A stoppable job running | allowed; `CancelAll` semantics end it | — |
+| A stoppable job running | allowed; the guard itself does not call `CancelAll` | — |
 | A job with `Unstoppable: true` running | **vetoed**, no default deadline | one info toast: `ChairLift cannot close yet: <job title> must finish first.` (toast ID `close-refused`, replaced not stacked) |
+
+The veto is only a veto, and it is not cancellation: `attachMain` answers the
+close event and moves no queue state, so a permitted close and an explicit
+Stop (`CancelAll`, which drops queued jobs and lets an unstoppable one finish)
+are separate decisions.
 
 Only the *running* job decides: the frostui queue's `Current()` is read, so an
 unstoppable job still waiting in the queue does not veto a close
@@ -155,9 +174,14 @@ First-run wizard (`internal/firstrun/flow.go` `Flow.CanClose`, wired in
 | State | Close | Effect |
 | --- | --- | --- |
 | Before Progress (Welcome…Apps) | allowed | no marker is written, so the gate runs the first run again at the next login |
-| During Progress, before every action ended | **vetoed** | the Flatpak actions, scheme drain and marker write finish |
-| Progress finished, Done shown, completion recorded | allowed | the marker exists, so the gate skips the next login |
+| During Progress, until the actions, the scheme drain and the marker decision ended | **vetoed** | all three finish before the window may close |
+| Progress ended, Done shown | allowed | the completion decision is made |
 | Completion failed | allowed | Done shows the warning and error log; the next login follows `GateStateAt` |
+
+Only when the relevant markers are absent does an early close keep the first
+run eligible for the next login. If a marker already exists — including one a
+partly failed completion wrote — the gate skips the next login, and a dry run
+never writes a marker, so it never changes that eligibility.
 
 ### Packages, desktop entries and the privilege boundary
 
@@ -215,8 +239,11 @@ PolicyKit boundaries. Every root mutation goes through pkexec at a fixed path
 Firmware installs ship no policy and no helper: they run the unprivileged
 `fwupdmgr update --no-reboot-check` and fwupd's own PolicyKit actions authorize
 the daemon (ADR-0012). The first run is user-level only: no pkexec, no sudo, no
-PolicyKit change. Both GUI windows need a running PolicyKit authentication agent
-in the desktop session.
+PolicyKit change. Of the two windows, only the command center has actions that
+go through PolicyKit — bootc and sysupdate staging (`pkexec` on the image
+scripts), the updex helper, and `sudo: true` maintenance scripts — plus fwupd's
+own authorization for firmware, so only those need a running authentication
+agent in the desktop session.
 
 ### What #289 covers and what stays open
 
@@ -232,10 +259,10 @@ v0.8.1):
   installed `frostyard-chairlift` 0.17.1 config.
 - Seven runs: X11 default, `MYGO_GPU=1`, no GLX (`-extension GLX`), no GLX
   forced, `GDK_GL=disable`, `GDK_GL=disable` forced, and one `--first-run
-  --dry-run` with no GLX. Each drew a non-blank frame (6744–7176 distinct
-  colors), and the command-center window carried
+  --dry-run` with no GLX. The six command-center runs each drew a non-blank
+  frame (6744–7176 distinct colors) and the window carried
   `WM_CLASS ("org.frostyard.ChairLift" "Org.frostyard.ChairLift")` at
-  1360×880. The first-run run showed the Welcome step (1687 colors) but did
+  1360×880. The first-run run drew the Welcome step (1687 colors) but did
   **not** read its `WM_CLASS` and did **not** check the process after the
   frame.
 - Scope taken by that comment: start and first frame only. It navigated no
@@ -248,9 +275,10 @@ Outstanding on #289 and still open:
 - The Orca pass over Overview, Updates and a confirmation dialog (MyGo bridges
   its own widgets to ATK; libadwaita was native before).
 - A KDE Plasma (Sundog) start.
-- The Homebrew-cask, rpm and apk host-library note (M9), and the release-note
-  edits for `v0.16.0`/the next release: the drafts are written but no release
-  body was changed and no checklist box was ticked.
+- The Homebrew-cask, rpm and apk host-library note (M9) and the release-note
+  edits for `v0.16.0` or the next release. The issue still tracks both: as its
+  2026-11-17 report says, the drafts exist and no checklist box was ticked at
+  that time.
 - Real-GPU GL, a real window manager, and a Wayland session.
 
 None of the checks on this page replace those: a passing E2E run is Xvfb with
@@ -275,10 +303,13 @@ libepoxy, Mesa (llvmpipe under Xvfb), `dbus-run-session`, `xvfb-run` and
 | Command | What it proves |
 | --- | --- |
 | `make build` | Builds `build/chairlift`, `build/chairlift-updex-helper` and `build/chairlift-first-run` pure-Go, with the production MyGo flags |
-| `CHAIRLIFT_E2E_BUILD_DIR=$PWD/build go test -v ./test/e2e -run '^TestApplicationStartsInDryRun$'` | Dry-run startup of the command center: the four readiness markers, one second of stability, and a window whose `WM_CLASS` instance is `org.frostyard.ChairLift`; the pass line names every window instance it read |
-| `CHAIRLIFT_E2E_BUILD_DIR=$PWD/build go test -v ./test/e2e -run '^TestFirstRunStartsInDryRun$'` | First-run dry-run startup: `first-run: window presented`, a window whose `WM_CLASS` instance is `org.frostyard.ChairLift.FirstRun`, and no marker file **and no marker directory** under either the given config home or `$HOME/.config`; the pass line names both untouched locations |
-| `go test -v ./internal/window -run '^TestFirstRunDryRunWritesNoMarkers$'` | The wizard's own completion: a dry run writes no marker and does not create the config home; logs `[DRY-RUN] would write first-run markers: …` |
-| `go test -v ./internal/views -run '^TestMaintenanceAsksBeforeRunning$'` | A cancelled confirmation with the fake backend: Cancel leaves no dialog, queues no job and dispatches no backend command; the pass line prints `jobs busy = false, backend commands ran = 0` |
+| `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestApplicationStartsInDryRun$'` | Dry-run startup of the command center: the four readiness markers, one second of stability, and a window whose `WM_CLASS` instance is `org.frostyard.ChairLift`; the pass line names every window instance it read |
+| `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestFirstRunStartsInDryRun$'` | First-run dry-run startup: `first-run: window presented`, a window whose `WM_CLASS` instance is `org.frostyard.ChairLift.FirstRun`, and no marker file **and no marker directory** under either the given config home or `$HOME/.config`; the pass lines name the instance and both untouched locations, and print only once their checks passed |
+| `go test -v -count=1 ./internal/window -run '^TestFirstRunDryRunWritesNoMarkers$'` | The wizard's own completion: a dry run writes no marker and does not create the config home; logs `[DRY-RUN] would write first-run markers: …` |
+| `go test -v -count=1 ./internal/views -run '^TestMaintenanceAsksBeforeRunning$'` | A cancelled confirmation with the fake backend: Cancel leaves no dialog, queues no job and dispatches no backend command; the pass line prints `jobs busy = false, backend commands ran = 0` |
+
+`-count=1` is required for the replay: the default test cache would otherwise
+report a cached startup result instead of starting the windows.
 
 Both windows run under a private D-Bus session and a private Xvfb display with
 sanitized environment (`LANG=C`, `LC_ALL=C`, `NO_AT_BRIDGE=1`, `GTK_A11Y=none`,
@@ -299,6 +330,23 @@ Reading the evidence:
   and nothing about a real dialog's pixels or focus.
 - A skipped E2E test (`CHAIRLIFT_E2E_BUILD_DIR` unset) is not a pass. Set the
   variable, as the commands above do.
+
+#### Recorded fixture run
+
+Behavior baseline: commit `d552f77335316b5334d00138900b2806b174f323`. The
+replay below ran on the checked-out tree of the commit that added this
+document, which changes no production code.
+
+| Field | Value |
+| --- | --- |
+| Commit | `d552f77` behavior, replayed from the documentation commit |
+| Build | source build, `make build` (production MyGo flags, `CGO_ENABLED=0`) |
+| Architecture | linux/amd64 |
+| Compositor / session | none: private Xvfb display and private D-Bus session inside the test, no window manager, no Wayland |
+| Renderer | **not observed** — the E2E prints only its readiness and Problems markers and does not capture the drawing-path line, so no renderer is claimed and none is inferred from the host's Mesa packages |
+| Actions | `--dry-run` command-center startup; `--first-run --dry-run` startup; cancelled-confirmation fixture |
+| Result | both windows presented with their own `WM_CLASS`, no marker file or directory written, cancel queued no job and ran no backend command |
+| Evidence | the verbatim focused E2E and unit-test output of the replay, kept with the ticket's working files |
 
 ## References
 

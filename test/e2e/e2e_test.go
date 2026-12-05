@@ -347,10 +347,12 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 	}
 	if classProblem != "" {
 		t.Error(classProblem)
+	} else {
+		// A passed run names the second app ID it found, not only the test.
+		t.Logf("e2e: first-run window WM_CLASS %q is present; every window instance: %q", firstRunWindowClass, firstRunInstances)
 	}
-	// A passed run names the second app ID it found, not only the test.
-	t.Logf("e2e: first-run window WM_CLASS %q is present; every window instance: %q", firstRunWindowClass, firstRunInstances)
 
+	markersUntouched := true
 	for _, marker := range []string{
 		filepath.Join(configHome, "chairlift", "first-run.done"),
 		filepath.Join(configHome, "snow-first-setup.done"),
@@ -358,6 +360,7 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 		filepath.Join(home, ".config", "snow-first-setup.done"),
 	} {
 		if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+			markersUntouched = false
 			t.Errorf("dry-run first run left marker %s: %v", marker, err)
 		}
 	}
@@ -370,10 +373,13 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 		filepath.Join(home, ".config", "chairlift"),
 	} {
 		if info, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+			markersUntouched = false
 			t.Errorf("dry-run first run created the marker directory %s: %v (info %v)", dir, err, info)
 		}
 	}
-	t.Logf("e2e: untouched first-run marker locations: %q, %q", filepath.Join(configHome, "chairlift"), filepath.Join(home, ".config", "chairlift"))
+	if markersUntouched {
+		t.Logf("e2e: untouched first-run marker locations: %q, %q", filepath.Join(configHome, "chairlift"), filepath.Join(home, ".config", "chairlift"))
+	}
 }
 
 func TestFirstRunGateHelp(t *testing.T) {
