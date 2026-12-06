@@ -309,7 +309,8 @@ tests override only the values they list (`LANG`, `LC_ALL`, `NO_AT_BRIDGE`,
 `CHAIRLIFT_PROBLEMS_FIXTURES`), so inherited values such as `XDG_RUNTIME_DIR`
 pass through and config follows the application's search: `/etc/chairlift`,
 then `/usr/share/chairlift`, then the relative `config.yml` beside the
-executable and then beside the working directory (the repository root here).
+executable and then in the working directory (the repository root here), as
+`internal/config/paths.go` resolves a relative candidate.
 Here neither system path nor the executable directory had a config file, so both
 startup runs used the checked-in config.yml in their working directory.
 
@@ -320,11 +321,19 @@ Reading the evidence:
   IDs and that startup alone writes nothing, and nothing about completion.
 - The completion marker gate is `TestFirstRunDryRunWritesNoMarkers` in
   `internal/window`, which walks to Done; its pass line names the absent config
-  home. Making `DecideCompletion` ignore `dryRun`
+  home. An additional guard is `TestFirstRunGateMarkersSkipTheFirstRun` in
+  `test/e2e`: its subtest `mark-done dry run writes nothing` runs the built
+  `chairlift-first-run --mark-done --dry-run` against a temporary home and
+  fails when a marker appears there. Making `DecideCompletion` ignore `dryRun`
   (`internal/firstrun/completion.go`) leaves the startup E2Es green but fails
-  that completion fixture and, in `internal/firstrun`, `TestDecideCompletion`,
-  `TestCompleteDryRunWritesNothing`, `TestCompleteAtReportsMissingConfigHome`
-  and `TestGate`: those unit guards and the fixture prove the gate.
+  that completion fixture, that subtest — the mutation exposed an unexpected
+  marker write in a scratch-only run — and, in `internal/firstrun`,
+  `TestDecideCompletion`, `TestCompleteDryRunWritesNothing`,
+  `TestCompleteAtReportsMissingConfigHome` and `TestGate`: those unit guards
+  and the fixtures prove the gate. The three are distinct: the Welcome-only
+  startup stops before Progress and never reaches the gate, the
+  `internal/window` fixture drives the in-process wizard to Done, and the
+  `test/e2e` subtest runs the standalone gate binary.
 - The cancelled confirmation is a **fixture** result from
   `internal/views/maintenance_test.go` with its fake backend, not a click in a
   live window: it proves no queue entry and no dispatch, not pixels or focus. A
