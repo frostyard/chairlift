@@ -298,6 +298,7 @@ libepoxy, Mesa (llvmpipe under Xvfb), `dbus-run-session`, `xvfb-run` and
 | `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestApplicationStartsInDryRun$'` | Dry-run startup of the command center: the four readiness markers, one second of stability, and a window whose `WM_CLASS` instance is `org.frostyard.ChairLift`; the pass line names every window instance it read |
 | `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestFirstRunStartsInDryRun$'` | First-run dry-run **Welcome-only startup**: `first-run: window presented`, a window whose `WM_CLASS` instance is `org.frostyard.ChairLift.FirstRun`, and — at that moment, before Progress — no marker file and no marker directory under either the given config home or `$HOME/.config`; the pass lines say `startup` and name the instance and both untouched locations. It stops at Welcome, so it does not exercise the completion marker gate |
 | `go test -v -count=1 ./internal/window -run '^TestFirstRunDryRunWritesNoMarkers$'` | **The completion marker gate**: the fixture walks to Done in dry-run; it writes no marker, creates no config home, logs `[DRY-RUN] would write first-run markers: …`, and its pass line names the absent config home |
+| `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestFirstRunGateMarkersSkipTheFirstRun$/^mark-done_dry_run_writes_nothing$'` | **The standalone gate binary's dry-run marker guard**: `chairlift-first-run --mark-done --dry-run` against a temporary home (as `nobody` when the test runs as root) exits 0, logs `[DRY-RUN] would write first-run markers: …`, and leaves neither marker behind; it needs `make build`'s `build/chairlift-first-run` |
 | `go test -v -count=1 ./internal/views -run '^TestMaintenanceAsksBeforeRunning$'` | A cancelled confirmation with the fake backend: Cancel leaves no dialog, queues no job and dispatches no backend command; the pass line prints `jobs busy = false, backend commands ran = 0` |
 
 `-count=1` is required: the default test cache would report a cached startup
@@ -323,17 +324,21 @@ Reading the evidence:
   `internal/window`, which walks to Done; its pass line names the absent config
   home. An additional guard is `TestFirstRunGateMarkersSkipTheFirstRun` in
   `test/e2e`: its subtest `mark-done dry run writes nothing` runs the built
-  `chairlift-first-run --mark-done --dry-run` against a temporary home and
-  fails when a marker appears there. Making `DecideCompletion` ignore `dryRun`
-  (`internal/firstrun/completion.go`) leaves the startup E2Es green but fails
-  that completion fixture, that subtest — the mutation exposed an unexpected
-  marker write in a scratch-only run — and, in `internal/firstrun`,
-  `TestDecideCompletion`, `TestCompleteDryRunWritesNothing`,
-  `TestCompleteAtReportsMissingConfigHome` and `TestGate`: those unit guards
-  and the fixtures prove the gate. The three are distinct: the Welcome-only
-  startup stops before Progress and never reaches the gate, the
-  `internal/window` fixture drives the in-process wizard to Done, and the
-  `test/e2e` subtest runs the standalone gate binary.
+  `chairlift-first-run --mark-done --dry-run` against a temporary home,
+  requires exit 0 and the `[DRY-RUN] would write first-run markers:` log line
+  first, and only then fails when either marker appears there. In a
+  scratch-only run that deliberately made `DecideCompletion` ignore `dryRun`
+  (`internal/firstrun/completion.go`), that subtest first failed on the
+  missing `[DRY-RUN] would write first-run markers:` line — the program
+  logged `first-run: markers written:` instead — and the marker-absence
+  checks follow that log check, so they did not cause that first failure. The
+  same mutation leaves the startup E2Es green but fails that completion
+  fixture and, in `internal/firstrun`, `TestDecideCompletion`,
+  `TestCompleteDryRunWritesNothing`, `TestCompleteAtReportsMissingConfigHome`
+  and `TestGate`: those unit guards and the fixtures prove the gate. The
+  three are distinct: the Welcome-only startup stops before Progress and
+  never reaches the gate, the `internal/window` fixture drives the in-process
+  wizard to Done, and the `test/e2e` subtest runs the standalone gate binary.
 - The cancelled confirmation is a **fixture** result from
   `internal/views/maintenance_test.go` with its fake backend, not a click in a
   live window: it proves no queue entry and no dispatch, not pixels or focus. A
