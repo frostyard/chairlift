@@ -135,6 +135,15 @@ control is hand-written Go, YAML, and data assets.
   `$(svu next)` with an annotated tag and pushes it to `origin`. [svu](https://github.com/caarlos0/svu) derives the next version
   from the commit messages since the last tag (Conventional Commits). `v0: true`
   keeps the major version at 0.
+- **A suite pin bump inside a plan.** A plan step that moves the FrostUI
+  pin while a port is under way depends on every step that introduced or
+  uses the old pin, so no branch on the old pin is in flight. It updates
+  `go.mod`, `go.sum`, `package.json` and the pnpm lockfile in one change
+  on current `main`. A suite tag is a full release, so the step replays
+  the landed acceptance checks that exercise the suite (page policy,
+  jobs, close and quit, signals, the shell) on the new pin, not only CI
+  and the fixture that motivated it
+  (`.memory/corrections/2026-12-08-pr-354-pin-bump-waits-for-its-users.json`).
 - **Who tags.** Brian. Agents never run `make bump`, create or push a tag, or
   cut a release.
 - **What a tag does.** A tag push runs `.github/workflows/release.yml`:

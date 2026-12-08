@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "docs/plans/0001-wails-port.md P4-S0, FrostUI suite pin bumps during the Wails port",
+  "correction": "Belief: a step that moves the FrostUI pin to the release with the Wizard fix needs only P1-S2's receipt and the Wizard composition check. Reality: depending only on P1-S2 let the bump start before P2-S1 introduced the web manifest and both pins, or race Phase 2 and 3 branches still on v0.12.0. A suite tag is a full release, so green CI and the Wizard fixture do not establish the landed page-policy, jobs, close, quit and command-center behaviors. The step now depends on every Phase 2 and 3 leaf, updates go.mod, go.sum, package.json and the pnpm lockfile in one change on current main, and replays those landed checks on the new pin.",
+  "evidence": "Owner review of frostyard/chairlift#354 at dc6bc6cf6b468250c1ec9f6ab5695f53141c8478: Not ready, 1 blocker at docs/plans/0001-wails-port.md:57 (P4-S0 depended only on P1-S2).",
+  "promoted_to": "AGENTS.md"
+}
