@@ -278,9 +278,20 @@ func (b *Brew) notify(dryRun bool, message string) {
 // brewCanceled reports whether a job ended because the queue was canceled.
 func brewCanceled(err error) bool { return errors.Is(err, context.Canceled) }
 
-// enqueue queues one Homebrew job.
+// enqueue queues one Homebrew job. The backend runs brew from its own
+// context with the 30-minute mutation timeout and never sees the job's, so
+// a stop could not end the command: every Homebrew job is Unstoppable. The
+// window stays open while it runs, and Stop drops only the jobs queued
+// after it, which end with context.Canceled (brewCanceled).
 func (b *Brew) enqueue(key, title string, run func() error, done func(err error)) {
-	b.env.Run(brewJobSource, key, title, func(context.Context, *frostui.Progress) error { return run() }, done)
+	b.env.Jobs.Enqueue(&frostui.Job{
+		Source:      brewJobSource,
+		Key:         key,
+		Title:       title,
+		Unstoppable: true,
+		Run:         func(context.Context, *frostui.Progress) error { return run() },
+		Done:        done,
+	})
 }
 
 // pending reports whether a Homebrew job of key waits or runs.

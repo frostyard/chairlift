@@ -145,8 +145,8 @@ Command center (`internal/window/main.go` `Main.CanClose`, wired in
 | --- | --- | --- |
 | Idle (no job) | allowed | — |
 | Queued job(s) only, nothing running | allowed | — |
-| A stoppable job running | allowed; the guard itself does not call `CancelAll` | — |
-| A job with `Unstoppable: true` running | **vetoed**, no default deadline | one info toast: `ChairLift cannot close yet: <job title> must finish first.` (toast ID `close-refused`, replaced not stacked) |
+| A stoppable job (today only an unprivileged maintenance script) running | allowed; the guard itself does not call `CancelAll` | — |
+| A job with `Unstoppable: true` running | **vetoed**; no deadline for pkexec, firmware and updex, the backends' 30-minute timeout for Homebrew and Flatpak | one info toast: `ChairLift cannot close yet: <job title> must finish first.` (toast ID `close-refused`, replaced not stacked) |
 
 The veto is not cancellation: `attachMain` answers the close event and moves no
 queue state, so a permitted close and an explicit Stop (`CancelAll`, which drops
@@ -155,8 +155,21 @@ queued jobs and lets an unstoppable one finish) are separate decisions.
 Only the *running* job decides: the frostui queue's `Current()` is read, so an
 unstoppable job still waiting in the queue does not veto a close
 (`TestCloseAllowedWithoutARunningUnstoppableJob`). `Unstoppable` marks work a
-cancel cannot stop: bootc/sysupdate staging, firmware, updex helper changes, and
-`sudo: true` maintenance scripts.
+cancel cannot stop: bootc/sysupdate staging, firmware, updex helper changes,
+`sudo: true` maintenance scripts, and every Homebrew and Flatpak mutation
+(install, uninstall, upgrade, update, pin, unpin, trust, bundle install,
+Brewfile export, metadata update, and the Maintenance page's Homebrew and
+Flatpak cleanups). Only an unprivileged maintenance script stays stoppable.
+
+The Homebrew and Flatpak rows changed after this baseline was captured. At
+the base commit those jobs were stoppable in name only: their backends run
+the command from their own context, so Stop claimed to cancel a running
+brew or flatpak change it could not reach, and the window could close over
+it. They are now `Unstoppable`, so the window stays open and Stop drops only
+the jobs queued after them; their running result still applies
+(`internal/views/unstoppable_jobs_test.go`). Unlike the pkexec and firmware
+jobs, they keep the backends' 30-minute mutation timeout. The port preserves
+this behavior, not the base commit's.
 
 First-run wizard (`internal/firstrun/flow.go` `Flow.CanClose`, wired in
 `internal/app/app.go` `openFirstRun`):

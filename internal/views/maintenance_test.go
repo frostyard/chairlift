@@ -819,7 +819,10 @@ func TestPrivilegedJobsCannotBeStopped(t *testing.T) {
 	}{
 		{cleanup{Key: "script:0", Kind: cleanupByScript, script: "/usr/libexec/bls-gc", sudo: true}, true},
 		{cleanup{Key: "script:1", Kind: cleanupByScript, script: "/usr/bin/tidy"}, false},
-		{cleanup{Key: "brew", Kind: cleanupByBrew}, false},
+		// The tool cleanups run from the backends' own contexts, which a
+		// stop never reaches.
+		{cleanup{Key: "brew", Kind: cleanupByBrew}, true},
+		{cleanup{Key: "flatpak", Kind: cleanupByFlatpak}, true},
 	} {
 		if got := m.job(tc.cl).Unstoppable; got != tc.want {
 			t.Errorf("%s: Unstoppable = %v, want %v", tc.cl.Key, got, tc.want)

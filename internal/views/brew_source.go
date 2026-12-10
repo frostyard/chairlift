@@ -227,12 +227,15 @@ func (b *Brew) upgradeJob(name, from string) *frostui.Job {
 	}
 	a.running = "Upgrading…"
 	upgrade := b.be.upgrade
+	// brew runs from the backend's own context: the job is Unstoppable
+	// (see enqueue).
 	return &frostui.Job{
-		Source: brewJobSource,
-		Key:    name,
-		Title:  "Upgrading " + name,
-		Run:    func(context.Context, *frostui.Progress) error { return upgrade(name) },
-		Done:   func(err error) { b.finishUpgrade(name, from, a, err) },
+		Source:      brewJobSource,
+		Key:         name,
+		Title:       "Upgrading " + name,
+		Unstoppable: true,
+		Run:         func(context.Context, *frostui.Progress) error { return upgrade(name) },
+		Done:        func(err error) { b.finishUpgrade(name, from, a, err) },
 	}
 }
 

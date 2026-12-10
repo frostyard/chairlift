@@ -19,7 +19,6 @@
 package views
 
 import (
-	"context"
 	"fmt"
 	"log"
 	"time"
@@ -125,12 +124,21 @@ func Go[T any](e *Env, work func() T, apply func(T)) {
 	}()
 }
 
-// Run queues one job: run works on a goroutine with the job's context and
-// progress, done applies the result on the UI thread.
-func (e *Env) Run(source, key, title string, run func(ctx context.Context, p *frostui.Progress) error, done func(err error)) *frostui.Job {
-	j := &frostui.Job{Source: source, Key: key, Title: title, Run: run, Done: done}
-	e.Jobs.Enqueue(j)
-	return j
+// RunningUnstoppable returns the job that runs now when a cancel cannot
+// stop it (frostui.Job.Unstoppable), nil otherwise: a stoppable job, or an
+// unstoppable one that only waits in the queue, holds nothing. The window
+// refuses to close while it is not nil (window.Main.CanClose). Every job
+// whose Run does not end with its context is Unstoppable: pkexec, firmware,
+// updex, and the Homebrew and Flatpak backends, which run their commands
+// from their own contexts. It runs on the UI thread.
+func (e *Env) RunningUnstoppable() *frostui.Job {
+	if e.Jobs == nil {
+		return nil
+	}
+	if job := e.Jobs.Current(); job != nil && job.Unstoppable {
+		return job
+	}
+	return nil
 }
 
 // Record adds an entry to the activity log, unless in dry run: a dry run
