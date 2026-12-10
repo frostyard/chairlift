@@ -30,7 +30,13 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   the installed golangci-lint is the `mise.toml` pin.
 - `mise install` — provisions the pinned golangci-lint and Node (`mise.toml`,
   checksums in `mise.lock`; core ADR-0043). Go comes from go.mod's `go` line,
-  the only Go pin. Bump a tool in `mise.toml` and `mise.lock` only.
+  the only Go pin. Bump a tool in `mise.toml` and `mise.lock` only. CI's
+  setup-go reads go.mod and the mise steps install only golangci-lint and
+  Node, so after a Go bump run `mise lock`:
+  `internal/installcheck.TestMiseLockGoMatchesGoMod` (in `make verify`) fails
+  when `mise.lock`'s Go version or any platform's artifact URL is not go.mod's
+  version, and `TestMiseLockKeepsOtherPins` checks the Node and golangci-lint
+  entries against `mise.toml`.
 - `make verify` — the credential-free gate that leaves `git status` unchanged
   (core ADR-0044, [ADR-0016](docs/adr/0016-adopt-the-repository-baseline.md)):
   `go mod tidy -diff`, `go vet`, the gofmt check, the pinned lint, the
