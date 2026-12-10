@@ -328,10 +328,14 @@ func fpConfirmDetails(e AppEntry) []frostui.KeyValue {
 func (f *Flatpak) uninstallJob(e AppEntry) *frostui.Job {
 	key, appID, name, user := e.Key, e.ID, e.Name, e.Kind == AppFlatpakUser
 	uninstall := f.uninstall
+	// The backend runs flatpak from its own context with the 30-minute
+	// mutation timeout and never sees the job's, so a stop could not end
+	// it: the job is Unstoppable.
 	return &frostui.Job{
-		Source: string(SourceFlatpak),
-		Key:    key,
-		Title:  "Uninstalling " + name,
+		Source:      string(SourceFlatpak),
+		Key:         key,
+		Title:       "Uninstalling " + name,
+		Unstoppable: true,
 		Run: func(context.Context, *frostui.Progress) error {
 			return uninstall(appID, user)
 		},
@@ -543,10 +547,12 @@ func (f *Flatpak) updateJob(key string, u flatpak.UpdateInfo) *frostui.Job {
 	appID, user, to := u.ApplicationID, u.Installation == "user", u.NewVersion
 	name := fpName(u.Name, appID)
 	update := f.update
+	// Unstoppable for the same reason as uninstallJob.
 	return &frostui.Job{
-		Source: string(SourceFlatpak),
-		Key:    key,
-		Title:  "Updating " + name,
+		Source:      string(SourceFlatpak),
+		Key:         key,
+		Title:       "Updating " + name,
+		Unstoppable: true,
 		Run: func(context.Context, *frostui.Progress) error {
 			return update(appID, user)
 		},

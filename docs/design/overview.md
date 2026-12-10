@@ -312,7 +312,7 @@ call, console output wakes the window through `frostui.Waker` (at most every
 
 Every change a page starts — stage, enable, update, install, uninstall, pin,
 trust, bundle, export, flash, clean — is a `frostui.Job{Source, Key, Title,
-Run, Done}` on `Env.Jobs` (`Env.Run` builds and queues one). The queue runs
+Run, Done, Unstoppable}` on `Env.Jobs`. The queue runs
 one job at a time, in order: `Run` on a goroutine with a cancelable context
 and a `*frostui.Progress` (`Set` for the fraction and status line, `Log` for
 a console line under the job's source), then `Done` with the error on the UI
@@ -331,11 +331,25 @@ happened" (`stageResult.ran`, a nil `firmwareOutcome`, the features update's
 `Jobs.CancelAll`: it drops the queued jobs and cancels the running one,
 unless that job is `Unstoppable`.
 
-An `Unstoppable` job's work goes on whatever happens to ChairLift: the OS
-stage, the updex helper and a `sudo: true` maintenance script run as root
-through `pkexec`, and fwupd's daemon does a firmware flash. Such a job has no
-deadline, finishes first and keeps the queue busy until it ends. For the same
-reason the main window refuses to close while one runs. `attachMain`
+A job is `Unstoppable` when its `Run` does not end with its context, so a
+stop cannot end the work. The OS stage, the updex helper and a `sudo: true`
+maintenance script run as root through `pkexec`, and fwupd's daemon does a
+firmware flash: their work goes on whatever happens to ChairLift, and these
+jobs have no deadline. Every Homebrew job (install, uninstall, upgrade, pin,
+unpin, trust, bundle install, Brewfile export, metadata update, built by
+`Brew.enqueue` and `Brew.upgradeJob`), every Flatpak update and uninstall
+(`Flatpak.updateJob`, `Flatpak.uninstallJob`), and the Maintenance page's
+Homebrew and Flatpak cleanups are `Unstoppable` too: their backends
+(`internal/homebrew`, `internal/flatpak`) run the command from their own
+`context.Background()`, never the job's. Unlike the pkexec and firmware
+jobs, these keep the backends' 30-minute mutation timeout, which kills the
+command's whole process group. Only an unprivileged maintenance script
+honours the job's context (Stop kills its process group) and stays
+stoppable. An `Unstoppable` job finishes first and keeps the queue busy
+until it ends; its `Done` gets its real result even after a Stop, and the
+jobs Stop dropped behind it get `context.Canceled` (`brewCanceled`). For the
+same reason the main window refuses to close while one runs
+(`Env.RunningUnstoppable`). `attachMain`
 (`internal/app/app.go`, called by `openMain`) registers `OnClose` and calls
 `PreventDefault` while `Main.CanClose()` is false, and the next frame shows a
 toast naming the job (`ID: "close-refused"`, so closing again replaces it
@@ -1863,9 +1877,12 @@ and again after the MyGo port.
   [The console](#the-console-internalcmdlog)).
 - **A job that cannot stop:** Stop (the rail's job card, the palette) drops
   the queued jobs and cancels a stoppable running job, but an `Unstoppable`
-  job has no deadline and no way to be stopped. If one hangs, it holds the
-  queue, and with it the window's close, until it ends or ChairLift is killed
-  (a second SIGTERM exits).
+  job has no way to be stopped. A pkexec, firmware or updex job has no
+  deadline: if one hangs, it holds the queue, and with it the window's
+  close, until it ends or ChairLift is killed (a second SIGTERM exits). A
+  Homebrew or Flatpak job holds them for at most its backend's 30-minute
+  mutation timeout, which kills the command's process group; a long but
+  healthy brew or flatpak change keeps the window open that long.
 - **Homebrew inventory:** `Brew.RefreshApps` lists formulae and then casks,
   one after the other, under one generation.
 - **Large inventories:** no limit caps the size of an inventory, and every

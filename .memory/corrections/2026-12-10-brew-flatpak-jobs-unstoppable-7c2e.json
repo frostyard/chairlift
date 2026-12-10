@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-10",
+  "scope": "internal/views job queue (Homebrew and Flatpak jobs)",
+  "correction": "Belief: only pkexec, firmware and updex jobs ignore a stop, so every other job may stay stoppable and the window may close while it runs. Reality: the Homebrew and Flatpak backends run their commands from context.Background() with a 30-minute timeout and the views' Run funcs drop the job's context, so Stop could not end a running brew or flatpak change and the window could close over it. Every Homebrew and Flatpak mutation job, including the Maintenance cleanups, is now Unstoppable; only an unprivileged maintenance script honours its context.",
+  "evidence": "internal/homebrew/homebrew.go runBrewCommand and internal/flatpak/flatpak.go runFlatpakCommand use context.Background(); internal/views/unstoppable_jobs_test.go holds each job kind while it runs",
+  "promoted_to": "AGENTS.md"
+}

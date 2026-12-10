@@ -406,8 +406,13 @@ func (cl cleanup) paletteTitle() string {
 // did, and an activity entry after a live success.
 func (m *Maintenance) job(cl cleanup) *frostui.Job {
 	// A sudo: true script runs as root through pkexec: a stop could signal
-	// only pkexec, so the job finishes first (frostui.Job.Unstoppable).
-	j := &frostui.Job{Source: maintSource, Key: cl.Key, Unstoppable: cl.Kind == cleanupByScript && cl.sudo}
+	// only pkexec, so the job finishes first (frostui.Job.Unstoppable). The
+	// Homebrew and Flatpak cleanups run their tool from the backend's own
+	// context (with its 30-minute timeout), which a stop never reaches, so
+	// they are Unstoppable too. Only an unprivileged script honours the
+	// job's context and stays stoppable.
+	unstoppable := cl.Kind == cleanupByBrew || cl.Kind == cleanupByFlatpak || (cl.Kind == cleanupByScript && cl.sudo)
+	j := &frostui.Job{Source: maintSource, Key: cl.Key, Unstoppable: unstoppable}
 	switch cl.Kind {
 	case cleanupByBrew:
 		j.Title = "Cleaning up Homebrew"

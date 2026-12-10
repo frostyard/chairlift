@@ -79,8 +79,8 @@ func (m *Main) Navigate(page string) {
 // SIGTERM too, while it is false; a refusal shows a toast in the next frame.
 // It runs on the UI thread.
 func (m *Main) CanClose() bool {
-	job := m.Env.Jobs.Current()
-	if job == nil || !job.Unstoppable {
+	job := m.Env.RunningUnstoppable()
+	if job == nil {
 		return true
 	}
 	title := job.Title

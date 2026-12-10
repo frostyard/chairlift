@@ -40,6 +40,8 @@ type fakeBrew struct {
 	// errs fails a mutation by its call text, as "upgrade gh".
 	errs  map[string]error
 	calls []string
+	// holds keeps a call, by its text, running until its channel closes.
+	holds map[string]chan struct{}
 }
 
 func newFakeBrew() *fakeBrew {
@@ -64,8 +66,14 @@ func newFakeBrew() *fakeBrew {
 
 func (f *fakeBrew) call(c string) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.calls = append(f.calls, c)
+	hold := f.holds[c]
+	f.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return f.errs[c]
 }
 

@@ -276,15 +276,24 @@ An agent must not break these:
   `Done` on the UI thread. Only problem dismissals and report sends stay off
   the queue (ADR-0015's own lock and pacing); the first-run wizard keeps
   ADR-0014's own sequence of steps. Pages ask first through `Env.Dialogs`. A
-  job whose work a cancel cannot stop (pkexec, firmware, updex) is
-  `Unstoppable` and has no deadline: Stop drops the jobs queued after it and
-  lets it finish, and a timeout would kill only the client and free the
-  queue while the work goes on. For the same reason the main window refuses
-  to close while such a job runs (`Main.CanClose`, wired in `openMain`
-  through `attachMain`) and a toast says why: MyGo fires `OnClose` for the
-  close button and for `App.Quit`, which SIGINT and SIGTERM call, so one
-  guard covers them. A stoppable job, or an `Unstoppable` one that only
-  waits in the queue, does not hold the window.
+  job whose `Run` does not end with its context is `Unstoppable`: Stop
+  drops the jobs queued after it and lets it finish, and its `Done` gets its
+  real result. The pkexec, firmware and updex jobs have no deadline, because
+  a timeout would kill only the client and free the queue while the work
+  goes on. Every Homebrew and Flatpak mutation (the `Brew.enqueue` jobs,
+  `Brew.upgradeJob`, `Flatpak.updateJob` and `uninstallJob`, and the
+  Maintenance page's Homebrew and Flatpak cleanups) is `Unstoppable` too,
+  because those backends run their commands from their own context, never
+  the job's; they keep the backends' 30-minute mutation timeout, which kills
+  the whole process group. Only an unprivileged maintenance script honours
+  the job's context and stays stoppable. Do not queue a job without asking
+  whether its `Run` honours the context. For the same reason the main window
+  refuses to close while an `Unstoppable` job runs (`Main.CanClose` through
+  `Env.RunningUnstoppable`, wired in `openMain` through `attachMain`) and a
+  toast says why: MyGo fires `OnClose` for the close button and for
+  `App.Quit`, which SIGINT and SIGTERM call, so one guard covers them. A
+  stoppable job, or an `Unstoppable` one that only waits in the queue, does
+  not hold the window.
 - **Every command shows in the console.** The backends announce each
   external command and its end through `internal/cmdlog`
   (`Start`/`End`, `DryRun` for previews) and tee its output when it is

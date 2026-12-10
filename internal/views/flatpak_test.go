@@ -64,6 +64,9 @@ type fpFake struct {
 	// ID on launching.
 	launchGate chan struct{}
 	launching  chan string
+	// mutationHold, when set, keeps an update or an uninstall running,
+	// after it is recorded, until it is closed.
+	mutationHold chan struct{}
 }
 
 func (k *fpFake) wire(f *Flatpak, dryRun bool) {
@@ -102,14 +105,26 @@ func (k *fpFake) wire(f *Flatpak, dryRun bool) {
 	}
 	f.update = func(appID string, user bool) error {
 		k.mu.Lock()
-		defer k.mu.Unlock()
 		k.updated = append(k.updated, fpWhere(user)+":"+appID)
+		hold := k.mutationHold
+		k.mu.Unlock()
+		if hold != nil {
+			<-hold
+		}
+		k.mu.Lock()
+		defer k.mu.Unlock()
 		return k.updateErr
 	}
 	f.uninstall = func(appID string, user bool) error {
 		k.mu.Lock()
-		defer k.mu.Unlock()
 		k.removed = append(k.removed, fpWhere(user)+":"+appID)
+		hold := k.mutationHold
+		k.mu.Unlock()
+		if hold != nil {
+			<-hold
+		}
+		k.mu.Lock()
+		defer k.mu.Unlock()
 		return k.removeErr
 	}
 	f.launch = func(appID string) error {
