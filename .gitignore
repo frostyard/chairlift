@@ -40,3 +40,6 @@ Thumbs.db
 
 # agent worktrees
 .worktrees/
+
+# Private Wails candidate web dependencies
+/cmd/chairlift-wails/_web/node_modules/

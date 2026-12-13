@@ -1,4 +1,4 @@
-.PHONY: all build build-app build-automation build-helper build-first-run run clean deps tidy test e2e dev install-deps fmt lint lint-version-check check verify verify-static verify-template corrections-base ci build-linux-amd64 build-linux-arm64 install uninstall bump-guard bump
+.PHONY: all build build-app build-wails-candidate build-automation build-helper build-first-run run clean deps tidy test e2e dev install-deps fmt lint lint-version-check check verify verify-static verify-template corrections-base ci build-linux-amd64 build-linux-arm64 install uninstall bump-guard bump
 
 # Binary names
 BINARY_NAME=chairlift
@@ -81,6 +81,16 @@ build-app:
 	@mkdir -p $(BUILD_DIR)
 	CGO_ENABLED=$(CGO_ENABLED) $(GOBUILD) -tags $(APP_TAGS) -ldflags "$(APP_LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME) ./cmd/chairlift
 
+# Private Linux Wails candidate. The candidate bundle and its package store are local build outputs.
+CANDIDATE_WEB = cmd/chairlift-wails/_web
+PNPM_STORE_DIR ?= $(abspath $(BUILD_DIR)/pnpm-store)
+
+build-wails-candidate:
+	cd $(CANDIDATE_WEB) && pnpm install --frozen-lockfile --store-dir "$(PNPM_STORE_DIR)"
+	cd $(CANDIDATE_WEB) && pnpm run build
+	@mkdir -p $(BUILD_DIR)
+	GOOS=linux CGO_ENABLED=1 $(GOBUILD) -tags wails_candidate,production -o $(BUILD_DIR)/chairlift-wails-candidate ./cmd/chairlift-wails
+
 # A development window that mygo-automation can drive and capture
 # (MYGO_AUTOMATION=$$XDG_RUNTIME_DIR/chairlift.sock); never shipped.
 build-automation:
@@ -100,7 +110,7 @@ run: build
 
 clean:
 	$(GOCLEAN)
-	rm -rf $(BUILD_DIR)
+	rm -rf $(BUILD_DIR) $(CANDIDATE_WEB)/dist
 
 test:
 	$(GOTEST) -v ./...
@@ -236,7 +246,7 @@ uninstall:
 # template gate and the unit tests), then the corrections check against BASE
 # (corrections-base), then the race detector, then the build matrix, in
 # fail-fast order. The GTK/Xvfb-dependent E2E job runs separately through
-# `make e2e`.
+# `make e2e`. The private `make build-wails-candidate` also runs separately.
 #
 # The build step reproduces CI's GOOS/GOARCH matrix (linux/amd64 and
 # linux/arm64) into per-arch subdirectories, then rebuilds natively so

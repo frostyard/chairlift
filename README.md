@@ -81,6 +81,8 @@ make run       # build and start the window in dry-run mode
 
 Views are tested headless with MyGo's `ui.NewTester`, which needs Pango and cairo but no display. `CHAIRLIFT_SNAPSHOT_DIR=/tmp/shots go test ./internal/views -run Snapshot` writes PNGs of the pages; `make build-automation` builds a window that `mygo-automation` can drive and capture. `make e2e` starts the real window under Xvfb. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
+Developers working on the Wails port can build the [private candidate](docs/design/frostui.md#private-wails-candidate) with `make build-wails-candidate`. It requires GTK 4, WebKitGTK 6 and pnpm.
+
 ## Where to go next
 
 - [AGENTS.md](AGENTS.md): the rules for agents and contributors.

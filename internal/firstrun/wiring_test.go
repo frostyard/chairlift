@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/frostyard/chairlift/internal/launchmode"
 )
 
 // repoRoot returns the repository root from this file's location.
@@ -296,12 +298,15 @@ func TestFirstRunSourcesStayUnprivilegedAndTranslated(t *testing.T) {
 func TestAppSelectsFirstRunMode(t *testing.T) {
 	root := repoRoot(t)
 	app := readSource(t, filepath.Join(root, "internal", "app", "app.go"))
+	if got := launchmode.ParseArgs(nil).ID(); got != "org.frostyard.ChairLift" {
+		t.Errorf("default application ID = %q", got)
+	}
+	if got := launchmode.ParseArgs([]string{"--first-run", "--dry-run"}); !got.FirstRun || !got.DryRun || got.ID() != "org.frostyard.ChairLift.FirstRun" {
+		t.Errorf("first-run options = %+v, ID = %q", got, got.ID())
+	}
 	for _, fragment := range []string{
-		`const FirstRunAppID = "org.frostyard.ChairLift.FirstRun"`,
-		`const AppID = "org.frostyard.ChairLift"`,
-		"case FlagFirstRun:",
-		"o.FirstRun = true",
-		"return FirstRunAppID",
+		"type Options = launchmode.Options",
+		"return launchmode.ParseArgs(args)",
 		`frostui.SetAppID(o.ID(), "ChairLift")`,
 		"mygo.App.SetName(o.ID())",
 		"firstrun.SetDryRun(true)",
@@ -314,9 +319,6 @@ func TestAppSelectsFirstRunMode(t *testing.T) {
 		if !strings.Contains(app, fragment) {
 			t.Errorf("internal/app/app.go does not contain %q", fragment)
 		}
-	}
-	if !regexp.MustCompile(`FlagFirstRun\s+= "--first-run"`).MatchString(app) {
-		t.Error(`internal/app/app.go does not define FlagFirstRun as "--first-run"`)
 	}
 	setName := strings.Index(app, "mygo.App.SetName(o.ID())")
 	lock := strings.Index(app, "mygo.App.RequestSingleInstanceLock()")

@@ -21,6 +21,11 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   github.com/egoist/mygo.production=1`): no inspector, no automation plugin.
   `make build-automation` builds `build/chairlift-automation`, which
   `mygo-automation` can drive and capture (`MYGO_AUTOMATION=<socket>`).
+- `make build-wails-candidate` builds the private Linux binary
+  `build/chairlift-wails-candidate` with `wails_candidate,production`, GTK 4,
+  WebKitGTK 6 and pnpm. Run it with `--first-run` for the second app ID.
+  It embeds FrostUI suite v0.12.0 and reports the Go and web versions.
+  The headless gates and MyGo install do not build this target.
 - `make test` — `go test ./...`. Views are tested headless with MyGo's
   `ui.NewTester`, which needs Pango and cairo (no GTK, no display); set
   `CHAIRLIFT_SNAPSHOT_DIR` to write PNGs of the pages from the snapshot
