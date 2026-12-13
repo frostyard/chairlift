@@ -110,7 +110,7 @@ run: build
 
 clean:
 	$(GOCLEAN)
-	rm -rf $(BUILD_DIR)
+	rm -rf $(BUILD_DIR) $(CANDIDATE_WEB)/dist
 
 test:
 	$(GOTEST) -v ./...
