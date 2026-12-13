@@ -18,6 +18,11 @@ from build information and checks it against the bundled web version
 before starting the desktop host. `make clean` removes the embedded web
 build output (`_web/dist`) and keeps the installed web dependencies.
 
+Run `make verify-candidate` to check the web and Go builds together on Linux
+amd64. GitHub's separate Candidate workflow runs this same gate on pull
+requests to main and pushes to main. The Tests workflow still gates the
+rolling MyGo snapshot.
+
 Each mode uses the existing app ID from `internal/launchmode`. The page
 shows its mode and both suite versions. The candidate makes no system
 changes and writes no first-run marker. The ordinary build and install
