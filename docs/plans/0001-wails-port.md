@@ -32,23 +32,26 @@ The Wails host serves bundled assets. Go remains authoritative for configuration
 ### 2026-12-13 completion record
 
 - **P2-S1 complete.** Merged in [#362](https://github.com/frostyard/chairlift/pull/362) (`73846a9`). [read]
-- Before merge, both candidate modes opened under their app IDs, `org.frostyard.ChairLift` and `org.frostyard.ChairLift.FirstRun`.
-  Both showed suite Go v0.12.0 and web 0.12.0, and the first-run marker stayed absent. The Ubuntu 26.04 host used Xvfb (X11),
-  a private D-Bus session and a throwaway home. The run covered host Xvfb only, with no `openbot-sandbox` guest, GNOME, KDE or Wayland session. [ran]
+- At `ddfb00f` on linux/amd64, the unpackaged `make build-wails-candidate` binary (SHA-256 `18bc990f7c07205e1c0102e791cc09fa3dfda23ba9d31682166c14aa2b704dae`)
+  ran on Ubuntu 26.04.1 with GTK 4.22.4 and WebKitGTK 2.52.6. The session used Xvfb (X11) without a window manager, private D-Bus and a throwaway HOME.
+  GTK used software rendering (`GskVulkanRenderer`, llvmpipe, no `/dev/dri`). Running `--dry-run`, then `--first-run --dry-run`, opened
+  `org.frostyard.ChairLift` and `org.frostyard.ChairLift.FirstRun` respectively. Both showed suite Go v0.12.0 and web 0.12.0.
+  The first-run marker stayed absent. Closing was not exercised. There was no `openbot-sandbox` guest, GNOME, KDE or Wayland session. [ran] [Observation record](https://github.com/frostyard/chairlift/pull/370#issuecomment-7671284157).
 - The candidate’s `--help`, `chairlift --help`, first-run gate help and the helper's rejection all ran without a display.
   `make install` with a staging `DESTDIR` installed only MyGo. [ran]
 - **P2-S1a complete.** Merged in [#363](https://github.com/frostyard/chairlift/pull/363) (`ddfb00f`). [read]
 - `Wails (linux/amd64)` passed on the PR and on [main](https://github.com/frostyard/chairlift/actions/runs/49101017175).
-  `make verify-candidate` passed locally and on the GitHub runner with the pinned tools. [ran]
+  `make verify-candidate` passed on the same Ubuntu 26.04 host with pnpm 12.10.1 and Node 24.21.0, and on the GitHub runner with the mise-pinned tools. [ran]
 - The local target and the hosted candidate check each failed for the
   [Go type error (#364)](https://github.com/frostyard/chairlift/actions/runs/49073810527),
   [web type error (#365)](https://github.com/frostyard/chairlift/actions/runs/49073814678) and
   [stale lockfile (#366)](https://github.com/frostyard/chairlift/actions/runs/49073818415). Every `Tests` job stayed green, and all three scratch PRs closed unmerged. [ran]
 - Green [Tests on main](https://github.com/frostyard/chairlift/actions/runs/49101017176) started [snapshot.yml](https://github.com/frostyard/chairlift/actions/runs/49101460400).
-  At `ddfb00f`, `make verify` and `make ci BASE=origin/main` passed in `golang:1.27.5-bookworm` with GLib, Pango, Cairo, fontconfig and a DejaVu font for MyGo, without GTK 4, WebKitGTK 6 or pnpm. [ran]
+  At `ddfb00f`, `make verify` and `make ci BASE=origin/main` passed in `golang:1.27.5-bookworm` with golangci-lint 2.16.0, Node 24.22.2, and GLib, Pango, Cairo, fontconfig and a DejaVu font for MyGo. The container had no GTK 4, WebKitGTK 6 or pnpm. [ran]
 - `.github/dependabot.yml` has one entry each for gomod, github-actions and npm. The suite web package's rule names only the three `version-update` types. [read]
 - The [options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference), reread on 2026-12-13, limits `allow.update-types` to version updates and leaves that point unstated for `ignore`. Dependabot Core's [`ignored_versions`](https://github.com/dependabot/dependabot-core/blob/main/common/lib/dependabot/config/ignore_condition.rb) returns only explicit `versions` in security-only runs, so the rule leaves security updates open. [read]
-- A maintainer added `Wails (linux/amd64)` to main's required checks, and the rules API lists it. [ran]
+- The suite web package's `ignore` rule likely has no effect on its Git ref pin, based on Dependabot Core. The Go/web pin test in `Tests` checks the pair. [read]
+- The rules API lists `Wails (linux/amd64)` among `main`'s required checks [ran]. A maintainer added it.
 
 ## Phase 3 — Port the command center by behavior (medium steps)
 

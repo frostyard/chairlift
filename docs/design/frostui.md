@@ -16,8 +16,12 @@ Wails v3.0.0. Vite bundles the web package from the same FrostUI tag
 and the Go binary embeds that bundle. It reads the Go module version
 from build information and checks it against the bundled web version
 before starting the desktop host. The normal Go tests compare the Go pin with
-the web manifest and its resolved lockfile version. `make clean` removes the embedded web
-build output (`_web/dist`) and keeps the installed web dependencies.
+the web manifest and its resolved lockfile version. The Go/web pin test in
+`Tests` guards the pair, since the Dependabot `ignore` rule for the suite
+web package likely has no effect on this Git ref pin based on
+[Dependabot Core's version parsing](https://github.com/dependabot/dependabot-core/blob/main/common/lib/dependabot/config/ignore_condition.rb) [read].
+`make clean` removes the embedded web build output (`_web/dist`) and keeps the
+installed web dependencies.
 
 Run `make verify-candidate` to check the web and Go builds together on Linux
 amd64. GitHub's separate Candidate workflow runs this same gate on pull
