@@ -25,6 +25,7 @@ import (
 	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/fwupd"
 	"github.com/frostyard/chairlift/internal/homebrew"
+	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/selfreport"
 	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/chairlift/internal/updex"
@@ -33,48 +34,21 @@ import (
 	"github.com/frostyard/frostui"
 )
 
-// AppID is the main window's application ID: the Wayland app ID and the
-// name of the .desktop file.
-const AppID = "org.frostyard.ChairLift"
-
-// FirstRunAppID is the application ID of `chairlift --first-run`
-// (ADR-0014). With the main ID, a running ChairLift would take the
-// activation and the first-run window would never show.
-const FirstRunAppID = "org.frostyard.ChairLift.FirstRun"
-
-// Flags are the command-line switches the window understands.
+// The desktop identities and launch switches are shared with the candidate.
 const (
-	FlagDryRun      = "--dry-run"
-	FlagDryRunShort = "-d"
-	FlagFirstRun    = "--first-run"
+	AppID           = launchmode.AppID
+	FirstRunAppID   = launchmode.FirstRunAppID
+	FlagDryRun      = launchmode.FlagDryRun
+	FlagDryRunShort = launchmode.FlagDryRunShort
+	FlagFirstRun    = launchmode.FlagFirstRun
 )
 
 // Options are the parsed command line.
-type Options struct {
-	DryRun   bool
-	FirstRun bool
-}
+type Options = launchmode.Options
 
 // ParseArgs reads the window's switches from args (os.Args[1:]).
 func ParseArgs(args []string) Options {
-	var o Options
-	for _, a := range args {
-		switch a {
-		case FlagDryRun, FlagDryRunShort:
-			o.DryRun = true
-		case FlagFirstRun:
-			o.FirstRun = true
-		}
-	}
-	return o
-}
-
-// ID is the application ID for o.
-func (o Options) ID() string {
-	if o.FirstRun {
-		return FirstRunAppID
-	}
-	return AppID
+	return launchmode.ParseArgs(args)
 }
 
 // SetDryRun puts every backend in dry-run mode (ADR-0009).

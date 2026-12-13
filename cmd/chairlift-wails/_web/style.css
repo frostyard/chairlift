@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+body {
+  background: var(--bg-window);
+  color: var(--text-primary);
+  font: 1rem system-ui, sans-serif;
+}
+
+main {
+  margin: 3rem auto;
+  max-width: 32rem;
+  padding: 0 1.5rem;
+}
+
+h1 {
+  font-size: 2rem;
+  font-weight: 650;
+}
+
+dl {
+  display: grid;
+  gap: 0.5rem 1.5rem;
+  grid-template-columns: max-content 1fr;
+  margin-top: 2rem;
+}
+
+dd {
+  font-family: monospace;
+}
