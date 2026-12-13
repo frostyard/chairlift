@@ -36,9 +36,16 @@ The Wails host serves bundled assets. Go remains authoritative for configuration
   ran on Ubuntu 26.04.1 with GTK 4.22.4 and WebKitGTK 2.52.6. The session used Xvfb (X11) without a window manager, private D-Bus and a throwaway HOME.
   GTK used software rendering (`GskVulkanRenderer`, llvmpipe, no `/dev/dri`). Running `--dry-run`, then `--first-run --dry-run`, opened
   `org.frostyard.ChairLift` and `org.frostyard.ChairLift.FirstRun` respectively. Both showed suite Go v0.12.0 and web 0.12.0.
-  The first-run marker stayed absent. Closing was not exercised. There was no `openbot-sandbox` guest, GNOME, KDE or Wayland session. [ran] [Observation record](https://github.com/frostyard/chairlift/pull/370#issuecomment-7671284157).
+  The first-run marker stayed absent. Closing was not exercised. This host run used no sandbox guest and no GNOME, KDE or Wayland session. [ran] [Observation record](https://github.com/frostyard/chairlift/pull/370#issuecomment-7671284157).
 - The candidate’s `--help`, `chairlift --help`, first-run gate help and the helper's rejection all ran without a display.
   `make install` with a staging `DESTDIR` installed only MyGo. [ran]
+- The unpackaged linux/amd64 binaries from `ddfb00f` were built on the host and copied into the `openbot-sandbox` VM. The candidate SHA-256 matched the host run above. Main at `c805d79` differs only in docs.
+  The guest had 2 CPUs, 4 GiB RAM, Ubuntu 26.04.1, kernel 7.0.0-48, GTK 4.22.4 and WebKitGTK 2.52.6. An unprivileged user ran Xvfb (X11) without a window manager, with private D-Bus and a throwaway HOME.
+  GTK used software rendering (`GskVulkanRenderer`, llvmpipe). Running `--dry-run`, then `--first-run --dry-run`, opened `org.frostyard.ChairLift` and `org.frostyard.ChairLift.FirstRun` respectively.
+  Both showed suite Go v0.12.0 and web 0.12.0. The first-run marker stayed absent. Closing was not exercised. Neither run used GNOME, KDE or Wayland.
+  Without a display, `--help` exited 0 for the candidate, `chairlift` and the first-run gate. With no command, the helper printed usage and exited 1.
+  A staged `make -o build install` installed only the MyGo files. [ran] [Sandbox record](https://github.com/frostyard/chairlift/pull/370#issuecomment-7671585399).
+- The same candidate binary first ran in an unprivileged container guest, where both modes exited because `bwrap` could not mount `/proc`. A bare `bwrap` command failed the same way there and succeeded in the VM. The WebKitGTK sandbox stayed enabled. [ran] Window checks in `openbot-sandbox` need a VM. [inferred]
 - **P2-S1a complete.** Merged in [#363](https://github.com/frostyard/chairlift/pull/363) (`ddfb00f`). [read]
 - `Wails (linux/amd64)` passed on the PR and on [main](https://github.com/frostyard/chairlift/actions/runs/49101017175).
   `make verify-candidate` passed on the same Ubuntu 26.04 host with pnpm 12.10.1 and Node 24.21.0, and on the GitHub runner with the mise-pinned tools. [ran]
