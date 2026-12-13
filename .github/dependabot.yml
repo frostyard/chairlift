@@ -23,3 +23,18 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  - package-ecosystem: "npm"
+    directory: "/cmd/chairlift-wails/_web"
+    schedule:
+      interval: "monthly"
+    groups:
+      npm:
+        patterns: ["*"]
+    ignore:
+      # Move the web and Go suite pins together. Security updates stay enabled.
+      - dependency-name: "@frostyard/frostui"
+        update-types:
+          - "version-update:semver-patch"
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
