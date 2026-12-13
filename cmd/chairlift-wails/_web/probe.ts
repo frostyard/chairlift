@@ -1,4 +1,4 @@
-export function readProbe(search: string) {
+export function readProbe(search: number) {
   const params = new URLSearchParams(search);
   return {
     heading: params.get("mode") === "first-run" ? "First-run setup" : "Command center",
