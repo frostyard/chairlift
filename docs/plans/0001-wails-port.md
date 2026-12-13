@@ -29,6 +29,27 @@ The Wails host serves bundled assets. Go remains authoritative for configuration
 | P2-S5 | frostyard/chairlift | Use one queued web ConfirmDialog host for structured confirmations. Bind each request to frozen Go action IDs. Keep danger labels, safe cancel default, per-item gates, and the exact frozen action list in Go. | Two queued asks resolve in order. Escape and dismissal have zero effects. When the queue drains, focus returns to its trigger. Changing the selection while an ask is open cannot change what acceptance executes. | S | P2-S1a |
 | P2-S6 | frostyard/chairlift | In each GUI process, install a Go signal receiver for SIGINT and SIGTERM before Wails begins handling lifecycle events. Translate each signal into the same role-aware system-quit request. The sole termination path waits for its decision. Keep the receiver installed after a veto; prevent a competing default signal handler or unconditional shutdown from ending the process. | In openbot-sandbox send each real signal to each role's PID in separate runs. Hold an unstoppable main job or a wizard completion (the Go flow's held-operation fixture, with no Phase 4 wizard page), verify the refusal and that the same process/window/work survive, then release the hold and resend. Only now does each process exit cleanly. | S | P2-S4 |
 
+### 2026-12-13 completion record
+
+- **P2-S1 complete.** Merged in [#362](https://github.com/frostyard/chairlift/pull/362) (`73846a9`). [read]
+- Before merge, both candidate modes opened under their app IDs, `org.frostyard.ChairLift` and `org.frostyard.ChairLift.FirstRun`.
+  Both showed suite Go v0.12.0 and web 0.12.0, and the first-run marker stayed absent. The Ubuntu 26.04 host used Xvfb (X11),
+  a private D-Bus session and a throwaway home. The run covered host Xvfb only, with no `openbot-sandbox` guest, GNOME, KDE or Wayland session. [ran]
+- The candidate’s `--help`, `chairlift --help`, first-run gate help and the helper's rejection all ran without a display.
+  `make install` with a staging `DESTDIR` installed only MyGo. [ran]
+- **P2-S1a complete.** Merged in [#363](https://github.com/frostyard/chairlift/pull/363) (`ddfb00f`). [read]
+- `Wails (linux/amd64)` passed on the PR and on [main](https://github.com/frostyard/chairlift/actions/runs/49101017175).
+  `make verify-candidate` passed locally and on the GitHub runner with the pinned tools. [ran]
+- The local target and the hosted candidate check each failed for the
+  [Go type error (#364)](https://github.com/frostyard/chairlift/actions/runs/49073810527),
+  [web type error (#365)](https://github.com/frostyard/chairlift/actions/runs/49073814678) and
+  [stale lockfile (#366)](https://github.com/frostyard/chairlift/actions/runs/49073818415). Every `Tests` job stayed green, and all three scratch PRs closed unmerged. [ran]
+- Green [Tests on main](https://github.com/frostyard/chairlift/actions/runs/49101017176) started [snapshot.yml](https://github.com/frostyard/chairlift/actions/runs/49101460400).
+  At `ddfb00f`, `make verify` and `make ci BASE=origin/main` passed in `golang:1.27.5-bookworm` with GLib, Pango, Cairo, fontconfig and a DejaVu font for MyGo, without GTK 4, WebKitGTK 6 or pnpm. [ran]
+- `.github/dependabot.yml` has one entry each for gomod, github-actions and npm. The suite web package's rule names only the three `version-update` types. [read]
+- The [options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference), reread on 2026-12-13, limits `allow.update-types` to version updates and leaves that point unstated for `ignore`. Dependabot Core's [`ignored_versions`](https://github.com/dependabot/dependabot-core/blob/main/common/lib/dependabot/config/ignore_condition.rb) returns only explicit `versions` in security-only runs, so the rule leaves security updates open. [read]
+- A maintainer added `Wails (linux/amd64)` to main's required checks, and the rules API lists it. [ran]
+
 ## Phase 3 — Port the command center by behavior (medium steps)
 
 Use the suite CommandCenter, ConsoleView, palette, cards, status, tabs and search. Every row below preserves configuration visibility, dry-run effects and the current disabled reason. Use the [source overview](../design/overview.md) and [package-manager behavior](../design/package-managers.md) to brief each step. The static shell never invents deployment, health or progress figures.
