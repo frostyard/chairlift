@@ -13,6 +13,11 @@
       "why": "governance: CI, the risk-paths caller and token permissions"
     },
     {
+      "glob": ".github/dependabot.yml",
+      "level": "L2",
+      "why": "governance: automated dependency updates"
+    },
+    {
       "glob": "Makefile",
       "level": "L2",
       "why": "governance: the verify gate"

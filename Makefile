@@ -1,4 +1,4 @@
-.PHONY: all build build-app build-wails-candidate build-automation build-helper build-first-run run clean deps tidy test e2e dev install-deps fmt lint lint-version-check check verify verify-static verify-template corrections-base ci build-linux-amd64 build-linux-arm64 install uninstall bump-guard bump
+.PHONY: all build build-app build-wails-candidate verify-candidate build-automation build-helper build-first-run run clean deps tidy test e2e dev install-deps fmt lint lint-version-check check verify verify-static verify-template corrections-base ci build-linux-amd64 build-linux-arm64 install uninstall bump-guard bump
 
 # Binary names
 BINARY_NAME=chairlift
@@ -85,11 +85,25 @@ build-app:
 CANDIDATE_WEB = cmd/chairlift-wails/_web
 PNPM_STORE_DIR ?= $(abspath $(BUILD_DIR)/pnpm-store)
 
+CANDIDATE_TAGS = wails_candidate,production
+CANDIDATE_PACKAGE = ./cmd/chairlift-wails
+CANDIDATE_ENV = GOOS=linux GOARCH=amd64 CGO_ENABLED=1
+
 build-wails-candidate:
 	cd $(CANDIDATE_WEB) && pnpm install --frozen-lockfile --store-dir "$(PNPM_STORE_DIR)"
 	cd $(CANDIDATE_WEB) && pnpm run build
 	@mkdir -p $(BUILD_DIR)
-	GOOS=linux CGO_ENABLED=1 $(GOBUILD) -tags wails_candidate,production -o $(BUILD_DIR)/chairlift-wails-candidate ./cmd/chairlift-wails
+	GOOS=linux CGO_ENABLED=1 $(GOBUILD) -tags $(CANDIDATE_TAGS) -o $(BUILD_DIR)/chairlift-wails-candidate $(CANDIDATE_PACKAGE)
+
+verify-candidate:
+	cd $(CANDIDATE_WEB) && pnpm install --frozen-lockfile --store-dir "$(PNPM_STORE_DIR)"
+	cd $(CANDIDATE_WEB) && pnpm run typecheck
+	cd $(CANDIDATE_WEB) && pnpm test
+	cd $(CANDIDATE_WEB) && pnpm run build
+	$(CANDIDATE_ENV) $(GOCMD) vet -tags $(CANDIDATE_TAGS) $(CANDIDATE_PACKAGE)
+	$(CANDIDATE_ENV) $(GOTEST) -tags $(CANDIDATE_TAGS) $(CANDIDATE_PACKAGE)
+	@mkdir -p $(BUILD_DIR)
+	$(CANDIDATE_ENV) $(GOBUILD) -tags $(CANDIDATE_TAGS) -o $(BUILD_DIR)/chairlift-wails-candidate $(CANDIDATE_PACKAGE)
 
 # A development window that mygo-automation can drive and capture
 # (MYGO_AUTOMATION=$$XDG_RUNTIME_DIR/chairlift.sock); never shipped.
@@ -246,7 +260,8 @@ uninstall:
 # template gate and the unit tests), then the corrections check against BASE
 # (corrections-base), then the race detector, then the build matrix, in
 # fail-fast order. The GTK/Xvfb-dependent E2E job runs separately through
-# `make e2e`. The private `make build-wails-candidate` also runs separately.
+# `make e2e`. The host-dependent `make verify-candidate` (cgo, GTK 4,
+# WebKitGTK 6 and pnpm) runs in Candidate, outside both verify and ci.
 #
 # The build step reproduces CI's GOOS/GOARCH matrix (linux/amd64 and
 # linux/arm64) into per-arch subdirectories, then rebuilds natively so

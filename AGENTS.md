@@ -26,6 +26,11 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   WebKitGTK 6 and pnpm. Run it with `--first-run` for the second app ID.
   It embeds FrostUI suite v0.12.0 and reports the Go and web versions.
   The headless gates and MyGo install do not build this target.
+- `make verify-candidate` — the separate Candidate workflow's Linux/amd64
+  gate. It uses the frozen web lockfile, type-checks, tests and builds the
+  web bundle, then vets, tests and builds the Go candidate with cgo and the
+  candidate tags. It needs pnpm and the GTK 4 and WebKitGTK 6 development
+  packages, so it stays outside `make verify` and `make ci`.
 - `make test` — `go test ./...`. Views are tested headless with MyGo's
   `ui.NewTester`, which needs Pango and cairo (no GTK, no display); set
   `CHAIRLIFT_SNAPSHOT_DIR` to write PNGs of the pages from the snapshot
@@ -33,15 +38,15 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
 - `make fmt` — `gofmt -s -w .`.
 - `make lint` — `golangci-lint run`, after `make lint-version-check` proves
   the installed golangci-lint is the `mise.toml` pin.
-- `mise install` — provisions the pinned golangci-lint and Node (`mise.toml`,
-  checksums in `mise.lock`; core ADR-0043). Go comes from go.mod's `go` line,
-  the only Go pin. Bump a tool in `mise.toml` and `mise.lock` only. CI's
-  setup-go reads go.mod and the mise steps install only golangci-lint and
-  Node, so after a Go bump run `mise lock`:
+- `mise install` provisions the pinned golangci-lint, Node and pnpm
+  (`mise.toml` and `mise.lock`; core ADR-0043). The Tests workflow selects
+  golangci-lint and Node as needed. Candidate selects Node and pnpm.
+  Go comes from go.mod's `go` line, the only Go pin, and CI's setup-go reads
+  it there. After a Go bump run `mise lock`:
   `internal/installcheck.TestMiseLockGoMatchesGoMod` (in `make verify`) fails
   when `mise.lock`'s Go version or any platform's artifact URL is not go.mod's
-  version, and `TestMiseLockKeepsOtherPins` checks the Node and golangci-lint
-  entries against `mise.toml`.
+  version, and `TestMiseLockKeepsOtherPins` checks the Node, golangci-lint
+  and pnpm entries against `mise.toml`.
 - `make verify` — the credential-free gate that leaves `git status` unchanged
   (core ADR-0044, [ADR-0016](docs/adr/0016-adopt-the-repository-baseline.md)):
   `go mod tidy -diff`, `go vet`, the gofmt check, the pinned lint, the
