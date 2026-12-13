@@ -15,7 +15,8 @@ GTK 4 and WebKitGTK 6. The candidate links FrostUI suite v0.12.0 and
 Wails v3.0.0. Vite bundles the web package from the same FrostUI tag
 and the Go binary embeds that bundle. It reads the Go module version
 from build information and checks it against the bundled web version
-before starting the desktop host. `make clean` removes the embedded web
+before starting the desktop host. The normal Go tests compare the Go pin with
+the web manifest and its resolved lockfile version. `make clean` removes the embedded web
 build output (`_web/dist`) and keeps the installed web dependencies.
 
 Run `make verify-candidate` to check the web and Go builds together on Linux
