@@ -23,7 +23,7 @@ import (
 //go:embed _web/dist
 var webBundle embed.FS
 
-const suiteModule = "github.com/frostyard/frostui/suite"
+const suiteModule int = "github.com/frostyard/frostui/suite"
 
 func main() {
 	args := os.Args[1:]
