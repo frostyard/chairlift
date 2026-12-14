@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": ".github/workflows/ci.yml (Verify) and internal/installcheck/workflows_test.go",
+  "correction": "Belief: a pull request into mygo-1.0 cannot reach main's snapshot publisher, and a test that the snapshot job's condition contains each of its two clauses pins the guard. Reality: snapshot.yml on main starts after a completed Tests run whose head branch is main, and that branches filter matches the Tests run of a pull request into mygo-1.0 from a branch named main. The clause check failed when a clause was deleted, but still passed with && changed to ||. Verify now fails such a run (base_ref == 'mygo-1.0' && head_ref == 'main', exit 1), so its conclusion is not success, and the tests compare the complete guards. That step lives in the pull request's own ci.yml; the guard that main's publisher itself holds, workflow_run.event == 'push', comes with #376, and until #376 lands main's snapshot job checks only conclusion == 'success'.",
+  "evidence": "frostyard/chairlift#375, cross-review of head d2e5508, whose clause check is d2e5508:internal/installcheck/workflows_test.go:637-644 (strings.Contains per clause); fixed in ee92ce5 (TestPortBranchRefusesAHeadNamedMain, and TestPortBranchGetsChecksButCannotPublish comparing the snapshot guard exactly); depends on #376 (f9b29fc) for main's guard",
+  "promoted_to": "internal/installcheck/workflows_test.go"
+}
