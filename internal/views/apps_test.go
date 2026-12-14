@@ -1,6 +1,7 @@
 package views
 
 import (
+	"image/color"
 	"slices"
 	"testing"
 	"time"
@@ -102,6 +103,40 @@ func appsTester(p Page, dark bool) *ui.Tester {
 
 // appsShows reports whether tt shows exactly s (HasText matches a part).
 func appsShows(tt *ui.Tester, s string) bool { return slices.Contains(tt.Texts(), s) }
+
+func TestAppsTableKeepsSelectionTintWhenFocusMoves(t *testing.T) {
+	const width = 800
+	page := newAppsPage(nil)
+	rows := []AppEntry{{Key: "formula:eza", Kind: AppFormula, Name: "eza", ID: "formula/eza"}}
+	var query string
+	var want color.RGBA
+	tt := ui.NewTester(func(c *ui.Context) {
+		frostui.Adapt(c)
+		accent := frostui.SoftSelection(c.Theme()).Accent
+		want = color.RGBA{R: accent.R, G: accent.G, B: accent.B, A: accent.A}
+		ui.Column(c).Fill().AlignItems(ui.Stretch).Children(func() {
+			ui.TextInput(c, &query).Label("Filter apps")
+			page.drawTable(c, rows)
+		})
+	}, width, 240)
+	if err := tt.Click("eza"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Filter apps"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("Filter apps") || page.chosen != rows[0].Key {
+		t.Fatal("expected focus in the filter and the app to stay selected")
+	}
+	name, ok := tt.Find("eza")
+	if !ok {
+		t.Fatal("selected row is not visible")
+	}
+	// Sample the row background beyond the contents of the status cell.
+	if got := tt.Image().RGBAAt(width-12, int(name.Y+name.H/2)); got != want {
+		t.Errorf("unfocused selected row background = %v, want soft accent %v", got, want)
+	}
+}
 
 func TestAppsFilterAndSort(t *testing.T) {
 	rows := append(appsBrew(), AppEntry{Key: "flatpak:system:org.mozilla.firefox", Kind: AppFlatpakSystem, Name: "Firefox", ID: "org.mozilla.firefox", Version: "144.0"},
