@@ -571,24 +571,50 @@ func TestWorkflowUsesLeastPrivilege(t *testing.T) {
 	}
 }
 
+// snapshotConcurrencyGroup is the snapshot workflow's concurrency group (core
+// ADR-0034). Only a run whose snapshot job will publish joins
+// goreleaser-nightly; every other run gets a group of its own, so with
+// cancel-in-progress a run whose job is skipped cannot cancel a publish in
+// progress.
+const snapshotConcurrencyGroup = "${{ (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') && 'goreleaser-nightly' || format('snapshot-skipped-{0}', github.run_id) }}"
+
+// TestSnapshotWorkflowUsesRollingDevConcurrency pins the snapshot workflow's
+// top-level concurrency block and checks that the group's condition is the
+// snapshot job's own `if` condition, so the two cannot drift apart.
 func TestSnapshotWorkflowUsesRollingDevConcurrency(t *testing.T) {
 	path := filepath.Join(".github", "workflows", "snapshot.yml")
-	workflow := readRepoFile(t, path)
 
 	var config struct {
 		Concurrency struct {
 			Group            string `yaml:"group"`
 			CancelInProgress bool   `yaml:"cancel-in-progress"`
 		} `yaml:"concurrency"`
+		Jobs map[string]workflowJob `yaml:"jobs"`
 	}
-	if err := yaml.Unmarshal([]byte(workflow), &config); err != nil {
+	if err := yaml.Unmarshal([]byte(readRepoFile(t, path)), &config); err != nil {
 		t.Fatalf("parse %s: %v", path, err)
 	}
-	if config.Concurrency.Group != "goreleaser-nightly" {
-		t.Errorf("concurrency group = %q, want goreleaser-nightly", config.Concurrency.Group)
+	if config.Concurrency.Group != snapshotConcurrencyGroup {
+		t.Errorf("concurrency group = %q, want exactly %q", config.Concurrency.Group, snapshotConcurrencyGroup)
 	}
 	if !config.Concurrency.CancelInProgress {
 		t.Error("cancel-in-progress = false, want true")
+	}
+
+	job, ok := config.Jobs["snapshot"]
+	if !ok {
+		t.Fatal("snapshot workflow is missing the snapshot job")
+	}
+	condition, ok := strings.CutPrefix(job.If, "${{ ")
+	if ok {
+		condition, ok = strings.CutSuffix(condition, " }}")
+	}
+	if !ok || condition == "" {
+		t.Fatalf("snapshot job if = %q, want a ${{ ... }} expression", job.If)
+	}
+	want := "${{ (" + condition + ") && 'goreleaser-nightly' || format('snapshot-skipped-{0}', github.run_id) }}"
+	if config.Concurrency.Group != want {
+		t.Errorf("concurrency group = %q, want the snapshot job's condition %q to select goreleaser-nightly", config.Concurrency.Group, condition)
 	}
 }
 

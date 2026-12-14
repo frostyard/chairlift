@@ -10,9 +10,13 @@ on:
       - main
 
 # Nightlies replace the same dev tag and release. Cancel stale runs before a
-# newer one publishes so concurrent GoReleaser uploads cannot collide.
+# newer one publishes so concurrent GoReleaser uploads cannot collide
+# (frostyard/core ADR-0034). Only a run that will publish joins the
+# goreleaser-nightly group: the group's condition is the snapshot job's `if`
+# below, and every other run gets a group of its own, so a run whose job is
+# skipped cannot cancel a publish in progress.
 concurrency:
-  group: goreleaser-nightly
+  group: ${{ (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') && 'goreleaser-nightly' || format('snapshot-skipped-{0}', github.run_id) }}
   cancel-in-progress: true
 
 permissions: {}
