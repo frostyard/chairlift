@@ -1,6 +1,7 @@
 package views
 
 import (
+	"fmt"
 	"image/color"
 	"slices"
 	"testing"
@@ -536,5 +537,45 @@ func TestAppsSearchCommandOpensFindMore(t *testing.T) {
 	tt.Frame()
 	if !appsShows(tt, "the search") {
 		t.Errorf("the search command did not open Find more: %q", tt.Texts())
+	}
+}
+
+// TestAppsTableKeepsItsScrollAcrossARefresh scrolls a long table, then
+// moves the Env revision, which makes the page anew: the table shows the
+// same rows where they were, not its top.
+func TestAppsTableKeepsItsScrollAcrossARefresh(t *testing.T) {
+	fx := newAppsFixture(t, appsConfig(true, ""), true)
+	fx.brew = nil
+	for i := 1; i <= 60; i++ {
+		name := fmt.Sprintf("mock-app-%02d", i)
+		fx.brew = append(fx.brew, AppEntry{Key: "formula:" + name, Kind: AppFormula, Name: name, ID: name, Version: "1.0", Origin: "homebrew/core"})
+	}
+	tt := appsTester(fx.page, false)
+	tt.Frame()
+	first, ok := tt.Find("mock-app-01")
+	if !ok {
+		t.Fatalf("no mock-app-01 in %q", tt.Texts())
+	}
+	tt.Scroll(ui.Point{X: first.X + 20, Y: first.Y}, 0, 12*appsRowHeight)
+	tt.Frame()
+	if _, ok := tt.Find("mock-app-01"); ok {
+		t.Fatal("the table did not scroll")
+	}
+	want, ok := tt.Find("mock-app-15")
+	if !ok {
+		t.Fatalf("no mock-app-15 after the scroll in %q", tt.Texts())
+	}
+
+	fx.env.Changed()
+	tt.Frame()
+	got, ok := tt.Find("mock-app-15")
+	switch {
+	case !ok:
+		t.Fatalf("the refresh scrolled mock-app-15 away: %q", tt.Texts())
+	case got.Y != want.Y:
+		t.Errorf("the refresh moved mock-app-15 from y %v to %v", want.Y, got.Y)
+	}
+	if _, ok := tt.Find("mock-app-01"); ok {
+		t.Error("the refresh put the table back at its top")
 	}
 }
