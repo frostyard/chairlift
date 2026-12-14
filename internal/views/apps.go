@@ -418,7 +418,7 @@ func (p *appsPage) inspector(e *AppEntry) {
 		if e.Pinned {
 			facts = append(facts, frostui.KeyValue{Key: "Pinned", Value: "Upgrades leave it at this version"})
 		}
-		frostui.KeyValues(facts, frostui.KeyValuesStyle{KeyWidth: 72, Gap: 10, FontSize: frostui.TextSize(12.5)})
+		frostui.KeyValues(facts, frostui.KeyValuesStyle{KeyWidth: 72, Gap: 10, FontSize: 12.5})
 		if len(e.Actions) == 0 {
 			return
 		}

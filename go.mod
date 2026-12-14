@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/egoist/mygo v1.0.0-beta.13
-	github.com/frostyard/frostui v0.11.1-0.20261214044634-cdc92bf3eeb0
+	github.com/frostyard/frostui v0.11.1-0.20261214064315-e3a3f4013ac6
 	github.com/frostyard/frostui/suite v0.12.0
 	github.com/frostyard/std v0.5.1
 	github.com/frostyard/updex/v2 v2.4.2

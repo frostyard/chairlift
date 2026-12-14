@@ -860,9 +860,10 @@ func (p *overviewPage) detailsCard(info SystemInfo, wide bool) {
 }
 
 // detailsStyle is the System details card's KeyValues style: the kit's
-// default rows, with the values at 13 DIPs scaled to the text size.
+// default rows, with the values at 13 DIPs, which KeyValues scales to the
+// desktop's text size.
 func detailsStyle() frostui.KeyValuesStyle {
-	return frostui.KeyValuesStyle{KeyWidth: 120, Gap: 6, FontSize: frostui.TextSize(13)}
+	return frostui.KeyValuesStyle{KeyWidth: 120, Gap: 6, FontSize: 13}
 }
 
 // osReleaseRows draws os-release's fields as KeyValues does in
@@ -874,10 +875,10 @@ func osReleaseRows(entries []pageview.OSReleaseEntry) {
 			ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Start)).Key(i).Children(func() {
 				frostui.Muted(e.Title).Style(s.Width(st.KeyWidth))
 				if e.IsURL {
-					ui.Link(e.Value, e.Value).Style(s.FontSize(st.FontSize))
+					ui.Link(e.Value, e.Value).Style(s.FontSize(textSize(st.FontSize)))
 					return
 				}
-				ui.Text(e.Value).Style(s.FontSize(st.FontSize), s.Grow(1)).Selectable()
+				ui.Text(e.Value).Style(s.FontSize(textSize(st.FontSize)), s.Grow(1)).Selectable()
 			})
 		}
 	})
