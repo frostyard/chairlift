@@ -397,7 +397,7 @@ func (p *appsPage) inspector(e *AppEntry) {
 		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 			frostui.SquareAvatar(e.Name, 52)
 			ui.Column().Style(s.Gap(5), s.Grow(1), s.MinWidth(0), s.Align(s.Start)).Children(func() {
-				ui.Text(e.Name).Style(s.FontSize(frostui.TextSize(17)), s.FontWeight(s.Bold), s.MaxLines(2))
+				ui.Text(e.Name).Style(s.FontSize(textSize(17)), s.FontWeight(s.Bold), s.MaxLines(2))
 				frostui.ColorPill(appsKindLabel(e.Kind), appsKindColor(t, e.Kind))
 			})
 		})
