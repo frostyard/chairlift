@@ -69,6 +69,9 @@ type appsPage struct {
 	sort   *ui.Signal[ui.SortOrder]
 	chosen *ui.Signal[string]
 	cols   []ui.TableColumn
+	// scroll is where the table shows its rows: a table the page makes
+	// anew, at each Env revision, starts where the last one was.
+	scroll *ui.ScrollState
 }
 
 // NewAppsPage returns the Apps page.
@@ -93,6 +96,7 @@ func newAppsPage(st *Store) *appsPage {
 		query:         ui.NewSignal(""),
 		sort:          ui.NewSignal(ui.SortOrder{Column: appsColApp}),
 		chosen:        ui.NewSignal(""),
+		scroll:        ui.NewScrollState(),
 		cols: []ui.TableColumn{
 			{Title: "App", ID: appsColApp, Sortable: true, MinWidth: 180},
 			{Title: "Source", ID: appsColSource, Width: 130, Sortable: true},
@@ -377,6 +381,7 @@ func (p *appsPage) drawTable(rows []AppEntry) {
 		}).RowHeight(appsRowHeight).Sort(p.sort).Select(p.chosen).Label("Installed apps")
 		table.Style(s.Grow(1))
 		table.Rows.KeepAccent()
+		table.Rows.TrackScroll(p.scroll)
 	})
 }
 
