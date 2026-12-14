@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package window
 
 import (
@@ -191,13 +189,13 @@ func (f *frFixture) click(label string) {
 
 // clickRole clicks the element of role r named name at its center: a
 // switch whose label is also a visible text.
-func (f *frFixture) clickRole(r ui.Role, name string) {
+func (f *frFixture) clickRole(r ui.AccessRole, name string) {
 	f.t.Helper()
 	info, ok := f.tt.AccessByRole(r, name)
 	if !ok {
 		f.t.Fatalf("no %v named %q; texts %q", r, name, f.tt.Texts())
 	}
-	f.tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	f.tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 }
 
 func (f *frFixture) wantStep(want firstrun.Step) {
@@ -393,6 +391,36 @@ func TestFirstRunAppSelectionReachesPlanActions(t *testing.T) {
 	got := f.ranActions()
 	if len(got) != 3 || !slices.EqualFunc(got, want, func(a, b firstrun.Action) bool { return a.Kind == b.Kind && a.App.ID == b.App.ID }) {
 		t.Errorf("ran %+v, want %+v", got, want)
+	}
+}
+
+// TestFirstRunAppsKeepTheirScrollWhenASwitchFlips scrolls the Apps list
+// and flips a switch there: the list stays where it was, and the switch
+// under the pointer is the one that flipped.
+func TestFirstRunAppsKeepTheirScrollWhenASwitchFlips(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: true, apps: true})
+	f.toConnectivity()
+	f.click(i18n.T(i18n.MsgNext))
+	f.click(i18n.T(i18n.MsgNext))
+	f.wantStep(firstrun.StepApps)
+	before, ok := f.tt.AccessByRole(ui.RoleSwitch, "Flatseal")
+	if !ok {
+		t.Fatal("no Flatseal switch")
+	}
+	f.tt.Scroll(ui.Point{X: before.Bounds.X, Y: before.Bounds.Y}, 0, 80)
+	f.tt.Advance(time.Second)
+	scrolled, _ := f.tt.AccessByRole(ui.RoleSwitch, "Flatseal")
+	if scrolled.Bounds.Y >= before.Bounds.Y {
+		t.Fatalf("the list did not scroll: Flatseal at %v, then %v", before.Bounds.Y, scrolled.Bounds.Y)
+	}
+	f.clickRole(ui.RoleSwitch, "Flatseal")
+	f.tt.Advance(time.Second)
+	after, _ := f.tt.AccessByRole(ui.RoleSwitch, "Flatseal")
+	if after.Bounds.Y != scrolled.Bounds.Y {
+		t.Errorf("the switch moved from %v to %v: the list lost its scroll", scrolled.Bounds.Y, after.Bounds.Y)
+	}
+	if f.fr.selection.AppOn("com.github.tchx84.Flatseal") || after.Checked {
+		t.Error("the Flatseal switch did not turn off")
 	}
 }
 
@@ -733,9 +761,9 @@ func TestSnapshotFirstRunSteps(t *testing.T) {
 		f.clickRole(ui.RoleSwitch, "Chromium")
 		shot(f, "apps")
 		// The window's minimum size (internal/app: 640 x 560).
-		f.tt.SetSize(640, 560)
+		f.tt.Resize(640, 560)
 		shot(f, "apps-small")
-		f.tt.SetSize(760, 680)
+		f.tt.Resize(760, 680)
 		f.click(i18n.T(i18n.MsgNext))
 		f.gate <- struct{}{}
 		f.gate <- struct{}{}

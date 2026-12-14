@@ -36,6 +36,14 @@ type FirstRun struct {
 
 	post func(func())
 
+	// rev is the wizard's revision: changed bumps it after a handler or a
+	// posted result, and the card's ui.Dynamic is made anew (View).
+	rev *ui.Signal[uint64]
+	// toaster and openURL are the window's AddToast and OpenURLThen, set
+	// by View; toasts holds what arrives before it ran.
+	toaster func(ui.Toast)
+	openURL func(string, func(error))
+
 	cfgErr    *config.LoadError
 	toasts    []ui.Toast
 	flow      *firstrun.Flow
@@ -75,7 +83,7 @@ type FirstRun struct {
 	states          []firstrun.ActionState
 
 	done         firstrun.Done
-	errorLogOpen bool
+	errorLogOpen *ui.Signal[bool]
 }
 
 // firstRunDeps is everything the window reads from the machine or changes
@@ -103,7 +111,8 @@ type firstRunDeps struct {
 }
 
 // NewFirstRun builds the first-run window's state. post runs a function on
-// the UI thread (the window's Update). It loads the configuration and the
+// the UI thread (the window's Post); the window draws itself anew after
+// each. It loads the configuration and the
 // application list (a failure hides the Apps step and is logged) and
 // resolves the marker paths; the first frame starts the connectivity check.
 // A configuration error also stays on screen as a persistent toast
@@ -154,7 +163,8 @@ func NewFirstRun(post func(func())) *FirstRun {
 func newFirstRun(post func(func()), d firstRunDeps) *FirstRun {
 	w := &FirstRun{
 		Quit:            d.quit,
-		post:            post,
+		rev:             ui.NewSignal[uint64](0),
+		errorLogOpen:    ui.NewSignal(false),
 		cfgErr:          d.cfgErr,
 		flow:            firstrun.NewFlowWithReporting(d.apps != nil, d.reportingOn),
 		scheme:          d.scheme,
@@ -175,6 +185,12 @@ func newFirstRun(post func(func()), d firstRunDeps) *FirstRun {
 		now:             d.now,
 		done:            firstrun.Done{Description: i18n.MsgFinishedDesc},
 	}
+	w.post = func(fn func()) {
+		post(func() {
+			fn()
+			w.changed()
+		})
+	}
 	if cfgErr := w.cfgErr; cfgErr != nil {
 		// MyGo toasts are plain text, so a path with <, > or & shows as it
 		// is; a negative timeout keeps the diagnostic until it is
@@ -184,7 +200,8 @@ func newFirstRun(post func(func()), d firstRunDeps) *FirstRun {
 	return w
 }
 
-// start runs once, in the first frame: it starts the connectivity check.
+// start runs once, when the window's view first runs: it starts the
+// connectivity check.
 // The app builds this state before it creates the window. Its poster keeps
 // what arrives before the window exists, but the check belongs to a shown
 // window: a check that failed at once (offline: "network is unreachable")
@@ -212,9 +229,14 @@ func (w *FirstRun) Presented() {
 	log.Println("first-run: window presented")
 }
 
-// toast queues a plain-text toast for the next frame.
+// toast shows a plain-text toast, or keeps it until the view runs.
 func (w *FirstRun) toast(text string) {
-	w.toasts = append(w.toasts, ui.Toast{Title: text})
+	t := ui.Toast{Title: text}
+	if w.toaster != nil {
+		w.toaster(t)
+		return
+	}
+	w.toasts = append(w.toasts, t)
 }
 
 // forceAppearance shows the chosen scheme in this window at once, as the
@@ -236,6 +258,7 @@ func (w *FirstRun) startConnectivityCheck() {
 	}
 	w.checking = true
 	w.flow.SetConnectivity(firstrun.ConnChecking)
+	w.changed()
 	dial, post := w.dial, w.post
 	go func() {
 		status := firstrun.CheckConnectivity(context.Background(), dial)
@@ -261,6 +284,7 @@ func (w *FirstRun) applyColorScheme(scheme firstrun.ColorScheme) {
 	w.chosen = scheme
 	w.setAppearance(scheme)
 	w.scheme.Request(scheme)
+	w.changed()
 }
 
 // goNext moves to the next visible step; entering Progress starts it.
@@ -268,6 +292,7 @@ func (w *FirstRun) goNext() {
 	if !w.flow.Next() {
 		return
 	}
+	defer w.changed()
 	if w.flow.Current() == firstrun.StepProgress {
 		w.startProgress()
 	}
@@ -276,6 +301,7 @@ func (w *FirstRun) goNext() {
 // goBack moves to the previous visible step.
 func (w *FirstRun) goBack() {
 	w.flow.Back()
+	w.changed()
 }
 
 // startProgress plans the actions once and runs them, then the drain of the
@@ -352,17 +378,4 @@ func (w *FirstRun) exit() {
 	if w.Quit != nil {
 		w.Quit()
 	}
-}
-
-// keepForParkedFirstRunView names what only the parked firstrun_view.go
-// uses, so lint does not report it as unused while that window waits for
-// its MyGo 1.0 port. The port of the first-run window deletes this list.
-var _ = []any{
-	func(w *FirstRun) []any {
-		return []any{w.started, w.checking, w.chosen, w.progressStarted, w.actions, w.states, w.errorLogOpen}
-	},
-	(*FirstRun).start, (*FirstRun).toast, (*FirstRun).startConnectivityCheck,
-	(*FirstRun).launchSettings, (*FirstRun).applyColorScheme, (*FirstRun).goNext,
-	(*FirstRun).goBack, (*FirstRun).startProgress, (*FirstRun).showActionState,
-	(*FirstRun).finishProgress, (*FirstRun).exit,
 }
