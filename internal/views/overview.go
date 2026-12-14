@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package views
 
 import (
@@ -11,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/activity"
@@ -324,121 +323,135 @@ const (
 	overviewStackCards = 960
 )
 
-// overviewContentWidth is the width the shell gives a page in a window of
-// c's size: the window less the rail and the page's padding, at most the
+// overviewContentWidth is the width the shell gives a page in a window
+// width wide: the window less the rail and the page's padding, at most the
 // shell's widest content.
-func overviewContentWidth(c *ui.Context) float32 {
-	w, _ := c.Size()
-	return min(w-frostui.RailWidth-1-2*28, 1320)
+func overviewContentWidth(width float32) float32 {
+	return min(width-frostui.RailWidth-1-2*28, 1320)
+}
+
+// overviewLayout is what the window's width decides on the page: whether
+// the hero and the card rows lay out side by side.
+type overviewLayout struct {
+	wideHero, wideCards bool
 }
 
 // cardRow lays cards side by side when wide, else one under the other.
-func cardRow(c *ui.Context, wide bool, fn func()) {
+func cardRow(wide bool, fn func()) {
 	if wide {
-		ui.Row(c).Gap(frostui.SpaceL).AlignItems(ui.Stretch).Children(fn)
+		ui.Row().Style(s.Gap(frostui.SpaceL), s.Align(s.Stretch)).Children(fn)
 		return
 	}
-	ui.Column(c).Gap(18).AlignItems(ui.Stretch).Children(fn)
+	ui.Column().Style(s.Gap(18), s.Align(s.Stretch)).Children(fn)
 }
 
 // sideCard is a card that takes share of a wide row; in a stacked column
 // it keeps its own height.
-func sideCard(c *ui.Context, wide bool, share float32) ui.Element {
-	card := frostui.Card(c)
+func sideCard(wide bool, share float32) ui.Element {
+	card := frostui.Card()
 	if wide {
-		card.Grow(share).Basis(0)
+		card = card.Style(s.Grow(share), s.Basis(0))
 	}
 	return card
 }
 
-// View draws the page.
-func (p *overviewPage) View(c *ui.Context) {
+// View draws the page. The window's width decides only the layout, so
+// the page is made anew when the layout changes, not at every width.
+func (p *overviewPage) View() {
+	size := ui.Current().Size()
+	ui.DynamicOn(func() overviewLayout {
+		width := overviewContentWidth(size.Get().Width)
+		return overviewLayout{wideHero: width >= overviewStackHero, wideCards: width >= overviewStackCards}
+	}, p.view)
+}
+
+func (p *overviewPage) view(l overviewLayout) {
 	env := p.s.Env
 	info := p.s.System.Info()
 	tally := tallyUpdates(p.sources())
 	state := p.state(tally, info)
 	hero := env.Enabled("system_page", "bootc_status_group")
-	width := overviewContentWidth(c)
-	wide := width >= overviewStackCards
+	wide := l.wideCards
 
 	var actions func()
 	if !hero {
-		actions = func() { p.actionButtons(c, state, tally) }
+		actions = func() { p.actionButtons(state, tally) }
 	}
-	frostui.PageHeader(c, "Overview", overviewSubtitle(info), actions)
+	frostui.PageHeader("Overview", overviewSubtitle(info), actions)
 	if hero {
-		p.heroCard(c, info, tally, state, width >= overviewStackHero)
+		p.heroCard(info, tally, state, l.wideHero)
 	}
 	if figs := p.figures(tally); len(figs) > 0 {
-		frostui.Figures(c, figs)
+		frostui.Figures(figs)
 	}
 
 	health := env.Enabled("system_page", "health_group")
 	disk := p.s.Live.Latest().Disk
 	if health || disk.Total > 0 {
-		cardRow(c, wide, func() {
+		cardRow(wide, func() {
 			if health {
-				p.liveCard(c, wide)
+				p.liveCard(wide)
 			}
 			if disk.Total > 0 {
-				p.diskCard(c, disk, wide)
+				p.diskCard(disk, wide)
 			}
 		})
 	}
-	cardRow(c, wide, func() {
+	cardRow(wide, func() {
 		if env.Enabled("system_page", "system_info_group") {
-			p.detailsCard(c, info, wide)
+			p.detailsCard(info, wide)
 		}
-		p.activityCard(c, wide)
+		p.activityCard(wide)
 	})
 }
 
-func (p *overviewPage) heroCard(c *ui.Context, info SystemInfo, tally updateTally, state heroState, wide bool) {
-	t := c.Theme()
-	frostui.Card(c).Padding(22).Gap(18).Children(func() {
-		ui.Row(c).Gap(18).AlignItems(ui.Center).Children(func() {
+func (p *overviewPage) heroCard(info SystemInfo, tally updateTally, state heroState, wide bool) {
+	t := ui.Current().Theme()
+	frostui.Card().Style(s.Padding(22), s.Gap(18)).Children(func() {
+		ui.Row().Style(s.Gap(18), s.Align(s.Center)).Children(func() {
 			// frostyard's deep-blue panel, the Frostyard theme's card face,
 			// in both themes: the pale snowflake reads on it in light and
 			// dark alike. Its corners are the brand tile's (the theme's
 			// Radius), its outline the accent's line.
-			ui.Box(c).Size(heroLogo, heroLogo).Radius(t.Radius).Background(heroLogoFace()).Border(1, frostui.ToneLine(t, frostui.Accent)).Center().Children(func() {
+			ui.Box().Style(s.Size(heroLogo, heroLogo), s.Radius(t.Radius), s.Background(heroLogoFace()),
+				s.BorderWidth(1), s.BorderColor(frostui.ToneLine(t, frostui.Accent)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				if bmp := overviewSnowflake(); bmp != nil {
-					ui.Image(c, bmp).Size(heroLogo-2, heroLogo-2).Label("Snowflake")
+					ui.Image(bmp).Style(s.Size(heroLogo-2, heroLogo-2)).Label("Snowflake")
 				} else {
 					// Sized to the tile, as frostui.IconTile sizes its
 					// icon, not to the text.
-					frostui.Icon(c, "weather-snow").FontSize(heroLogo * 9 / 16).TextColor(t.Accent)
+					frostui.Icon("weather-snow").Style(s.FontSize(heroLogo*9/16), s.TextColor(t.Accent))
 				}
 			})
-			ui.Column(c).Grow(1).Gap(8).AlignItems(ui.Start).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Gap(8), s.Align(s.Start)).Children(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					name := info.OSName
 					if name == "" {
 						name = "This computer"
 					}
-					frostui.Title(c, name).SingleLine().Role(ui.RoleHeading)
+					frostui.Title(name).Style(s.SingleLine(true)).Role(ui.RoleHeading)
 					if info.Channel != "" {
-						frostui.Pill(c, info.Channel, frostui.Accent)
+						frostui.Pill(info.Channel, frostui.Accent)
 					}
 					switch info.SecureBoot {
 					case "on":
-						frostui.IconPill(c, "channel-secure", "Secure Boot", frostui.Success)
+						frostui.IconPill("channel-secure", "Secure Boot", frostui.Success)
 					case "off":
-						frostui.IconPill(c, "security-low", "Secure Boot off", frostui.Warning)
+						frostui.IconPill("security-low", "Secure Boot off", frostui.Warning)
 					}
 				})
 				if line := overviewImageLine(info); line != "" {
-					frostui.Muted(c, line).SingleLine()
+					frostui.Muted(line).Style(s.SingleLine(true))
 				}
-				p.deploymentChain(c, info)
+				p.deploymentChain(info)
 			})
 			if wide {
-				p.heroStatus(c, info, tally, state, ui.End)
+				p.heroStatus(info, tally, state, s.End)
 			}
 		})
 		if !wide && state != heroNone {
-			frostui.RowDivider(c)
-			p.heroStatus(c, info, tally, state, ui.Start)
+			frostui.RowDivider()
+			p.heroStatus(info, tally, state, s.Start)
 		}
 	})
 }
@@ -448,7 +461,7 @@ const heroLogo = 64
 
 // heroLogoFace is the snowflake tile's face: the Frostyard (dark) theme's
 // card face, whatever the window's theme.
-func heroLogoFace() ui.Color {
+func heroLogoFace() s.Color {
 	return frostui.ColorsOf(frostui.FrostyardTheme(true)).PanelFrom
 }
 
@@ -478,35 +491,35 @@ func overviewSnowflake() *ui.Bitmap {
 }
 
 // deploymentChain draws Rollback → Booted → Staged on an image-based host.
-func (p *overviewPage) deploymentChain(c *ui.Context, info SystemInfo) {
+func (p *overviewPage) deploymentChain(info SystemInfo) {
 	sys := p.s.System
 	switch {
 	case sys.DeploymentsLoading():
-		frostui.Loading(c, "Reading the deployments")
+		frostui.Loading("Reading the deployments")
 		return
 	case sys.DeploymentsError() != "":
-		frostui.Problem(c, sys.DeploymentsError())
+		frostui.Problem(sys.DeploymentsError())
 		return
 	case info.Kind == "":
 		return
 	}
-	if e := sys.DeploymentsRefreshError(); e != "" {
-		defer frostui.Problem(c, "Showing the last known deployments: "+e)
-	}
-	t := c.Theme()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Role(ui.RoleList).Label("Deployments").Children(func() {
-		deploymentChip(c.Key("rollback"), "Rollback", "document-revert", info.Rollback, false, rollbackEmpty(info))
-		frostui.Icon(c.Key("arrow1"), "go-next").TextColor(t.TextMuted)
-		deploymentChip(c.Key("booted"), "Booted", "object-select", info.Booted, true, "unknown")
-		frostui.Icon(c.Key("arrow2"), "go-next").TextColor(t.TextMuted)
-		deploymentChip(c.Key("staged"), "Staged", "folder-download", info.Staged, false, "nothing yet")
+	t := ui.Current().Theme()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Role(ui.RoleList).Label("Deployments").Children(func() {
+		deploymentChip("Rollback", "document-revert", info.Rollback, false, rollbackEmpty(info)).Key("rollback")
+		frostui.Icon("go-next").Style(s.TextColor(t.TextMuted)).Key("arrow1")
+		deploymentChip("Booted", "object-select", info.Booted, true, "unknown").Key("booted")
+		frostui.Icon("go-next").Style(s.TextColor(t.TextMuted)).Key("arrow2")
+		deploymentChip("Staged", "folder-download", info.Staged, false, "nothing yet").Key("staged")
 	})
+	if e := sys.DeploymentsRefreshError(); e != "" {
+		frostui.Problem("Showing the last known deployments: " + e)
+	}
 }
 
 // deploymentChip is one deployment of the chain. The booted one is drawn
 // in the accent: the kit's accent fill inside an accent hairline.
-func deploymentChip(c *ui.Context, role, icon string, d Deployment, booted bool, empty string) {
-	t := c.Theme()
+func deploymentChip(role, icon string, d Deployment, booted bool, empty string) ui.Element {
+	t := ui.Current().Theme()
 	bg, border, iconColor := t.Background, t.Border, t.TextMuted
 	if booted {
 		bg, border, iconColor = frostui.ToneFill(t, frostui.Accent), t.Accent, t.Accent
@@ -522,80 +535,73 @@ func deploymentChip(c *ui.Context, role, icon string, d Deployment, booted bool,
 	if d.Pinned {
 		label += ", pinned"
 	}
-	row := ui.Row(c).Gap(10).Padding(8, 12).Radius(frostui.RadiusChip).Background(bg).Border(1, border).AlignItems(ui.Center).
+	row := ui.Row().Style(s.Gap(10), s.Padding(8, 12), s.Radius(frostui.RadiusChip), s.Background(bg),
+		s.BorderWidth(1), s.BorderColor(border), s.Align(s.Center), s.When(!d.Present, s.Opacity(0.55))).
 		Role(ui.RoleListItem).Label(label)
-	if !d.Present {
-		row.Opacity(0.55)
-	}
 	if d.Digest != "" {
-		row.Tooltip(d.Digest)
+		row = row.Tooltip(d.Digest)
 	}
-	row.Children(func() {
-		frostui.Icon(c, icon).TextColor(iconColor)
-		ui.Column(c).Gap(1).Children(func() {
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				frostui.Caption(c, role)
+	return row.Children(func() {
+		frostui.Icon(icon).Style(s.TextColor(iconColor))
+		ui.Column().Style(s.Gap(1)).Children(func() {
+			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+				frostui.Caption(role)
 				if d.Pinned {
-					frostui.Icon(c, "view-pin").FontSize(frostui.TextSize(c, 11)).TextColor(t.TextMuted)
+					frostui.Icon("view-pin").Style(s.FontSize(frostui.TextSize(11)), s.TextColor(t.TextMuted))
 				}
 			})
-			frostui.Mono(c, version).FontSize(frostui.TextSize(c, 13)).SingleLine()
+			frostui.Mono(version).Style(s.FontSize(frostui.TextSize(13)), s.SingleLine(true))
 		})
 	})
 }
 
 // heroStatus draws the hero's end, or its foot when stacked: the state's
 // headline and its actions, aligned to align.
-func (p *overviewPage) heroStatus(c *ui.Context, info SystemInfo, tally updateTally, state heroState, align ui.Align) {
+func (p *overviewPage) heroStatus(info SystemInfo, tally updateTally, state heroState, align s.Alignment) {
 	if state == heroNone {
 		return
 	}
 	env := p.s.Env
-	col := ui.Column(c).Gap(8).AlignItems(align)
-	if align == ui.End {
-		col.Shrink(0).MaxWidth(440)
-	}
-	col.Children(func() {
+	end := align == s.End
+	ui.Column().Style(s.Gap(8), s.Align(align), s.When(end, s.Shrink(0), s.MaxWidth(440))).Children(func() {
 		if state == heroWorking {
 			cur := env.Jobs.Current()
 			done, total := env.Jobs.Batch()
-			frostui.Muted(c, "Working")
+			frostui.Muted("Working")
 			title := "Starting…"
 			if cur != nil {
 				title = cur.Title
 			}
-			ui.Text(c, title).FontSize(frostui.TextSize(c, 18)).Bold().SingleLine()
-			ui.Progress(c, env.Jobs.BatchFraction()).Width(260).Label("Progress of the running jobs")
+			ui.Text(title).Style(s.FontSize(frostui.TextSize(18)), s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.ProgressBar(env.Jobs.BatchFraction()).Style(s.Width(260)).Label("Progress of the running jobs")
 			status := fmt.Sprintf("Job %d of %d · output in the console", min(done+1, max(total, 1)), max(total, 1))
-			frostui.Muted(c, status).SingleLine()
+			frostui.Muted(status).Style(s.SingleLine(true))
 			if cur != nil && cur.Status != "" {
-				frostui.Caption(c, cur.Status).SingleLine().MaxWidth(360)
+				frostui.Caption(cur.Status).Style(s.SingleLine(true), s.MaxWidth(360))
 			}
 			return
 		}
 		title, note := heroText(state, info, tally, env.Now())
-		ui.Text(c, title).FontSize(frostui.TextSize(c, 22)).Bold().SingleLine()
+		ui.Text(title).Style(s.FontSize(frostui.TextSize(22)), s.FontWeight(s.Bold), s.SingleLine(true))
 		if note != "" {
-			frostui.Muted(c, note).Wrap().TextAlign(align)
+			frostui.Muted(note).Style(s.TextAlign(align))
 		}
-		ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Center).Padding(4, 0, 0, 0).Children(func() {
-			p.actionButtons(c, state, tally)
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center), s.Padding(4, 0, 0, 0)).Children(func() {
+			p.actionButtons(state, tally)
 		})
 	})
 }
 
 // actionButtons are the hero's actions for a state; the page header shows
 // them when the hero's group is off.
-func (p *overviewPage) actionButtons(c *ui.Context, state heroState, tally updateTally) {
+func (p *overviewPage) actionButtons(state heroState, tally updateTally) {
 	if state == heroNone || state == heroWorking {
 		return
 	}
 	env := p.s.Env
 	if p.visible(navigation.Updates) {
-		check := frostui.LabeledButton(c, "view-refresh", "Check now", false).Disabled(tally.checking).Tooltip("Check every source for updates")
-		if check.Clicked() {
-			p.s.CheckAll()
-		}
+		frostui.LabeledButton("view-refresh", "Check now", false).Disabled(tally.checking).
+			Tooltip("Check every source for updates").OnClick(func() { p.s.CheckAll(); env.Changed() })
 	}
 	review := "Review updates"
 	if tally.held == 0 {
@@ -603,17 +609,14 @@ func (p *overviewPage) actionButtons(c *ui.Context, state heroState, tally updat
 	}
 	switch state {
 	case heroUpdate:
-		if frostui.LabeledButton(c, "software-update-available", "Update everything", true).Clicked() {
-			p.s.UpdateEverything()
-		}
+		frostui.LabeledButton("software-update-available", "Update everything", true).
+			OnClick(func() { p.s.UpdateEverything(); env.Changed() })
 	case heroRestart:
-		if tally.confirm+tally.held > 0 && frostui.LabeledButton(c, "go-next", review, false).Clicked() {
-			env.Navigate(navigation.Updates)
+		if tally.confirm+tally.held > 0 {
+			frostui.LabeledButton("go-next", review, false).OnClick(func() { env.Navigate(navigation.Updates) })
 		}
 	case heroReview:
-		if frostui.LabeledButton(c, "go-next", review, true).Clicked() {
-			env.Navigate(navigation.Updates)
-		}
+		frostui.LabeledButton("go-next", review, true).OnClick(func() { env.Navigate(navigation.Updates) })
 	}
 }
 
@@ -667,26 +670,27 @@ func lastValue(values []float64) float64 {
 
 // liveCard is the health group's card: processor and memory over the last
 // minute, and the button that opens the configured system monitor.
-func (p *overviewPage) liveCard(c *ui.Context, wide bool) {
+func (p *overviewPage) liveCard(wide bool) {
 	cpu, mem := p.s.Live.CPU(), p.s.Live.Memory()
 	id, app := p.healthApp()
-	sideCard(c, wide, 2).Children(func() {
-		frostui.CardHeader(c, "Right now", "Processor and memory, last 60 seconds", func() {
-			frostui.Pill(c, "live", frostui.Success)
-			if id != "" && frostui.LabeledButton(c, "send-to", "Open "+app, false).Tooltip("Monitor processor, memory and system resources").Clicked() {
-				p.openHealthApp()
+	sideCard(wide, 2).Children(func() {
+		frostui.CardHeader("Right now", "Processor and memory, last 60 seconds", func() {
+			frostui.Pill("live", frostui.Success)
+			if id != "" {
+				frostui.LabeledButton("send-to", "Open "+app, false).
+					Tooltip("Monitor processor, memory and system resources").OnClick(p.openHealthApp)
 			}
 		})
-		ui.Row(c).Gap(frostui.SpaceL).AlignItems(ui.Center).Children(func() {
-			frostui.Legend(c, frostui.Accent, fmt.Sprintf("CPU %.0f%%", lastValue(cpu)))
-			frostui.Legend(c, frostui.Warning, fmt.Sprintf("Memory %.0f%%", lastValue(mem)))
+		ui.Row().Style(s.Gap(frostui.SpaceL), s.Align(s.Center)).Children(func() {
+			frostui.Legend(frostui.Accent, fmt.Sprintf("CPU %.0f%%", lastValue(cpu)))
+			frostui.Legend(frostui.Warning, fmt.Sprintf("Memory %.0f%%", lastValue(mem)))
 		})
-		ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Start).Children(func() {
-			chartScale(c, liveChartHeight)
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Start)).Children(func() {
+			chartScale(liveChartHeight)
 			// Memory first, so the processor's line and area draw over it.
-			frostui.LiveChart(c, "Processor and memory over the last minute", liveChartHeight,
+			frostui.LiveChart("Processor and memory over the last minute", liveChartHeight,
 				frostui.Series{Name: "Memory", Values: mem, Tone: frostui.Warning},
-				frostui.Series{Name: "CPU", Values: cpu, Tone: frostui.Accent}).Grow(1)
+				frostui.Series{Name: "CPU", Values: cpu, Tone: frostui.Accent}).Style(s.Grow(1))
 		})
 	})
 }
@@ -696,18 +700,18 @@ const liveChartHeight = 170
 // chartScale labels LiveChart's grid lines (0, 25, 50, 75 and 100 %) at
 // their heights, beside a chart height tall. The labels and their line
 // height follow the text size; the chart's height does not.
-func chartScale(c *ui.Context, height float32) {
-	label := frostui.TextSize(c, 14) // a label's line height
-	ui.Column(c).Height(height+label).Margin(-label/2, 0, -label/2, 0).Justify(ui.SpaceBetween).AlignItems(ui.End).
+func chartScale(height float32) {
+	label := frostui.TextSize(14) // a label's line height
+	ui.Column().Style(s.Height(height+label), s.Margin(-label/2, 0, -label/2, 0), s.Justify(s.SpaceBetween), s.Align(s.End)).
 		Children(func() {
 			for i, l := range []string{"100%", "75%", "50%", "25%", "0%"} {
-				frostui.Caption(c.Key(i), l).FontSize(frostui.TextSize(c, 11)).Height(label).SingleLine()
+				frostui.Caption(l).Style(s.FontSize(frostui.TextSize(11)), s.Height(label), s.SingleLine(true)).Key(i)
 			}
 		})
 }
 
 // diskCard shows the free space of the home directory's file system.
-func (p *overviewPage) diskCard(c *ui.Context, d sysinfo.Disk, wide bool) {
+func (p *overviewPage) diskCard(d sysinfo.Disk, wide bool) {
 	env := p.s.Env
 	used := d.UsedPercent()
 	tone := frostui.Accent
@@ -717,22 +721,20 @@ func (p *overviewPage) diskCard(c *ui.Context, d sysinfo.Disk, wide bool) {
 	case used >= 80:
 		tone = frostui.Warning
 	}
-	sideCard(c, wide, 1).Children(func() {
+	sideCard(wide, 1).Children(func() {
 		var trailing func()
 		if p.visible(navigation.Maintenance) {
 			trailing = func() {
-				if ui.Button(c, "Free up space").Clicked() {
-					env.Navigate(navigation.Maintenance)
-				}
+				ui.Button("Free up space").OnClick(func() { env.Navigate(navigation.Maintenance) })
 			}
 		}
-		frostui.CardHeader(c, "Disk", "The file system of your home folder", trailing)
-		ui.Row(c).Grow(1).Gap(frostui.SpaceL).AlignItems(ui.Center).Children(func() {
-			frostui.Gauge(c, float64(d.Used()), float64(d.Total), fmt.Sprintf("%.0f%%", used), "in use", tone, 132)
-			ui.Column(c).Grow(1).Gap(4).Children(func() {
-				ui.Text(c, sysinfo.FormatBytes(d.Free)+" free").FontSize(frostui.TextSize(c, 20)).Bold().SingleLine()
-				frostui.Muted(c, sysinfo.FormatBytes(d.Used())+" used of "+sysinfo.FormatBytes(d.Total))
-				frostui.Mono(c, d.Path).TextColor(c.Theme().TextMuted).SingleLine()
+		frostui.CardHeader("Disk", "The file system of your home folder", trailing)
+		ui.Row().Style(s.Grow(1), s.Gap(frostui.SpaceL), s.Align(s.Center)).Children(func() {
+			frostui.Gauge(float64(d.Used()), float64(d.Total), fmt.Sprintf("%.0f%%", used), "in use", tone, 132)
+			ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+				ui.Text(sysinfo.FormatBytes(d.Free)+" free").Style(s.FontSize(frostui.TextSize(20)), s.FontWeight(s.Bold), s.SingleLine(true))
+				frostui.Muted(sysinfo.FormatBytes(d.Used()) + " used of " + sysinfo.FormatBytes(d.Total))
+				frostui.Mono(d.Path).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
 		})
 	})
@@ -758,26 +760,26 @@ func activityIcon(source string) string {
 }
 
 // activityCard lists what ChairLift itself changed, newest first.
-func (p *overviewPage) activityCard(c *ui.Context, wide bool) {
+func (p *overviewPage) activityCard(wide bool) {
 	env := p.s.Env
 	entries := env.Activity.Recent(5)
 	now := env.Now()
-	sideCard(c, wide, 1).Children(func() {
-		frostui.CardHeader(c, "Recent activity", "What ChairLift changed on this computer", nil)
+	sideCard(wide, 1).Children(func() {
+		frostui.CardHeader("Recent activity", "What ChairLift changed on this computer", nil)
 		if len(entries) == 0 {
-			frostui.Empty(c, "document-open-recent", "Nothing yet", "Updates, features and cleanups that ChairLift runs show here.")
+			frostui.Empty("document-open-recent", "Nothing yet", "Updates, features and cleanups that ChairLift runs show here.")
 			return
 		}
 		for i, e := range entries {
-			ui.Row(c.Key(i)).Gap(12).AlignItems(ui.Start).Children(func() {
-				frostui.IconTile(c, activityIcon(e.Source), frostui.Accent, 30)
-				ui.Column(c).Grow(1).Gap(2).Children(func() {
-					frostui.Strong(c, e.Title).Wrap()
+			ui.Row().Style(s.Gap(12), s.Align(s.Start)).Key(i).Children(func() {
+				frostui.IconTile(activityIcon(e.Source), frostui.Accent, 30)
+				ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+					frostui.Strong(e.Title)
 					if e.Detail != "" {
-						frostui.Muted(c, e.Detail).Wrap()
+						frostui.Muted(e.Detail)
 					}
 				})
-				frostui.Caption(c, activity.When(e.At, now)).SingleLine()
+				frostui.Caption(activity.When(e.At, now)).Style(s.SingleLine(true))
 			})
 		}
 	})
@@ -822,24 +824,24 @@ func computerRows(info SystemInfo, built string) []frostui.KeyValue {
 
 // detailsCard is the system_info_group's card: the machine's facts and the
 // operating system's os-release, whose URLs open in the browser.
-func (p *overviewPage) detailsCard(c *ui.Context, info SystemInfo, wide bool) {
+func (p *overviewPage) detailsCard(info SystemInfo, wide bool) {
 	entries, ok := p.s.System.OSRelease()
-	sideCard(c, wide, 2).Children(func() {
-		frostui.CardHeader(c, "System details", "This computer and its operating system", nil)
-		ui.Row(c).Gap(frostui.SpaceXL).AlignItems(ui.Start).Children(func() {
-			ui.Column(c).Grow(1).Basis(0).Gap(frostui.SpaceS).AlignItems(ui.Stretch).Children(func() {
-				frostui.Caption(c, "This computer")
+	sideCard(wide, 2).Children(func() {
+		frostui.CardHeader("System details", "This computer and its operating system", nil)
+		ui.Row().Style(s.Gap(frostui.SpaceXL), s.Align(s.Start)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(frostui.SpaceS), s.Align(s.Stretch)).Children(func() {
+				frostui.Caption("This computer")
 				if rows := computerRows(info, p.s.System.ImageBuilt()); len(rows) > 0 {
-					frostui.KeyValues(c, rows, detailsStyle(c))
+					frostui.KeyValues(rows, detailsStyle())
 				} else {
-					frostui.Muted(c, "Not available")
+					frostui.Muted("Not available")
 				}
 			})
-			ui.Column(c).Grow(1).Basis(0).Gap(frostui.SpaceS).AlignItems(ui.Stretch).Children(func() {
-				frostui.Caption(c, "Operating system")
-				osReleaseRows(c, entries)
+			ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(frostui.SpaceS), s.Align(s.Stretch)).Children(func() {
+				frostui.Caption("Operating system")
+				osReleaseRows(entries)
 				if !ok {
-					frostui.Muted(c, "Not available")
+					frostui.Muted("Not available")
 				}
 			})
 		})
@@ -848,23 +850,23 @@ func (p *overviewPage) detailsCard(c *ui.Context, info SystemInfo, wide bool) {
 
 // detailsStyle is the System details card's KeyValues style: the kit's
 // default rows, with the values at 13 DIPs scaled to the text size.
-func detailsStyle(c *ui.Context) frostui.KeyValuesStyle {
-	return frostui.KeyValuesStyle{KeyWidth: 120, Gap: 6, FontSize: frostui.TextSize(c, 13)}
+func detailsStyle() frostui.KeyValuesStyle {
+	return frostui.KeyValuesStyle{KeyWidth: 120, Gap: 6, FontSize: frostui.TextSize(13)}
 }
 
 // osReleaseRows draws os-release's fields as KeyValues does in
 // detailsStyle, with the URL fields as links.
-func osReleaseRows(c *ui.Context, entries []pageview.OSReleaseEntry) {
-	st := detailsStyle(c)
-	ui.Column(c).Gap(st.Gap).AlignItems(ui.Stretch).Children(func() {
+func osReleaseRows(entries []pageview.OSReleaseEntry) {
+	st := detailsStyle()
+	ui.Column().Style(s.Gap(st.Gap), s.Align(s.Stretch)).Children(func() {
 		for i, e := range entries {
-			ui.Row(c.Key(i)).Gap(frostui.SpaceM).AlignItems(ui.Start).Children(func() {
-				frostui.Muted(c, e.Title).Width(st.KeyWidth)
+			ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Start)).Key(i).Children(func() {
+				frostui.Muted(e.Title).Style(s.Width(st.KeyWidth))
 				if e.IsURL {
-					ui.Link(c, e.Value, e.Value).FontSize(st.FontSize)
+					ui.Link(e.Value, e.Value).Style(s.FontSize(st.FontSize))
 					return
 				}
-				ui.Text(c, e.Value).FontSize(st.FontSize).Grow(1).Wrap().Selectable()
+				ui.Text(e.Value).Style(s.FontSize(st.FontSize), s.Grow(1)).Selectable()
 			})
 		}
 	})

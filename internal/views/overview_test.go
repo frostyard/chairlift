@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package views
 
 import (
@@ -15,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/activity"
@@ -43,7 +42,7 @@ func (s *ovSource) Items() []UpdateItem                { return s.items }
 func (s *ovSource) Refresh()                           { s.refreshed++ }
 func (s *ovSource) Jobs(keys ...string) []*frostui.Job { return nil }
 func (s *ovSource) Update(key string)                  {}
-func (s *ovSource) Extra(c *ui.Context)                {}
+func (s *ovSource) Extra()                             {}
 
 func ovFake(id SourceID, checked time.Time, items ...UpdateItem) *ovSource {
 	return &ovSource{id: id, title: string(id), items: items, st: SourceStatus{Available: true, CheckedAt: checked}}
@@ -87,14 +86,9 @@ func ovStore(t *testing.T, cfg *config.Config, dryRun bool, f *sysFake) (*Store,
 	return s, p, q
 }
 
-// ovView draws a page as the shell's content area does.
-func ovView(p Page) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		t := frostui.Adapt(c)
-		ui.Scroll(c).Fill().Padding(frostui.SpaceXL, 28).Background(t.Background).Children(func() {
-			ui.Column(c).Gap(18).AlignItems(ui.Stretch).Children(func() { p.View(c) })
-		})
-	}
+// ovView draws the Overview as the shell's content area does.
+func ovView(p Page) func() {
+	return pageView(p.(*overviewPage).s.Env, p)
 }
 
 func ovBootc(staged string) *sysFake {
@@ -243,7 +237,7 @@ func TestOverviewHeroRunsUpdateEverything(t *testing.T) {
 	ovHas(t, tt, "Overview", "frosty-x1 · Snow Linux, stable channel", "Snow Linux", "stable", "Secure Boot",
 		"ghcr.io/frostyard/snow:stable · bootc · kernel 6.17.7-amd64", "2026.10.29", "2026.11.05", "nothing yet",
 		"1 update ready", "Update everything", "Check now")
-	if _, ok := tt.Access("Rollback: 2026.10.29, pinned"); !ok {
+	if _, ok := tt.AccessNamed("Rollback: 2026.10.29, pinned"); !ok {
 		t.Error("the pinned rollback is not named so")
 	}
 
@@ -342,7 +336,7 @@ func TestOverviewFiguresAndCards(t *testing.T) {
 		"Recent activity", "Upgraded 6 Homebrew packages", "3 h ago", "Yesterday",
 	)
 	// Pages whose summaries are not known show no figure.
-	if _, ok := tt.Access("Problems: 0"); ok {
+	if _, ok := tt.AccessNamed("Problems: 0"); ok {
 		t.Error("a Problems figure shows before the page loaded")
 	}
 	var went string
@@ -646,47 +640,62 @@ func TestOverviewShowsOSReleaseFailure(t *testing.T) {
 
 // ovShell draws the page in the frostui shell as the window does, for the
 // snapshots.
-func ovShell(s *Store, page Page) func(c *ui.Context) {
+func ovShell(store *Store, page Page) func() {
 	var sh frostui.Shell
 	sh.Brand = frostui.Brand{Name: "ChairLift", Tagline: "Snow Linux command center", Logo: frostui.IconSVG("org.frostyard.ChairLift-symbolic")}
-	sh.Selected = navigation.Overview
-	return func(c *ui.Context) {
-		env := s.Env
-		info := s.System.Info()
-		var nav frostui.NavSection
-		nav.Title = "System"
-		for _, item := range navigation.VisibleItems(env.Enabled) {
-			ni := frostui.NavItem{ID: item.Name, Title: item.Title, Icon: item.Icon}
-			if item.Name == navigation.Updates {
-				if n, _ := s.UpdateCount(); n > 0 {
-					ni.Badge = "12"
+	return func() {
+		env := store.Env
+		sh.Select(navigation.Overview)
+		nav := func() []frostui.NavSection {
+			env.Version()
+			var nav frostui.NavSection
+			nav.Title = "System"
+			for _, item := range navigation.VisibleItems(env.Enabled) {
+				ni := frostui.NavItem{ID: item.Name, Title: item.Title, Icon: item.Icon}
+				if item.Name == navigation.Updates {
+					if n, _ := store.UpdateCount(); n > 0 {
+						ni.Badge = "12"
+					}
 				}
+				nav.Items = append(nav.Items, ni)
 			}
-			nav.Items = append(nav.Items, ni)
+			return []frostui.NavSection{nav}
 		}
-		status := []frostui.StatusItem{
-			{Icon: "security-high", Text: info.OSName + " " + info.Booted.Version, Progress: -1},
-			{Icon: "media-playlist-shuffle", Text: info.Channel, Progress: -1},
-			{Icon: "preferences-system-time", Text: info.Uptime, Progress: -1},
+		status := func() []frostui.StatusItem {
+			env.Version()
+			info := store.System.Info()
+			status := []frostui.StatusItem{
+				{Icon: "security-high", Text: info.OSName + " " + info.Booted.Version, Progress: -1},
+				{Icon: "media-playlist-shuffle", Text: info.Channel, Progress: -1},
+				{Icon: "preferences-system-time", Text: info.Uptime, Progress: -1},
+			}
+			if info.Staged.Present {
+				status = append(status, frostui.StatusItem{Icon: "system-reboot", Text: info.Staged.Version + " staged", Tone: frostui.Accent, Progress: -1})
+			}
+			return status
 		}
-		if info.Staged.Present {
-			status = append(status, frostui.StatusItem{Icon: "system-reboot", Text: info.Staged.Version + " staged", Tone: frostui.Accent, Progress: -1})
+		end := func() []frostui.StatusItem {
+			env.Version()
+			var end []frostui.StatusItem
+			if cur := env.Jobs.Current(); cur != nil {
+				end = append(end, frostui.StatusItem{Text: cur.Title, Progress: max(env.Jobs.BatchFraction(), 0.01)})
+			}
+			return append(end, frostui.StatusItem{Icon: "drive-harddisk", Text: sysinfo.FormatBytes(store.Live.Latest().Disk.Free) + " free", Progress: -1})
 		}
-		var end []frostui.StatusItem
-		if cur := env.Jobs.Current(); cur != nil {
-			end = append(end, frostui.StatusItem{Text: cur.Title, Progress: max(env.Jobs.BatchFraction(), 0.01)})
-		}
-		end = append(end, frostui.StatusItem{Icon: "drive-harddisk", Text: sysinfo.FormatBytes(s.Live.Latest().Disk.Free) + " free", Progress: -1})
-		sh.View(c, frostui.Frame{
-			Nav:     []frostui.NavSection{nav},
-			Content: func() { page.View(c) },
+		sh.View(frostui.Frame{
+			Nav:     nav,
+			Content: func() { ui.Dynamic(func() { env.Version(); page.View() }) },
 			RailFooter: func() {
-				frostui.JobCard(c, env.Jobs)
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Avatar(c, info.Hostname, nil).Size(32, 32)
-					ui.Column(c).Children(func() {
-						frostui.Strong(c, info.Hostname)
-						frostui.Caption(c, info.Model)
+				frostui.JobCard(env.Jobs)
+				ui.Dynamic(func() {
+					env.Version()
+					info := store.System.Info()
+					ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+						ui.Avatar(info.Hostname, nil).Style(s.Size(32, 32))
+						ui.Column().Children(func() {
+							frostui.Strong(info.Hostname)
+							frostui.Caption(info.Model)
+						})
 					})
 				})
 			},

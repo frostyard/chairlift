@@ -23,15 +23,6 @@ func (p pendingPage) View() {
 func (pendingPage) Commands() []frostui.Command   { return nil }
 func (pendingPage) Badge() (string, frostui.Tone) { return "", frostui.Neutral }
 
-// overviewPage stands in for the Overview.
-type overviewPage struct{ pendingPage }
-
-// loadHealthApp finds nothing while the Overview is pending.
-func (*overviewPage) loadHealthApp() {}
-
-// NewOverviewPage makes the Overview's stand-in.
-func NewOverviewPage(*Store) Page { return &overviewPage{pendingPage{"The Overview"}} }
-
 // NewAppsPage makes the Apps page's stand-in.
 func NewAppsPage(*Store) Page { return pendingPage{"The Apps page"} }
 
