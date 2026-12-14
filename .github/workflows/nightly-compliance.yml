@@ -41,7 +41,7 @@ jobs:
 
       - name: Install compliance tools
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.6.0
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
       # The same runtime as ci.yml's E2E job: GTK 4 (4.14 or later), drawn
       # with its Cairo renderer on the CPU (the runner has no GPU), and
