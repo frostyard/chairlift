@@ -298,9 +298,13 @@ corrections-base:
 		echo "==> corrections: BASE $(BASE) predates the corrections gate; append-only comparison skipped"; \
 	fi
 
+# snapshot.yml moves the rolling `dev` tag on every push to main, so a plain
+# `--tags` fetch refuses it ("would clobber existing tag") and the guard fails.
+# The forced refspec updates only `dev*` tags; a moved release tag (`v*`) still
+# fails the fetch. A glob that matches nothing does not fail the fetch.
 bump-guard: ## refuse to tag unless HEAD is main at origin/main (core ADR-0012)
 	@test "$$(git branch --show-current)" = main || { echo "make bump runs only on main (core ADR-0012)."; exit 1; }
-	@git fetch --quiet --tags origin main || { echo "git fetch origin main failed; cannot compare HEAD with origin/main (core ADR-0012)."; exit 1; }
+	@git fetch --quiet --tags origin main '+refs/tags/dev*:refs/tags/dev*' || { echo "git fetch origin main failed; cannot compare HEAD with origin/main (core ADR-0012)."; exit 1; }
 	@test "$$(git rev-parse HEAD)" = "$$(git rev-parse refs/remotes/origin/main)" || { echo "HEAD is not origin/main; pull or push first (core ADR-0012)."; exit 1; }
 
 bump: ## generate a new version with svu

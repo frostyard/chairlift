@@ -146,7 +146,10 @@ control is hand-written Go, YAML, and data assets.
 - **Version rule.** `make bump` first runs `make bump-guard`, which refuses
   any branch but `main`, a failed fetch, and a `HEAD` that is not
   `refs/remotes/origin/main` after the fetch (core ADR-0012;
-  `internal/installcheck/makefile_bump_test.go`). Then it builds, tests,
+  `internal/installcheck/makefile_bump_test.go`). The fetch takes the tags
+  and force-updates only `dev*` tags, because `snapshot.yml` moves the
+  rolling `dev` tag on every push to main; a moved release tag still fails
+  it. Then it builds, tests,
   formats and lints, refuses a dirty tree, and tags
   `$(svu next)` with an annotated tag and pushes it to `origin`. [svu](https://github.com/caarlos0/svu) derives the next version
   from the commit messages since the last tag (Conventional Commits). `v0: true`
