@@ -471,6 +471,30 @@ func TestFeaturesTilesShowOnlyFeaturesThatAreOn(t *testing.T) {
 	}
 }
 
+// A feature's tile shows a long title on two lines instead of cutting it
+// to one: its tile is taller than the tile of a short title, by about a
+// line.
+func TestFeaturesTileShowsALongTitleOnTwoLines(t *testing.T) {
+	const long = "Developer tools: compilers, debuggers and container tools"
+	tileHeight := func(features []updex.Feature, title string) float32 {
+		t.Helper()
+		h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: features})
+		h.start(t)
+		tt := ui.NewTester(h.view, 1360, 1200)
+		tile, ok := tt.AccessByRole(ui.RoleSwitch, title)
+		if !ok {
+			t.Fatalf("no tile %q: %q", title, tt.Texts())
+		}
+		return tile.Bounds.H
+	}
+	short := tileHeight([]updex.Feature{fakeFeature("docker", "Docker Containers", true, "28.5.1")}, "Docker Containers")
+	tall := tileHeight([]updex.Feature{fakeFeature("devtools", long, true, "2026.10")}, long)
+	t.Logf("tile with a short title %.0f high, with %q %.0f high", short, long, tall)
+	if tall-short < 10 {
+		t.Errorf("the tile of %q is %.0f high, as a one-line title's %.0f: its title is cut to one line", long, tall, short)
+	}
+}
+
 func TestFeaturesToggleDryRunChangesNothing(t *testing.T) {
 	h := newFeaturesHarness(t, enabledFeatures(), true, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
 	h.start(t)
