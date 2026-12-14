@@ -1,6 +1,6 @@
 # 0017 — Draw ChairLift as a command center with MyGo
 
-- **Status:** Accepted
+- **Status:** Accepted, amended 2026-12-14 (MyGo 1.0)
 - **Date:** 2026-11-10
 
 ## Context
@@ -85,10 +85,13 @@ program name. GTK 3 and GTK 4 cannot share a process.
   same fixed paths.
 - Runtime dependencies change from GTK 4 and libadwaita to GTK 3, libepoxy
   (OpenGL, with a CPU fallback) and Pango. The E2E job installs them, and the
-  unit-test jobs install Pango and cairo for the Tester.
+  unit-test jobs install Pango and cairo for the Tester. *Changed by the
+  amendment: GTK 4 (4.14 or later) and Pango, no libepoxy.*
 - Every UI state change happens on the UI thread; workers hand results back
   with `Env.Post` (`Window.Update`). `Window.Update` rebuilds the view on
   every call, so console output wakes the window at most every 60 ms.
+  *Changed by the amendment: `Window.Update` rebuilds nothing, and the
+  console wakes the window through its own coalesced post.*
 - The E2E readiness markers ([ADR-0008](0008-e2e-readiness-is-a-log-marker-contract.md))
   and the first-run marker contract ([ADR-0014](0014-first-run-mode.md)) keep
   their exact text.
@@ -96,6 +99,36 @@ program name. GTK 3 and GTK 4 cannot share a process.
   go.mod, keeps the kit between its pages and MyGo, and would replace the
   kit's MyGo calls, not the pages', if it had to move.
 - KDE (Sundog) is not yet tested.
+
+## Amendment: MyGo 1.0 (2026-12-14)
+
+ChairLift moves to MyGo 1.0 (v1.0.0-beta.13) with frostui's MyGo 1.0 port.
+
+- **Runtime dependencies.** MyGo 1.0 loads GTK 4 (4.14 or later) and Pango
+  with cairo at run time with purego; there is still no CGO. With a GPU,
+  windows draw with Vulkan; without one, GTK draws with its Cairo renderer
+  on the CPU, so Vulkan is optional. libepoxy is not needed. WebKitGTK loads
+  only with a window that shows a web page, and ChairLift shows none. The
+  deb depends on `libgtk-4-1 (>= 4.14)` and `libpangocairo-1.0-0`.
+- **Views run once and follow signals.** ChairLift's state stays in plain Go
+  structs, so the window follows a revision ("coarse rebuild"): `Env.Post`
+  runs the posted function and then `Env.Changed`, `Env.Version()` reads
+  that revision and the job queue's, and the page area is a `ui.Dynamic`
+  that reads `Env.Version()` inside `ui.DynamicOn(Shell.Selected, …)`, so a
+  page is remade when the state changes. Handlers that change plain state
+  call `Env.Changed()`, and palette commands are wrapped to call it after
+  they run. The first-run wizard keeps its own revision, with the current
+  step in a `ui.DynamicOn`.
+- **Its cost.** A page remade on a state change can reset an inner scroll
+  offset or a hover; MyGo keeps the focus by position. An update run remakes
+  the Updates page about once a second.
+- **No waker.** `Window.Update` no longer rebuilds the view, so the 60 ms
+  `frostui.Waker` is gone. The console wakes the window through its own
+  post, with at most one post pending.
+- **One binding of GTK 4.** The reason "GTK 3 and GTK 4 cannot share a
+  process" no longer applies. MyGo loads GTK 4 itself, and
+  `internal/installcheck.TestNoGTK4Bindings` keeps a second binding
+  (puregotk, snowkit) out.
 
 ## Alternatives considered
 

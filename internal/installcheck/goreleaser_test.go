@@ -196,14 +196,13 @@ func TestGoreleaserPublishesSystemPackage(t *testing.T) {
 }
 
 // wantDebUIDependencies are the Debian packages of the libraries MyGo loads
-// at run time with purego (GTK 3, Pango with cairo, libepoxy), in the
+// at run time with purego (GTK 4.14 or later, Pango with cairo), in the
 // order frostyard-chairlift's deb declares them. apt-publisher publishes the
 // same unmarked deb to trixie and forky, so each name must exist in both
 // codenames: check a change on each of them (AGENTS.md, Debian codenames).
 var wantDebUIDependencies = []string{
-	"libgtk-3-0t64 | libgtk-3-0",
+	"libgtk-4-1 (>= 4.14)",
 	"libpangocairo-1.0-0",
-	"libepoxy0",
 }
 
 // nfpmDependencies is the dependency subset of an nfpms[] entry: the
@@ -218,7 +217,7 @@ type nfpmDependencies struct {
 }
 
 // isUIDependency reports whether a package dependency names one of the UI
-// libraries in any family's spelling (libgtk-3-0, gtk3, gtk+3.0, pango,
+// libraries in any family's spelling (libgtk-4-1, gtk4, gtk+3.0, pango,
 // libepoxy0, ...).
 func isUIDependency(dep string) bool {
 	dep = strings.ToLower(dep)

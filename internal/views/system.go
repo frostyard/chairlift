@@ -174,7 +174,7 @@ func (s *System) Start() {
 }
 
 // Info is what the Overview hero, status bar and Maintenance show. It
-// reads nothing: the window calls it every frame.
+// reads nothing: the window calls it each time it shows the state.
 func (s *System) Info() SystemInfo {
 	info := s.info
 	if s.facts.uptimeOK {

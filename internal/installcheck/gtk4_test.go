@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// TestNoGTK4Bindings checks that the GTK 4 bindings are gone: MyGo runs on
-// GTK 3, and GTK 3 and GTK 4 cannot share a process.
+// TestNoGTK4Bindings checks that the GTK 4 bindings stay gone: MyGo loads
+// GTK 4 itself, so no other binding may load it a second way.
 func TestNoGTK4Bindings(t *testing.T) {
 	root := RepoRoot()
 	fset := token.NewFileSet()

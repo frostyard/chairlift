@@ -3,7 +3,7 @@
 ChairLift is the command center of
 [Snow Linux](https://github.com/frostyard/snosi): a system-management GUI
 written in idiomatic Go on [MyGo](https://mygo.egoist.dev)
-(`github.com/egoist/mygo`), which draws its own widgets on GTK 3 and OpenGL
+(`github.com/egoist/mygo`, 1.0), which draws its own widgets on GTK 4
 loaded at run time with purego — **no CGO**
 ([ADR-0017](docs/adr/0017-mygo-command-center-window.md)). The window is a
 command center: a top bar with a command palette, a left rail of six pages
@@ -89,8 +89,8 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   GTK names it, and the Wayland app ID, after GLib's program name, and GNOME
   matches it with the desktop entry, so a window named after the executable
   gets a generic icon. It
-  requires GTK 3, libepoxy and Mesa (MyGo draws with llvmpipe under Xvfb),
-  Pango, `dbus-run-session`, `xvfb-run`, and `xwininfo` (x11-utils); the hosted E2E job installs those
+  requires GTK 4 (4.14 or later; with no GPU under Xvfb, GTK draws with its
+  Cairo renderer on the CPU), Pango, `dbus-run-session`, `xvfb-run`, and `xwininfo` (x11-utils); the hosted E2E job installs those
   runtime dependencies explicitly because ordinary unit-test hosts carry only
   Pango and cairo for the Tester.
 - `make install`'s default `PREFIX` is `/usr` — the only prefix under which
@@ -169,7 +169,7 @@ control is hand-written Go, YAML, and data assets.
 - **External UI dependency:** `github.com/egoist/mygo` (direct, the window;
   pinned in go.mod). It is young and has one main author: keep its calls
   behind `github.com/frostyard/frostui` and the views, and read its source in
-  `GOMODCACHE` after a bump (the theme reset per frame, `Window.Update`
+  `GOMODCACHE` after a bump (signals and `ui.Dynamic`, `Window.Update`
   semantics, the Tester). `github.com/frostyard/frostui` (direct, the UI kit
   on MyGo; pinned in go.mod) requires its own MyGo version, so bump the two
   together. Until its v1 a minor version may change its API: after a bump,
@@ -190,8 +190,8 @@ control is hand-written Go, YAML, and data assets.
   dispatches the image rebuilds. The Homebrew cask (`frostyard/homebrew-tap`,
   `Casks/chairlift.rb`) installs from the release archive and names files in
   it by path, so a change to the archive's contents needs a matching cask
-  change. It runs on the host's libraries, so its users need GTK 3, Pango and
-  libepoxy, which the deb declares and the cask cannot.
+  change. It runs on the host's libraries, so its users need GTK 4 (4.14 or
+  later) and Pango, which the deb declares and the cask cannot.
 - **Debian codenames.** apt-publisher publishes the 1 unmarked build of each
   `.deb` to every codename it registers for chairlift: `trixie` and `forky`
   ([core Plan 0009](https://github.com/frostyard/core/blob/main/docs/plans/0009-debian-publication-through-apt-publisher.md),
@@ -275,13 +275,16 @@ An agent must not break these:
   and `internal/window` belong to the UI thread. All external tool calls run
   in goroutines that copy their inputs first, never read state, and hand
   results back with `Env.Post` (MyGo's `Window.Update`, through the app's
-  `poster`, which keeps posts made before the window exists). So do desktop
-  app launches (`Env.launchApp`): `frostui.LaunchDesktopApp`'s GIO lookup
-  and launch are synchronous and may block. The monitor lookup uses MyGo's
-  menu-visible desktop entries and their localized names, selecting the first
-  installed `health_group.app_id` candidate. Console output
-  wakes the window through `frostui.Waker` (at most every 60 ms), because
-  `Window.Update` rebuilds the view on every call. The live sampler buffers
+  `poster`, which keeps posts made before the window exists), which runs the
+  function and then `Env.Changed`. So do desktop app launches
+  (`Env.launchApp`): `frostui.LaunchDesktopApp`'s GIO lookup and launch are
+  synchronous and may block. The monitor lookup uses MyGo's menu-visible
+  desktop entries and their localized names, selecting the first installed
+  `health_group.app_id` candidate. Views run once and follow signals:
+  `Window.Update` rebuilds nothing, so the page area reads `Env.Version()` in
+  a `ui.Dynamic` and is remade when the state changes, and a handler that
+  changes plain state calls `Env.Changed()`. The console wakes the window
+  itself through its post, with at most one post pending. The live sampler buffers
   at most one minute of samples behind a mutex; only the UI thread applies
   them to chart history. It posts for each sample while Overview is selected,
   otherwise only for a displayed disk-space change, with at most one post
@@ -397,9 +400,10 @@ An agent must not break these:
   and compact Alt+number over visible pages. Help is a dialog (F1), not a
   page, and `help_page` configures its links. The rail, the palette's "Go
   to" commands, the pages' links (`Env.Navigate`) and the shortcuts all go
-  through `Main.Navigate`, which applies `navigation.Resolve`. `Main.View`
-  calls `Palette.RunPending` first, before it takes the toasts or captures
-  the page, so a palette command shows in the frame that runs it. The shortcuts
+  through `Main.Navigate`, which applies `navigation.Resolve`. The palette
+  posts a chosen command to run once it closes (`Palette.RunPending`); the
+  command navigates at once, with no post of its own, so its page shows in
+  the frame that runs it (`TestPaletteCommandShowsItsPageWhenItRuns`). The shortcuts
   dialog lists `navigation.Shortcuts` of the same visible inventory, and
   `TestEveryAdvertisedShortcutWorks` presses every one. Do not reintroduce a
   second page or shortcut inventory in `internal/window` or `internal/app`.

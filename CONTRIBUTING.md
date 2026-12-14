@@ -19,7 +19,7 @@ ChairLift requires Git, Make, the Go version declared in
 (golangci-lint and Node.js; run `mise install`) for the complete local
 quality gate.
 The application builds without CGO, but the race-detector gate requires a
-working CGO toolchain. GTK 3, libepoxy with Mesa, and Pango are runtime
+working CGO toolchain. GTK 4 (4.14 or later) and Pango are runtime
 dependencies (MyGo loads them when the window opens) and are needed for E2E
 testing, not ordinary builds; the unit tests need only Pango and cairo.
 
@@ -88,7 +88,7 @@ ad-hoc local test that CI never executes.
 
 Run `make e2e` when a change affects application startup, the window,
 installation staging, command-line behavior, or the privileged helper. This
-target requires GTK 3, libepoxy and Mesa, Pango, `dbus-run-session`, GNU
+target requires GTK 4 (4.14 or later), Pango, `dbus-run-session`, GNU
 `timeout`, and Xvfb.
 
 ## Quality gates

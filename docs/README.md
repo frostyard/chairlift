@@ -94,9 +94,10 @@ are listed in [org-adrs.md](org-adrs.md).
   framework trees deleted (amends ADR-0010's historical-docs list)
 - [adr/0017-mygo-command-center-window.md](adr/0017-mygo-command-center-window.md)
   — the window is a MyGo command center (Overview, Updates, Apps, Features,
-  Problems, Maintenance, a palette, a console and a status bar) on GTK 3;
-  puregotk is gone, views are tested with MyGo's Tester, the console streams
-  real command output through `internal/cmdlog`, changes run in one serial
+  Problems, Maintenance, a palette, a console and a status bar), amended for
+  MyGo 1.0 on GTK 4 (views run once and follow signals); puregotk is gone,
+  views are tested with MyGo's Tester, the console streams real command
+  output through `internal/cmdlog`, changes run in one serial
   job queue, and the UI kit is the `github.com/frostyard/frostui` module
   (supersedes ADR-0007)
 - [adr/0018-relicense-mit-and-drop-inherited-translations.md](adr/0018-relicense-mit-and-drop-inherited-translations.md)

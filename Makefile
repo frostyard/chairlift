@@ -59,7 +59,7 @@ GO_LANGUAGE := $(shell echo "$(GO_VERSION)" | cut -d. -f1,2)
 # make verify-template so the template gate needs no package install.
 NODE_MAJOR := $(shell node -p "process.versions.node.split('.')[0]" 2>/dev/null)
 
-# CGO is not needed: MyGo loads GTK 3 and OpenGL at run time with purego.
+# CGO is not needed: MyGo loads GTK 4 at run time with purego.
 CGO_ENABLED=0
 
 # The window is built as MyGo's production build: no inspector (F12) and
@@ -129,7 +129,7 @@ clean:
 test:
 	$(GOTEST) -v ./...
 
-# End-to-end smoke tests require GTK 3, libepoxy, Pango, dbus-run-session, and Xvfb.
+# End-to-end smoke tests require GTK 4 (4.14 or later), Pango, dbus-run-session, and Xvfb.
 # They also run the pure-Go chairlift-first-run gate against temporary homes.
 # They run separately from ci because the ordinary unit-test gate is
 # intentionally usable on hosts without those runtime libraries.

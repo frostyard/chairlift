@@ -234,7 +234,7 @@ func TestUpdatesPipelineFollowsTheJobs(t *testing.T) {
 	flat := fakes[2]
 	release := make(chan struct{})
 	flat.hold = map[string]chan struct{}{"firefox": release}
-	p.track(srcs) // the view tracks every frame from the start
+	p.track(srcs) // the view tracks each time it is made, from the start
 	p.updateEverything()
 	q.RunUntil(t, func() bool { cur := env.Jobs.Current(); return cur != nil && cur.Key == "firefox" })
 	p.track(srcs)
