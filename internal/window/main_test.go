@@ -315,6 +315,33 @@ func TestPaletteCommandShowsItsPageWhenItRuns(t *testing.T) {
 	}
 }
 
+// Enter runs the palette's top result after typing, with no Down and no
+// click, also when more typing leaves the same top result.
+func TestPaletteEnterAfterTypingRunsTheTopResult(t *testing.T) {
+	m, tt := newTestMain(t)
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Frame()
+	if !m.Shell.Palette.Showing() {
+		t.Fatal("Ctrl+K did not open the palette")
+	}
+	tt.Type("Go to Up")
+	tt.Frame()
+	tt.Type("dates")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+	if m.Shell.Palette.Showing() {
+		t.Errorf("the palette is still open after Enter: %q", tt.Texts())
+		tt.Key(0, ui.KeyEscape)
+		tt.Key(0, ui.KeyEscape)
+	}
+	if m.Shell.Selected() != navigation.Updates {
+		t.Errorf("selected = %q after Enter, want the Updates page", m.Shell.Selected())
+	}
+}
+
 // A palette command's toast shows when the click that runs it settles,
 // with no frame more.
 func TestPaletteCommandToastShowsWhenItRuns(t *testing.T) {
