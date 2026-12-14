@@ -406,21 +406,20 @@ func (p *overviewPage) view(l overviewLayout) {
 }
 
 func (p *overviewPage) heroCard(info SystemInfo, tally updateTally, state heroState, wide bool) {
-	t := ui.Current().Theme()
 	frostui.Card().Style(s.Padding(22), s.Gap(18)).Children(func() {
 		ui.Row().Style(s.Gap(18), s.Align(s.Center)).Children(func() {
 			// frostyard's deep-blue panel, the Frostyard theme's card face,
 			// in both themes: the pale snowflake reads on it in light and
 			// dark alike. Its corners are the brand tile's (the theme's
 			// Radius), its outline the accent's line.
-			ui.Box().Style(s.Size(heroLogo, heroLogo), s.Radius(t.Radius), s.Background(heroLogoFace()),
-				s.BorderWidth(1), s.BorderColor(frostui.ToneLine(t, frostui.Accent)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Box().Style(s.Size(heroLogo, heroLogo), s.Radius(themeRadius()), s.Background(heroLogoFace()),
+				s.BorderWidth(1), s.BorderColor(themeColor(func(t *ui.Theme) s.Color { return frostui.ToneLine(t, frostui.Accent) })), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				if bmp := overviewSnowflake(); bmp != nil {
 					ui.Image(bmp).Style(s.Size(heroLogo-2, heroLogo-2)).Label("Snowflake")
 				} else {
 					// Sized to the tile, as frostui.IconTile sizes its
 					// icon, not to the text.
-					frostui.Icon("weather-snow").Style(s.FontSize(heroLogo*9/16), s.TextColor(t.Accent))
+					frostui.Icon("weather-snow").Style(s.FontSize(heroLogo*9/16), s.TextColor(s.Palette.Accent))
 				}
 			})
 			ui.Column().Style(s.Grow(1), s.Gap(8), s.Align(s.Start)).Children(func() {
@@ -503,12 +502,11 @@ func (p *overviewPage) deploymentChain(info SystemInfo) {
 	case info.Kind == "":
 		return
 	}
-	t := ui.Current().Theme()
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Role(ui.RoleList).Label("Deployments").Children(func() {
 		deploymentChip("Rollback", "document-revert", info.Rollback, false, rollbackEmpty(info)).Key("rollback")
-		frostui.Icon("go-next").Style(s.TextColor(t.TextMuted)).Key("arrow1")
+		frostui.Icon("go-next").Style(s.TextColor(s.Palette.TextMuted)).Key("arrow1")
 		deploymentChip("Booted", "object-select", info.Booted, true, "unknown").Key("booted")
-		frostui.Icon("go-next").Style(s.TextColor(t.TextMuted)).Key("arrow2")
+		frostui.Icon("go-next").Style(s.TextColor(s.Palette.TextMuted)).Key("arrow2")
 		deploymentChip("Staged", "folder-download", info.Staged, false, "nothing yet").Key("staged")
 	})
 	if e := sys.DeploymentsRefreshError(); e != "" {
@@ -519,10 +517,15 @@ func (p *overviewPage) deploymentChain(info SystemInfo) {
 // deploymentChip is one deployment of the chain. The booted one is drawn
 // in the accent: the kit's accent fill inside an accent hairline.
 func deploymentChip(role, icon string, d Deployment, booted bool, empty string) ui.Element {
-	t := ui.Current().Theme()
-	bg, border, iconColor := t.Background, t.Border, t.TextMuted
+	bg := themeColor(func(t *ui.Theme) s.Color {
+		if booted {
+			return frostui.ToneFill(t, frostui.Accent)
+		}
+		return t.Background
+	})
+	border, iconColor := s.Palette.Border, s.Palette.TextMuted
 	if booted {
-		bg, border, iconColor = frostui.ToneFill(t, frostui.Accent), t.Accent, t.Accent
+		border, iconColor = s.Palette.Accent, s.Palette.Accent
 	}
 	version := d.Version
 	if version == "" {
@@ -547,10 +550,10 @@ func deploymentChip(role, icon string, d Deployment, booted bool, empty string) 
 			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
 				frostui.Caption(role)
 				if d.Pinned {
-					frostui.Icon("view-pin").Style(s.FontSize(frostui.TextSize(11)), s.TextColor(t.TextMuted))
+					frostui.Icon("view-pin").Style(s.FontSize(textSize(11)), s.TextColor(s.Palette.TextMuted))
 				}
 			})
-			frostui.Mono(version).Style(s.FontSize(frostui.TextSize(13)), s.SingleLine(true))
+			frostui.Mono(version).Style(s.FontSize(textSize(13)), s.SingleLine(true))
 		})
 	})
 }
@@ -572,7 +575,7 @@ func (p *overviewPage) heroStatus(info SystemInfo, tally updateTally, state hero
 			if cur != nil {
 				title = cur.Title
 			}
-			ui.Text(title).Style(s.FontSize(frostui.TextSize(18)), s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.Text(title).Style(s.FontSize(textSize(18)), s.FontWeight(s.Bold), s.SingleLine(true))
 			ui.ProgressBar(env.Jobs.BatchFraction()).Style(s.Width(260)).Label("Progress of the running jobs")
 			status := fmt.Sprintf("Job %d of %d · output in the console", min(done+1, max(total, 1)), max(total, 1))
 			frostui.Muted(status).Style(s.SingleLine(true))
@@ -582,7 +585,7 @@ func (p *overviewPage) heroStatus(info SystemInfo, tally updateTally, state hero
 			return
 		}
 		title, note := heroText(state, info, tally, env.Now())
-		ui.Text(title).Style(s.FontSize(frostui.TextSize(22)), s.FontWeight(s.Bold), s.SingleLine(true))
+		ui.Text(title).Style(s.FontSize(textSize(22)), s.FontWeight(s.Bold), s.SingleLine(true))
 		if note != "" {
 			frostui.Muted(note).Style(s.TextAlign(align))
 		}
@@ -701,11 +704,12 @@ const liveChartHeight = 170
 // their heights, beside a chart height tall. The labels and their line
 // height follow the text size; the chart's height does not.
 func chartScale(height float32) {
-	label := frostui.TextSize(14) // a label's line height
-	ui.Column().Style(s.Height(height+label), s.Margin(-label/2, 0, -label/2, 0), s.Justify(s.SpaceBetween), s.Align(s.End)).
+	label := textSize(14) // a label's line height
+	ui.Column().Style(s.Height(func() float32 { return height + label() }), s.MarginY(func() float32 { return -label() / 2 }),
+		s.Justify(s.SpaceBetween), s.Align(s.End)).
 		Children(func() {
 			for i, l := range []string{"100%", "75%", "50%", "25%", "0%"} {
-				frostui.Caption(l).Style(s.FontSize(frostui.TextSize(11)), s.Height(label), s.SingleLine(true)).Key(i)
+				frostui.Caption(l).Style(s.FontSize(textSize(11)), s.Height(label), s.SingleLine(true)).Key(i)
 			}
 		})
 }
@@ -732,7 +736,7 @@ func (p *overviewPage) diskCard(d sysinfo.Disk, wide bool) {
 		ui.Row().Style(s.Grow(1), s.Gap(frostui.SpaceL), s.Align(s.Center)).Children(func() {
 			frostui.Gauge(float64(d.Used()), float64(d.Total), fmt.Sprintf("%.0f%%", used), "in use", tone, 132)
 			ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
-				ui.Text(sysinfo.FormatBytes(d.Free)+" free").Style(s.FontSize(frostui.TextSize(20)), s.FontWeight(s.Bold), s.SingleLine(true))
+				ui.Text(sysinfo.FormatBytes(d.Free)+" free").Style(s.FontSize(textSize(20)), s.FontWeight(s.Bold), s.SingleLine(true))
 				frostui.Muted(sysinfo.FormatBytes(d.Used()) + " used of " + sysinfo.FormatBytes(d.Total))
 				frostui.Mono(d.Path).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
