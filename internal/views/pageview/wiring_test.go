@@ -12,7 +12,7 @@ import (
 // non-test Go file of the package must belong to one domain, so a new file
 // cannot escape the checks below.
 var viewDomains = map[string][]string{
-	"shared":      {"env.go", "source.go", "store.go", "pages_pending.go", "themed.go"},
+	"shared":      {"env.go", "source.go", "store.go", "themed.go"},
 	"apps":        {"apps.go", "flatpak.go", "brew.go", "brew_apps.go", "brew_bundles.go", "brew_search.go", "brew_source.go"},
 	"updates":     {"updates.go", "firmware.go"},
 	"overview":    {"overview.go", "system.go", "live.go"},
