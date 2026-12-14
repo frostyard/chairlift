@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "Makefile bump-guard",
+  "correction": "Belief: bump-guard's git fetch --tags origin main fails only when origin cannot be reached, so a failed fetch means the guard cannot compare HEAD with origin/main. Reality: snapshot.yml moves the rolling dev tag on every push to main, and a --tags fetch refuses to move an existing local tag (\"would clobber existing tag\"), so after any snapshot make bump stopped with a reachable origin; the guard now force-updates only dev* tags, and a moved release tag still fails the fetch.",
+  "evidence": "frostyard/chairlift#391; make bump output \"! [rejected] dev -> dev (would clobber existing tag)\"; TestMakefileBumpGuard/dev_tag_moved fails with the old recipe",
+  "promoted_to": "internal/installcheck/makefile_bump_test.go"
+}
