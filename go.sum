@@ -12,12 +12,12 @@ github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5MLg=
 github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
-github.com/egoist/mygo v0.11.1 h1:rbPpwg532rFy+ZMYJq8OsY/2W1b9UdVi/zhCBJSyArU=
-github.com/egoist/mygo v0.11.1/go.mod h1:iAc9i/Bl2Xfjb76Xia5pMHmUC/rbtmjrYuN666m7ueQ=
+github.com/egoist/mygo v1.0.0-beta.13 h1:dm93nt6oGi/tKuE1SwSRmkal+0FlxH2P7eBYuHtCTQA=
+github.com/egoist/mygo v1.0.0-beta.13/go.mod h1:Ix43RZN0SpQ1RvK34nomLe0t/cbZ68/qaPB0TQ0tirA=
 github.com/erofs/go-erofs v0.3.2 h1:GBWc9wyDOBVMLpA9OC0MkFfs4AbiEAAEhNH8SpQwD/4=
 github.com/erofs/go-erofs v0.3.2/go.mod h1:XkSeN9MHszGd4+3gcEjadJLYHCQpWzJ7/8yznzMuzJs=
-github.com/frostyard/frostui v0.11.0 h1:HrT8WZmD+8CAcV1FXunmYV9g07B5JRI10KmKL0adf7M=
-github.com/frostyard/frostui v0.11.0/go.mod h1:wi/n7ViwIyyB3jiyw3aK5pui5QLzqCh4Fh+/Cbva82M=
+github.com/frostyard/frostui v0.11.1-0.20261214044634-cdc92bf3eeb0 h1:iORpQ8wPFOpznfBBoSNP7lJ7IQc9hpRJsJFcFSccEq8=
+github.com/frostyard/frostui v0.11.1-0.20261214044634-cdc92bf3eeb0/go.mod h1:0QzEXawKdf8aPDhr24xiW8bWmWBzo6fzHH0o31aucAU=
 github.com/frostyard/frostui/suite v0.12.0 h1:YsmPjJ3XgphFgJGl5+/ZXBGkZ8GWW0Xa4e6bNuUmOHc=
 github.com/frostyard/frostui/suite v0.12.0/go.mod h1:pimIkfoZNOSy7YJJPz7fzNtdklZPA9IJoxBJ2ECQazQ=
 github.com/frostyard/std v0.5.1 h1:VlCsHwlQrtagDTgX2bqBLZ6llpOMxdrK/PIRyCg1ajM=

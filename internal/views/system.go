@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/bootc"
@@ -711,25 +712,23 @@ func (src *imageSource) Update(key string) {
 // Extra draws the native A/B rollback line, and the old page's
 // always-there stage button while the source offers no item (an image is
 // staged, or the last check found nothing newer).
-func (src *imageSource) Extra(c *ui.Context) {
-	s := src.s
-	if !s.sourceAvailable() {
+func (src *imageSource) Extra() {
+	sys := src.s
+	if !sys.sourceAvailable() {
 		return
 	}
-	if s.deps.kind == KindNativeAB {
-		ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Center).Children(func() {
-			frostui.Icon(c, "document-revert").TextColor(c.Theme().TextMuted)
-			frostui.Muted(c, "Previous version").Width(120)
-			frostui.Body(c, pageview.SysupdateRollbackSubtitle(s.deps.rollbackVersion)).Wrap().Grow(1)
+	if sys.deps.kind == KindNativeAB {
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+			frostui.Icon("document-revert").Style(s.TextColor(s.Palette.TextMuted))
+			frostui.Muted("Previous version").Style(s.Width(120))
+			frostui.Body(pageview.SysupdateRollbackSubtitle(sys.deps.rollbackVersion)).Style(s.Grow(1))
 		})
 	}
-	if s.imageOffered() || s.env.Jobs.Pending(string(SourceImage), imageItemKey) {
+	if sys.imageOffered() || sys.env.Jobs.Pending(string(SourceImage), imageItemKey) {
 		return
 	}
-	ui.Row(c).Gap(frostui.SpaceM).AlignItems(ui.Center).Children(func() {
-		frostui.Muted(c, "The update check runs as administrator and stages a newer image when there is one.").Wrap().Grow(1)
-		if frostui.LabeledButton(c, "view-refresh", "Check and stage", false).Clicked() {
-			src.Update(imageItemKey)
-		}
+	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
+		frostui.Muted("The update check runs as administrator and stages a newer image when there is one.").Style(s.Grow(1))
+		frostui.LabeledButton("view-refresh", "Check and stage", false).OnClick(func() { src.Update(imageItemKey) })
 	})
 }

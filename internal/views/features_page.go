@@ -7,6 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/views/featurestatus"
@@ -94,54 +95,50 @@ type featuresView struct {
 // NewFeaturesPage returns the Features page.
 func NewFeaturesPage(s *Store) Page { return &featuresView{f: s.Features} }
 
-// View draws the page.
-func (p *featuresView) View(c *ui.Context) {
+// View makes the page.
+func (p *featuresView) View() {
 	f := p.f
 	subtitle := strings.ToUpper(featuresBlurb[:1]) + featuresBlurb[1:]
 	if f.available() && f.loaded {
 		subtitle = fmt.Sprintf("%d of %d on · %s", f.onCount(), len(f.features), featuresBlurb)
 	}
-	frostui.PageHeader(c, "Features", subtitle, func() { p.actions(c) })
+	frostui.PageHeader("Features", subtitle, p.actions)
 
 	switch {
 	case !f.enabled():
-		frostui.Card(c).Children(func() {
-			frostui.Empty(c, "application-x-addon", "Features are turned off", "The configuration turns off the features group.")
+		frostui.Card().Children(func() {
+			frostui.Empty("application-x-addon", "Features are turned off", "The configuration turns off the features group.")
 		})
 	case f.probed && f.missing:
-		frostui.Card(c).Children(func() {
-			frostui.Empty(c, "application-x-addon", "Feature Manager Not Available", "System features are not configured on this system")
+		frostui.Card().Children(func() {
+			frostui.Empty("application-x-addon", "Feature Manager Not Available", "System features are not configured on this system")
 		})
 	case !f.loaded && f.listErr != "":
-		frostui.Card(c).Children(func() {
-			frostui.Problem(c, "Error: "+f.listErr)
-			ui.Row(c).Children(func() {
-				if ui.Button(c, "Try again").Disabled(f.loading).Clicked() {
-					f.Refresh()
-				}
+		frostui.Card().Children(func() {
+			frostui.Problem("Error: " + f.listErr)
+			ui.Row().Children(func() {
+				ui.Button("Try again").Disabled(f.loading).OnClick(p.then(f.Refresh))
 			})
 		})
 	case !f.loaded:
-		frostui.Card(c).Children(func() {
-			frostui.Loading(c, "Loading features…")
+		frostui.Card().Children(func() {
+			frostui.Loading("Loading features…")
 		})
 	case len(f.features) == 0:
-		frostui.Card(c).Children(func() {
-			frostui.Empty(c, "application-x-addon", "No features available", "This image offers no system extensions.")
+		frostui.Card().Children(func() {
+			frostui.Empty("application-x-addon", "No features available", "This image offers no system extensions.")
 		})
 	default:
 		if f.listErr != "" {
-			if acted, _ := frostui.Banner(c, frostui.Danger, "dialog-warning", "Could not list the features again: "+f.listErr, "Try again", false); acted {
-				f.Refresh()
-			}
+			frostui.Banner(frostui.Danger, "dialog-warning", "Could not list the features again: "+f.listErr, "Try again", p.then(f.Refresh), nil)
 		}
-		p.tiles(c)
-		p.list(c)
+		p.tiles()
+		p.list()
 	}
 }
 
 // actions are the header's buttons.
-func (p *featuresView) actions(c *ui.Context) {
+func (p *featuresView) actions() {
 	f := p.f
 	if !f.available() || !f.loaded || len(f.features) == 0 {
 		return
@@ -151,17 +148,13 @@ func (p *featuresView) actions(c *ui.Context) {
 	if checking {
 		label = "Checking…"
 	}
-	if frostui.LabeledButton(c, "view-refresh", label, false).Disabled(checking).Clicked() {
-		f.Refresh()
-	}
+	frostui.LabeledButton("view-refresh", label, false).Disabled(checking).OnClick(p.then(f.Refresh))
 	if len(f.updatable()) > 0 {
 		label := "Update features"
 		if f.updating() {
 			label = "Updating…"
 		}
-		if frostui.LabeledButton(c, "software-update-available", label, true).Disabled(f.updating()).Clicked() {
-			f.UpdateAll()
-		}
+		frostui.LabeledButton("software-update-available", label, true).Disabled(f.updating()).OnClick(p.then(f.UpdateAll))
 	}
 }
 
@@ -179,26 +172,27 @@ func (p *featuresView) tileRows() []featureRow {
 	return out
 }
 
-// tiles draws a toggle tile per feature that is on (see tileRows). A click
-// asks first; the tile shows the listing until the job ran.
-func (p *featuresView) tiles(c *ui.Context) {
+// tiles makes a toggle tile per feature that is on (see tileRows). A
+// click asks first; the tile shows the listing until the job ran.
+func (p *featuresView) tiles() {
 	f := p.f
 	rows := p.tileRows()
 	if len(rows) == 0 {
-		frostui.Muted(c, "No features are on. Turn one on in the list below.")
+		frostui.Muted("No features are on. Turn one on in the list below.")
 		return
 	}
-	ui.Column(c).Gap(frostui.SpaceS).AlignItems(ui.Stretch).Children(func() {
-		frostui.TileGrid(c).Children(func() {
+	ui.Column().Style(s.Gap(frostui.SpaceS), s.Align(s.Stretch)).Children(func() {
+		frostui.TileGrid().Children(func() {
 			for _, row := range rows {
 				busy := f.busy(row.Name)
-				if frostui.ToggleTile(c.Key("tile:"+row.Name), featureIcon(row.Name), featureTitle(row), p.tileSub(row, busy), row.On, busy) {
-					f.AskToggle(row.Name, !row.On)
-				}
+				name, on := row.Name, !row.On
+				frostui.ToggleTile(featureIcon(row.Name), featureTitle(row), p.tileSub(row, busy), row.On, busy, p.then(func() {
+					f.AskToggle(name, on)
+				})).Key("tile:" + row.Name)
 			}
 		})
 		if more := len(f.features) - len(rows); more > 0 {
-			frostui.Muted(c, fmt.Sprintf("%d more in the list below", more))
+			frostui.Muted(fmt.Sprintf("%d more in the list below", more))
 		}
 	})
 }
@@ -245,38 +239,37 @@ func (p *featuresView) version(row featureRow, status featurestatus.Status, ok b
 	return v
 }
 
-// list draws the card with a row per feature.
-func (p *featuresView) list(c *ui.Context) {
+// list makes the card with a row per feature.
+func (p *featuresView) list() {
 	f := p.f
-	t := c.Theme()
-	frostui.Card(c).Gap(0).Padding(6, 18).Children(func() {
-		ui.Row(c).Padding(frostui.SpaceS, 0, frostui.SpaceM, 0).Children(func() {
-			frostui.CardHeader(c, "All features", f.groupDescription(), nil)
+	frostui.Card().Style(s.Gap(0), s.Padding(6, 18)).Children(func() {
+		ui.Row().Style(s.Padding(frostui.SpaceS, 0, frostui.SpaceM, 0)).Children(func() {
+			frostui.CardHeader("All features", f.groupDescription(), nil)
 		})
 		for _, row := range f.features {
-			frostui.RowDivider(c.Key("divider:" + row.Name))
-			p.listRow(c.Key("row:"+row.Name), t, row)
+			frostui.RowDivider().Key("divider:" + row.Name)
+			p.listRow(row).Key("row:" + row.Name)
 		}
 	})
 }
 
-// listRow draws one feature of the list.
-func (p *featuresView) listRow(c *ui.Context, t *ui.Theme, row featureRow) {
+// listRow makes one feature of the list.
+func (p *featuresView) listRow(row featureRow) ui.Element {
 	f := p.f
 	title := featureTitle(row)
 	busy := f.busy(row.Name)
 	status, checked := f.status(row.Name)
 	line, _ := featureLine(row.Name, f.subtitle(row.Name))
-	ui.Row(c).Gap(frostui.SpaceM).Padding(10, 0).AlignItems(ui.Center).Children(func() {
+	return ui.Row().Style(s.Gap(frostui.SpaceM), s.Padding(10, 0), s.Align(s.Center)).Children(func() {
 		tone := frostui.Neutral
 		if row.On {
 			tone = frostui.Accent
 		}
-		frostui.IconTile(c, featureIcon(row.Name), tone, 32)
-		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
-			ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Baseline).Children(func() {
-				frostui.Strong(c, title).SingleLine().Shrink(1)
-				frostui.Caption(c, row.Name).Font("monospace").SingleLine().Shrink(0)
+		frostui.IconTile(featureIcon(row.Name), tone, 32)
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(2)).Children(func() {
+			ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Baseline)).Children(func() {
+				frostui.Strong(title).Style(s.SingleLine(true), s.Shrink(1))
+				frostui.Caption(row.Name).Style(s.Font("monospace"), s.SingleLine(true), s.Shrink(0))
 			})
 			if line == "" {
 				// Nothing to say beyond the switch and the version.
@@ -289,29 +282,35 @@ func (p *featuresView) listRow(c *ui.Context, t *ui.Theme, row featureRow) {
 			case checked && status.HasUpdate:
 				lineTone = frostui.Accent
 			}
-			frostui.Toned(c, line, lineTone).Wrap()
+			frostui.Toned(line, lineTone).Style(s.Wrap(true))
 		})
-		frostui.Mono(c, p.version(row, status, checked)).TextColor(t.TextMuted).Width(110).SingleLine()
-		ui.Row(c).Width(170).Gap(frostui.SpaceS).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+		frostui.Mono(p.version(row, status, checked)).Style(s.TextColor(s.Palette.TextMuted), s.Width(110), s.SingleLine(true))
+		ui.Row().Style(s.Width(170), s.Gap(frostui.SpaceS), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 			if checked && status.HasUpdate && row.On {
 				if f.updating() {
-					ui.Button(c, "Updating…").Disabled(true)
-				} else if ui.Button(c, "Update").Label("Update " + title).Tooltip("Updates every feature that is on").Clicked() {
-					f.UpdateAll()
+					ui.Button("Updating…").Disabled(true)
+				} else {
+					ui.Button("Update").Label("Update " + title).Tooltip("Updates every feature that is on").OnClick(p.then(f.UpdateAll))
 				}
 			}
 			if busy {
-				ui.Spinner(c).Label("Working on " + title)
+				ui.Spinner().Label("Working on " + title)
 				return
 			}
-			on := row.On
-			sw := ui.Switch(c, &on).Label(title + " (" + row.Name + ")").Disabled(row.Masked)
+			// The switch shows the listing; a change asks first, and the
+			// switch goes back to the listing until the job ran.
+			name, listed := row.Name, row.On
+			on := ui.NewSignal(listed)
+			sw := ui.Switch(on, "").Label(title + " (" + row.Name + ")").Disabled(row.Masked)
 			if row.Masked {
 				sw.Tooltip("Masked by the administrator")
 			}
-			if sw.Changed() {
-				f.AskToggle(row.Name, on)
-			}
+			sw.OnChange(func() {
+				want := on.Peek()
+				on.Set(listed)
+				f.AskToggle(name, want)
+				f.env.Changed()
+			})
 		})
 	})
 }
@@ -375,13 +374,13 @@ func (p *featuresView) Badge() (string, frostui.Tone) {
 
 // Extra says on the Updates page that one update covers every feature,
 // and which features wait for a newer OS image.
-func (s *featureSource) Extra(c *ui.Context) {
-	f := s.f
+func (src *featureSource) Extra() {
+	f := src.f
 	if !f.available() {
 		return
 	}
 	if len(f.updatable()) > 0 {
-		frostui.Muted(c, "One update downloads every feature that is on. Changes apply after a reboot.").Wrap()
+		frostui.Muted("One update downloads every feature that is on. Changes apply after a reboot.").Style(s.Wrap(true))
 	}
 	var waiting []string
 	for _, row := range f.features {
@@ -390,6 +389,15 @@ func (s *featureSource) Extra(c *ui.Context) {
 		}
 	}
 	if len(waiting) > 0 {
-		frostui.Toned(c, "Waiting for a newer OS image: "+strings.Join(waiting, ", "), frostui.Warning).Wrap()
+		frostui.Toned("Waiting for a newer OS image: "+strings.Join(waiting, ", "), frostui.Warning).Style(s.Wrap(true))
+	}
+}
+
+// then returns fn followed by a rebuild of the page, for a handler that
+// changes the page's plain state.
+func (p *featuresView) then(fn func()) func() {
+	return func() {
+		fn()
+		p.f.env.Changed()
 	}
 }

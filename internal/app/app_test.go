@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo"
 
@@ -210,9 +209,7 @@ func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 
 func TestWireConsoleShowsCommandsAndTheLog(t *testing.T) {
 	con := frostui.NewConsole(64)
-	var mu sync.Mutex
-	posts := 0
-	wireConsole(con, func(func()) { mu.Lock(); posts++; mu.Unlock() })
+	wireConsole(con)
 	t.Cleanup(func() {
 		cmdlog.SetSink(nil)
 		log.SetOutput(os.Stderr)
@@ -269,12 +266,6 @@ func TestWireConsoleShowsCommandsAndTheLog(t *testing.T) {
 		if strings.HasPrefix(l.Text, "20") {
 			t.Errorf("a log line kept its timestamp: %q", l.Text)
 		}
-	}
-	time.Sleep(150 * time.Millisecond) // the waker coalesces
-	mu.Lock()
-	defer mu.Unlock()
-	if posts == 0 || posts > 3 {
-		t.Errorf("the console woke the window %d times for a burst, want a few", posts)
 	}
 }
 

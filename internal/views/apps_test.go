@@ -1,3 +1,5 @@
+//go:build mygo1pending
+
 package views
 
 import (

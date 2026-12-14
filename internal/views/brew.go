@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/frostyard/chairlift/internal/homebrew"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
@@ -217,6 +219,7 @@ func newBrew(env *Env, be brewBackend) *Brew {
 	b.updates.trusts = map[string]*brewAction{}
 	b.updates.dismissed = map[string]bool{}
 	b.search.rows = map[string]*brewAction{}
+	b.search.query = ui.NewSignal("")
 	b.src = &brewSource{b: b}
 	return b
 }
@@ -413,6 +416,7 @@ func (b *Brew) Commands() []frostui.Command {
 				b.searchRequested = true
 				b.search.focus = true
 				b.env.Navigate(navigation.Apps)
+				b.env.Changed()
 			}})
 	}
 	if b.ExportAvailable() {

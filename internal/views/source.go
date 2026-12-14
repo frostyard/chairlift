@@ -3,8 +3,6 @@ package views
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/frostyard/frostui"
 )
 
@@ -96,13 +94,14 @@ type UpdateSource interface {
 	// Extra draws what only this source shows on the Updates page under
 	// its card's header: a banner to trust a tap, the staged image,
 	// blocked firmware. It may draw nothing.
-	Extra(c *ui.Context)
+	Extra()
 }
 
 // Page is one page of the rail. Every method runs on the UI thread.
 type Page interface {
-	// View draws the page's content; the shell scrolls it.
-	View(c *ui.Context)
+	// View makes the page's content; the shell scrolls it. The window
+	// makes it anew on each Env.Version.
+	View()
 	// Commands are the page's entries in the command palette.
 	Commands() []frostui.Command
 	// Badge is the count at the page's rail item, "" for none.

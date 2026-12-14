@@ -123,18 +123,19 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # MyGo draws ChairLift's window on GTK 3 with OpenGL (libepoxy, Mesa's
-      # software rasterizer under Xvfb) and lays text out with Pango.
-      # x11-utils gives xwininfo, which reads the windows' WM_CLASS.
+      # MyGo 1.0 loads GTK 4 (4.14 or later) at run time and draws
+      # ChairLift's window under Xvfb, with Mesa's software drivers; Vulkan
+      # is optional and WebKitGTK only serves web pages, which ChairLift
+      # does not show. Pango lays text out. x11-utils gives xwininfo, which
+      # reads the windows' WM_CLASS.
       - name: Install headless GTK runtime
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             dbus-x11 \
             fonts-dejavu-core \
-            libepoxy0 \
             libgl1-mesa-dri \
-            libgtk-3-0t64 \
+            libgtk-4-1 \
             libpangocairo-1.0-0 \
             x11-utils \
             xauth \

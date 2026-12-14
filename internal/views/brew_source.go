@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/homebrew"
@@ -520,16 +521,25 @@ func (s *brewSource) visibleTaps() []homebrew.UntrustedTap {
 	return out
 }
 
-// Extra draws a warning banner for each untrusted tap, whose action trusts
-// it, and the control that updates Homebrew's own metadata.
-func (s *brewSource) Extra(c *ui.Context) {
-	b := s.b
-	taps := s.visibleTaps()
-	meta := b.enabled(brewUpdatesPage, groupBrewUpdates) && b.have == brewInstalled
-	if len(taps) == 0 && !meta {
-		return
-	}
-	ui.Column(c).Gap(frostui.SpaceS).AlignItems(ui.Stretch).Children(func() {
+// Extra makes a warning banner for each untrusted tap, whose action trusts
+// it, and the control that updates Homebrew's own metadata. It makes itself
+// anew on each Env.Version, so it also stays current outside the page.
+func (s *brewSource) Extra() {
+	ui.Dynamic(func() {
+		b := s.b
+		b.env.Version()
+		taps := s.visibleTaps()
+		meta := b.enabled(brewUpdatesPage, groupBrewUpdates) && b.have == brewInstalled
+		if len(taps) == 0 && !meta {
+			return
+		}
+		b.drawExtra(taps, meta)
+	})
+}
+
+// drawExtra makes the tap banners and, when meta, the metadata row.
+func (b *Brew) drawExtra(taps []homebrew.UntrustedTap, meta bool) {
+	ui.Column().Style(s.Gap(frostui.SpaceS), s.Align(s.Stretch)).Children(func() {
 		for _, tap := range taps {
 			name := tap.Name
 			text := pageview.BrewTrustBanner(name, tap.Formulae, tap.Casks)
@@ -538,38 +548,42 @@ func (s *brewSource) Extra(c *ui.Context) {
 			if a := b.updates.trusts[name]; a != nil && a.running != "" {
 				text, label, busy = fmt.Sprintf("Trusting %s…", name), "", true
 			}
-			ui.Column(c).Key("tap:" + name).AlignItems(ui.Stretch).Children(func() {
-				acted, closed := frostui.Banner(c, frostui.Warning, "changes-prevent", text, label, !busy)
-				if acted {
-					b.AskTrust(name)
-				}
-				if closed {
+			var onClose func()
+			if !busy {
+				onClose = func() {
 					b.updates.dismissed[name] = true
+					b.env.Changed()
 				}
+			}
+			ui.Column().Key("tap:" + name).Style(s.Align(s.Stretch)).Children(func() {
+				frostui.Banner(frostui.Warning, "changes-prevent", text, label, func() {
+					b.AskTrust(name)
+					b.env.Changed()
+				}, onClose)
 			})
 		}
 		if meta {
-			b.drawMetadata(c)
+			b.drawMetadata()
 		}
 	})
 }
 
 // drawMetadata is the "brew update" row: Homebrew's own definitions.
-func (b *Brew) drawMetadata(c *ui.Context) {
-	t := c.Theme()
+func (b *Brew) drawMetadata() {
 	m := &b.updates.meta
-	ui.Row(c).Gap(frostui.SpaceM).Padding(frostui.SpaceS, 0).AlignItems(ui.Center).Children(func() {
-		frostui.Icon(c, "view-refresh").TextColor(t.TextMuted)
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
-			frostui.Body(c, "Homebrew metadata")
-			frostui.Muted(c, "Update Homebrew itself and all formulae definitions")
+	ui.Row().Style(s.Gap(frostui.SpaceM), s.Padding(frostui.SpaceS, 0), s.Align(s.Center)).Children(func() {
+		frostui.Icon("view-refresh").Style(s.TextColor(s.Palette.TextMuted))
+		ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+			frostui.Body("Homebrew metadata")
+			frostui.Muted("Update Homebrew itself and all formulae definitions")
 		})
 		label := "Update metadata"
 		if m.running != "" {
 			label = m.running
 		}
-		if ui.Button(c, label).Label("Update Homebrew metadata").Disabled(m.inUse() || b.pending("metadata")).Clicked() {
+		ui.Button(label).Label("Update Homebrew metadata").Disabled(m.inUse() || b.pending("metadata")).OnClick(func() {
 			b.UpdateMetadata()
-		}
+			b.env.Changed()
+		})
 	})
 }

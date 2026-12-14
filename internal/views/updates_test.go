@@ -105,9 +105,9 @@ func (s *updFake) Update(key string) {
 	s.env.Jobs.Enqueue(s.Jobs(key)...)
 }
 
-func (s *updFake) Extra(c *ui.Context) {
+func (s *updFake) Extra() {
 	if s.banner != "" {
-		frostui.Banner(c, frostui.Warning, "changes-prevent", s.banner, "Trust tap", true)
+		frostui.Banner(frostui.Warning, "changes-prevent", s.banner, "Trust tap", nil, func() {})
 	}
 }
 
@@ -158,19 +158,6 @@ func updSetup(t *testing.T) (env *Env, q *frostuitest.Loop, p *updatesPage, srcs
 	srcs = []UpdateSource{image, features, flat, brew, fw.Source()}
 	p = newUpdatesPage(env, func() []UpdateSource { return srcs })
 	return env, q, p, srcs, []*updFake{image, features, flat, brew}, fw, ff
-}
-
-// updView draws page as the shell does, with the dialogs over it.
-func updView(env *Env, page Page) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		t := frostui.Adapt(c)
-		ui.Column(c).Fill().Background(t.Background).AlignItems(ui.Stretch).Children(func() {
-			ui.Scroll(c).Grow(1).Fill().Padding(frostui.SpaceXL, 28).Children(func() {
-				ui.Column(c).Gap(18).AlignItems(ui.Stretch).Children(func() { page.View(c) })
-			})
-		})
-		env.Dialogs.View(c)
-	}
 }
 
 func updIcons(t *testing.T) {
@@ -236,7 +223,7 @@ func TestUpdateEverythingQueuesDefaultJobsInSourceOrder(t *testing.T) {
 // for screen readers.
 func TestUpdatesPipelineIsNamedForScreenReaders(t *testing.T) {
 	env, _, p, _, _, _, _ := updSetup(t)
-	tt := ui.NewTester(updView(env, p), 1128, 3000)
+	tt := ui.NewTester(pageView(env, p), 1128, 3000)
 	if _, ok := tt.AccessByRole(ui.RoleList, "Update run"); !ok {
 		t.Errorf("no list named Update run on the page: %q", tt.Texts())
 	}
@@ -349,7 +336,7 @@ func TestUpdatesRowsAndButtons(t *testing.T) {
 	brew := fakes[3]
 	release := make(chan struct{})
 	brew.hold = map[string]chan struct{}{"gh": release}
-	tt := ui.NewTester(updView(env, p), 1128, 3000)
+	tt := ui.NewTester(pageView(env, p), 1128, 3000)
 	for _, want := range []string{"Updates", "Update run", "System image", "Snow Linux", "2026.11.05", "2026.11.08",
 		"Firefox", "bluefin-cli", "Thunderbolt 4 Dock", "Needs attention: lid-is-closed", brew.banner} {
 		if !tt.HasText(want) {
@@ -391,7 +378,7 @@ func TestUpdatesFirmwareRowAsksFirst(t *testing.T) {
 	updIcons(t)
 	env, q, p, _, _, _, ff := updSetup(t)
 	ff.setReport(fwupd.InstallReport{Result: fwupd.InstallFlashed, Updates: []fwupd.Update{fwDbx, fwEC}})
-	tt := ui.NewTester(updView(env, p), 1128, 3000)
+	tt := ui.NewTester(pageView(env, p), 1128, 3000)
 	if err := tt.Click("Install Thunderbolt 4 Dock"); err != nil {
 		t.Fatal(err)
 	}
@@ -414,7 +401,7 @@ func TestUpdatesFirmwareRowAsksFirst(t *testing.T) {
 func TestUpdatesCheckNow(t *testing.T) {
 	updIcons(t)
 	env, q, p, _, fakes, _, ff := updSetup(t)
-	tt := ui.NewTester(updView(env, p), 1128, 3000)
+	tt := ui.NewTester(pageView(env, p), 1128, 3000)
 	calls := ff.listCount()
 	if err := tt.Click("Check now"); err != nil {
 		t.Fatal(err)
@@ -428,6 +415,7 @@ func TestUpdatesCheckNow(t *testing.T) {
 	q.RunUntil(t, func() bool { return !p.sources()[4].Status().Checking })
 	// While a source checks, Check now is off.
 	fakes[2].status.Checking = true
+	env.Changed()
 	tt.Frame()
 	if b, ok := tt.AccessByRole(ui.RoleButton, "Check now"); !ok || !b.Disabled {
 		t.Errorf("Check now while checking = %+v, %v; want disabled", b, ok)
@@ -477,7 +465,7 @@ func TestUpdatesEmptyStates(t *testing.T) {
 	updIcons(t)
 	env, _ := updEnv(t, false)
 	none := newUpdatesPage(env, func() []UpdateSource { return nil })
-	tt := ui.NewTester(updView(env, none), 1128, 800)
+	tt := ui.NewTester(pageView(env, none), 1128, 800)
 	if !tt.HasText("No update source applies here") {
 		t.Errorf("no empty state: %q", tt.Texts())
 	}
@@ -488,7 +476,7 @@ func TestUpdatesEmptyStates(t *testing.T) {
 	image, features, _, _ := updFakes(env)
 	image.items, features.items = nil, nil
 	current := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{image, features} })
-	tt = ui.NewTester(updView(env, current), 1128, 800)
+	tt = ui.NewTester(pageView(env, current), 1128, 800)
 	if !tt.HasText("Up to date") || tt.HasText("Update run") {
 		t.Errorf("up-to-date page: %q", tt.Texts())
 	}
@@ -558,7 +546,7 @@ func TestSnapshotUpdates(t *testing.T) {
 		env, q, p, _, fakes, _, _ := updSetup(t)
 		release := make(chan struct{})
 		fakes[2].hold = map[string]chan struct{}{"bazaar": release}
-		tt := ui.NewTesterWith(updView(env, p), 1128, 1780, ui.TesterOptions{Dark: dark})
+		tt := ui.NewTesterWith(pageView(env, p), 1128, 1780, ui.TesterOptions{Dark: dark})
 		snapshot(t, tt, "updates-idle-"+theme)
 
 		if err := tt.Click("Install UEFI dbx"); err != nil {
@@ -574,6 +562,7 @@ func TestSnapshotUpdates(t *testing.T) {
 		}
 		q.RunUntil(t, func() bool { cur := env.Jobs.Current(); return cur != nil && cur.Key == "bazaar" })
 		updAge(env.Jobs.BatchJobs())
+		env.Changed()
 		tt.Frame()
 		if !tt.HasText("Job 5 of 10") {
 			t.Errorf("no batch progress: %q", tt.Texts())
@@ -584,6 +573,7 @@ func TestSnapshotUpdates(t *testing.T) {
 		q.RunUntil(t, func() bool { return !env.Jobs.Busy() })
 		tt.Frame() // the page keeps the finished batch
 		updAge(p.run)
+		env.Changed()
 		tt.Frame()
 		if !tt.HasText("Last run: 10 done") {
 			t.Errorf("no run summary: %q", tt.Texts())
@@ -719,7 +709,7 @@ func TestUpdatesDryRunRowSaysPreviewed(t *testing.T) {
 	updIcons(t)
 	env, q, p, _, _, _, _ := updSetup(t)
 	env.DryRun = true
-	tt := ui.NewTester(updView(env, p), 1128, 3000)
+	tt := ui.NewTester(pageView(env, p), 1128, 3000)
 	if err := tt.Click("Update gh"); err != nil {
 		t.Fatal(err)
 	}

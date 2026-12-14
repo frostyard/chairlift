@@ -422,8 +422,12 @@ func (f *Features) AskToggle(name string, on bool) {
 		OnConfirm: func() {
 			delete(f.asking, name)
 			f.toggle(name, title, on)
+			f.env.Changed()
 		},
-		OnCancel: func() { delete(f.asking, name) },
+		OnCancel: func() {
+			delete(f.asking, name)
+			f.env.Changed()
+		},
 	})
 }
 
