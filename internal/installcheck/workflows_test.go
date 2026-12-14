@@ -571,24 +571,31 @@ func TestWorkflowUsesLeastPrivilege(t *testing.T) {
 	}
 }
 
+// TestSnapshotWorkflowUsesRollingDevConcurrency pins core ADR-0034's
+// concurrency block to the publishing snapshot job. A workflow-level block
+// would put every run in the group, including one whose job the guard skips,
+// and with cancel-in-progress such a run could cancel a publish in progress.
 func TestSnapshotWorkflowUsesRollingDevConcurrency(t *testing.T) {
 	path := filepath.Join(".github", "workflows", "snapshot.yml")
-	workflow := readRepoFile(t, path)
+	workflow := []byte(readRepoFile(t, path))
 
 	var config struct {
-		Concurrency struct {
-			Group            string `yaml:"group"`
-			CancelInProgress bool   `yaml:"cancel-in-progress"`
-		} `yaml:"concurrency"`
+		Concurrency *yaml.Node                `yaml:"concurrency"`
+		Jobs        map[string]map[string]any `yaml:"jobs"`
 	}
-	if err := yaml.Unmarshal([]byte(workflow), &config); err != nil {
+	if err := yaml.Unmarshal(workflow, &config); err != nil {
 		t.Fatalf("parse %s: %v", path, err)
 	}
-	if config.Concurrency.Group != "goreleaser-nightly" {
-		t.Errorf("concurrency group = %q, want goreleaser-nightly", config.Concurrency.Group)
+	if config.Concurrency != nil {
+		t.Error("snapshot workflow has a workflow-level concurrency block; put it on the snapshot job so a skipped run never joins the group")
 	}
-	if !config.Concurrency.CancelInProgress {
-		t.Error("cancel-in-progress = false, want true")
+	job, ok := config.Jobs["snapshot"]
+	if !ok {
+		t.Fatal("snapshot workflow is missing the snapshot job")
+	}
+	want := map[string]any{"group": "goreleaser-nightly", "cancel-in-progress": true}
+	if got := job["concurrency"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("snapshot job concurrency = %#v, want exactly %#v", got, want)
 	}
 }
 
