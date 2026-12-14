@@ -28,7 +28,7 @@ jobs:
       # golangci-lint comes from mise.toml and mise.lock, checksum-verified,
       # so CI runs exactly the release `make lint` checks for.
       - name: Install golangci-lint
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install: true
           install_args: golangci-lint
@@ -164,7 +164,7 @@ jobs:
       # checksum-verified: golangci-lint for the pinned lint, Node for the
       # template gate in `make verify`.
       - name: Install golangci-lint and Node
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install: true
           install_args: golangci-lint node
