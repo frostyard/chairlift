@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 // Package window draws ChairLift's windows with MyGo: the command-center
 // main window, which composes the frostui shell around the views' pages,
 // and the first-run window (firstrun.go).
@@ -13,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/navigation"
@@ -40,11 +39,7 @@ type Main struct {
 	// Quit closes the app; the app sets it.
 	Quit func()
 
-	configToast bool
-	// closeRefused is the title of the job a refused close waits for, until
-	// the next frame shows why the window stayed.
-	closeRefused string
-	help         []pageview.HelpResource
+	help []pageview.HelpResource
 }
 
 // NewMain builds the main window's state from the configuration in env.
@@ -68,7 +63,7 @@ func NewMain(env *views.Env, store *views.Store) *Main {
 // pages' links all come here.
 func (m *Main) Navigate(page string) {
 	if item, ok := navigation.Resolve(page, m.Items); ok {
-		m.Shell.Selected = item.Name
+		m.Shell.Select(item.Name)
 		m.Store.Live.SetVisible(item.Name == navigation.Overview)
 	}
 }
@@ -87,56 +82,60 @@ func (m *Main) CanClose() bool {
 	}
 	title := job.Title
 	log.Printf("window: close refused while %q runs", title)
-	// A close draws no frame of its own: the post asks for one.
-	m.Env.Post(func() { m.closeRefused = title })
+	// One ID: closing again replaces the toast instead of stacking it.
+	m.Env.Post(func() {
+		m.Env.AddToast(ui.Toast{ID: "close-refused", Title: closeRefusedText(title), Type: "info"})
+	})
 	return false
 }
 
-// View draws the window.
-func (m *Main) View(c *ui.Context) {
-	// First: the shell would run it after this frame took its toasts and
-	// its page, so a command's page and toast would wait for the next one.
-	m.Shell.Palette.RunPending()
-	for _, t := range m.Env.TakeToasts() {
-		c.AddToast(t)
-	}
-	if m.Env.ConfigErr != nil && !m.configToast {
+// View makes the window, once. The pages, the rail's badges, the palette's
+// commands and the status bar follow the Env's Version.
+func (m *Main) View() {
+	c := ui.Current()
+	m.Env.SetToaster(func(t ui.Toast) { c.AddToast(t) })
+	frostui.TopToasts("Close")
+	if m.Env.ConfigErr != nil {
 		// The configuration error stays until the file is fixed and
 		// ChairLift restarts (ADR-0003).
-		m.configToast = true
-		c.AddToast(ui.Toast{ID: "config-error", Title: "Configuration error", Description: configToastText(m.Env.ConfigErr), Type: "error", Timeout: -1})
+		m.Env.AddToast(ui.Toast{ID: "config-error", Title: "Configuration error", Description: configToastText(m.Env.ConfigErr), Type: "error", Timeout: -1})
 	}
-	if m.closeRefused != "" {
-		// One ID: closing again replaces the toast instead of stacking it.
-		c.AddToast(ui.Toast{ID: "close-refused", Title: closeRefusedText(m.closeRefused), Type: "info"})
-		m.closeRefused = ""
-	}
-	m.bindShortcuts(c)
-	if _, ok := navigation.Resolve(m.Shell.Selected, m.Items); !ok {
-		m.Navigate(m.Items[0].Name)
-	}
-	m.Store.Live.SetVisible(m.Shell.Selected == navigation.Overview)
-	page := m.Store.Page(m.Shell.Selected)
-	m.Shell.View(c, frostui.Frame{
-		Nav:     m.nav(),
-		Actions: func() { m.actions(c) },
+	m.bindShortcuts()
+	// The rail, the palette and the pages' links select a page; only a
+	// visible one stays, and Live samples while the Overview shows.
+	ui.Watch(m.Shell.Selected, func(page, _ string) {
+		if _, ok := navigation.Resolve(page, m.Items); !ok {
+			m.Navigate(m.Items[0].Name)
+			return
+		}
+		m.Store.Live.SetVisible(page == navigation.Overview)
+	})
+	m.Shell.View(frostui.Frame{
+		Nav:     m.nav,
+		Actions: m.actions,
 		Menu:    m.menu,
 		RailFooter: func() {
-			frostui.JobCard(c, m.Env.Jobs)
-			m.hostCard(c)
+			frostui.JobCard(m.Env.Jobs)
+			ui.Dynamic(func() {
+				m.Env.Version()
+				m.hostCard()
+			})
 		},
 		Content: func() {
-			if page != nil {
-				page.View(c)
-			}
+			ui.DynamicOn(m.Shell.Selected, func(id string) {
+				ui.Dynamic(func() {
+					m.Env.Version()
+					if page := m.Store.Page(id); page != nil {
+						page.View()
+					}
+				})
+			})
 		},
-		Commands:    m.Commands(),
-		Status:      m.statusStart(),
-		StatusEnd:   m.statusEnd(),
+		Commands:    m.Commands,
+		Status:      m.statusStart,
+		StatusEnd:   m.statusEnd,
 		ConsoleData: m.Env.Console,
 	})
-	// The shell's rail may select a page while drawing this frame.
-	m.Navigate(m.Shell.Selected)
 }
 
 // closeRefusedText says why the window stayed open after a close.
@@ -153,6 +152,7 @@ func configToastText(err error) string {
 }
 
 func (m *Main) nav() []frostui.NavSection {
+	m.Env.Version()
 	sec := frostui.NavSection{Title: "System"}
 	for _, item := range m.Items {
 		ni := frostui.NavItem{ID: item.Name, Title: item.Title, Icon: item.Icon, Shortcut: item.Display()}
@@ -164,35 +164,34 @@ func (m *Main) nav() []frostui.NavSection {
 	return []frostui.NavSection{sec}
 }
 
-func (m *Main) actions(c *ui.Context) {
-	check := frostui.IconButton(c, "view-refresh", "Check for updates (Ctrl R)").Disabled(m.Store.Checking())
-	if check.Clicked() {
-		m.Store.CheckAll()
-	}
+func (m *Main) actions() {
+	frostui.IconButton("view-refresh", "Check for updates (Ctrl R)").
+		Disabled(func() bool { m.Env.Version(); return m.Store.Checking() }).
+		OnClick(m.checkAll)
+}
+
+// checkAll starts a check of every source and shows that they check.
+func (m *Main) checkAll() {
+	m.Store.CheckAll()
+	m.Env.Changed()
 }
 
 func (m *Main) menu(menu *ui.Menu) {
-	if menu.Item("Command palette").Shortcut(ui.Cmd, ui.KeyK).Chosen() {
-		m.Shell.Palette.Show()
-	}
-	if menu.Item("Keyboard shortcuts").Shortcut(ui.Cmd|ui.Shift, ui.KeySlash).Chosen() {
-		m.showShortcuts()
-	}
-	if menu.Item("Help").Shortcut(0, ui.KeyF1).Chosen() {
-		m.showHelp()
-	}
-	if menu.Item("About ChairLift").Chosen() {
-		m.showAbout()
-	}
+	menu.Item("Command palette").Shortcut(ui.Cmd, ui.KeyK).OnClick(m.Shell.Palette.Show)
+	menu.Item("Keyboard shortcuts").Shortcut(ui.Cmd|ui.Shift, ui.KeySlash).OnClick(m.showShortcuts)
+	menu.Item("Help").Shortcut(0, ui.KeyF1).OnClick(m.showHelp)
+	menu.Item("About ChairLift").OnClick(m.showAbout)
 	menu.Separator()
-	if menu.Item("Quit").Shortcut(ui.Cmd, ui.KeyQ).Chosen() && m.Quit != nil {
-		m.Quit()
-	}
+	menu.Item("Quit").Shortcut(ui.Cmd, ui.KeyQ).OnClick(func() {
+		if m.Quit != nil {
+			m.Quit()
+		}
+	})
 }
 
 // bindShortcuts binds every shortcut navigation advertises, except the
 // palette's and the console's, which the shell binds itself.
-func (m *Main) bindShortcuts(c *ui.Context) {
+func (m *Main) bindShortcuts() {
 	for _, s := range navigation.Shortcuts(m.Items) {
 		if s.Action == navigation.ActionPalette || s.Action == navigation.ActionConsole {
 			continue
@@ -203,7 +202,7 @@ func (m *Main) bindShortcuts(c *ui.Context) {
 			continue
 		}
 		action := s.Action
-		c.OnWindowShortcut(mods, key, func() { m.runAction(action) })
+		ui.Shortcut(mods, key, func() { m.runAction(action) })
 	}
 }
 
@@ -212,9 +211,9 @@ func (m *Main) runAction(action string) {
 	case navigation.ActionPalette:
 		m.Shell.Palette.Show()
 	case navigation.ActionConsole:
-		m.Shell.Console.Open = !m.Shell.Console.Open
+		m.Shell.Console.SetOpen(!m.Shell.Console.IsOpen())
 	case navigation.ActionCheck:
-		m.Store.CheckAll()
+		m.checkAll()
 	case navigation.ActionShortcuts:
 		m.showShortcuts()
 	case navigation.ActionHelp:
@@ -260,8 +259,10 @@ var keyNames = map[string]ui.Key{
 }
 
 // Commands are the palette's: every page's, then "Go to" each page, then
-// the window's own.
+// the window's own. Each one's Run ends with Changed, so the pages show
+// what it did.
 func (m *Main) Commands() []frostui.Command {
+	m.Env.Version()
 	var cmds []frostui.Command
 	for _, item := range m.Items {
 		if p := m.Store.Page(item.Name); p != nil {
@@ -281,12 +282,21 @@ func (m *Main) Commands() []frostui.Command {
 		frostui.Command{ID: "stop-jobs", Title: "Stop the running jobs", Group: "ChairLift", Icon: "process-stop",
 			Hint: "cancel queue", Disabled: !m.Env.Jobs.Busy(), Reason: "nothing runs", Run: m.Env.Jobs.CancelAll},
 		frostui.Command{ID: "console", Title: "Show or hide the console", Group: "ChairLift", Icon: "utilities-terminal", Keys: []string{"Ctrl", "J"},
-			Run: func() { m.Shell.Console.Open = !m.Shell.Console.Open }},
+			Run: func() { m.Shell.Console.SetOpen(!m.Shell.Console.IsOpen()) }},
 		frostui.Command{ID: "shortcuts", Title: "Keyboard shortcuts", Group: "ChairLift", Icon: "input-keyboard", Keys: []string{"Ctrl", "?"}, Run: m.showShortcuts},
 		frostui.Command{ID: "help", Title: "Help", Group: "ChairLift", Icon: "help-browser", Keys: []string{"F1"}, Run: m.showHelp},
 		frostui.Command{ID: "about", Title: "About ChairLift", Group: "ChairLift", Icon: "help-about", Run: m.showAbout},
 	)
-	return uniqueCommands(cmds)
+	cmds = uniqueCommands(cmds)
+	for i := range cmds {
+		if run := cmds[i].Run; run != nil {
+			cmds[i].Run = func() {
+				run()
+				m.Env.Changed()
+			}
+		}
+	}
+	return cmds
 }
 
 // uniqueCommands keeps the first command of each ID: two pages may list
@@ -314,16 +324,16 @@ func (m *Main) showShortcuts() {
 
 func (m *Main) showHelp() {
 	links := m.help
-	m.Shell.Info.Show("Help", func(c *ui.Context) {
-		frostui.Muted(c, "ChairLift keeps Snow Linux up to date and tidy. Everything it runs shows in the console (Ctrl J).").Wrap()
+	m.Shell.Info.Show("Help", func() {
+		frostui.Muted("ChairLift keeps Snow Linux up to date and tidy. Everything it runs shows in the console (Ctrl J).").Style(s.Wrap(true))
 		if len(links) == 0 {
-			frostui.Muted(c, "No help links are configured.")
+			frostui.Muted("No help links are configured.")
 			return
 		}
-		for i, l := range links {
-			ui.Row(c.Key(i)).Gap(frostui.SpaceS).AlignItems(ui.Center).Children(func() {
-				frostui.Icon(c, "web-browser")
-				ui.Link(c, l.Title, l.URL)
+		for _, l := range links {
+			ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+				frostui.Icon("web-browser")
+				ui.Link(l.Title, l.URL)
 			})
 		}
 	})
@@ -338,26 +348,27 @@ func (m *Main) showAbout() {
 	}))
 }
 
-func (m *Main) hostCard(c *ui.Context) {
+func (m *Main) hostCard() {
 	info := m.Store.System.Info()
 	host := info.Hostname
 	if host == "" {
 		return
 	}
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Avatar(c, host, nil).Size(32, 32)
-		ui.Column(c).Grow(1).Children(func() {
-			frostui.Strong(c, host).SingleLine()
+	ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Avatar(host, nil).Style(s.Width(32), s.Height(32))
+		ui.Column().Style(s.Grow(1)).Children(func() {
+			frostui.Strong(host).Style(s.SingleLine(true))
 			sub := info.Model
 			if sub == "" && info.OSVersion != "" {
 				sub = strings.TrimSpace(info.OSName + " " + info.OSVersion)
 			}
-			frostui.Caption(c, sub).SingleLine()
+			frostui.Caption(sub).Style(s.SingleLine(true))
 		})
 	})
 }
 
 func (m *Main) statusStart() []frostui.StatusItem {
+	m.Env.Version()
 	info := m.Store.System.Info()
 	var items []frostui.StatusItem
 	if info.Booted.Present {
@@ -384,10 +395,11 @@ func (m *Main) statusStart() []frostui.StatusItem {
 }
 
 func (m *Main) statusEnd() []frostui.StatusItem {
+	m.Env.Version()
 	var items []frostui.StatusItem
 	if cur := m.Env.Jobs.Current(); cur != nil {
 		items = append(items, frostui.StatusItem{Text: cur.Title, Progress: max(m.Env.Jobs.BatchFraction(), 0.01),
-			OnClick: func() { m.Shell.Console.Open = true }, Tooltip: "Show the console"})
+			OnClick: func() { m.Shell.Console.SetOpen(true) }, Tooltip: "Show the console"})
 	}
 	if _, ok := navigation.Resolve(navigation.Updates, m.Items); ok {
 		n, _ := m.Store.UpdateCount()
