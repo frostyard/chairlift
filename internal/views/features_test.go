@@ -184,14 +184,8 @@ func (h *featuresHarness) start(t *testing.T) {
 	h.ui.settle(t)
 }
 
-// view draws the page and the confirmations, as the window does.
-func (h *featuresHarness) view(c *ui.Context) {
-	frostui.Adapt(c)
-	ui.Column(c).Fill().Padding(24, 28).Gap(18).AlignItems(ui.Stretch).Background(c.Theme().Background).Children(func() {
-		h.page.View(c)
-	})
-	h.env.Dialogs.View(c)
-}
+// view makes the page and the confirmations, as the window does.
+func (h *featuresHarness) view() { pageView(h.env, h.page)() }
 
 func (h *featuresHarness) toasts() []string {
 	var out []string

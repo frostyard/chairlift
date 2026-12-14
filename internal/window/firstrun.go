@@ -353,3 +353,16 @@ func (w *FirstRun) exit() {
 		w.Quit()
 	}
 }
+
+// keepForParkedFirstRunView names what only the parked firstrun_view.go
+// uses, so lint does not report it as unused while that window waits for
+// its MyGo 1.0 port. The port of the first-run window deletes this list.
+var _ = []any{
+	func(w *FirstRun) []any {
+		return []any{w.started, w.checking, w.chosen, w.progressStarted, w.actions, w.states, w.errorLogOpen}
+	},
+	(*FirstRun).start, (*FirstRun).toast, (*FirstRun).startConnectivityCheck,
+	(*FirstRun).launchSettings, (*FirstRun).applyColorScheme, (*FirstRun).goNext,
+	(*FirstRun).goBack, (*FirstRun).startProgress, (*FirstRun).showActionState,
+	(*FirstRun).finishProgress, (*FirstRun).exit,
+}

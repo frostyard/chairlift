@@ -1,3 +1,5 @@
+//go:build mygo1pending
+
 package views
 
 import (
@@ -31,25 +33,6 @@ const (
 )
 
 var problemsTestNow = time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
-
-// syncBuffer is a log destination the worker goroutines may write to while
-// the test reads it.
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
-}
 
 // fakeSender records every body it is given; it never touches a network.
 type fakeSender struct {

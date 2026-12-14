@@ -573,7 +573,7 @@ func fpConfirm(t *testing.T, env *Env, label string) {
 	if !env.Dialogs.Showing() {
 		t.Fatal("no confirmation is up")
 	}
-	tt := ui.NewTester(func(c *ui.Context) { env.Dialogs.View(c) }, 900, 700)
+	tt := ui.NewTester(env.Dialogs.View, 900, 700)
 	if err := tt.Click(label); err != nil {
 		t.Fatalf("click %q: %v in %q", label, err, tt.Texts())
 	}

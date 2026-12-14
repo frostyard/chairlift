@@ -5,6 +5,7 @@ import (
 	"log"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/homebrew"
@@ -29,8 +30,6 @@ type brewBundles struct {
 	// homebrew is whether Homebrew is installed: without it the bundles
 	// show, with their installs off.
 	homebrew bool
-	// columns is the grid's column count, from its width last frame.
-	columns int
 }
 
 // brewBundle is one bundle card.
@@ -164,22 +163,22 @@ const brewBundleMinWidth = 320
 
 // DrawBundles draws the Bundles tab of the Apps page: a card per configured
 // Brewfile, with what it installs and its Install button.
-func (b *Brew) DrawBundles(c *ui.Context) {
+func (b *Brew) DrawBundles() {
 	if !b.BundlesAvailable() {
 		return
 	}
 	bd := &b.bundles
-	ui.Column(c).Gap(frostui.SpaceL).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Gap(frostui.SpaceM).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Gap(frostui.SpaceXS).Children(func() {
+	ui.Column().Style(s.Gap(frostui.SpaceL), s.Align(s.Stretch)).Children(func() {
+		ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Gap(frostui.SpaceXS)).Children(func() {
 				from := ""
 				if len(bd.dirs) > 0 {
 					from = " from " + strings.Join(bd.dirs, ", ")
 				}
-				frostui.Muted(c, "Curated Brewfiles"+from+". Installing one runs brew bundle for your user; nothing needs administrator rights.").Wrap()
+				frostui.Muted("Curated Brewfiles" + from + ". Installing one runs brew bundle for your user; nothing needs administrator rights.").Style(s.Wrap(true))
 				if bd.loaded && bd.presentation.Description != bd.plain && len(bd.items) > 0 {
 					// Discovery warnings, and that Homebrew is missing.
-					frostui.Toned(c, bd.presentation.Description, frostui.Warning).Wrap()
+					frostui.Toned(bd.presentation.Description, frostui.Warning).Style(s.Wrap(true))
 				}
 			})
 			if b.ExportAvailable() {
@@ -187,42 +186,45 @@ func (b *Brew) DrawBundles(c *ui.Context) {
 				if b.export.running != "" {
 					label = b.export.running
 				}
-				if frostui.LabeledButton(c, "document-save", label, false).Disabled(b.export.inUse()).
-					Tooltip("Write every installed formula, cask and tap to ~/Brewfile").Clicked() {
-					b.ExportBrewfile()
-				}
+				frostui.LabeledButton("document-save", label, false).Disabled(b.export.inUse()).
+					Tooltip("Write every installed formula, cask and tap to ~/Brewfile").
+					OnClick(func() {
+						b.ExportBrewfile()
+						b.env.Changed()
+					})
 			}
 		})
 		switch {
 		case !bd.loaded:
-			frostui.Loading(c, "Looking for Brew bundles…")
+			frostui.Loading("Looking for Brew bundles…")
 		case len(bd.items) == 0:
-			frostui.Card(c).Children(func() {
-				frostui.Empty(c, "system-software-install", bd.presentation.PlaceholderTitle, bd.presentation.PlaceholderSubtitle)
+			frostui.Card().Children(func() {
+				frostui.Empty("system-software-install", bd.presentation.PlaceholderTitle, bd.presentation.PlaceholderSubtitle)
 				if bd.presentation.Description != bd.plain {
-					frostui.Muted(c, bd.presentation.Description).Wrap().TextAlign(ui.Center)
+					frostui.Muted(bd.presentation.Description).Style(s.Wrap(true), s.TextAlign(s.Center))
 				}
 			})
 		default:
-			b.drawBundleGrid(c)
+			b.drawBundleGrid()
 		}
 	})
 }
 
-func (b *Brew) drawBundleGrid(c *ui.Context) {
-	bd := &b.bundles
-	cols := max(1, bd.columns)
-	grid := ui.Grid(c).Columns(cols).Gap(frostui.SpaceL)
-	if w := grid.LayoutBounds().W; w > 0 {
-		fit := max(1, min(3, int((w+frostui.SpaceL)/(brewBundleMinWidth+frostui.SpaceL))))
-		if fit != bd.columns {
-			bd.columns = fit
-			c.Invalidate()
-		}
-	}
-	grid.Children(func() {
-		for _, item := range bd.items {
-			b.drawBundle(c, item)
+// brewBundleColumns is how many bundle cards fit a grid w wide, one to
+// three.
+func brewBundleColumns(w float32) int {
+	return max(1, min(3, int((w+frostui.SpaceL)/(brewBundleMinWidth+frostui.SpaceL))))
+}
+
+func (b *Brew) drawBundleGrid() {
+	// The grid follows its own width: a bundle card is never narrower than
+	// brewBundleMinWidth, and there are at most three columns.
+	grid := ui.Box()
+	grid.Style(s.Gap(frostui.SpaceL), s.Columns(func() s.TrackList {
+		return s.Repeat(brewBundleColumns(grid.Size().Get().Width), s.Fr(1))
+	})).Children(func() {
+		for _, item := range b.bundles.items {
+			b.drawBundle(item)
 		}
 	})
 }
@@ -241,54 +243,56 @@ func (bd *brewBundles) sameName(item *brewBundle) bool {
 	return false
 }
 
-func (b *Brew) drawBundle(c *ui.Context, item *brewBundle) {
+func (b *Brew) drawBundle(item *brewBundle) {
 	presentation := pageview.BrewBundle(item.Name, item.Description, item.Path)
-	frostui.Card(c).Key(item.Path).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Tooltip(presentation.Subtitle).Children(func() {
-			frostui.IconTile(c, "system-software-install", frostui.Accent, 36)
-			ui.Column(c).Grow(1).Gap(2).Children(func() {
-				frostui.Strong(c, presentation.Title).SingleLine()
+	frostui.Card().Key(item.Path).Children(func() {
+		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Tooltip(presentation.Subtitle).Children(func() {
+			frostui.IconTile("system-software-install", frostui.Accent, 36)
+			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+				frostui.Strong(presentation.Title).Style(s.SingleLine(true))
 				what := item.Description
 				if what == "" {
 					what = "Brewfile"
 				}
-				frostui.Muted(c, what).MaxLines(2)
+				frostui.Muted(what).Style(s.MaxLines(2))
 			})
 		})
 		if n := len(item.packages); n > 0 {
-			ui.Row(c).Gap(6).Wrap().Children(func() {
+			ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
 				for i, p := range item.packages[:min(n, brewBundleChips)] {
-					brewChip(c.Key(i), p.Name)
+					brewChip(p.Name).Key(i)
 				}
 				if n > brewBundleChips {
-					brewChip(c.Key("more"), fmt.Sprintf("+%d more", n-brewBundleChips))
+					brewChip(fmt.Sprintf("+%d more", n-brewBundleChips)).Key("more")
 				}
 			})
 		}
 		if b.bundles.sameName(item) {
-			frostui.Caption(c, item.Path).Font("monospace").SingleLine()
+			frostui.Caption(item.Path).Style(s.Font("monospace"), s.SingleLine(true))
 		}
 		// The footer sits at the bottom, level with its neighbours'.
-		ui.Spacer(c)
-		ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Center).Children(func() {
+		ui.Spacer()
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
 			count := "Brewfile"
 			if n := len(item.packages); n > 0 {
 				count = pageview.BrewCount(n, "package", "packages")
 			}
-			frostui.Muted(c, count).Grow(1)
+			frostui.Muted(count).Style(s.Grow(1))
 			switch {
 			case item.installed:
-				frostui.IconPill(c, "object-select", "Installed", frostui.Success)
+				frostui.IconPill("object-select", "Installed", frostui.Success)
 			case item.running || b.pending("bundle:"+item.Path):
-				ui.Button(c, "Installing…").Disabled(true)
+				ui.Button("Installing…").Disabled(true)
 			default:
-				btn := frostui.PrimaryButton(c, "Install").Label("Install the " + item.Name + " bundle").Disabled(!b.bundles.homebrew)
+				btn := frostui.PrimaryButton("Install").Label("Install the " + item.Name + " bundle").Disabled(!b.bundles.homebrew)
 				if !b.bundles.homebrew {
 					btn.Tooltip("Homebrew is not installed")
 				}
-				if btn.Clicked() {
-					b.AskBundle(item.Path)
-				}
+				path := item.Path
+				btn.OnClick(func() {
+					b.AskBundle(path)
+					b.env.Changed()
+				})
 			}
 		})
 	})
@@ -297,9 +301,10 @@ func (b *Brew) drawBundle(c *ui.Context, item *brewBundle) {
 // brewChip is a package name on a bundle card: the brand's quiet tag, the
 // tag text inside a neutral hairline. Unlike a kit pill it keeps the name
 // as written, since package names are lowercase.
-func brewChip(c *ui.Context, text string) ui.Element {
-	t := c.Theme()
-	return ui.Row(c).Padding(2, 7).Radius(frostui.RadiusChip).Border(1, frostui.ToneLine(t, frostui.Neutral)).Children(func() {
-		frostui.Caption(c, text).TextColor(frostui.ColorsOf(t).TagText).SingleLine()
+func brewChip(text string) ui.Element {
+	t := ui.Current().Theme()
+	return ui.Row().Style(s.Padding(2, 7), s.Radius(frostui.RadiusChip), s.BorderWidth(1),
+		s.BorderColor(frostui.ToneLine(t, frostui.Neutral))).Children(func() {
+		frostui.Caption(text).Style(s.TextColor(frostui.ColorsOf(t).TagText), s.SingleLine(true))
 	})
 }

@@ -40,8 +40,8 @@ type Env struct {
 	ConfigErr error
 	DryRun    bool
 
-	// Post runs fn on the UI thread and redraws: MyGo's Window.Update.
-	// It is safe from any goroutine.
+	// Post runs fn on the UI thread, then calls Changed, so the pages show
+	// what fn did. It is safe from any goroutine.
 	Post func(fn func())
 
 	Jobs     *frostui.Jobs
@@ -55,17 +55,39 @@ type Env struct {
 	DesktopApps func() ([]mygo.InstalledApp, error)
 
 	toasts   []ui.Toast
+	toaster  func(ui.Toast)
 	navigate func(page string)
+	// rev moves on each Changed: the pages, the rail and the status bar
+	// read it (Version) to show the state anew.
+	rev *ui.Signal[uint64]
 }
 
-// NewEnv returns an Env for tests and the window; the window sets Post and
-// the navigation callback.
+// NewEnv returns an Env for tests and the window. post hands a function to
+// the UI thread (MyGo's Window.Update); Env.Post adds a Changed after it.
+// The window sets the navigation callback.
 func NewEnv(cfg *config.Config, dryRun bool, post func(func())) *Env {
-	e := &Env{Config: cfg, DryRun: dryRun, Post: post, Now: time.Now, Dialogs: &frostui.Dialogs{}}
+	e := &Env{Config: cfg, DryRun: dryRun, Now: time.Now, Dialogs: &frostui.Dialogs{}, rev: ui.NewSignal[uint64](0)}
+	e.Post = func(fn func()) {
+		post(func() {
+			fn()
+			e.Changed()
+		})
+	}
 	e.Console = frostui.NewConsole(5000)
 	e.Jobs = frostui.NewJobs(post, e.Console)
 	return e
 }
+
+// Changed tells the pages that the state changed, so that they show it
+// anew. Env.Post calls it after each function it runs; a click handler or
+// a dialog's OnConfirm that changes state calls it too. It runs on the UI
+// thread.
+func (e *Env) Changed() { e.rev.Set(e.rev.Peek() + 1) }
+
+// Version is what the pages show anew on: each Changed and each move of
+// the jobs. Reading it in a Dynamic, a Watch or a func the shell calls
+// follows both.
+func (e *Env) Version() [2]uint64 { return [2]uint64{e.rev.Get(), e.Jobs.Rev()} }
 
 // Enabled reports whether the configuration enables group on page.
 func (e *Env) Enabled(page, group string) bool {
@@ -83,22 +105,41 @@ func (e *Env) Group(page, group string) *config.GroupConfig {
 // Toast shows a short message that closes on its own. Messages are plain
 // text: MyGo toasts parse no markup.
 func (e *Env) Toast(message string) {
-	e.toasts = append(e.toasts, ui.Toast{Title: message, Type: "info"})
+	e.AddToast(ui.Toast{Title: message, Type: "info"})
 }
 
 // ToastSuccess shows a message about something that went well.
 func (e *Env) ToastSuccess(message string) {
-	e.toasts = append(e.toasts, ui.Toast{Title: message, Type: "success"})
+	e.AddToast(ui.Toast{Title: message, Type: "success"})
 }
 
 // ToastError shows a failure that stays until the user closes it.
 func (e *Env) ToastError(message string) {
 	log.Printf("error: %s", message)
-	e.toasts = append(e.toasts, ui.Toast{Title: message, Type: "error", Timeout: -1})
+	e.AddToast(ui.Toast{Title: message, Type: "error", Timeout: -1})
 }
 
-// TakeToasts returns the toasts queued since the last call; the window
-// shows them.
+// AddToast shows t through the window's toaster (SetToaster), or keeps
+// it for TakeToasts while there is none. It runs on the UI thread.
+func (e *Env) AddToast(t ui.Toast) {
+	if e.toaster != nil {
+		e.toaster(t)
+		return
+	}
+	e.toasts = append(e.toasts, t)
+}
+
+// SetToaster makes AddToast show toasts with show, MyGo's Context.AddToast
+// of the window, and shows the toasts kept until now. The window sets it.
+func (e *Env) SetToaster(show func(ui.Toast)) {
+	e.toaster = show
+	for _, t := range e.TakeToasts() {
+		show(t)
+	}
+}
+
+// TakeToasts returns the toasts kept since the last call, while no window
+// shows them: the tests of a page read them.
 func (e *Env) TakeToasts() []ui.Toast {
 	t := e.toasts
 	e.toasts = nil

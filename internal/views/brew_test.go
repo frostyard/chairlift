@@ -286,6 +286,17 @@ func (h *brewHarness) jobsDone() {
 	h.loop.until(h.t, "the jobs", func() bool { return !h.env.Jobs.Busy() })
 }
 
+// view makes draw anew on each env.Version, as the window makes a page's
+// content.
+func (h *brewHarness) view(draw func()) func() {
+	return func() {
+		ui.Dynamic(func() {
+			h.env.Version()
+			draw()
+		})
+	}
+}
+
 // confirm answers the open confirmation with the button labelled answer.
 func (h *brewHarness) confirm(answer string) {
 	h.t.Helper()
@@ -722,7 +733,7 @@ func TestBrewSearchShowsBothKindsAndInstallsTyped(t *testing.T) {
 	f := newFakeBrew()
 	f.search["docker"] = []homebrew.SearchResult{{Name: "docker", Kind: homebrew.Formula}, {Name: "docker", Kind: homebrew.Cask}}
 	h := startBrew(t, f, allBrewGroups...)
-	tt := ui.NewTester(h.b.DrawSearch, 1000, 700)
+	tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 700)
 	if err := tt.Click("Search Homebrew"); err != nil {
 		t.Fatal(err)
 	}
@@ -1004,7 +1015,7 @@ func TestBrewTrustBannerFlow(t *testing.T) {
 			f.errs["trust valkyrie00/bbrew valkyrie00/bbrew/bbrew"] = tc.err
 			h := startBrew(t, f, allBrewGroups...)
 			_ = h.toasts()
-			tt := ui.NewTester(h.b.Source().Extra, 1000, 400)
+			tt := ui.NewTester(h.view(h.b.Source().Extra), 1000, 400)
 			if !tt.HasText(banner) {
 				t.Fatalf("no banner in %q", tt.Texts())
 			}
@@ -1051,7 +1062,7 @@ func TestBrewTrustBannerFlow(t *testing.T) {
 
 func TestBrewTrustBannerCloses(t *testing.T) {
 	h := startBrew(t, newFakeBrew(), allBrewGroups...)
-	tt := ui.NewTester(h.b.Source().Extra, 1000, 400)
+	tt := ui.NewTester(h.view(h.b.Source().Extra), 1000, 400)
 	if err := tt.Click("Dismiss"); err != nil {
 		t.Fatal(err)
 	}
@@ -1088,7 +1099,7 @@ func TestBrewMetadataUpdate(t *testing.T) {
 			f.errs["update"] = tc.err
 			h := startBrew(t, f, allBrewGroups...)
 			_ = h.toasts()
-			tt := ui.NewTester(h.b.Source().Extra, 1000, 400)
+			tt := ui.NewTester(h.view(h.b.Source().Extra), 1000, 400)
 			outdated := f.count("outdated")
 			if err := tt.Click("Update Homebrew metadata"); err != nil {
 				t.Fatal(err)

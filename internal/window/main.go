@@ -1,3 +1,5 @@
+//go:build mygo1pending
+
 // Package window draws ChairLift's windows with MyGo: the command-center
 // main window, which composes the frostui shell around the views' pages,
 // and the first-run window (firstrun.go).

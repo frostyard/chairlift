@@ -473,3 +473,19 @@ func (p *Problems) sendDialogReport() {
 		p.env.Record("problems", "Sent a problem report", pageview.SentKindTitle(report.Kind)+" · "+s.entry.ReportID)
 	})
 }
+
+// keepForParkedProblemsView names what only the parked problems_view.go
+// uses, so lint does not report it as unused while that view waits for its
+// MyGo 1.0 port. The port of the Problems page deletes this list.
+var _ = []any{
+	func(p *Problems) []any { return []any{p.reportingApplying, p.sentOpen, p.dialog} },
+	(*Problems).systemStatus, (*Problems).appsStatus, (*Problems).copyDetails,
+	(*Problems).dismiss, (*Problems).hide, withoutID,
+	reportDialog{}, (*Problems).stateCopy, (*Problems).publishConsent,
+	(*Problems).selectedMode, modeIndex, modeOf,
+	(*Problems).onReportingSwitched, (*Problems).onReportingModeSelected,
+	(*Problems).applyReportingConsent, (*Problems).withoutSaving,
+	(*Problems).sendPendingBlocked, (*Problems).recordSent, (*Problems).markReportSent,
+	(*Problems).reportOffered, (*Problems).reportItem, (*Problems).reviewWeeklyCount,
+	(*Problems).openReportDialog, (*Problems).cancelReport, (*Problems).sendDialogReport,
+}

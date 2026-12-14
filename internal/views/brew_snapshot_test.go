@@ -3,6 +3,7 @@ package views
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/homebrew"
@@ -11,11 +12,16 @@ import (
 
 // brewPage draws what draw draws as a page's content, on the window's
 // background with the shell's padding.
-func brewPage(draw func(c *ui.Context)) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		t := frostui.Adapt(c)
-		ui.Column(c).Fill().Background(t.Background).Padding(frostui.SpaceXL, 28).Gap(18).AlignItems(ui.Stretch).
-			Children(func() { draw(c) })
+func brewPage(env *Env, draw func()) func() {
+	return func() {
+		frostui.Adapt()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(frostui.SpaceXL, 28),
+			s.Gap(18), s.Align(s.Stretch)).Children(func() {
+			ui.Dynamic(func() {
+				env.Version()
+				draw()
+			})
+		})
 	}
 }
 
@@ -48,28 +54,28 @@ func TestSnapshotBrew(t *testing.T) {
 
 	views := []struct {
 		name  string
-		w, h  int
-		draw  func(c *ui.Context)
+		w, h  float32
+		draw  func()
 		texts []string
 	}{
 		{"brew-search", 1150, 720, b.DrawSearch, []string{"7 results for “git”", "brew install --cask github", "Installing…", "Installed"}},
 		{"brew-bundles", 1150, 560, b.DrawBundles, []string{"cli", "Recommended CLI Tools", "21 packages", "10 packages", "+13 more", "Export to ~/Brewfile"}},
-		{"brew-extra", 1150, 300, func(c *ui.Context) {
+		{"brew-extra", 1150, 300, func() {
 			src := b.Source()
-			frostui.Card(c).Children(func() {
-				ui.Row(c).Gap(frostui.SpaceM).AlignItems(ui.Center).Children(func() {
-					frostui.IconTile(c, src.Icon(), frostui.Accent, 32)
-					ui.Column(c).Grow(1).Children(func() {
-						frostui.CardHeader(c, src.Title(), src.Blurb()+" "+src.Status().Note, nil)
+			frostui.Card().Children(func() {
+				ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
+					frostui.IconTile(src.Icon(), frostui.Accent, 32)
+					ui.Column().Style(s.Grow(1)).Children(func() {
+						frostui.CardHeader(src.Title(), src.Blurb()+" "+src.Status().Note, nil)
 					})
 				})
-				src.Extra(c)
+				src.Extra()
 			})
 		}, []string{"Homebrew skips bbrew because valkyrie00/bbrew is not trusted. Trust the tap to update its packages again.", "Trust tap", "Update metadata"}},
 	}
 	for _, v := range views {
 		for _, dark := range []bool{false, true} {
-			tt := ui.NewTesterWith(brewPage(v.draw), v.w, v.h, ui.TesterOptions{Dark: dark})
+			tt := ui.NewTesterWith(brewPage(h.env, v.draw), v.w, v.h, ui.TesterOptions{Dark: dark})
 			tt.Frame()
 			for _, want := range v.texts {
 				if !tt.HasText(want) {
