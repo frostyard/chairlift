@@ -397,7 +397,7 @@ func (p *appsPage) inspector(e *AppEntry) {
 		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 			frostui.SquareAvatar(e.Name, 52)
 			ui.Column().Style(s.Gap(5), s.Grow(1), s.MinWidth(0), s.Align(s.Start)).Children(func() {
-				ui.Text(e.Name).Style(s.FontSize(frostui.TextSize(17)), s.FontWeight(s.Bold), s.MaxLines(2))
+				ui.Text(e.Name).Style(s.FontSize(textSize(17)), s.FontWeight(s.Bold), s.MaxLines(2))
 				frostui.ColorPill(appsKindLabel(e.Kind), appsKindColor(t, e.Kind))
 			})
 		})
@@ -418,7 +418,7 @@ func (p *appsPage) inspector(e *AppEntry) {
 		if e.Pinned {
 			facts = append(facts, frostui.KeyValue{Key: "Pinned", Value: "Upgrades leave it at this version"})
 		}
-		frostui.KeyValues(facts, frostui.KeyValuesStyle{KeyWidth: 72, Gap: 10, FontSize: frostui.TextSize(12.5)})
+		frostui.KeyValues(facts, frostui.KeyValuesStyle{KeyWidth: 72, Gap: 10, FontSize: 12.5})
 		if len(e.Actions) == 0 {
 			return
 		}

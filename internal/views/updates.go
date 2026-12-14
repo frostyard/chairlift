@@ -336,7 +336,7 @@ func (p *updatesPage) runCard(srcs []UpdateSource) {
 					frac := q.BatchFraction()
 					ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
 						frostui.Caption(fmt.Sprintf("Job %d of %d", min(done+1, total), total)).Style(s.SingleLine(true))
-						ui.Text(strconv.Itoa(int(frac*100))+"%").Style(s.FontSize(frostui.TextSize(12.5)), s.FontWeight(s.Bold), s.SingleLine(true))
+						ui.Text(strconv.Itoa(int(frac*100))+"%").Style(s.FontSize(textSize(12.5)), s.FontWeight(s.Bold), s.SingleLine(true))
 					})
 					ui.ProgressBar(frac).Style(s.Width(160)).Label("Update run progress")
 				})

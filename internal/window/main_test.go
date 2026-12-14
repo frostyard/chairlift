@@ -398,3 +398,37 @@ func TestAboutCopyrightMatchesTheLicense(t *testing.T) {
 		t.Errorf("the About dialog does not show %q: %q", want, tt.Texts())
 	}
 }
+
+// TestPagesReadSignalsOnlyInBindings shows every page, the palette and the
+// shortcuts while a job runs: no body reads a signal outside a binding,
+// which would draw it once and never again, and nothing writes one while
+// drawing. MyGo logs both as "mygo:" warnings; the Tester lists them.
+func TestPagesReadSignalsOnlyInBindings(t *testing.T) {
+	t.Setenv("CHAIRLIFT_PROBLEMS_FIXTURES", filepath.Join("..", "..", "test", "e2e", "testdata", "problems"))
+	m, tt := newTestMain(t)
+	release := make(chan struct{})
+	m.Env.Jobs.Enqueue(&frostui.Job{Title: "Updating an app", Source: "flatpak",
+		Run: func(context.Context, *frostui.Progress) error { <-release; return nil }})
+	tt.Frame()
+	for _, page := range []string{navigation.Overview, navigation.Updates, navigation.Apps,
+		navigation.Features, navigation.Problems, navigation.Maintenance} {
+		m.Navigate(page)
+		tt.Frame()
+		if !tt.HasText("Updating an app") {
+			t.Errorf("%s: the running job does not show: %q", page, tt.Texts())
+		}
+	}
+	m.Shell.Palette.Show()
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	m.showShortcuts()
+	tt.Frame()
+	close(release)
+	waitIdle(t, m, tt)
+	if got := tt.Untracked(); len(got) > 0 {
+		t.Errorf("signals read outside a binding at %q", got)
+	}
+	if got := tt.OwnedWrites(); len(got) > 0 {
+		t.Errorf("signals written while drawing at %q", got)
+	}
+}

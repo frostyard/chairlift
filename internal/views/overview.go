@@ -312,7 +312,10 @@ func (p *overviewPage) openHealthApp() {
 }
 
 func (p *overviewPage) state(t updateTally, info SystemInfo) heroState {
-	return heroStateOf(p.visible(navigation.Updates), p.s.Env.Jobs.Busy(), info.Staged.Present, t)
+	// The window makes the page anew at each change of the job queue
+	// (Env.Version), so the state reads the queue once, on purpose.
+	busy := ui.Untrack(p.s.Env.Jobs.Busy)
+	return heroStateOf(p.visible(navigation.Updates), busy, info.Staged.Present, t)
 }
 
 // The content widths, in DIPs, under which the Overview stacks: the hero's
@@ -568,20 +571,24 @@ func (p *overviewPage) heroStatus(info SystemInfo, tally updateTally, state hero
 	end := align == s.End
 	ui.Column().Style(s.Gap(8), s.Align(align), s.When(end, s.Shrink(0), s.MaxWidth(440))).Children(func() {
 		if state == heroWorking {
-			cur := env.Jobs.Current()
-			done, total := env.Jobs.Batch()
+			jobs := env.Jobs
 			frostui.Muted("Working")
-			title := "Starting…"
-			if cur != nil {
-				title = cur.Title
-			}
-			ui.Text(title).Style(s.FontSize(textSize(18)), s.FontWeight(s.Bold), s.SingleLine(true))
-			ui.ProgressBar(env.Jobs.BatchFraction()).Style(s.Width(260)).Label("Progress of the running jobs")
-			status := fmt.Sprintf("Job %d of %d · output in the console", min(done+1, max(total, 1)), max(total, 1))
-			frostui.Muted(status).Style(s.SingleLine(true))
-			if cur != nil && cur.Status != "" {
-				frostui.Caption(cur.Status).Style(s.SingleLine(true), s.MaxWidth(360))
-			}
+			ui.Text(func() string {
+				if cur := jobs.Current(); cur != nil {
+					return cur.Title
+				}
+				return "Starting…"
+			}).Style(s.FontSize(textSize(18)), s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.ProgressBar(jobs.BatchFraction).Style(s.Width(260)).Label("Progress of the running jobs")
+			frostui.Muted(func() string {
+				done, total := jobs.Batch()
+				return fmt.Sprintf("Job %d of %d · output in the console", min(done+1, max(total, 1)), max(total, 1))
+			}).Style(s.SingleLine(true))
+			ui.Dynamic(func() {
+				if cur := jobs.Current(); cur != nil && cur.Status != "" {
+					frostui.Caption(cur.Status).Style(s.SingleLine(true), s.MaxWidth(360))
+				}
+			})
 			return
 		}
 		title, note := heroText(state, info, tally, env.Now())
@@ -853,9 +860,10 @@ func (p *overviewPage) detailsCard(info SystemInfo, wide bool) {
 }
 
 // detailsStyle is the System details card's KeyValues style: the kit's
-// default rows, with the values at 13 DIPs scaled to the text size.
+// default rows, with the values at 13 DIPs, which KeyValues scales to the
+// desktop's text size.
 func detailsStyle() frostui.KeyValuesStyle {
-	return frostui.KeyValuesStyle{KeyWidth: 120, Gap: 6, FontSize: frostui.TextSize(13)}
+	return frostui.KeyValuesStyle{KeyWidth: 120, Gap: 6, FontSize: 13}
 }
 
 // osReleaseRows draws os-release's fields as KeyValues does in
@@ -867,10 +875,10 @@ func osReleaseRows(entries []pageview.OSReleaseEntry) {
 			ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Start)).Key(i).Children(func() {
 				frostui.Muted(e.Title).Style(s.Width(st.KeyWidth))
 				if e.IsURL {
-					ui.Link(e.Value, e.Value).Style(s.FontSize(st.FontSize))
+					ui.Link(e.Value, e.Value).Style(s.FontSize(textSize(st.FontSize)))
 					return
 				}
-				ui.Text(e.Value).Style(s.FontSize(st.FontSize), s.Grow(1)).Selectable()
+				ui.Text(e.Value).Style(s.FontSize(textSize(st.FontSize)), s.Grow(1)).Selectable()
 			})
 		}
 	})
