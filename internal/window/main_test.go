@@ -42,12 +42,15 @@ type testPost struct {
 	mu   sync.Mutex
 	c    *ui.Context
 	held []func()
+	// n counts the posts.
+	n int
 }
 
 // Post runs fn on the UI thread at the next frame; any goroutine may call
 // it.
 func (p *testPost) Post(fn func()) {
 	p.mu.Lock()
+	p.n++
 	c := p.c
 	if c == nil {
 		p.held = append(p.held, fn)
@@ -56,6 +59,13 @@ func (p *testPost) Post(fn func()) {
 	if c != nil {
 		c.Post(fn)
 	}
+}
+
+// count returns the posts so far.
+func (p *testPost) count() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.n
 }
 
 // bind sends what is posted to c from now on, and what was held.
@@ -269,16 +279,39 @@ func (p *pageProbe) Extra()                     { p.made++ }
 
 // A palette command's page shows when the click that runs it settles,
 // with no frame more.
+//
+// The click runs one frame: the palette posts its command to run after it
+// closes, and the frame runs that post, then lays the window out. A
+// command that posted again on its way, through the window's post, or a
+// page that showed only at a later frame, would show a frame late.
 func TestPaletteCommandShowsItsPageWhenItRuns(t *testing.T) {
-	m, tt := newTestMain(t)
+	m, post := newTestMainPost(t)
+	tt := ui.NewTester(func() {
+		post.bind(ui.Current())
+		m.View()
+	}, 1360, 880)
 	probe := &pageProbe{}
 	m.Store.SourcesOverride = func() []views.UpdateSource { return []views.UpdateSource{probe} }
-	paletteChoose(t, tt, "Go to Updates")
+	tt.Frame()
+	if err := tt.Click("Search or run a command"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("Go to Updates")
+	if probe.made != 0 {
+		t.Fatal("the Updates page was made before its command ran")
+	}
+	before := post.count()
+	if err := tt.Click("Go to Updates"); err != nil {
+		t.Fatalf("%v in %q", err, tt.Texts())
+	}
 	if m.Shell.Selected() != navigation.Updates {
-		t.Fatalf("selected = %q, want the Updates page", m.Shell.Selected())
+		t.Fatalf("selected = %q after the click's frame, want the Updates page", m.Shell.Selected())
 	}
 	if probe.made == 0 {
-		t.Errorf("the Updates page was not made when the command ran: %q", tt.Texts())
+		t.Errorf("the Updates page was not made in the frame that ran the command: %q", tt.Texts())
+	}
+	if n := post.count() - before; n != 0 {
+		t.Errorf("going to a page posted %d times through the window's post, want none", n)
 	}
 }
 
