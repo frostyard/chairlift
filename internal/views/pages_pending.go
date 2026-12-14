@@ -23,8 +23,5 @@ func (p pendingPage) View() {
 func (pendingPage) Commands() []frostui.Command   { return nil }
 func (pendingPage) Badge() (string, frostui.Tone) { return "", frostui.Neutral }
 
-// NewAppsPage makes the Apps page's stand-in.
-func NewAppsPage(*Store) Page { return pendingPage{"The Apps page"} }
-
 // NewProblemsPage makes the Problems page's stand-in.
 func NewProblemsPage(*Store) Page { return pendingPage{"The Problems page"} }

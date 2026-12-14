@@ -2,6 +2,7 @@ package views
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1182,5 +1183,52 @@ func TestBrewCommands(t *testing.T) {
 	h.idle()
 	if h.f.count("upgrade gh") != 1 {
 		t.Errorf("upgrade all ran %v", h.f.calls)
+	}
+}
+
+// TestBrewSearchResultsKeepTheirScroll scrolls a long list of results,
+// then moves the Env revision, which draws the tab anew: the list stays
+// where it was. A new search starts at the top.
+func TestBrewSearchResultsKeepTheirScroll(t *testing.T) {
+	f := newFakeBrew()
+	for _, q := range []string{"mock", "other"} {
+		for i := 1; i <= 30; i++ {
+			f.search[q] = append(f.search[q], homebrew.SearchResult{Name: fmt.Sprintf("%s-%02d", q, i), Kind: homebrew.Formula})
+		}
+	}
+	h := startBrew(t, f, allBrewGroups...)
+	tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 900)
+	search := func(q string) {
+		t.Helper()
+		if err := tt.Click("Search Homebrew"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type(q)
+		tt.Key(0, ui.KeyEnter)
+		h.idle()
+		tt.Frame()
+	}
+	search("mock")
+	first, ok := tt.Find("mock-01")
+	if !ok {
+		t.Fatalf("no mock-01 in %q", tt.Texts())
+	}
+	tt.Scroll(ui.Point{X: first.X, Y: first.Y}, 0, 12*brewResultHeight)
+	tt.Frame()
+	want, ok := tt.Find("mock-15")
+	if _, top := tt.Find("mock-01"); top || !ok {
+		t.Fatalf("the results did not scroll to mock-15: %q", tt.Texts())
+	}
+
+	h.env.Changed()
+	tt.Frame()
+	if got, ok := tt.Find("mock-15"); !ok || got.Y != want.Y {
+		t.Errorf("the refresh moved mock-15 from %v to %v (shown %v)", want, got, ok)
+	}
+
+	search("other")
+	if _, ok := tt.Find("other-01"); !ok {
+		t.Errorf("a new search does not start at the top: %q", tt.Texts())
 	}
 }
