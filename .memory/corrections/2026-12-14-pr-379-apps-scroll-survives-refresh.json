@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-14",
-  "scope": "internal/views/apps.go and brew_search.go",
-  "correction": "Belief: the ported Apps page could make its table and the Homebrew search results anew at each Env revision. Reality: both then jumped back to their top at every refresh; each now keeps where it shows its rows in a ui.ScrollState, and only a new search starts at the top.",
-  "evidence": "frostyard/chairlift#379, cross-review of head 9818468; fixed in 6178341 (TestAppsTableKeepsItsScrollAcrossARefresh, TestBrewSearchResultsKeepTheirScroll)",
-  "promoted_to": "internal/views/apps_test.go"
-}

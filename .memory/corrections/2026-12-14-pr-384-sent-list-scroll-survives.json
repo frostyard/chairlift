@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-14",
-  "scope": "internal/views/problems.go and problems_view.go",
-  "correction": "Belief: the ported Problems page's sent-reports list could be made anew at each refresh. Reality: it then jumped back to its top at every refresh; it now keeps its scroll across a refresh.",
-  "evidence": "frostyard/chairlift#380, cross-review of head 3204094; fixed in #384 by dbdee1c (TestSentListKeepsItsScrollAcrossARefresh)",
-  "promoted_to": "internal/views/problems_test.go"
-}

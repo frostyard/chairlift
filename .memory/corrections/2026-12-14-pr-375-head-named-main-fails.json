@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-14",
-  "scope": ".github/workflows/ci.yml (Verify) and internal/installcheck/workflows_test.go",
-  "correction": "Belief: a pull request into mygo-1.0 cannot reach main's snapshot publisher, and a guard test that looks for substrings of the snapshot job's condition pins it. Reality: a pull request into mygo-1.0 whose head branch is named main counts as a Tests run on main, which snapshot.yml on main publishes after, and a substring check still passes with a weakened operator or a dropped clause. Verify now fails such a run with a step guarded by base_ref == 'mygo-1.0' && head_ref == 'main' that exits 1, and the tests compare the complete guards.",
-  "evidence": "frostyard/chairlift#375, cross-review of head d2e5508; fixed in ee92ce5 (TestPortBranchRefusesAHeadNamedMain, and TestPortBranchGetsChecksButCannotPublish comparing the snapshot guard exactly instead of with strings.Contains)",
-  "promoted_to": "internal/installcheck/workflows_test.go"
-}

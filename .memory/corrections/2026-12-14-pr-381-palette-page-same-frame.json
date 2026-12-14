@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-14",
-  "scope": "internal/window/main_test.go",
-  "correction": "Belief: the ported palette test still checked that a command's page shows in the frame that runs it. Reality: it drew until the view settled, so it no longer caught a command that posted again on its way; it now clicks the command, checks that the page was made in that frame and counts no post through the window's post.",
-  "evidence": "frostyard/chairlift#381, cross-review of head a2ca1a2; fixed in 622e48b (TestPaletteCommandShowsItsPageWhenItRuns)",
-  "promoted_to": "internal/window/main_test.go"
-}

@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-14",
-  "scope": "internal/app console wiring tests",
-  "correction": "Belief: the console's burst check could go with wireConsole's post parameter in the MyGo 1.0 port. Reality: the check that a burst of commands and log lines wakes the window a few times, not once a line, still guards a real behaviour; it is back, building the console through NewEnv and NewJobs as openMain does.",
-  "evidence": "frostyard/chairlift#377, cross-review of head edd4b1a, which dropped the burst assertion that origin/mygo-1.0 has in internal/app/app_test.go; fixed in a60c0a6",
-  "promoted_to": "internal/app/app_test.go"
-}

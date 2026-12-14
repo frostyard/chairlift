@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-14",
-  "scope": "Debian package (GTK 4 dependencies)",
-  "correction": "Belief: a statement that the deb installs and starts on Debian trixie and forky was enough. Reality: the change of the package's dependencies to GTK 4 needs a reviewable record: the commit, the build command, the artifact's sha256, the install and launch commands per release and their results.",
-  "evidence": "frostyard/chairlift#383, cross-review of head a1173d1; the PR body now holds the smoke test record for 51f399c (trixie and forky, apt-get install rc=0, chairlift --dry-run still running after 1 s)",
-  "promoted_to": ""
-}
