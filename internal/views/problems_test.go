@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -989,4 +990,40 @@ func mustReport(t *testing.T, it problems.Item) reporting.Report {
 		t.Fatal(err)
 	}
 	return r
+}
+
+// TestSentListKeepsItsScrollAcrossARefresh scrolls the open list of sent
+// reports, then lets the page be made anew: the list stays where it was.
+func TestSentListKeepsItsScrollAcrossARefresh(t *testing.T) {
+	h := newProblemsHarness(t, false, allProblemGroups...)
+	h.saveConsent(true, reporting.ModeAsk)
+	state := &reporting.State{}
+	for i := 1; i <= 40; i++ {
+		state.Record(reporting.Entry{ReportID: fmt.Sprintf("report-%02d", i), Kind: problems.KindUnitFailed,
+			ProblemID: fmt.Sprintf("problem-%02d", i), Week: "2026-W45", SentAt: problemsTestNow.Add(-time.Duration(41-i) * time.Hour)})
+	}
+	statePath, _ := reporting.StatePath(h.p.getenv)
+	if err := state.Save(statePath); err != nil {
+		t.Fatal(err)
+	}
+	h.start()
+	h.p.sentOpen = true
+	h.env.Changed()
+	h.tt.Frame()
+	top, ok := h.tt.Find("report-40")
+	if !ok {
+		t.Fatalf("no report-40 in the open sent list: %q", h.tt.Texts())
+	}
+	h.tt.Scroll(ui.Point{X: top.X + 10, Y: top.Y}, 0, 120)
+	h.tt.Frame()
+	want, _ := h.tt.Find("report-40")
+	if want.Y >= top.Y {
+		t.Fatalf("the sent list did not scroll: report-40 at y %v, then %v", top.Y, want.Y)
+	}
+
+	h.env.Changed()
+	h.tt.Frame()
+	if got, _ := h.tt.Find("report-40"); got.Y != want.Y {
+		t.Errorf("the refresh moved the sent list from y %v to %v (top at %v)", want.Y, got.Y, top.Y)
+	}
 }

@@ -322,7 +322,7 @@ func (p *Problems) sentList(consent reporting.Consent, state *reporting.State) {
 	}
 	open := ui.NewSignal(p.sentOpen)
 	ui.Collapsible(summary, open, func() {
-		ui.ScrollView().Style(s.MaxHeight(260)).Children(func() {
+		ui.ScrollView().Style(s.MaxHeight(260)).TrackScroll(p.sentScroll).Children(func() {
 			ui.Column().Style(s.Gap(frostui.SpaceS), s.Align(s.Stretch), s.Padding(frostui.SpaceS, 0, 0, 0)).Children(func() {
 				for i, row := range rows {
 					ui.Column().Key(i).Style(s.Gap(2), s.Align(s.Stretch)).Children(func() {
