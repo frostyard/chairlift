@@ -262,6 +262,40 @@ func TestOverviewHeroRunsUpdateEverything(t *testing.T) {
 	ovHasNot(t, tt, "Restart…", "Restart now", "nothing yet")
 }
 
+// TestOverviewFollowsTheTextSize changes the desktop's text size under an
+// open Overview, with no other change of state: the header, the hero's
+// headline and the deployment chain all grow at once, not at the next
+// Env.Changed.
+func TestOverviewFollowsTheTextSize(t *testing.T) {
+	_, p, _ := ovStore(t, sysConfig(sysAllGroups...), false, ovBootc(""))
+	view := ovView(p)
+	var c *ui.Context
+	tt := ui.NewTester(func() { c = ui.Current(); view() }, 1360, 1500)
+	tt.Frame()
+	texts := []string{"Overview", "1 update ready", "nothing yet"}
+	before := map[string]ui.Rect{}
+	for _, text := range texts {
+		r, ok := tt.Find(text)
+		if !ok {
+			t.Fatalf("no %q in %q", text, tt.Texts())
+		}
+		before[text] = r
+	}
+	big := *c.Theme()
+	big.FontSize *= 1.5
+	c.SetTheme(&big)
+	tt.Frame()
+	for _, text := range texts {
+		r, ok := tt.Find(text)
+		if !ok {
+			t.Fatalf("no %q at 150%% text size in %q", text, tt.Texts())
+		}
+		if r.H < before[text].H*1.3 {
+			t.Errorf("%q is %v high at 150%% text size, %v before", text, r.H, before[text].H)
+		}
+	}
+}
+
 func TestOverviewCheckNowRefreshes(t *testing.T) {
 	s, p, _ := ovStore(t, sysConfig(sysAllGroups...), false, ovBootc(""))
 	tt := ui.NewTester(ovView(p), 1360, 1500)

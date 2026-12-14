@@ -34,6 +34,10 @@ type brewSearch struct {
 	rows map[string]*brewAction
 	// focus asks the next draw to focus the field.
 	focus bool
+	// scroll is where the results list shows them: the list the page
+	// makes anew, at each Env revision, starts where the last one was. A
+	// new search starts at the top.
+	scroll *ui.ScrollState
 }
 
 // SearchAvailable reports whether the Apps page shows the Find more tab
@@ -80,6 +84,7 @@ func (b *Brew) runSearch() {
 		bs.err = ""
 		bs.results = r.results
 		bs.rows = brewKeepRunning(bs.rows)
+		bs.scroll = nil
 	})
 }
 
@@ -183,10 +188,13 @@ func (b *Brew) drawResults() {
 		default:
 			results := bs.results
 			height := float32(min(len(results), 10)*brewResultHeight + 2)
+			if bs.scroll == nil {
+				bs.scroll = ui.NewScrollState()
+			}
 			ui.List(results, func(r homebrew.SearchResult) string { return brewKey(r.Kind, r.Name) },
 				func(r homebrew.SearchResult, _ ui.ListRow) { b.drawResult(r) }).
 				RowHeight(brewResultHeight).Label("Homebrew search results").
-				Style(s.Height(height)).Dividers(s.Rule{Width: 1, Color: t.Border})
+				Style(s.Height(height)).Dividers(s.Rule{Width: 1, Color: t.Border}).TrackScroll(bs.scroll)
 		}
 	})
 }
