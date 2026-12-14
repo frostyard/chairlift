@@ -63,6 +63,25 @@ func featureTitle(row featureRow) string {
 	return row.Name
 }
 
+// featureDescription is the line that says what a feature is: its
+// description, or nothing when it has none or only repeats the name.
+func featureDescription(row featureRow) string {
+	d := strings.TrimSpace(row.Description)
+	if strings.EqualFold(d, row.Name) {
+		return ""
+	}
+	return d
+}
+
+// featureLabel is what assistive technology calls a feature's tile and
+// switch: its name, then its description, as the page shows them.
+func featureLabel(row featureRow) string {
+	if d := featureDescription(row); d != "" {
+		return row.Name + ", " + d
+	}
+	return row.Name
+}
+
 // featureCountDescription is the list's description before a check ended.
 func featureCountDescription(total int) string {
 	return pageview.FeatureGroupDescription(total)
@@ -186,9 +205,12 @@ func (p *featuresView) tiles() {
 			for _, row := range rows {
 				busy := f.busy(row.Name)
 				name, on := row.Name, !row.On
-				frostui.ToggleTile(featureIcon(row.Name), featureTitle(row), p.tileSub(row, busy), row.On, busy, p.then(func() {
+				// The tile shows the name; its label says the description too,
+				// and the whole text shows as a tip while the tile cuts it, as
+				// a long version.
+				frostui.ToggleTile(featureIcon(row.Name), row.Name, p.tileSub(row, busy), row.On, busy, p.then(func() {
 					f.AskToggle(name, on)
-				})).Key("tile:" + row.Name)
+				})).Label(featureLabel(row)).TooltipTruncated().Key("tile:" + row.Name)
 			}
 		})
 		if more := len(f.features) - len(rows); more > 0 {
@@ -267,9 +289,13 @@ func (p *featuresView) listRow(row featureRow) ui.Element {
 		}
 		frostui.IconTile(featureIcon(row.Name), tone, 32)
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(2)).Children(func() {
+			// The name first, whole; the description after it, cut to
+			// the room left.
 			ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Baseline)).Children(func() {
-				frostui.Strong(title).Style(s.SingleLine(true), s.Shrink(1))
-				frostui.Caption(row.Name).Style(s.Font("monospace"), s.SingleLine(true), s.Shrink(0))
+				frostui.Strong(row.Name).Style(s.SingleLine(true), s.Shrink(0))
+				if d := featureDescription(row); d != "" {
+					frostui.Muted(d).Style(s.SingleLine(true), s.Shrink(1))
+				}
 			})
 			if line == "" {
 				// Nothing to say beyond the switch and the version.
@@ -284,7 +310,7 @@ func (p *featuresView) listRow(row featureRow) ui.Element {
 			}
 			frostui.Toned(line, lineTone).Style(s.Wrap(true))
 		})
-		frostui.Mono(p.version(row, status, checked)).Style(s.TextColor(s.Palette.TextMuted), s.Width(110), s.SingleLine(true))
+		frostui.Mono(p.version(row, status, checked)).Style(s.TextColor(s.Palette.TextMuted), s.Width(110), s.SingleLine(true)).TooltipTruncated()
 		ui.Row().Style(s.Width(170), s.Gap(frostui.SpaceS), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 			if checked && status.HasUpdate && row.On {
 				if f.updating() {
@@ -301,7 +327,7 @@ func (p *featuresView) listRow(row featureRow) ui.Element {
 			// switch goes back to the listing until the job ran.
 			name, listed := row.Name, row.On
 			on := ui.NewSignal(listed)
-			sw := ui.Switch(on, "").Label(title + " (" + row.Name + ")").Disabled(row.Masked)
+			sw := ui.Switch(on, "").Label(featureLabel(row)).Disabled(row.Masked)
 			if row.Masked {
 				sw.Tooltip("Masked by the administrator")
 			}
