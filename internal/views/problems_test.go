@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,25 +33,6 @@ const (
 )
 
 var problemsTestNow = time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
-
-// syncBuffer is a log destination the worker goroutines may write to while
-// the test reads it.
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
-}
 
 // fakeSender records every body it is given; it never touches a network.
 type fakeSender struct {
@@ -149,9 +132,7 @@ func newProblemsHarness(t *testing.T, dryRun bool, groups ...string) *problemsHa
 	}
 	h.p = p
 	h.page = &problemsView{p: p}
-	h.tt = ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(24).Gap(18).AlignItems(ui.Stretch).Children(func() { h.page.View(c) })
-	}, 1360, 2600)
+	h.tt = ui.NewTester(pageView(h.env, h.page), 1360, 2600)
 	return h
 }
 
@@ -193,7 +174,7 @@ func (h *problemsHarness) clickSwitch() {
 	if !ok {
 		h.t.Fatal("no consent switch")
 	}
-	h.tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	h.tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 }
 
 func (h *problemsHarness) toasts() []string {
@@ -219,6 +200,7 @@ func (h *problemsHarness) item(ok func(problems.Item) bool) problems.Item {
 // openOnly expands it alone, so its actions are the only ones on screen.
 func (h *problemsHarness) openOnly(it problems.Item) string {
 	h.p.open = map[string]bool{it.ID: true}
+	h.env.Changed()
 	h.tt.Frame()
 	return pageview.ProblemCardText(it, problemsTestNow, time.UTC).Title
 }
@@ -839,20 +821,21 @@ func TestProblemsInvalidEndpointTurnsSendingOff(t *testing.T) {
 func TestProblemsSendPendingReports(t *testing.T) {
 	h := newProblemsHarness(t, false, allProblemGroups...)
 	h.saveConsent(true, reporting.ModeAuto)
-	var runs int
+	// The run counts on the reporting goroutine while waitFor reads it here.
+	var runs atomic.Int32
 	h.p.runReports = func(_ context.Context, in reporting.RunInput) reporting.RunResult {
-		runs++
+		runs.Add(1)
 		return reporting.RunResult{Skipped: "paused until tomorrow"}
 	}
 	h.start()
-	h.waitFor("the automatic run after the load", func() bool { return runs == 1 && !h.p.reportingRunning })
+	h.waitFor("the automatic run after the load", func() bool { return runs.Load() == 1 && !h.p.reportingRunning })
 	h.toasts()
 	cmd := findCommand(h.page.Commands(), "problems-send-pending")
 	if cmd == nil || cmd.Disabled {
 		t.Fatalf("send pending = %+v", cmd)
 	}
 	h.click(pageview.ReportingSendPending)
-	h.waitFor("the manual run", func() bool { return runs == 2 && !h.p.reportingRunning })
+	h.waitFor("the manual run", func() bool { return runs.Load() == 2 && !h.p.reportingRunning })
 	if toasts := h.toasts(); len(toasts) != 1 || toasts[0] != "No report was sent: paused until tomorrow" {
 		t.Errorf("toasts = %q", toasts)
 	}
@@ -955,17 +938,22 @@ func TestSnapshotProblems(t *testing.T) {
 
 		var sh frostui.Shell
 		sh.Brand = frostui.Brand{Name: "ChairLift", Tagline: "Snow Linux command center"}
-		sh.Selected = "problems"
-		view := func(c *ui.Context) {
-			badge, tone := h.page.Badge()
-			sh.View(c, frostui.Frame{
-				Nav: []frostui.NavSection{{Title: "System", Items: []frostui.NavItem{
-					{ID: "overview", Title: "Overview", Icon: "view-grid"},
-					{ID: "problems", Title: "Problems", Icon: "dialog-warning", Badge: badge, BadgeTone: tone},
-				}}},
-				Content:   func() { h.page.View(c) },
-				Commands:  h.page.Commands(),
-				StatusEnd: []frostui.StatusItem{{Icon: "dialog-warning", Text: "23 problems", Tone: frostui.Warning, Progress: -1}},
+		sh.Select("problems")
+		view := func() {
+			sh.View(frostui.Frame{
+				Nav: func() []frostui.NavSection {
+					h.env.Version()
+					badge, tone := h.page.Badge()
+					return []frostui.NavSection{{Title: "System", Items: []frostui.NavItem{
+						{ID: "overview", Title: "Overview", Icon: "view-grid"},
+						{ID: "problems", Title: "Problems", Icon: "dialog-warning", Badge: badge, BadgeTone: tone},
+					}}}
+				},
+				Content:  func() { ui.Dynamic(func() { h.env.Version(); h.page.View() }) },
+				Commands: func() []frostui.Command { h.env.Version(); return h.page.Commands() },
+				StatusEnd: func() []frostui.StatusItem {
+					return []frostui.StatusItem{{Icon: "dialog-warning", Text: "23 problems", Tone: frostui.Warning, Progress: -1}}
+				},
 			})
 		}
 		tt := ui.NewTesterWith(view, 1440, 920, ui.TesterOptions{Dark: dark})
@@ -977,18 +965,19 @@ func TestSnapshotProblems(t *testing.T) {
 		if !dark {
 			// The whole page, and a narrow window where the reporting card
 			// wraps under the lists.
-			tt.SetSize(1440, 2400)
+			tt.Resize(1440, 2400)
 			tt.Frame()
 			snapshot(t, tt, name+"-full")
-			tt.SetSize(980, 2600)
+			tt.Resize(980, 2600)
 			tt.Frame()
 			snapshot(t, tt, name+"-narrow")
-			tt.SetSize(1440, 920)
+			tt.Resize(1440, 920)
 		}
 
 		h.p.sentOpen = false
 		h.p.open = map[string]bool{}
 		h.p.openReportDialog("A system service failed", mustReport(t, h.item(reportableNotCrash)), nil)
+		h.env.Changed()
 		tt.Frame()
 		snapshot(t, tt, name+"-dialog")
 	}
@@ -1001,4 +990,40 @@ func mustReport(t *testing.T, it problems.Item) reporting.Report {
 		t.Fatal(err)
 	}
 	return r
+}
+
+// TestSentListKeepsItsScrollAcrossARefresh scrolls the open list of sent
+// reports, then lets the page be made anew: the list stays where it was.
+func TestSentListKeepsItsScrollAcrossARefresh(t *testing.T) {
+	h := newProblemsHarness(t, false, allProblemGroups...)
+	h.saveConsent(true, reporting.ModeAsk)
+	state := &reporting.State{}
+	for i := 1; i <= 40; i++ {
+		state.Record(reporting.Entry{ReportID: fmt.Sprintf("report-%02d", i), Kind: problems.KindUnitFailed,
+			ProblemID: fmt.Sprintf("problem-%02d", i), Week: "2026-W45", SentAt: problemsTestNow.Add(-time.Duration(41-i) * time.Hour)})
+	}
+	statePath, _ := reporting.StatePath(h.p.getenv)
+	if err := state.Save(statePath); err != nil {
+		t.Fatal(err)
+	}
+	h.start()
+	h.p.sentOpen = true
+	h.env.Changed()
+	h.tt.Frame()
+	top, ok := h.tt.Find("report-40")
+	if !ok {
+		t.Fatalf("no report-40 in the open sent list: %q", h.tt.Texts())
+	}
+	h.tt.Scroll(ui.Point{X: top.X + 10, Y: top.Y}, 0, 120)
+	h.tt.Frame()
+	want, _ := h.tt.Find("report-40")
+	if want.Y >= top.Y {
+		t.Fatalf("the sent list did not scroll: report-40 at y %v, then %v", top.Y, want.Y)
+	}
+
+	h.env.Changed()
+	h.tt.Frame()
+	if got, _ := h.tt.Find("report-40"); got.Y != want.Y {
+		t.Errorf("the refresh moved the sent list from y %v to %v (top at %v)", want.Y, got.Y, top.Y)
+	}
 }

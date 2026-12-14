@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/sysinfo"
@@ -13,13 +14,13 @@ import (
 
 // maintenancePage draws Maintenance: the cleanups, the free space and the
 // deployments.
-type maintenancePage struct{ s *Store }
+type maintenancePage struct{ st *Store }
 
 // NewMaintenancePage returns the Maintenance page.
-func NewMaintenancePage(s *Store) Page { return &maintenancePage{s: s} }
+func NewMaintenancePage(s *Store) Page { return &maintenancePage{st: s} }
 
-func (p *maintenancePage) View(c *ui.Context) {
-	m := p.s.Maint
+func (p *maintenancePage) View() {
+	m := p.st.Maint
 	disk := m.disk()
 	sub := "Clean up what the system no longer needs"
 	if disk.Total > 0 {
@@ -27,33 +28,30 @@ func (p *maintenancePage) View(c *ui.Context) {
 	}
 	cleanups := m.Cleanups()
 	idle := m.idle()
-	frostui.PageHeader(c, "Maintenance", sub, func() {
+	frostui.PageHeader("Maintenance", sub, func() {
 		if len(m.ready()) == 0 {
 			return
 		}
-		b := frostui.LabeledButton(c, "user-trash", "Clean everything", true).Disabled(len(idle) == 0)
+		b := frostui.LabeledButton("user-trash", "Clean everything", true).Disabled(len(idle) == 0).OnClick(p.then(m.AskEverything))
 		if len(idle) == 0 {
 			b.Tooltip("Every cleanup is running or waiting")
-		}
-		if b.Clicked() {
-			m.AskEverything()
 		}
 	})
 	info := m.info()
 	deployments := m.env.Enabled("system_page", "bootc_status_group") && info.Booted.Present
-	ui.Row(c).Gap(maintCardGap).AlignItems(ui.Start).Wrap().Children(func() {
-		frostui.Card(c).Grow(2).Basis(0).MinWidth(440).Children(func() {
-			p.cleanupCard(c, cleanups)
+	ui.Row().Style(s.Gap(maintCardGap), s.Align(s.Start), s.Wrap(true)).Children(func() {
+		frostui.Card().Style(s.Grow(2), s.Basis(0), s.MinWidth(440)).Children(func() {
+			p.cleanupCard(cleanups)
 		})
 		if disk.Total == 0 && !deployments {
 			return
 		}
-		ui.Column(c).Grow(1).Basis(0).MinWidth(300).Gap(maintCardGap).AlignItems(ui.Stretch).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(300), s.Gap(maintCardGap), s.Align(s.Stretch)).Children(func() {
 			if disk.Total > 0 {
-				maintFreeSpaceCard(c, disk)
+				maintFreeSpaceCard(disk)
 			}
 			if deployments {
-				maintDeploymentsCard(c, info)
+				maintDeploymentsCard(info)
 			}
 		})
 	})
@@ -62,33 +60,31 @@ func (p *maintenancePage) View(c *ui.Context) {
 // maintCardGap is the gap between the page's cards.
 const maintCardGap = 16
 
-func (p *maintenancePage) cleanupCard(c *ui.Context, cleanups []cleanup) {
-	frostui.CardHeader(c, "Clean up", "Each cleanup asks first, then runs as a job; its output goes to the console", nil)
+func (p *maintenancePage) cleanupCard(cleanups []cleanup) {
+	frostui.CardHeader("Clean up", "Each cleanup asks first, then runs as a job; its output goes to the console", nil)
 	if len(cleanups) == 0 {
-		frostui.Empty(c, "user-trash", "Nothing to clean up here", "No cleanup is set up, and neither Homebrew nor Flatpak is installed.")
+		frostui.Empty("user-trash", "Nothing to clean up here", "No cleanup is set up, and neither Homebrew nor Flatpak is installed.")
 		return
 	}
 	for _, cl := range cleanups {
-		ui.Column(c.Key(cl.Key)).Gap(frostui.SpaceS + 2).AlignItems(ui.Stretch).Children(func() {
-			frostui.RowDivider(c)
-			p.cleanupRow(c, cl)
+		ui.Column().Key(cl.Key).Style(s.Gap(frostui.SpaceS+2), s.Align(s.Stretch)).Children(func() {
+			frostui.RowDivider()
+			p.cleanupRow(cl)
 		})
 	}
 }
 
-func (p *maintenancePage) cleanupRow(c *ui.Context, cl cleanup) {
-	m := p.s.Maint
-	frostui.CommandRow(c, frostui.CommandItem{
+func (p *maintenancePage) cleanupRow(cl cleanup) {
+	m := p.st.Maint
+	frostui.CommandRow(frostui.CommandItem{
 		Icon: cl.Icon, Title: cl.Title, Command: strings.Join(cl.Argv, " "), Admin: cl.Admin,
-		Status: func() { frostui.JobStatus(c, p.cleanupStatus(cl)) },
+		Status: func() { frostui.JobStatus(p.cleanupStatus(cl)) },
 		Action: func() {
 			if cl.Checking {
 				return
 			}
-			b := ui.Button(c, "Clean").Label("Clean: " + cl.Title).Disabled(m.Pending(cl.Key))
-			if b.Clicked() {
-				m.Ask(cl.Key)
-			}
+			key := cl.Key
+			ui.Button("Clean").Label("Clean: " + cl.Title).Disabled(m.Pending(key)).OnClick(p.then(func() { m.Ask(key) }))
 		},
 	})
 }
@@ -97,7 +93,7 @@ func (p *maintenancePage) cleanupRow(c *ui.Context, cl cleanup) {
 // checked, waiting or running, or how the last run ended; nothing before
 // a first run.
 func (p *maintenancePage) cleanupStatus(cl cleanup) frostui.RowStatus {
-	m := p.s.Maint
+	m := p.st.Maint
 	if cl.Checking {
 		return frostui.RowStatus{State: frostui.StepRunning, Text: "Checking…", Label: "Checking"}
 	}
@@ -126,7 +122,7 @@ func (p *maintenancePage) cleanupStatus(cl cleanup) frostui.RowStatus {
 }
 
 // maintFreeSpaceCard draws the free space of the disk Live samples as a gauge.
-func maintFreeSpaceCard(c *ui.Context, d sysinfo.Disk) {
+func maintFreeSpaceCard(d sysinfo.Disk) {
 	free := 100 - d.UsedPercent()
 	tone := frostui.Success
 	switch {
@@ -135,10 +131,10 @@ func maintFreeSpaceCard(c *ui.Context, d sysinfo.Disk) {
 	case free < 25:
 		tone = frostui.Warning
 	}
-	frostui.Card(c).AlignItems(ui.Stretch).Children(func() {
-		frostui.CardHeader(c, "Free space", d.Path, nil)
-		ui.Row(c).Justify(ui.Center).Padding(0, 0, frostui.SpaceS, 0).Children(func() {
-			frostui.Gauge(c, float64(d.Free), float64(d.Total), sysinfo.FormatBytes(d.Free),
+	frostui.Card().Style(s.Align(s.Stretch)).Children(func() {
+		frostui.CardHeader("Free space", d.Path, nil)
+		ui.Row().Style(s.Justify(s.Center), s.Padding(0, 0, frostui.SpaceS, 0)).Children(func() {
+			frostui.Gauge(float64(d.Free), float64(d.Total), sysinfo.FormatBytes(d.Free),
 				"free of "+sysinfo.FormatBytes(d.Total), tone, 196)
 		})
 	})
@@ -146,24 +142,24 @@ func maintFreeSpaceCard(c *ui.Context, d sysinfo.Disk) {
 
 // maintDeploymentsCard draws the deployment chain, read-only: staged, booted,
 // rollback.
-func maintDeploymentsCard(c *ui.Context, info SystemInfo) {
+func maintDeploymentsCard(info SystemInfo) {
 	sub := "The image running now, the one for the next boot and the one before"
 	if info.Kind == "bootc" {
 		sub = "bootc keeps the version before this one, ready to boot"
 	}
-	frostui.Card(c).Children(func() {
-		frostui.CardHeader(c, "Deployments", sub, nil)
-		ui.Column(c).Gap(6).AlignItems(ui.Stretch).Children(func() {
-			maintDeploymentRow(c, "Staged · next boot", "nothing yet", "folder-download", info.Staged, false)
-			maintDeploymentRow(c, "Booted · running now", "", "object-select", info.Booted, true)
-			maintDeploymentRow(c, "Rollback · in the boot menu", rollbackEmpty(info), "document-revert", info.Rollback, false)
+	frostui.Card().Children(func() {
+		frostui.CardHeader("Deployments", sub, nil)
+		ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {
+			maintDeploymentRow("Staged · next boot", "nothing yet", "folder-download", info.Staged, false)
+			maintDeploymentRow("Booted · running now", "", "object-select", info.Booted, true)
+			maintDeploymentRow("Rollback · in the boot menu", rollbackEmpty(info), "document-revert", info.Rollback, false)
 		})
 	})
 }
 
 // maintDeploymentRow is one deployment of the chain; empty is what an empty
 // slot says. The booted one is highlighted.
-func maintDeploymentRow(c *ui.Context, role, empty, icon string, d Deployment, booted bool) {
+func maintDeploymentRow(role, empty, icon string, d Deployment, booted bool) {
 	tile := frostui.Tile{Icon: icon, Caption: role, Value: empty, Current: booted, Dim: !d.Present}
 	if d.Present {
 		tile.Value = d.Version
@@ -177,13 +173,13 @@ func maintDeploymentRow(c *ui.Context, role, empty, icon string, d Deployment, b
 			tile.Pill, tile.PillIcon = "pinned", "changes-prevent"
 		}
 	}
-	frostui.StepTile(c, tile)
+	frostui.StepTile(tile)
 }
 
 // Commands are one "Clean up …" per cleanup that can run now, then "Clean
 // everything". Each one asks first, as the page's buttons do.
 func (p *maintenancePage) Commands() []frostui.Command {
-	m := p.s.Maint
+	m := p.st.Maint
 	ready := m.ready()
 	if len(ready) == 0 {
 		return nil
@@ -220,3 +216,12 @@ func (p *maintenancePage) Commands() []frostui.Command {
 
 // Badge is none: Maintenance counts nothing.
 func (p *maintenancePage) Badge() (string, frostui.Tone) { return "", frostui.Neutral }
+
+// then returns fn followed by a rebuild of the page, for a handler that
+// changes the page's plain state.
+func (p *maintenancePage) then(fn func()) func() {
+	return func() {
+		fn()
+		p.st.Maint.env.Changed()
+	}
+}

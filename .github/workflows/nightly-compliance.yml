@@ -43,13 +43,18 @@ jobs:
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.6.0
 
+      # The same runtime as ci.yml's E2E job: GTK 4 (4.14 or later), drawn
+      # with its Cairo renderer on the CPU (the runner has no GPU), and
+      # Pango. Vulkan is optional and WebKitGTK is not needed.
       - name: Install E2E runtime dependencies
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             dbus-x11 \
-            libadwaita-1-0 \
+            fonts-dejavu-core \
+            libgl1-mesa-dri \
             libgtk-4-1 \
+            libpangocairo-1.0-0 \
             x11-utils \
             xauth \
             xvfb

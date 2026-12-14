@@ -4,7 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # mygo-1.0 collects the MyGo 1.0 port; its pull requests get the same
+    # checks. No push trigger for it, so nothing publishes from that branch.
+    branches: [main, mygo-1.0]
 
 permissions: {}
 
@@ -121,8 +123,10 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # MyGo draws ChairLift's window on GTK 3 with OpenGL (libepoxy, Mesa's
-      # software rasterizer under Xvfb) and lays text out with Pango.
+      # MyGo 1.0 loads GTK 4 (4.14 or later) at run time. The runner has no
+      # GPU, so GTK draws ChairLift's window under Xvfb with its Cairo
+      # renderer on the CPU. Vulkan is optional, and WebKitGTK only serves
+      # web pages, which ChairLift does not show. Pango lays text out.
       # x11-utils gives xwininfo, which reads the windows' WM_CLASS.
       - name: Install headless GTK runtime
         run: |
@@ -130,9 +134,8 @@ jobs:
           sudo apt-get install --yes --no-install-recommends \
             dbus-x11 \
             fonts-dejavu-core \
-            libepoxy0 \
             libgl1-mesa-dri \
-            libgtk-3-0t64 \
+            libgtk-4-1 \
             libpangocairo-1.0-0 \
             x11-utils \
             xauth \
@@ -147,6 +150,16 @@ jobs:
     permissions:
       contents: read
     steps:
+      # A pull request into mygo-1.0 whose head branch is named main counts
+      # as a Tests run on main, and snapshot.yml on main publishes after a
+      # successful one. Fail the run: sync main into the port branch from a
+      # branch with another name.
+      - name: Refuse a head branch named main into mygo-1.0
+        if: ${{ github.base_ref == 'mygo-1.0' && github.head_ref == 'main' }}
+        run: |
+          echo "::error::A pull request into mygo-1.0 must not come from a branch named main: main's snapshot publisher would take this run as main's. Sync from a branch with another name."
+          exit 1
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

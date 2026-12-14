@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo"
 
@@ -210,9 +209,7 @@ func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 
 func TestWireConsoleShowsCommandsAndTheLog(t *testing.T) {
 	con := frostui.NewConsole(64)
-	var mu sync.Mutex
-	posts := 0
-	wireConsole(con, func(func()) { mu.Lock(); posts++; mu.Unlock() })
+	wireConsole(con)
 	t.Cleanup(func() {
 		cmdlog.SetSink(nil)
 		log.SetOutput(os.Stderr)
@@ -270,11 +267,60 @@ func TestWireConsoleShowsCommandsAndTheLog(t *testing.T) {
 			t.Errorf("a log line kept its timestamp: %q", l.Text)
 		}
 	}
-	time.Sleep(150 * time.Millisecond) // the waker coalesces
-	mu.Lock()
-	defer mu.Unlock()
-	if posts == 0 || posts > 3 {
-		t.Errorf("the console woke the window %d times for a burst, want a few", posts)
+}
+
+// TestConsoleBurstWakesTheWindowAFewTimes builds the console the way
+// openMain does (NewEnv gives the console the window's post through
+// NewJobs, then wireConsole), and checks that a burst of commands and log
+// lines wakes the window a few times, not once a line.
+func TestConsoleBurstWakesTheWindowAFewTimes(t *testing.T) {
+	var mu sync.Mutex
+	var queued []func()
+	posts := 0
+	post := func(fn func()) {
+		mu.Lock()
+		posts++
+		queued = append(queued, fn)
+		mu.Unlock()
+	}
+	env := views.NewEnv(&config.Config{}, true, post)
+	wireConsole(env.Console)
+	t.Cleanup(func() {
+		cmdlog.SetSink(nil)
+		log.SetOutput(os.Stderr)
+	})
+	burst := func() {
+		for range 20 {
+			run := cmdlog.Start("flatpak", "update", "--noninteractive")
+			_, _ = run.Stdout(nil).Write([]byte("Updating org.mozilla.firefox\n"))
+			run.End(nil)
+			log.Print("flatpak: updated")
+		}
+	}
+	// drain runs what the window would run on its UI thread and returns
+	// the posts so far.
+	drain := func() int {
+		mu.Lock()
+		fns, n := queued, posts
+		queued = nil
+		mu.Unlock()
+		for _, fn := range fns {
+			fn()
+		}
+		return n
+	}
+
+	burst()
+	if n := drain(); n == 0 || n > 3 {
+		t.Fatalf("the console woke the window %d times for a burst of 80 lines, want a few", n)
+	}
+	// Once the window has run the waiting post, the next burst wakes it again.
+	burst()
+	if n := drain(); n < 2 || n > 6 {
+		t.Errorf("the console woke the window %d times in all for two bursts, want a few for each", n)
+	}
+	if got := len(env.Console.Lines(nil, "")); got < 160 {
+		t.Errorf("the console holds %d lines after two bursts, want at least 160", got)
 	}
 }
 

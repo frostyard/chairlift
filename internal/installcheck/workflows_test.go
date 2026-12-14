@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -588,5 +589,97 @@ func TestSnapshotWorkflowUsesRollingDevConcurrency(t *testing.T) {
 	}
 	if !config.Concurrency.CancelInProgress {
 		t.Error("cancel-in-progress = false, want true")
+	}
+}
+
+// TestPortBranchGetsChecksButCannotPublish lets pull requests into the
+// mygo-1.0 port branch run Tests and Candidate while keeping every publishing
+// path on main: the check workflows push-trigger on main only, and the
+// snapshot publisher follows only a successful Tests run from a push to main.
+// workflow_run's branches filter matches the run's head branch, so without the
+// event guard a pull request whose head is named main would publish.
+func TestPortBranchGetsChecksButCannotPublish(t *testing.T) {
+	type trigger struct {
+		Branches []string `yaml:"branches"`
+	}
+	for _, name := range []string{"ci.yml", "candidate.yml"} {
+		path := filepath.Join(".github", "workflows", name)
+		var workflow struct {
+			On map[string]trigger `yaml:"on"`
+		}
+		if err := yaml.Unmarshal([]byte(readRepoFile(t, path)), &workflow); err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		if got, want := workflow.On["push"].Branches, []string{"main"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s push branches = %v, want %v", name, got, want)
+		}
+		if got, want := workflow.On["pull_request"].Branches, []string{"main", "mygo-1.0"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s pull_request branches = %v, want %v", name, got, want)
+		}
+	}
+
+	path := filepath.Join(".github", "workflows", "snapshot.yml")
+	var snapshot struct {
+		On struct {
+			WorkflowRun struct {
+				Workflows []string `yaml:"workflows"`
+				Branches  []string `yaml:"branches"`
+			} `yaml:"workflow_run"`
+		} `yaml:"on"`
+		Jobs map[string]workflowJob `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal([]byte(readRepoFile(t, path)), &snapshot); err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	if got, want := snapshot.On.WorkflowRun.Branches, []string{"main"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("snapshot workflow_run branches = %v, want %v", got, want)
+	}
+	if guard := snapshot.Jobs["snapshot"].If; guard != snapshotGuard {
+		t.Errorf("snapshot job guard = %q, want exactly %q", guard, snapshotGuard)
+	}
+}
+
+// mainHeadGuard is the condition of the Verify step that fails a pull request
+// into mygo-1.0 whose head branch is named main.
+const mainHeadGuard = "${{ github.base_ref == 'mygo-1.0' && github.head_ref == 'main' }}"
+
+// TestPortBranchRefusesAHeadNamedMain pins the Verify step that fails, rather
+// than skips, a pull request into mygo-1.0 from a branch named main. Such a
+// run counts as a Tests run on main, and main's snapshot publisher follows a
+// successful one. The step must sit in the required Verify job, run on every
+// such pull request, exit non-zero, and not be allowed to fail quietly.
+func TestPortBranchRefusesAHeadNamedMain(t *testing.T) {
+	path := filepath.Join(".github", "workflows", "ci.yml")
+	var ci struct {
+		Jobs map[string]workflowJob `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal([]byte(readRepoFile(t, path)), &ci); err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	verify, ok := ci.Jobs["verify"]
+	if !ok {
+		t.Fatal("ci.yml is missing the verify job")
+	}
+	if verify.If != "" {
+		t.Errorf("verify job has guard %q; it must run on every pull request", verify.If)
+	}
+	var refuse []workflowStep
+	for _, step := range verify.Steps {
+		if step.If == mainHeadGuard {
+			refuse = append(refuse, step)
+		}
+	}
+	if len(refuse) != 1 {
+		t.Fatalf("verify job has %d steps guarded by exactly %q, want 1", len(refuse), mainHeadGuard)
+	}
+	step := refuse[0]
+	if step.Uses != "" {
+		t.Errorf("refusing step uses %q, want a run step", step.Uses)
+	}
+	if !strings.Contains(step.Run, "exit 1") {
+		t.Errorf("refusing step run = %q, want it to exit 1", step.Run)
+	}
+	if !step.ContinueOnError.IsZero() {
+		t.Errorf("refusing step sets continue-on-error %q; a failure must fail the run", step.ContinueOnError.Value)
 	}
 }

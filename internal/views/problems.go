@@ -2,6 +2,7 @@ package views
 
 import (
 	"context"
+	"github.com/egoist/mygo/ui"
 	"log"
 	"os"
 	"sync"
@@ -114,7 +115,9 @@ type Problems struct {
 	reportingRunning  bool
 
 	sentOpen bool
-	dialog   reportDialog
+	// sentScroll keeps the sent list's place while the page is made anew.
+	sentScroll *ui.ScrollState
+	dialog     reportDialog
 }
 
 // NewProblems returns the problems state; nothing loads until Start.
@@ -124,6 +127,7 @@ func NewProblems(env *Env) *Problems {
 		getenv:      os.Getenv,
 		uid:         os.Getuid(),
 		loc:         time.Local,
+		sentScroll:  ui.NewScrollState(),
 		version:     version.Version,
 		loadSnap:    problems.Load,
 		loadSeen:    problems.LoadSeen,

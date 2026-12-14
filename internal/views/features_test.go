@@ -184,14 +184,8 @@ func (h *featuresHarness) start(t *testing.T) {
 	h.ui.settle(t)
 }
 
-// view draws the page and the confirmations, as the window does.
-func (h *featuresHarness) view(c *ui.Context) {
-	frostui.Adapt(c)
-	ui.Column(c).Fill().Padding(24, 28).Gap(18).AlignItems(ui.Stretch).Background(c.Theme().Background).Children(func() {
-		h.page.View(c)
-	})
-	h.env.Dialogs.View(c)
-}
+// view makes the page and the confirmations, as the window does.
+func (h *featuresHarness) view() { pageView(h.env, h.page)() }
 
 func (h *featuresHarness) toasts() []string {
 	var out []string
@@ -251,11 +245,12 @@ func TestFeaturesListThenCheck(t *testing.T) {
 			t.Errorf("page lacks %q; it shows %q", want, tt.Texts())
 		}
 	}
-	if sw, ok := tt.AccessByRole(ui.RoleSwitch, "Docker Containers (docker)"); !ok || !sw.Checked {
-		t.Errorf("docker switch = %+v, %v", sw, ok)
+	if sw := featureSwitches(tt, "docker, Docker Containers"); len(sw) != 2 || !sw[0].Checked || !sw[1].Checked {
+		t.Errorf("docker tile and switch = %+v", sw)
 	}
-	if sw, ok := tt.AccessByRole(ui.RoleSwitch, "Incus (incus)"); !ok || sw.Checked {
-		t.Errorf("incus switch = %+v, %v", sw, ok)
+	// incus's description, "Incus", only repeats its name.
+	if sw := featureSwitches(tt, "incus"); len(sw) != 1 || sw[0].Checked {
+		t.Errorf("incus switch = %+v", sw)
 	}
 }
 
@@ -264,7 +259,7 @@ func TestFeaturesToggleAsksBeforeItRuns(t *testing.T) {
 	h.start(t)
 	tt := ui.NewTester(h.view, 1360, 2000)
 
-	if err := tt.Click("Incus (incus)"); err != nil {
+	if err := tt.Click("incus"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("Turn on Incus?") || !tt.HasText("Needs administrator authentication.") {
@@ -284,7 +279,7 @@ func TestFeaturesToggleAsksBeforeItRuns(t *testing.T) {
 		t.Fatal("enable ran after Cancel")
 	}
 
-	if err := tt.Click("Incus (incus)"); err != nil {
+	if err := tt.Click("incus"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Turn on"); err != nil {
@@ -309,10 +304,13 @@ func TestFeaturesTurnOffRunsDisable(t *testing.T) {
 	h.start(t)
 	tt := ui.NewTester(h.view, 1360, 2000)
 
-	// The list's switch asks as the tile does.
-	if err := tt.Click("Development Tools (dev)"); err != nil {
-		t.Fatal(err)
+	// The list's switch, after the tile of the same name, asks as the
+	// tile does.
+	sw := featureSwitches(tt, "dev, Development Tools")
+	if len(sw) != 2 {
+		t.Fatalf("dev tile and switch = %+v", sw)
 	}
+	tt.ClickAt(sw[1].Bounds.Center())
 	if !tt.HasText("Turn off Development Tools?") {
 		t.Fatalf("no confirmation: %q", tt.Texts())
 	}
@@ -437,25 +435,22 @@ func TestFeaturesTilesShowOnlyFeaturesThatAreOn(t *testing.T) {
 	h.start(t)
 	tt := ui.NewTester(h.view, 1360, 2600)
 
-	// A feature that is on has a tile (a switch named by its title) and a
-	// row; one that is off only a row.
-	if _, ok := tt.AccessByRole(ui.RoleSwitch, "Docker feature"); !ok {
-		t.Error("docker has no tile")
+	// A feature that is on has a tile and a row, each with a switch named
+	// by its name and description; one that is off only a row.
+	if sw := featureSwitches(tt, "docker, Docker feature"); len(sw) != 2 {
+		t.Errorf("docker has %d switches, want a tile and a row", len(sw))
 	}
-	if _, ok := tt.AccessByRole(ui.RoleSwitch, "Incus feature"); ok {
-		t.Error("incus, which is off, has a tile")
+	if sw := featureSwitches(tt, "incus, Incus feature"); len(sw) != 1 {
+		t.Errorf("incus, which is off, has %d switches, want only its row", len(sw))
 	}
-	if _, ok := tt.AccessByRole(ui.RoleSwitch, "Incus feature (incus)"); !ok {
-		t.Error("incus has no row")
-	}
-	if n := countText(tt, "Incus feature"); n != 1 {
+	if n := countText(tt, "incus"); n != 1 {
 		t.Errorf("incus is drawn %d times, want only its row", n)
 	}
 	if !tt.HasText("27 more in the list below") {
 		t.Errorf("no count of the others: %q", tt.Texts())
 	}
 	// Clicking a tile asks, as the switch does.
-	if err := tt.Click("Tailscale feature"); err != nil {
+	if err := tt.Click("tailscale, Tailscale feature"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("Turn off Tailscale feature?") {
@@ -474,6 +469,75 @@ func TestFeaturesTilesShowOnlyFeaturesThatAreOn(t *testing.T) {
 	}
 	if tt.HasText("more in the list below") {
 		t.Error("counted the others although no tile is shown")
+	}
+}
+
+// featureSwitches returns what assistive technology reads of the switches
+// named label, in reading order: a tile's first, then the list's.
+func featureSwitches(tt *ui.Tester, label string) []ui.AccessInfo {
+	var out []ui.AccessInfo
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleSwitch && a.Name == label {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// A feature's tile and row show its sysext name first, as its title, and
+// its description after it in the row only; the tile and the row's switch
+// are named by both, and a feature with no description shows its name
+// once.
+func TestFeaturesShowTheNameFirst(t *testing.T) {
+	const (
+		desc    = "Bitwarden password manager, with its browser integration and command line"
+		version = "5+29.10.2-1~debian.13~trixie"
+	)
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: []updex.Feature{
+		fakeFeature("bitwarden", desc, true, version),
+		fakeFeature("incus", "Containers and virtual machines", false, ""),
+		fakeFeature("obsidian", "", false, ""),
+	}})
+	h.start(t)
+	tt := ui.NewTester(h.view, 1360, 1200)
+
+	// The tile: a switch named by the name and the description, which
+	// shows the name as its title and the version on its line.
+	sw := featureSwitches(tt, "bitwarden, "+desc)
+	if len(sw) != 2 {
+		t.Fatalf("bitwarden has %d switches named by name and description, want a tile and a row: %q", len(sw), tt.Texts())
+	}
+	if want := "On · " + version; sw[0].Description != want {
+		t.Errorf("bitwarden tile describes itself as %q, want %q", sw[0].Description, want)
+	}
+	if n := countText(tt, "bitwarden"); n != 2 {
+		t.Errorf("bitwarden's name is drawn %d times, want the tile's title and the row's", n)
+	}
+	if n := countText(tt, desc); n != 1 {
+		t.Errorf("bitwarden's description is drawn %d times, want only in its row", n)
+	}
+
+	// The row: the name, then the description on its right.
+	name, okName := tt.Find("incus")
+	line, okLine := tt.Find("Containers and virtual machines")
+	if !okName || !okLine {
+		t.Fatalf("incus row lacks its name or description: %q", tt.Texts())
+	}
+	if name.X >= line.X {
+		t.Errorf("incus row shows its description at x=%.0f before its name at x=%.0f", line.X, name.X)
+	}
+	if sw := featureSwitches(tt, "incus, Containers and virtual machines"); len(sw) != 1 {
+		t.Errorf("incus has %d switches named by name and description, want its row's", len(sw))
+	}
+
+	// No description: the name drawn once (Texts holds the switch's name
+	// too), and the switch named by it.
+	sw = featureSwitches(tt, "obsidian")
+	if len(sw) != 1 {
+		t.Errorf("obsidian has %d switches named obsidian, want its row's", len(sw))
+	}
+	if n := countText(tt, "obsidian") - len(sw); n != 1 {
+		t.Errorf("obsidian is drawn %d times, want once", n)
 	}
 }
 
@@ -515,8 +579,8 @@ func TestFeaturesToggleFailureKeepsTheState(t *testing.T) {
 	if row, _ := h.f.row("docker"); !row.On {
 		t.Error("a failed disable turned docker off")
 	}
-	if sw, ok := tt.AccessByRole(ui.RoleSwitch, "Docker Containers (docker)"); !ok || !sw.Checked {
-		t.Errorf("docker switch = %+v, %v; want it on again", sw, ok)
+	if sw := featureSwitches(tt, "docker, Docker Containers"); len(sw) != 2 || !sw[0].Checked || !sw[1].Checked {
+		t.Errorf("docker tile and switch = %+v; want them on again", sw)
 	}
 	if got := h.toasts(); len(got) != 1 || got[0] != "error: Failed to update docker: not authorized" {
 		t.Errorf("toasts = %q", got)

@@ -46,9 +46,10 @@ dependency. See [the port plan](../plans/0001-wails-port.md#phase-2--prove-the-l
   stdout and stderr, and fails with GIO's reason when the entry is missing
   or cannot be launched. The lookup and the launch are synchronous, so the
   views call it on a goroutine (`Env.launchApp`) and post the result back.
-- **The waker.** MyGo's `Window.Update` rebuilds the view on every call, so
-  ChairLift wakes the window from a burst of console lines through
-  `frostui.Waker`.
+- **Waking the window.** MyGo 1.0's `Window.Update` rebuilds nothing, so
+  ChairLift uses no waker: the console wakes the window itself through its
+  post, with at most one post pending, and the page area follows
+  `Env.Version()` ([overview.md](./overview.md#the-application-and-the-window-internalapp-internalwindow)).
 - **What stays here.** `internal/cmdlog` (the backends' command tracer),
   `internal/sysinfo` (host facts), `internal/activity` (ChairLift's own
   record), everything under `internal/views`, and the first run's frame and
@@ -58,8 +59,9 @@ dependency. See [the port plan](../plans/0001-wails-port.md#phase-2--prove-the-l
 
 ChairLift draws in the kit's two themes, Frostyard and Frostyard light
 (frostui's ADR-0011, from frostui v0.5.0). `Shell.View`, which `Main.View`
-calls, and the first run's `FirstRun.View` call `frostui.Adapt` first in
-every frame: it picks the theme that matches the desktop's light or dark
+calls, and the first run's `FirstRun.View` call `frostui.Adapt` once, when
+the view first runs, and it sets the themes again whenever the desktop's
+preferences change: it picks the theme that matches the desktop's light or dark
 setting and applies the desktop's high contrast and text size, but not its
 accent. ChairLift sets no theme of its own. The first run's Style step
 changes MyGo's theme source (`forceAppearance`), and `Adapt` turns that
@@ -76,13 +78,16 @@ those values.
   (`frostui.RadiusCard`, 0; `frostui.RadiusChip`, 2; the theme's `Radius`,
   4, for tiles) and text from its styles (`Title`, `Heading`, `Strong`,
   `Body`, `Muted`, `Caption`, `Mono`). Where no style has the size, they
-  use `frostui.TextSize(c, n)`, so the desktop's text size reaches them. No
-  view draws a shadow: a hairline (`Border`) separates.
+  use `textSize(n)` (`frostui.TextSize` read in a binding), so the
+  desktop's text size reaches them while the view shows. No view draws a
+  shadow: a hairline (`Border`) separates.
   `internal/installcheck.TestViewsDrawInKitMetrics` fails on a `.Radius` or
-  `.FontSize` call with a number literal, on a `FontSize` field with one (a
-  `frostui.KeyValuesStyle`), and on any `.Shadow` call under `internal/`.
+  `.FontSize` call with a number literal, on a `FontSize` field (a
+  `frostui.KeyValuesStyle`) that calls `frostui.TextSize` and so scales
+  twice, and on any `.Shadow` call under `internal/`.
   `TestOverviewTextFollowsTheDesktopTextSize` draws the Overview at 1.5
-  times the usual text size and checks that its own sizes grow.
+  times the usual text size and checks that its own sizes grow;
+  `TestOverviewFollowsTheTextSize` changes the size in an open Overview.
 - **Surfaces.** Where a view paints its own surface, it takes the kit's
   role:
   - the Overview's booted deployment: `ToneFill(Accent)` inside an accent
@@ -95,11 +100,11 @@ those values.
     the console;
   - a Brewfile bundle's package names: a tag, `TagText` inside the
     neutral line. A kit pill would show the names in capitals.
-- **Key-value rows.** The kit's `KeyValues` default size (13) does not
-  scale, so the Overview's System details pass
-  `KeyValuesStyle{FontSize: frostui.TextSize(c, 13)}` (`detailsStyle`), and
-  its os-release rows use the same style. The Apps inspector's facts scale
-  their 12.5 the same way.
+- **Key-value rows.** `KeyValues` scales `KeyValuesStyle.FontSize` to the
+  desktop's text size itself, so the Overview's System details pass the
+  usual size, `KeyValuesStyle{FontSize: 13}` (`detailsStyle`), and its
+  os-release rows draw that size through `textSize`. The Apps inspector's
+  facts pass 12.5 the same way.
 - **The first run.** Its card is `frostui.Card`: the panel face over a
   hairline, square, with no shadow. The Style step's tiles sketch a window
   in `frostui.FrostyardTheme(dark)` with the desktop's preferences minus

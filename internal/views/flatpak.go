@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/actionstate"
@@ -620,7 +618,7 @@ func (s fpSource) Refresh() {
 
 func (s fpSource) Jobs(keys ...string) []*frostui.Job { return s.f.updateJobs(keys...) }
 func (s fpSource) Update(key string)                  { s.f.queueUpdate(key) }
-func (s fpSource) Extra(*ui.Context)                  {}
+func (s fpSource) Extra()                             {}
 
 // --- Keys and names ---------------------------------------------------------
 

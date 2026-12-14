@@ -55,8 +55,8 @@ func TestViewsUseTheActionStateDecisions(t *testing.T) {
 			"actionstate.MetadataUpdate(",
 		},
 		"brew_search.go": {
-			"generation := s.refresh.Begin()",
-			"if !s.refresh.IsCurrent(generation)",
+			"generation := bs.refresh.Begin()",
+			"if !bs.refresh.IsCurrent(generation)",
 			"actionstate.PackageInstall(",
 		},
 		"brew.go": {

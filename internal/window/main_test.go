@@ -22,21 +22,66 @@ import (
 )
 
 // newTestMain builds the main window over a Store whose update sources
-// are empty, posting through a frostuitest.Loop the test drains, as the UI
-// thread would. It fails the test if anything starts an external command:
-// window tests never reach brew, flatpak, bootc, fwupdmgr or updex.
+// are empty, posting through the Tester's Context.Post, which runs what
+// workers post at the next frame, as the window's Update does. It fails
+// the test if anything starts an external command: window tests never
+// reach brew, flatpak, bootc, fwupdmgr or updex.
 func newTestMain(t *testing.T) (*Main, *ui.Tester) {
 	t.Helper()
-	m, loop := newTestMainLoop(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		loop.Flush()
-		m.View(c)
+	m, post := newTestMainPost(t)
+	tt := ui.NewTester(func() {
+		post.bind(ui.Current())
+		m.View()
 	}, 1360, 880)
 	return m, tt
 }
 
-// newTestMainLoop is newTestMain for a test that draws the window itself.
-func newTestMainLoop(t *testing.T) (*Main, *frostuitest.Loop) {
+// testPost holds what is posted before the window's first run, then
+// passes it, and what comes after, to the window's Context.Post.
+type testPost struct {
+	mu   sync.Mutex
+	c    *ui.Context
+	held []func()
+	// n counts the posts.
+	n int
+}
+
+// Post runs fn on the UI thread at the next frame; any goroutine may call
+// it.
+func (p *testPost) Post(fn func()) {
+	p.mu.Lock()
+	p.n++
+	c := p.c
+	if c == nil {
+		p.held = append(p.held, fn)
+	}
+	p.mu.Unlock()
+	if c != nil {
+		c.Post(fn)
+	}
+}
+
+// count returns the posts so far.
+func (p *testPost) count() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.n
+}
+
+// bind sends what is posted to c from now on, and what was held.
+func (p *testPost) bind(c *ui.Context) {
+	p.mu.Lock()
+	p.c = c
+	held := p.held
+	p.held = nil
+	p.mu.Unlock()
+	for _, fn := range held {
+		c.Post(fn)
+	}
+}
+
+// newTestMainPost is newTestMain for a test that makes the window itself.
+func newTestMainPost(t *testing.T) (*Main, *testPost) {
 	t.Helper()
 	frostui.SetIcons(frostui.NewIcons(map[string][]byte{"org.frostyard.ChairLift-symbolic": LogoSVG()}))
 	var mu sync.Mutex
@@ -56,11 +101,11 @@ func newTestMainLoop(t *testing.T) (*Main, *frostuitest.Loop) {
 			t.Errorf("the window test started commands: %q", started)
 		}
 	})
-	loop := frostuitest.NewLoop()
-	env := views.NewEnv(&config.Config{}, true, loop.Post)
+	post := &testPost{}
+	env := views.NewEnv(&config.Config{}, true, post.Post)
 	store := views.NewStore(env)
 	store.SourcesOverride = func() []views.UpdateSource { return nil }
-	return NewMain(env, store), loop
+	return NewMain(env, store), post
 }
 
 func TestMainWindowShowsTheShell(t *testing.T) {
@@ -70,8 +115,8 @@ func TestMainWindowShowsTheShell(t *testing.T) {
 			t.Errorf("missing %q in %q", want, tt.Texts())
 		}
 	}
-	if m.Shell.Selected != "overview" {
-		t.Errorf("first page = %q", m.Shell.Selected)
+	if m.Shell.Selected() != "overview" {
+		t.Errorf("first page = %q", m.Shell.Selected())
 	}
 	if dir := os.Getenv("CHAIRLIFT_SNAPSHOT_DIR"); dir != "" {
 		f, err := os.Create(filepath.Join(dir, "window-shell.png"))
@@ -99,20 +144,20 @@ func TestEveryAdvertisedShortcutWorks(t *testing.T) {
 		tt.Advance(50 * time.Millisecond)
 		switch s.Action {
 		case navigation.ActionPalette:
-			if !m.Shell.Palette.Open {
+			if !m.Shell.Palette.Showing() {
 				t.Errorf("%s did not open the palette", s.Display())
 			}
 			tt.Key(0, ui.KeyEscape)
 		case navigation.ActionConsole:
-			if !m.Shell.Console.Open {
+			if !m.Shell.Console.IsOpen() {
 				t.Errorf("%s did not open the console", s.Display())
 			}
 			tt.Key(ui.Cmd, ui.KeyJ)
-			if m.Shell.Console.Open {
+			if m.Shell.Console.IsOpen() {
 				t.Errorf("%s did not close the console", s.Display())
 			}
 		case navigation.ActionShortcuts, navigation.ActionHelp:
-			if !m.Shell.Info.Open {
+			if !m.Shell.Info.Showing() {
 				t.Errorf("%s did not open its dialog", s.Display())
 			}
 			tt.Key(0, ui.KeyEscape)
@@ -123,8 +168,8 @@ func TestEveryAdvertisedShortcutWorks(t *testing.T) {
 		case navigation.ActionCheck:
 			// checks every source; nothing to see with no sources
 		default:
-			if m.Shell.Selected != s.Action {
-				t.Errorf("%s selected %q, want %q", s.Display(), m.Shell.Selected, s.Action)
+			if m.Shell.Selected() != s.Action {
+				t.Errorf("%s selected %q, want %q", s.Display(), m.Shell.Selected(), s.Action)
 			}
 		}
 		tt.Frame()
@@ -132,9 +177,14 @@ func TestEveryAdvertisedShortcutWorks(t *testing.T) {
 }
 
 func TestConfigurationErrorToastPersists(t *testing.T) {
-	m, tt := newTestMain(t)
+	// The window reads the error once, as it first runs: the app loads
+	// the configuration before it opens the window.
+	m, post := newTestMainPost(t)
 	m.Env.ConfigErr = errors.New("config parse/type error: /etc/chairlift/config.yml: yaml: line 1")
-	tt.Frame()
+	tt := ui.NewTester(func() {
+		post.bind(ui.Current())
+		m.View()
+	}, 1360, 880)
 	tt.Advance(time.Minute)
 	if !tt.HasText("Configuration error") {
 		t.Fatalf("no configuration error toast after a minute: %q", tt.Texts())
@@ -199,8 +249,8 @@ func TestCloseAllowedWithoutARunningUnstoppableJob(t *testing.T) {
 }
 
 // paletteChoose opens the palette and chooses title. The Tester draws on
-// until the view settles, so the command has run when it returns: a test
-// of which frame did what notes it from the view.
+// until the view settles, so the command has run, and what it changed is
+// drawn, when it returns.
 func paletteChoose(t *testing.T, tt *ui.Tester, title string) {
 	t.Helper()
 	if err := tt.Click("Search or run a command"); err != nil {
@@ -212,12 +262,11 @@ func paletteChoose(t *testing.T, tt *ui.Tester, title string) {
 	}
 }
 
-// pageProbe is an update source that notes the frames the Updates page
-// draws it: only that page calls Extra.
+// pageProbe is an update source that counts the times the Updates page
+// makes it: only that page calls Extra.
 type pageProbe struct {
 	views.UpdateSource
-	frame int
-	drawn []int
+	made int
 }
 
 func (p *pageProbe) ID() views.SourceID         { return views.SourceFeatures }
@@ -226,57 +275,85 @@ func (p *pageProbe) Icon() string               { return "application-x-addon" }
 func (p *pageProbe) Blurb() string              { return "" }
 func (p *pageProbe) Status() views.SourceStatus { return views.SourceStatus{Available: true} }
 func (p *pageProbe) Items() []views.UpdateItem  { return nil }
-func (p *pageProbe) Extra(*ui.Context)          { p.drawn = append(p.drawn, p.frame) }
+func (p *pageProbe) Extra()                     { p.made++ }
 
-func TestPaletteCommandDrawsItsPageInTheFrameThatRunsIt(t *testing.T) {
-	m, loop := newTestMainLoop(t)
+// A palette command's page shows when the click that runs it settles,
+// with no frame more.
+//
+// The click runs one frame: the palette posts its command to run after it
+// closes, and the frame runs that post, then lays the window out. A
+// command that posted again on its way, through the window's post, or a
+// page that showed only at a later frame, would show a frame late.
+func TestPaletteCommandShowsItsPageWhenItRuns(t *testing.T) {
+	m, post := newTestMainPost(t)
+	tt := ui.NewTester(func() {
+		post.bind(ui.Current())
+		m.View()
+	}, 1360, 880)
 	probe := &pageProbe{}
 	m.Store.SourcesOverride = func() []views.UpdateSource { return []views.UpdateSource{probe} }
-	frame, selectedAt := 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		loop.Flush()
-		frame++
-		probe.frame = frame
-		before := m.Shell.Selected
-		m.View(c)
-		if m.Shell.Selected != before {
-			selectedAt = frame
-		}
-	}, 1360, 880)
-	paletteChoose(t, tt, "Go to Updates")
 	tt.Frame()
-	if m.Shell.Selected != navigation.Updates || selectedAt == 0 {
-		t.Fatalf("selected = %q at frame %d, want the Updates page", m.Shell.Selected, selectedAt)
+	if err := tt.Click("Search or run a command"); err != nil {
+		t.Fatal(err)
 	}
-	if len(probe.drawn) == 0 || probe.drawn[0] != selectedAt {
-		t.Errorf("the command ran in frame %d, the Updates page was drawn in frames %v", selectedAt, probe.drawn)
+	tt.Type("Go to Updates")
+	if probe.made != 0 {
+		t.Fatal("the Updates page was made before its command ran")
+	}
+	before := post.count()
+	if err := tt.Click("Go to Updates"); err != nil {
+		t.Fatalf("%v in %q", err, tt.Texts())
+	}
+	if m.Shell.Selected() != navigation.Updates {
+		t.Fatalf("selected = %q after the click's frame, want the Updates page", m.Shell.Selected())
+	}
+	if probe.made == 0 {
+		t.Errorf("the Updates page was not made in the frame that ran the command: %q", tt.Texts())
+	}
+	if n := post.count() - before; n != 0 {
+		t.Errorf("going to a page posted %d times through the window's post, want none", n)
 	}
 }
 
-func TestPaletteCommandToastShowsInTheFrameThatRunsIt(t *testing.T) {
-	m, loop := newTestMainLoop(t)
-	late := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		loop.Flush()
-		m.View(c)
-		// What the frame left behind waits for the next one.
-		for _, toast := range m.Env.TakeToasts() {
-			late++
-			c.AddToast(toast)
-		}
-	}, 1360, 880)
+// Enter runs the palette's top result after typing, with no Down and no
+// click, also when more typing leaves the same top result.
+func TestPaletteEnterAfterTypingRunsTheTopResult(t *testing.T) {
+	m, tt := newTestMain(t)
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Frame()
+	if !m.Shell.Palette.Showing() {
+		t.Fatal("Ctrl+K did not open the palette")
+	}
+	tt.Type("Go to Up")
+	tt.Frame()
+	tt.Type("dates")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+	if m.Shell.Palette.Showing() {
+		t.Errorf("the palette is still open after Enter: %q", tt.Texts())
+		tt.Key(0, ui.KeyEscape)
+		tt.Key(0, ui.KeyEscape)
+	}
+	if m.Shell.Selected() != navigation.Updates {
+		t.Errorf("selected = %q after Enter, want the Updates page", m.Shell.Selected())
+	}
+}
+
+// A palette command's toast shows when the click that runs it settles,
+// with no frame more.
+func TestPaletteCommandToastShowsWhenItRuns(t *testing.T) {
+	m, tt := newTestMain(t)
 	m.Env.Jobs.Enqueue(
 		&frostui.Job{Title: "Cleaning", Run: func(ctx context.Context, _ *frostui.Progress) error { <-ctx.Done(); return nil }},
 		&frostui.Job{Title: "Queued", Done: func(error) { m.Env.Toast("The queued job was dropped") }},
 	)
 	tt.Frame()
 	paletteChoose(t, tt, "Stop the running jobs")
-	tt.Frame()
 	if !tt.HasText("The queued job was dropped") {
 		t.Errorf("the command's toast does not show: %q", tt.Texts())
-	}
-	if late != 0 {
-		t.Errorf("%d toasts waited a frame after the frame that ran the command", late)
 	}
 	waitIdle(t, m, tt)
 }
@@ -346,5 +423,39 @@ func TestAboutCopyrightMatchesTheLicense(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText(want) {
 		t.Errorf("the About dialog does not show %q: %q", want, tt.Texts())
+	}
+}
+
+// TestPagesReadSignalsOnlyInBindings shows every page, the palette and the
+// shortcuts while a job runs: no body reads a signal outside a binding,
+// which would draw it once and never again, and nothing writes one while
+// drawing. MyGo logs both as "mygo:" warnings; the Tester lists them.
+func TestPagesReadSignalsOnlyInBindings(t *testing.T) {
+	t.Setenv("CHAIRLIFT_PROBLEMS_FIXTURES", filepath.Join("..", "..", "test", "e2e", "testdata", "problems"))
+	m, tt := newTestMain(t)
+	release := make(chan struct{})
+	m.Env.Jobs.Enqueue(&frostui.Job{Title: "Updating an app", Source: "flatpak",
+		Run: func(context.Context, *frostui.Progress) error { <-release; return nil }})
+	tt.Frame()
+	for _, page := range []string{navigation.Overview, navigation.Updates, navigation.Apps,
+		navigation.Features, navigation.Problems, navigation.Maintenance} {
+		m.Navigate(page)
+		tt.Frame()
+		if !tt.HasText("Updating an app") {
+			t.Errorf("%s: the running job does not show: %q", page, tt.Texts())
+		}
+	}
+	m.Shell.Palette.Show()
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	m.showShortcuts()
+	tt.Frame()
+	close(release)
+	waitIdle(t, m, tt)
+	if got := tt.Untracked(); len(got) > 0 {
+		t.Errorf("signals read outside a binding at %q", got)
+	}
+	if got := tt.OwnedWrites(); len(got) > 0 {
+		t.Errorf("signals written while drawing at %q", got)
 	}
 }

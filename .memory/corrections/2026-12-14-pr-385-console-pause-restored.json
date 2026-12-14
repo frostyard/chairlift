@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "internal/window console (FrostUI pin)",
+  "correction": "Belief: the MyGo 1.0 FrostUI pin of #377 kept the console's controls as before. Reality: FrostUI v0.11.0, pinned on mygo-1.0, has a \"Follow the newest line\" toggle in the console, and the cdc92bf pin of #377 has none, so the console always followed the newest line and the user could not stop it before a burst of output. The re-pin to FrostUI 7953e1a brings it back as a \"Pause following\" toggle.",
+  "evidence": "frostyard/chairlift#377 lost it in edd4b1a (FrostUI v0.11.0 to cdc92bf); restored in #385 by ec28254 (TestConsolePausesWithOneLine: paused with one line, that line stays in view through 100 more, and resuming shows the newest; it fails with the FrostUI pin of ec28254^, which has no \"Pause following\" toggle)",
+  "promoted_to": "internal/window/console_test.go"
+}

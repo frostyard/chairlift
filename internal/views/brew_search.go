@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/homebrew"
@@ -16,8 +17,10 @@ import (
 // brewSearch is the Find more tab (brew_search_group): a Homebrew search of
 // both namespaces and installs from its results.
 type brewSearch struct {
-	// query is the field's text; searched is the query the results are for.
-	query, searched string
+	// query is the field's text, the field's own state; searched is the
+	// query the results are for.
+	query    *ui.Signal[string]
+	searched string
 	// refresh orders the searches: only the newest one shows. It is not
 	// the installed inventory's: a search and a reload never retire each
 	// other.
@@ -29,9 +32,12 @@ type brewSearch struct {
 	// rows are the results' install controls by key ("cask:firefox"); a
 	// new search starts them afresh.
 	rows map[string]*brewAction
-	list ui.ListState
 	// focus asks the next draw to focus the field.
 	focus bool
+	// scroll is where the results list shows them: the list the page
+	// makes anew, at each Env revision, starts where the last one was. A
+	// new search starts at the top.
+	scroll *ui.ScrollState
 }
 
 // SearchAvailable reports whether the Apps page shows the Find more tab
@@ -43,19 +49,19 @@ func (b *Brew) SearchAvailable() bool {
 // Search searches Homebrew's formulae and casks for query. An empty query
 // does nothing.
 func (b *Brew) Search(query string) {
-	b.search.query = query
+	b.search.query.Set(query)
 	b.runSearch()
 }
 
 func (b *Brew) runSearch() {
-	s := &b.search
-	query := strings.TrimSpace(s.query)
+	bs := &b.search
+	query := strings.TrimSpace(bs.query.Peek())
 	if query == "" || !b.SearchAvailable() {
 		return
 	}
-	generation := s.refresh.Begin()
-	s.loading = generation
-	s.searched = query
+	generation := bs.refresh.Begin()
+	bs.loading = generation
+	bs.searched = query
 	search := b.be.search
 	type result struct {
 		results []homebrew.SearchResult
@@ -65,19 +71,20 @@ func (b *Brew) runSearch() {
 		r, err := search(query)
 		return result{r, err}
 	}, func(r result) {
-		if !s.refresh.IsCurrent(generation) {
+		if !bs.refresh.IsCurrent(generation) {
 			return
 		}
-		s.loading = 0
-		s.ran = true
+		bs.loading = 0
+		bs.ran = true
 		if r.err != nil {
-			s.err = fmt.Sprintf("Error: %v", r.err)
-			s.results = nil
+			bs.err = fmt.Sprintf("Error: %v", r.err)
+			bs.results = nil
 			return
 		}
-		s.err = ""
-		s.results = r.results
-		s.rows = brewKeepRunning(s.rows)
+		bs.err = ""
+		bs.results = r.results
+		bs.rows = brewKeepRunning(bs.rows)
+		bs.scroll = nil
 	})
 }
 
@@ -133,97 +140,101 @@ func (b *Brew) runInstall(result homebrew.SearchResult, a *brewAction) {
 // DrawSearch draws the Find more tab of the Apps page: Homebrew search and
 // install. It searches when the user presses Enter or the button, not on
 // every key.
-func (b *Brew) DrawSearch(c *ui.Context) {
+func (b *Brew) DrawSearch() {
 	if !b.SearchAvailable() {
 		return
 	}
-	s := &b.search
-	ui.Column(c).Gap(frostui.SpaceM).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Center).Children(func() {
-			field := ui.SearchField(c, &s.query).Label("Search Homebrew").
-				Placeholder("Search Homebrew formulae and casks").MaxWidth(560).Grow(1)
-			if s.focus {
-				s.focus = false
-				field.Focus()
+	bs := &b.search
+	search := func() {
+		b.runSearch()
+		b.env.Changed()
+	}
+	ui.Column().Style(s.Gap(frostui.SpaceM), s.Align(s.Stretch)).Children(func() {
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+			field := ui.SearchField(bs.query).Placeholder("Search Homebrew formulae and casks").OnSubmit(search)
+			field.Label("Search Homebrew").Style(s.MaxWidth(560), s.Grow(1))
+			if bs.focus {
+				bs.focus = false
+				field.AutoFocus()
 			}
-			if field.Submitted() {
-				b.runSearch()
-			}
-			empty := strings.TrimSpace(s.query) == ""
-			search := frostui.LabeledButton(c, "edit-find", "Search", true).Disabled(empty || s.loading != 0)
-			if search.Clicked() {
-				b.runSearch()
-			}
+			loading := bs.loading != 0
+			frostui.LabeledButton("edit-find", "Search", true).
+				Disabled(func() bool { return loading || strings.TrimSpace(bs.query.Get()) == "" }).
+				OnClick(search)
 		})
-		frostui.Muted(c, pageview.BrewSearchStatus(s.loading != 0, s.searched, s.ran, len(s.results), s.err != ""))
-		b.drawResults(c)
+		frostui.Muted(pageview.BrewSearchStatus(bs.loading != 0, bs.searched, bs.ran, len(bs.results), bs.err != ""))
+		b.drawResults()
 	})
 }
 
 // brewResultHeight is a result row's height, which sizes the list.
 const brewResultHeight = 58
 
-func (b *Brew) drawResults(c *ui.Context) {
-	s := &b.search
-	t := c.Theme()
-	card := frostui.Card(c).Padding(6).Gap(0)
-	card.Children(func() {
+func (b *Brew) drawResults() {
+	bs := &b.search
+	t := ui.Current().Theme()
+	frostui.Card().Style(s.Padding(6), s.Gap(0)).Children(func() {
 		switch {
-		case s.loading != 0:
-			ui.Row(c).Padding(frostui.SpaceS, frostui.SpaceM).Children(func() {
-				frostui.Loading(c, "Searching Homebrew…")
+		case bs.loading != 0:
+			ui.Row().Style(s.Padding(frostui.SpaceS, frostui.SpaceM)).Children(func() {
+				frostui.Loading("Searching Homebrew…")
 			})
-		case s.err != "":
-			ui.Row(c).Padding(frostui.SpaceM).Children(func() { frostui.Problem(c, s.err) })
-		case !s.ran:
-			frostui.Empty(c, "edit-find", "Search Homebrew", "Find formulae and casks by name, then install them for your user. Nothing needs administrator rights.")
-		case len(s.results) == 0:
-			frostui.Empty(c, "edit-find", "Nothing found", "brew search found no formula or cask by that name.")
+		case bs.err != "":
+			ui.Row().Style(s.Padding(frostui.SpaceM)).Children(func() { frostui.Problem(bs.err) })
+		case !bs.ran:
+			frostui.Empty("edit-find", "Search Homebrew", "Find formulae and casks by name, then install them for your user. Nothing needs administrator rights.")
+		case len(bs.results) == 0:
+			frostui.Empty("edit-find", "Nothing found", "brew search found no formula or cask by that name.")
 		default:
-			results := s.results
-			s.list.Key = func(i int) any { return brewKey(results[i].Kind, results[i].Name) }
+			results := bs.results
 			height := float32(min(len(results), 10)*brewResultHeight + 2)
-			ui.List(c, &s.list, len(results), func(i int) {
-				b.drawResult(c, results[i])
-			}).Height(height).Dividers(1, t.Border)
+			if bs.scroll == nil {
+				bs.scroll = ui.NewScrollState()
+			}
+			ui.List(results, func(r homebrew.SearchResult) string { return brewKey(r.Kind, r.Name) },
+				func(r homebrew.SearchResult, _ ui.ListRow) { b.drawResult(r) }).
+				RowHeight(brewResultHeight).Label("Homebrew search results").
+				Style(s.Height(height)).Dividers(s.Rule{Width: 1, Color: t.Border}).TrackScroll(bs.scroll)
 		}
 	})
 }
 
-func (b *Brew) drawResult(c *ui.Context, r homebrew.SearchResult) {
+func (b *Brew) drawResult(r homebrew.SearchResult) {
 	key := brewKey(r.Kind, r.Name)
 	cask := r.Kind == homebrew.Cask
 	presentation := pageview.SearchResult(r.Name, r.Kind.DisplayName())
-	ui.Row(c).Height(brewResultHeight).Gap(frostui.SpaceM).Padding(0, frostui.SpaceM).AlignItems(ui.Center).Children(func() {
-		ui.Avatar(c, r.Name, nil).Size(30, 30)
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
-			ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Center).Children(func() {
-				frostui.Strong(c, presentation.Title).SingleLine()
+	ui.Row().Style(s.Height(brewResultHeight), s.Gap(frostui.SpaceM), s.Padding(0, frostui.SpaceM), s.Align(s.Center)).Children(func() {
+		ui.Avatar(r.Name, nil).Style(s.Width(30), s.Height(30))
+		ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+			ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+				frostui.Strong(presentation.Title).Style(s.SingleLine(true))
 				tone := frostui.Warning
 				if cask {
 					tone = frostui.Accent
 				}
-				frostui.Pill(c, presentation.Subtitle, tone)
+				frostui.Pill(presentation.Subtitle, tone)
 			})
-			frostui.Caption(c, pageview.BrewInstallCommand(r.Name, cask)).Font("monospace").SingleLine()
+			frostui.Caption(pageview.BrewInstallCommand(r.Name, cask)).Style(s.Font("monospace"), s.SingleLine(true))
 		})
-		ui.Row(c).Width(130).Justify(ui.End).Children(func() {
+		ui.Row().Style(s.Width(130), s.Justify(s.End)).Children(func() {
 			a := b.search.rows[key]
 			switch {
 			case a != nil && a.completed != "":
-				frostui.IconPill(c, "object-select", a.completed, frostui.Success)
+				frostui.IconPill("object-select", a.completed, frostui.Success)
 			case b.installedKey(r.Kind, r.Name) && (a == nil || a.running == ""):
-				frostui.IconPill(c, "object-select", "Installed", frostui.Success)
+				frostui.IconPill("object-select", "Installed", frostui.Success)
 			case (a != nil && a.running != "") || b.pending(key):
 				label := "Installing…"
 				if a != nil && a.running != "" {
 					label = a.running
 				}
-				ui.Button(c, label).Disabled(true)
+				ui.Button(label).Disabled(true)
 			default:
-				if ui.Button(c, "Install").Label("Install " + r.Name + " (" + strings.ToLower(r.Kind.DisplayName()) + ")").Clicked() {
-					b.askInstall(r)
-				}
+				ui.Button("Install").Label("Install " + r.Name + " (" + strings.ToLower(r.Kind.DisplayName()) + ")").
+					OnClick(func() {
+						b.askInstall(r)
+						b.env.Changed()
+					})
 			}
 		})
 	})

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "internal/window palette (FrostUI pin)",
+  "correction": "Belief: in the main window, Enter in the palette runs the highlighted top result after typing, as on main. Reality: with the 7aa5af1 FrostUI pin, typing cleared the choice and it came back only when the top result changed, so after Ctrl+K, \"Go to Up\" then \"dates\" (Go to Updates stays on top) Enter ran nothing and the window stayed on Overview; the FrostUI re-pin to ba70999 (frostyard/frostui#301) puts the choice back on every result change, and Enter goes to Updates.",
+  "evidence": "frostyard/chairlift#386, cross-review of #385 head 15d0100; fixed in 4eefd3b (TestPaletteEnterAfterTypingRunsTheTopResult on the main window: Ctrl+K, type, Enter, no Down and no click; it fails with the 7aa5af1 FrostUI pin)",
+  "promoted_to": "internal/window/main_test.go"
+}

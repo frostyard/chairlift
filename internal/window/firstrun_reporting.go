@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/config"
@@ -22,22 +23,20 @@ import (
 // reportingStep draws the Reporting step's content: the consent switch
 // (off unless the consent file says on) with its status, and a button that
 // opens the privacy page.
-func (w *FirstRun) reportingStep(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Padding(14, 16).Radius(frostui.RadiusCard).Background(t.Background).Border(1, t.Border).
-		AlignItems(ui.Stretch).Children(func() {
+func (w *FirstRun) reportingStep() {
+	ui.Column().Style(s.Padding(14, 16), s.Radius(frostui.RadiusCard), s.Background(s.Palette.Background), s.BorderWidth(1),
+		s.BorderColor(s.Palette.Border), s.Align(s.Stretch)).Children(func() {
 		// The switch shows the record in memory; it changes only through
-		// onReportingSwitched, so a redraw cannot start a second save.
-		on := w.reportingRecord.Allows()
+		// onReportingSwitched, and the card is drawn anew from the record
+		// after it, so a failed grant turns the switch back.
+		on := ui.NewSignal(w.reportingRecord.Allows())
 		status := i18n.T(firstrun.ReportingStatusMsgid(w.reportingRecord))
-		if frostui.SwitchRow(c, i18n.T(i18n.MsgReportingSwitch), status, &on).Changed() {
-			w.onReportingSwitched(on)
-		}
+		frostui.SwitchRow(i18n.T(i18n.MsgReportingSwitch), status, on).OnChange(func() {
+			w.onReportingSwitched(on.Peek())
+		})
 	})
-	ui.Row(c).Justify(ui.Center).Children(func() {
-		if frostui.LabeledButton(c, "web-browser", i18n.T(i18n.MsgReportingWhat), false).Clicked() {
-			w.openPrivacyPage(c)
-		}
+	ui.Row().Style(s.Justify(s.Center)).Children(func() {
+		frostui.LabeledButton("web-browser", i18n.T(i18n.MsgReportingWhat), false).OnClick(w.openPrivacyPage)
 	})
 }
 
@@ -52,6 +51,7 @@ func (w *FirstRun) reportingStep(c *ui.Context) {
 // after a successful save. The first run sends nothing, so this only orders
 // the text.
 func (w *FirstRun) onReportingSwitched(enabled bool) {
+	defer w.changed()
 	if !reporting.SwitchChanged(w.reportingRecord, enabled) {
 		return
 	}
@@ -96,8 +96,11 @@ func (w *FirstRun) onReportingSwitched(enabled bool) {
 
 // openPrivacyPage opens the privacy page in the default browser. It is a
 // launch, not a state change, so it also runs in a dry run.
-func (w *FirstRun) openPrivacyPage(c *ui.Context) {
-	c.OpenURLThen(reporting.PrivacyURL, func(err error) {
+func (w *FirstRun) openPrivacyPage() {
+	if w.openURL == nil {
+		return
+	}
+	w.openURL(reporting.PrivacyURL, func(err error) {
 		if err != nil {
 			log.Printf("first-run: open %s: %v", reporting.PrivacyURL, err)
 		}

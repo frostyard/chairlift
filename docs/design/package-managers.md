@@ -306,8 +306,10 @@ Its exported outcomes are:
   entry's localized name ("Mission Center" of
   `io.missioncenter.MissionCenter`; an ID with no capitals stays as it is).
 - `Feature` maps the updex description/name to title/subtitle (the Features
-  page takes its title), while `FeatureGroupDescription` formats the loaded
-  feature count before a check ended.
+  page's palette entries, confirmations and Updates page items take its
+  title; its tiles and list show the name first, the description after it),
+  while `FeatureGroupDescription` formats the loaded feature count before a
+  check ended.
 - `HelpResources` emits Website, Report Issues, and Community Discussions in
   that fixed order while omitting every unconfigured URL; the Help dialog
   lists them.
@@ -1704,8 +1706,8 @@ The window's own release build and runtime libraries are pinned the same way:
   **`TestNoMyGoUpdater`** keeps MyGo's self-updater out of ChairLift, which
   updates through the APT repository only.
 - **`TestGoreleaserDebDeclaresUIDependencies`** pins the GUI package's deb
-  dependencies (`libgtk-3-0t64 | libgtk-3-0`, `libpangocairo-1.0-0`,
-  `libepoxy0`, which MyGo loads at run time with purego) and keeps them off
+  dependencies (`libgtk-4-1 (>= 4.14)` and `libpangocairo-1.0-0`, which MyGo
+  loads at run time with purego) and keeps them off
   every other format and off the system-integration package.
 - **`TestGoreleaserPackagesDependOnPkexec`** checks the pkexec dependency for
   every nFPM package and format: `pkexec` for deb, `/usr/bin/pkexec` for rpm,
