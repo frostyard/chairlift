@@ -313,10 +313,11 @@ func (p *appsPage) drawTable(c *ui.Context, rows []AppEntry) {
 	room := max(winH-appsChromeHeight, appsMinTableHeight)
 	height := min(float32(appsHeaderHeight+appsRowHeight*len(rows)), room)
 	p.table.Selected = &p.row
+	p.table.KeepAccent = true
 	p.table.Sort = &p.sort
 	p.table.Key = func(i int) any { return rows[i].Key }
 	// The table chooses rows in the accent; under this theme the chosen
-	// row is a soft tint of it instead, so the pills on it still show.
+	// row keeps a soft tint even without focus, so the pills on it still show.
 	// The cells take their colors from t, the page's own theme.
 	ui.Themed(c, frostui.SoftSelection(t)).Background(ui.Transparent).Height(height).Children(func() {
 		ui.Table(c, &p.table, p.cols, len(rows), func(row, col int) {
