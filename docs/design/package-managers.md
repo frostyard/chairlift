@@ -306,8 +306,10 @@ Its exported outcomes are:
   entry's localized name ("Mission Center" of
   `io.missioncenter.MissionCenter`; an ID with no capitals stays as it is).
 - `Feature` maps the updex description/name to title/subtitle (the Features
-  page takes its title), while `FeatureGroupDescription` formats the loaded
-  feature count before a check ended.
+  page's palette entries, confirmations and Updates page items take its
+  title; its tiles and list show the name first, the description after it),
+  while `FeatureGroupDescription` formats the loaded feature count before a
+  check ended.
 - `HelpResources` emits Website, Report Issues, and Community Discussions in
   that fixed order while omitting every unconfigured URL; the Help dialog
   lists them.
