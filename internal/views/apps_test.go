@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package views
 
 import (
@@ -8,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/config"
@@ -96,11 +95,8 @@ func appsConfig(center bool, appID string) *config.Config {
 	return cfg
 }
 
-func appsTester(p Page, dark bool) *ui.Tester {
-	return ui.NewTesterWith(func(c *ui.Context) {
-		frostui.Adapt(c)
-		ui.Column(c).Fill().Padding(24, 28).Gap(18).AlignItems(ui.Stretch).Background(c.Theme().Background).Children(func() { p.View(c) })
-	}, 1360, 880, ui.TesterOptions{Dark: dark})
+func appsTester(p *appsPage, dark bool) *ui.Tester {
+	return ui.NewTesterWith(pageView(p.s.Env, p), 1360, 880, ui.TesterOptions{Dark: dark})
 }
 
 // appsShows reports whether tt shows exactly s (HasText matches a part).
@@ -110,15 +106,14 @@ func TestAppsTableKeepsSelectionTintWhenFocusMoves(t *testing.T) {
 	const width = 800
 	page := newAppsPage(nil)
 	rows := []AppEntry{{Key: "formula:eza", Kind: AppFormula, Name: "eza", ID: "formula/eza"}}
-	var query string
+	query := ui.NewSignal("")
 	var want color.RGBA
-	tt := ui.NewTester(func(c *ui.Context) {
-		frostui.Adapt(c)
-		accent := frostui.SoftSelection(c.Theme()).Accent
+	tt := ui.NewTester(func() {
+		accent := frostui.SoftSelection(frostui.Adapt()).Accent
 		want = color.RGBA{R: accent.R, G: accent.G, B: accent.B, A: accent.A}
-		ui.Column(c).Fill().AlignItems(ui.Stretch).Children(func() {
-			ui.TextInput(c, &query).Label("Filter apps")
-			page.drawTable(c, rows)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+			ui.TextInput(query).Label("Filter apps")
+			page.drawTable(rows)
 		})
 	}, width, 240)
 	if err := tt.Click("eza"); err != nil {
@@ -127,7 +122,7 @@ func TestAppsTableKeepsSelectionTintWhenFocusMoves(t *testing.T) {
 	if err := tt.Click("Filter apps"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.Focused("Filter apps") || page.chosen != rows[0].Key {
+	if !tt.Focused("Filter apps") || page.chosen.Peek() != rows[0].Key {
 		t.Fatal("expected focus in the filter and the app to stay selected")
 	}
 	name, ok := tt.Find("eza")
@@ -282,31 +277,31 @@ func TestAppsPageFiltersAndSorts(t *testing.T) {
 	if err := tt.Click("All"); err != nil {
 		t.Fatal(err)
 	}
-	fx.page.query = "blend"
+	fx.page.query.Set("blend")
 	tt.Frame()
 	if !appsShows(tt, "Blender") || appsShows(tt, "Firefox") {
 		t.Errorf("filter shows %q", tt.Texts())
 	}
-	fx.page.query = "zzz"
+	fx.page.query.Set("zzz")
 	tt.Frame()
 	if !tt.HasText("No apps match") {
 		t.Error("no empty state for a filter that matches nothing")
 	}
-	fx.page.query = ""
+	fx.page.query.Set("")
 	tt.Frame()
 
 	// The header sorts.
 	if err := tt.Click("Version"); err != nil {
 		t.Fatal(err)
 	}
-	if fx.page.sort.Column != appsColVersion || fx.page.sort.Descending {
-		t.Errorf("sort = %+v", fx.page.sort)
+	if sort := fx.page.sort.Peek(); sort.Column != appsColVersion || sort.Descending {
+		t.Errorf("sort = %+v", sort)
 	}
 	if err := tt.Click("Version"); err != nil {
 		t.Fatal(err)
 	}
-	if !fx.page.sort.Descending {
-		t.Errorf("a second click did not reverse: %+v", fx.page.sort)
+	if sort := fx.page.sort.Peek(); !sort.Descending {
+		t.Errorf("a second click did not reverse: %+v", sort)
 	}
 }
 
@@ -347,6 +342,7 @@ func TestAppsPageLoadingErrorsAndEmpty(t *testing.T) {
 	}
 	fx.page.flatpakStatus = func() AppsStatus { return AppsStatus{Available: true} }
 	fx.brewSt = AppsStatus{Available: true}
+	fx.env.Changed()
 	tt.Frame()
 	if !tt.HasText("No apps installed") || !tt.HasText("Find apps to install with Bazaar.") {
 		t.Errorf("no empty state: %q", tt.Texts())
@@ -358,8 +354,8 @@ func TestAppsPageTabs(t *testing.T) {
 	drawn := ""
 	fx.page.bundles = func() bool { return true }
 	fx.page.search = func() bool { return true }
-	fx.page.drawBundles = func(c *ui.Context) { drawn = "bundles"; ui.Text(c, "the bundles") }
-	fx.page.drawSearch = func(c *ui.Context) { drawn = "search"; ui.Text(c, "the search") }
+	fx.page.drawBundles = func() { drawn = "bundles"; ui.Text("the bundles") }
+	fx.page.drawSearch = func() { drawn = "search"; ui.Text("the search") }
 	tt := appsTester(fx.page, false)
 	for _, want := range []string{"Installed", "Bundles", "Find more"} {
 		if !tt.HasText(want) {
@@ -385,6 +381,7 @@ func TestAppsPageTabs(t *testing.T) {
 	fx.brewSt = AppsStatus{}
 	fx.page.search = func() bool { return false }
 	fx.page.tab = appsTabInstalled
+	fx.env.Changed()
 	tt.Frame()
 	if appsShows(tt, "Installed") || appsShows(tt, "Find more") || !appsShows(tt, "the bundles") {
 		t.Errorf("bundles alone = %q", tt.Texts())
@@ -432,14 +429,15 @@ func TestAppsShowCommandsFilterAndNavigate(t *testing.T) {
 	fx := newAppsFixture(t, appsConfig(false, ""), true)
 	var went string
 	fx.env.SetNavigate(func(page string) { went = page })
-	fx.page.filter, fx.page.query, fx.page.tab = appsShowCasks, "x", appsTabSearch
+	fx.page.filter, fx.page.tab = appsShowCasks, appsTabSearch
+	fx.page.query.Set("x")
 	for _, c := range fx.page.Commands() {
 		if c.ID == "apps-show-homebrew" {
 			c.Run()
 		}
 	}
-	if went != navigation.Apps || fx.page.filter != appsShowHomebrew || fx.page.query != "" || fx.page.tab != appsTabInstalled {
-		t.Errorf("went %q, filter %q, query %q, tab %q", went, fx.page.filter, fx.page.query, fx.page.tab)
+	if went != navigation.Apps || fx.page.filter != appsShowHomebrew || fx.page.query.Peek() != "" || fx.page.tab != appsTabInstalled {
+		t.Errorf("went %q, filter %q, query %q, tab %q", went, fx.page.filter, fx.page.query.Peek(), fx.page.tab)
 	}
 	if label, _ := fx.page.Badge(); label != "" {
 		t.Errorf("badge = %q", label)
@@ -475,17 +473,20 @@ func TestSnapshotApps(t *testing.T) {
 		fx := newAppsFixture(t, appsConfig(true, ""), true)
 		fx.page.bundles = func() bool { return true }
 		fx.page.search = func() bool { return true }
-		fx.page.chosen = "flatpak:system:org.mozilla.firefox"
+		fx.page.chosen.Set("flatpak:system:org.mozilla.firefox")
 		var shell frostui.Shell
 		shell.Brand = frostui.Brand{Name: "ChairLift", Tagline: "Snow Linux command center"}
-		shell.Selected = navigation.Apps
+		shell.Select(navigation.Apps)
 		nav := []frostui.NavSection{{Title: "System", Items: []frostui.NavItem{
 			{ID: navigation.Overview, Title: "Overview", Icon: "view-grid"},
 			{ID: navigation.Updates, Title: "Updates", Icon: "software-update-available", Badge: "4"},
 			{ID: navigation.Apps, Title: "Apps", Icon: "package-x-generic"},
 		}}}
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			shell.View(c, frostui.Frame{Nav: nav, Content: func() { fx.page.View(c) }})
+		tt := ui.NewTesterWith(func() {
+			shell.View(frostui.Frame{
+				Nav:     func() []frostui.NavSection { return nav },
+				Content: func() { ui.Dynamic(func() { fx.env.Version(); fx.page.View() }) },
+			})
 		}, 1440, 920, ui.TesterOptions{Dark: dark})
 		if !tt.HasText("Update to 144.0.2") {
 			t.Errorf("the chosen app is not in the inspector: %q", tt.Texts())
@@ -511,6 +512,7 @@ func TestSnapshotApps(t *testing.T) {
 		}
 		fx.brewSt = AppsStatus{Available: true, Err: "brew list --versions: exit status 1"}
 		fx.brew = nil
+		fx.env.Changed()
 		tt.Frame()
 		if !tt.HasText("Working…") || !tt.HasText("Homebrew: brew list") {
 			t.Errorf("states = %q", tt.Texts())
@@ -522,7 +524,7 @@ func TestSnapshotApps(t *testing.T) {
 func TestAppsSearchCommandOpensFindMore(t *testing.T) {
 	fx := newAppsFixture(t, appsConfig(false, ""), true)
 	fx.page.search = func() bool { return true }
-	fx.page.drawSearch = func(c *ui.Context) { ui.Text(c, "the search") }
+	fx.page.drawSearch = func() { ui.Text("the search") }
 	requested := false
 	fx.page.searchRequest = func() bool { r := requested; requested = false; return r }
 	tt := appsTester(fx.page, false)
@@ -530,6 +532,7 @@ func TestAppsSearchCommandOpensFindMore(t *testing.T) {
 		t.Fatal("Find more shows before the command ran")
 	}
 	requested = true
+	fx.env.Changed()
 	tt.Frame()
 	if !appsShows(tt, "the search") {
 		t.Errorf("the search command did not open Find more: %q", tt.Texts())

@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package views
 
 import (
@@ -10,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/navigation"
@@ -31,7 +30,7 @@ const (
 	appsShowCasks    = "Casks"
 )
 
-// The table's column IDs, which ListState.Sort names.
+// The table's column IDs, which its SortOrder names.
 const (
 	appsColApp     = "app"
 	appsColSource  = "source"
@@ -55,49 +54,59 @@ type appsPage struct {
 	flatpakStatus, brewStatus func() AppsStatus
 	actFlatpak, actBrew       func(key string, action AppAction)
 	bundles, search           func() bool
-	drawBundles, drawSearch   func(c *ui.Context)
+	drawBundles, drawSearch   func()
 	// searchRequest reports, once, that the palette's "Search Homebrew…"
 	// ran: the page opens its Find more tab.
 	searchRequest func() bool
 
+	// tab and filter are plain state: what changes them calls Changed.
 	tab    string
 	filter string
-	query  string
-	sort   ui.SortOrder
-	table  ui.ListState
-	row    int
-	// chosen is the Key of the entry the inspector shows, "" for none.
-	chosen string
+	// query, sort and chosen are the widgets' own state, kept outside the
+	// page's rebuilds. chosen is the Key of the entry the inspector shows,
+	// "" for none.
+	query  *ui.Signal[string]
+	sort   *ui.Signal[ui.SortOrder]
+	chosen *ui.Signal[string]
 	cols   []ui.TableColumn
 }
 
 // NewAppsPage returns the Apps page.
 func NewAppsPage(s *Store) Page { return newAppsPage(s) }
 
-func newAppsPage(s *Store) *appsPage {
+func newAppsPage(st *Store) *appsPage {
 	return &appsPage{
-		s:             s,
-		flatpakApps:   func() []AppEntry { return s.Flatpak.Apps() },
-		brewApps:      func() []AppEntry { return s.Brew.Apps() },
-		flatpakStatus: func() AppsStatus { return s.Flatpak.AppsStatus() },
-		brewStatus:    func() AppsStatus { return s.Brew.AppsStatus() },
-		actFlatpak:    func(key string, a AppAction) { s.Flatpak.Act(key, a) },
-		actBrew:       func(key string, a AppAction) { s.Brew.Act(key, a) },
-		bundles:       func() bool { return s.Brew.BundlesAvailable() },
-		search:        func() bool { return s.Brew.SearchAvailable() },
-		drawBundles:   func(c *ui.Context) { s.Brew.DrawBundles(c) },
-		drawSearch:    func(c *ui.Context) { s.Brew.DrawSearch(c) },
-		searchRequest: func() bool { return s.Brew.TakeSearchRequest() },
+		s:             st,
+		flatpakApps:   func() []AppEntry { return st.Flatpak.Apps() },
+		brewApps:      func() []AppEntry { return st.Brew.Apps() },
+		flatpakStatus: func() AppsStatus { return st.Flatpak.AppsStatus() },
+		brewStatus:    func() AppsStatus { return st.Brew.AppsStatus() },
+		actFlatpak:    func(key string, a AppAction) { st.Flatpak.Act(key, a) },
+		actBrew:       func(key string, a AppAction) { st.Brew.Act(key, a) },
+		bundles:       func() bool { return st.Brew.BundlesAvailable() },
+		search:        func() bool { return st.Brew.SearchAvailable() },
+		drawBundles:   func() { st.Brew.DrawBundles() },
+		drawSearch:    func() { st.Brew.DrawSearch() },
+		searchRequest: func() bool { return st.Brew.TakeSearchRequest() },
 		tab:           appsTabInstalled,
 		filter:        appsShowAll,
-		sort:          ui.SortOrder{Column: appsColApp},
-		row:           -1,
+		query:         ui.NewSignal(""),
+		sort:          ui.NewSignal(ui.SortOrder{Column: appsColApp}),
+		chosen:        ui.NewSignal(""),
 		cols: []ui.TableColumn{
 			{Title: "App", ID: appsColApp, Sortable: true, MinWidth: 180},
 			{Title: "Source", ID: appsColSource, Width: 130, Sortable: true},
 			{Title: "Version", ID: appsColVersion, Width: 130, Sortable: true},
 			{Title: "", ID: appsColStatus, Width: 112},
 		},
+	}
+}
+
+// changed tells the window that plain state changed (nothing in tests
+// without a store).
+func (p *appsPage) changed() {
+	if p.s != nil && p.s.Env != nil {
+		p.s.Env.Changed()
 	}
 }
 
@@ -147,7 +156,7 @@ func (p *appsPage) entries(fp, br AppsStatus) []AppEntry {
 }
 
 // View draws the page.
-func (p *appsPage) View(c *ui.Context) {
+func (p *appsPage) View() {
 	fp, br := p.flatpakStatus(), p.brewStatus()
 	entries := p.entries(fp, br)
 	tabs := p.tabs(fp, br)
@@ -157,106 +166,125 @@ func (p *appsPage) View(c *ui.Context) {
 	if len(tabs) > 0 && !slices.ContainsFunc(tabs, func(t appsTab) bool { return t.id == p.tab }) {
 		p.tab = tabs[0].id
 	}
-	frostui.PageHeader(c, "Apps", appsSubtitle(entries, fp, br), func() {
+	frostui.PageHeader("Apps", appsSubtitle(entries, fp, br), func() {
 		if appID, name, ok := p.center(); ok {
-			if frostui.LabeledButton(c, "system-software-install", "Open "+name, false).
-				Tooltip("Open the application manager to install and manage applications").Clicked() {
-				p.s.Flatpak.LaunchApp(appID)
-			}
+			frostui.LabeledButton("system-software-install", "Open "+name, false).
+				Tooltip("Open the application manager to install and manage applications").
+				OnClick(func() { p.s.Flatpak.LaunchApp(appID) })
 		}
-		p.tabBar(c, tabs)
+		p.tabBar(tabs)
 	})
 	if len(tabs) == 0 {
-		p.nothing(c)
+		p.nothing()
 		return
 	}
 	switch p.tab {
 	case appsTabBundles:
-		p.drawBundles(c)
+		p.drawBundles()
 	case appsTabSearch:
-		p.drawSearch(c)
+		p.drawSearch()
 	default:
-		p.installed(c, entries, fp, br)
+		p.installed(entries, fp, br)
 	}
 }
 
 // nothing is the page with only the software center: no group lists apps.
-func (p *appsPage) nothing(c *ui.Context) {
+func (p *appsPage) nothing() {
 	_, name, ok := p.center()
 	body := ""
 	if ok {
 		body = "Find and install apps with " + name + "."
 	}
-	frostui.Card(c).Children(func() {
-		frostui.Empty(c, "package-x-generic", "ChairLift lists no apps here", body)
+	frostui.Card().Children(func() {
+		frostui.Empty("package-x-generic", "ChairLift lists no apps here", body)
 	})
 }
 
-// tabBar draws the tabs as pills, when there is more than one.
-func (p *appsPage) tabBar(c *ui.Context, tabs []appsTab) {
+// tabBar draws the tabs as pills, when there is more than one. The pills
+// choose an index of this rebuild's tabs; the page keeps the tab's ID.
+func (p *appsPage) tabBar(tabs []appsTab) {
 	if len(tabs) < 2 {
 		return
 	}
-	idx := slices.IndexFunc(tabs, func(t appsTab) bool { return t.id == p.tab })
-	idx = max(idx, 0)
+	idx := max(slices.IndexFunc(tabs, func(t appsTab) bool { return t.id == p.tab }), 0)
 	pills := make([]frostui.Tab, len(tabs))
 	for i, tab := range tabs {
 		pills[i] = frostui.Tab{Title: tab.title, Icon: tab.icon}
 	}
-	frostui.PillTabs(c, &idx, pills)
-	p.tab = tabs[idx].id
+	selected := ui.NewSignal(idx)
+	frostui.PillTabs(selected, pills)
+	ui.Watch(selected.Get, func(i, _ int) {
+		if id := tabs[min(max(i, 0), len(tabs)-1)].id; id != p.tab {
+			p.tab = id
+			p.changed()
+		}
+	})
 }
 
 // installed draws the Installed tab: the kind filter and the filter field,
 // then the table and the inspector side by side.
-func (p *appsPage) installed(c *ui.Context, entries []AppEntry, fp, br AppsStatus) {
+func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
 	filters := appsFilters(fp, br)
 	if !slices.Contains(filters, p.filter) {
 		p.filter = appsShowAll
 	}
-	ui.Row(c).Gap(frostui.SpaceM).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
 		if len(filters) > 2 {
-			idx := slices.Index(filters, p.filter)
-			ui.Segmented(c, &idx, filters...).Label("Show")
-			p.filter = filters[max(idx, 0)]
-		}
-		ui.Spacer(c)
-		refresh := frostui.IconButton(c, "view-refresh", "Refresh installed apps").Disabled(appsLoading(fp, br))
-		if refresh.Clicked() {
-			p.refresh()
-		}
-		ui.SearchField(c, &p.query).Label("Filter apps").Placeholder("Filter apps").Width(260)
-	})
-	rows := appsSort(appsFilter(entries, p.filter, p.query), p.sort)
-	p.row = slices.IndexFunc(rows, func(e AppEntry) bool { return e.Key == p.chosen })
-	ui.Row(c).Gap(frostui.SpaceL).AlignItems(ui.Start).Children(func() {
-		frostui.Card(c).Padding(6).Gap(0).Grow(1).Basis(0).MinWidth(0).Children(func() {
-			p.loadState(c, entries, fp, br)
-			switch {
-			case len(entries) == 0 && appsLoading(fp, br):
-				// The loading lines say it all.
-			case len(entries) == 0:
-				body := ""
-				if _, name, ok := p.center(); ok {
-					body = "Find apps to install with " + name + "."
+			selected := ui.NewSignal(max(slices.Index(filters, p.filter), 0))
+			ui.Segmented(selected, filters...).Label("Show")
+			ui.Watch(selected.Get, func(i, _ int) {
+				if f := filters[min(max(i, 0), len(filters)-1)]; f != p.filter {
+					p.filter = f
+					p.changed()
 				}
-				frostui.Empty(c, "package-x-generic", "No apps installed", body)
-			case len(rows) == 0:
-				frostui.Empty(c, "edit-find", "No apps match", "Try another name or source.")
-			default:
-				p.drawTable(c, rows)
-			}
-		})
-		var chosen *AppEntry
-		if p.row >= 0 && p.row < len(rows) {
-			chosen = &rows[p.row]
+			})
 		}
-		p.inspector(c, chosen)
+		ui.Spacer()
+		frostui.IconButton("view-refresh", "Refresh installed apps").Disabled(appsLoading(fp, br)).
+			OnClick(func() {
+				p.refresh()
+				p.changed()
+			})
+		ui.SearchField(p.query).Placeholder("Filter apps").Label("Filter apps").Style(s.Width(260))
+	})
+	// The rows follow the field; the field itself stays out of this part,
+	// so typing keeps its focus.
+	ui.Dynamic(func() {
+		rows := appsFilter(entries, p.filter, p.query.Get())
+		ui.Row().Style(s.Gap(frostui.SpaceL), s.Align(s.Start)).Children(func() {
+			frostui.Card().Style(s.Padding(6), s.Gap(0), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+				p.loadState(entries, fp, br)
+				switch {
+				case len(entries) == 0 && appsLoading(fp, br):
+					// The loading lines say it all.
+				case len(entries) == 0:
+					body := ""
+					if _, name, ok := p.center(); ok {
+						body = "Find apps to install with " + name + "."
+					}
+					frostui.Empty("package-x-generic", "No apps installed", body)
+				case len(rows) == 0:
+					frostui.Empty("edit-find", "No apps match", "Try another name or source.")
+				default:
+					p.drawTable(rows)
+				}
+			})
+			// Only the inspector follows the choice: the table keeps its
+			// scroll and focus as rows are chosen.
+			ui.Dynamic(func() {
+				key := p.chosen.Get()
+				var chosen *AppEntry
+				if i := slices.IndexFunc(rows, func(e AppEntry) bool { return e.Key == key }); i >= 0 {
+					chosen = &rows[i]
+				}
+				p.inspector(chosen)
+			})
+		})
 	})
 }
 
 // loadState draws a line for each kind that loads or failed.
-func (p *appsPage) loadState(c *ui.Context, entries []AppEntry, fp, br AppsStatus) {
+func (p *appsPage) loadState(entries []AppEntry, fp, br AppsStatus) {
 	type line struct {
 		key, loading, problem string
 	}
@@ -288,12 +316,12 @@ func (p *appsPage) loadState(c *ui.Context, entries []AppEntry, fp, br AppsStatu
 		if l.loading == "" && l.problem == "" {
 			continue
 		}
-		ui.Column(c.Key(l.key)).Gap(frostui.SpaceXS).Padding(6, 12).AlignItems(ui.Stretch).Children(func() {
+		ui.Column().Key(l.key).Style(s.Gap(frostui.SpaceXS), s.Padding(6, 12), s.Align(s.Stretch)).Children(func() {
 			if l.loading != "" {
-				frostui.Loading(c, l.loading)
+				frostui.Loading(l.loading)
 			}
 			if l.problem != "" {
-				frostui.Problem(c, l.problem)
+				frostui.Problem(l.problem)
 			}
 		})
 	}
@@ -309,68 +337,69 @@ const (
 	appsMinTableHeight = 280
 )
 
-func (p *appsPage) drawTable(c *ui.Context, rows []AppEntry) {
+// drawTable draws the rows (already filtered) in the sortable table; it
+// sorts them as the header says and chooses p.chosen.
+func (p *appsPage) drawTable(rows []AppEntry) {
+	c := ui.Current()
 	t := c.Theme()
-	_, winH := c.Size()
-	room := max(winH-appsChromeHeight, appsMinTableHeight)
-	height := min(float32(appsHeaderHeight+appsRowHeight*len(rows)), room)
-	p.table.Selected = &p.row
-	p.table.KeepAccent = true
-	p.table.Sort = &p.sort
-	p.table.Key = func(i int) any { return rows[i].Key }
+	size := c.Size()
+	n := len(rows)
+	height := func() float32 {
+		room := max(size.Get().Height-appsChromeHeight, appsMinTableHeight)
+		return min(float32(appsHeaderHeight+appsRowHeight*n), room)
+	}
+	sorted := func() []AppEntry { return appsSort(rows, p.sort.Get()) }
 	// The table chooses rows in the accent; under this theme the chosen
 	// row keeps a soft tint even without focus, so the pills on it still show.
 	// The cells take their colors from t, the page's own theme.
-	ui.Themed(c, frostui.SoftSelection(t)).Background(ui.Transparent).Height(height).Children(func() {
-		ui.Table(c, &p.table, p.cols, len(rows), func(row, col int) {
-			e := rows[row]
+	ui.Themed(frostui.SoftSelection(t)).Style(s.Background(s.Transparent), s.Height(height)).Children(func() {
+		table := ui.Table(sorted, func(e AppEntry) string { return e.Key }, p.cols, func(e AppEntry, col int) {
 			switch col {
 			case 0:
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					frostui.SquareAvatar(c, e.Name, 28)
-					ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
-						frostui.Body(c, e.Name).FontWeight(600).TextColor(t.Text).SingleLine()
-						frostui.Caption(c, e.ID).TextColor(t.TextMuted).SingleLine()
+				ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+					frostui.SquareAvatar(e.Name, 28)
+					ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+						frostui.Body(e.Name).Style(s.FontWeight(600), s.TextColor(t.Text), s.SingleLine(true))
+						frostui.Caption(e.ID).Style(s.TextColor(t.TextMuted), s.SingleLine(true))
 					})
 				})
 			case 1:
-				ui.Row(c).Children(func() { frostui.ColorPill(c, appsKindLabel(e.Kind), appsKindColor(t, e.Kind)) })
+				ui.Row().Children(func() { frostui.ColorPill(appsKindLabel(e.Kind), appsKindColor(t, e.Kind)) })
 			case 2:
 				if e.Version == "" {
-					ui.Text(c, "—").TextColor(t.TextMuted)
+					ui.Text("—").Style(s.TextColor(t.TextMuted))
 				} else {
-					frostui.Mono(c, e.Version).TextColor(t.Text).SingleLine()
+					frostui.Mono(e.Version).Style(s.TextColor(t.Text), s.SingleLine(true))
 				}
 			case 3:
-				ui.Row(c).Children(func() { appsStatusPill(c, t, e) })
+				ui.Row().Children(func() { appsStatusPill(t, e) })
 			}
-		}).Grow(1)
+		}).RowHeight(appsRowHeight).Sort(p.sort).Select(p.chosen).Label("Installed apps")
+		table.Style(s.Grow(1))
+		table.Rows.KeepAccent()
 	})
-	if p.row >= 0 && p.row < len(rows) {
-		p.chosen = rows[p.row].Key
-	}
 }
 
 // inspector is the card at the right: the chosen entry's facts and its
 // actions.
-func (p *appsPage) inspector(c *ui.Context, e *AppEntry) {
-	t := c.Theme()
-	frostui.Card(c).Width(300).Gap(14).Shrink(0).Children(func() {
+func (p *appsPage) inspector(e *AppEntry) {
+	t := ui.Current().Theme()
+	frostui.Card().Style(s.Width(300), s.Gap(14), s.Shrink(0)).Children(func() {
 		if e == nil {
-			frostui.Empty(c, "package-x-generic", "Pick an app", "Its details and actions show here.")
+			frostui.Empty("package-x-generic", "Pick an app", "Its details and actions show here.")
 			return
 		}
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			frostui.SquareAvatar(c, e.Name, 52)
-			ui.Column(c).Gap(5).Grow(1).MinWidth(0).AlignItems(ui.Start).Children(func() {
-				ui.Text(c, e.Name).FontSize(frostui.TextSize(c, 17)).Bold().MaxLines(2)
-				frostui.ColorPill(c, appsKindLabel(e.Kind), appsKindColor(t, e.Kind))
+		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+			frostui.SquareAvatar(e.Name, 52)
+			ui.Column().Style(s.Gap(5), s.Grow(1), s.MinWidth(0), s.Align(s.Start)).Children(func() {
+				ui.Text(e.Name).Style(s.FontSize(frostui.TextSize(17)), s.FontWeight(s.Bold), s.MaxLines(2))
+				frostui.ColorPill(appsKindLabel(e.Kind), appsKindColor(t, e.Kind))
 			})
 		})
 		if e.Summary != "" {
-			frostui.Muted(c, e.Summary).Wrap()
+			frostui.Muted(e.Summary).Style(s.Wrap(true))
 		}
-		frostui.RowDivider(c)
+		frostui.RowDivider()
 		facts := []frostui.KeyValue{{Key: "ID", Value: e.ID, Mono: true}}
 		if e.Version != "" {
 			facts = append(facts, frostui.KeyValue{Key: "Version", Value: e.Version})
@@ -384,42 +413,43 @@ func (p *appsPage) inspector(c *ui.Context, e *AppEntry) {
 		if e.Pinned {
 			facts = append(facts, frostui.KeyValue{Key: "Pinned", Value: "Upgrades leave it at this version"})
 		}
-		frostui.KeyValues(c, facts, frostui.KeyValuesStyle{KeyWidth: 72, Gap: 10, FontSize: frostui.TextSize(c, 12.5)})
+		frostui.KeyValues(facts, frostui.KeyValuesStyle{KeyWidth: 72, Gap: 10, FontSize: frostui.TextSize(12.5)})
 		if len(e.Actions) == 0 {
 			return
 		}
-		frostui.RowDivider(c)
+		frostui.RowDivider()
 		if e.Busy {
-			frostui.Loading(c, "Working…")
+			frostui.Loading("Working…")
 		}
 		for _, a := range e.Actions {
-			p.actionButton(c.Key(int(a)), t, *e, a)
+			p.actionButton(t, *e, a)
 		}
 	})
 }
 
 // actionButton draws one inspector action and dispatches it to the
 // entry's domain.
-func (p *appsPage) actionButton(c *ui.Context, t *ui.Theme, e AppEntry, a AppAction) {
+func (p *appsPage) actionButton(t *ui.Theme, e AppEntry, a AppAction) {
 	var b ui.Element
 	switch a {
 	case ActUpdate:
-		b = frostui.LabeledButton(c, "software-update-available", "Update to "+e.Update, true)
+		b = frostui.LabeledButton("software-update-available", "Update to "+e.Update, true)
 	case ActOpen:
-		b = frostui.LabeledButton(c, "window-new", "Open", false)
+		b = frostui.LabeledButton("window-new", "Open", false)
 	case ActPin:
-		b = frostui.LabeledButton(c, "changes-prevent", "Pin this version", false)
+		b = frostui.LabeledButton("changes-prevent", "Pin this version", false)
 	case ActUnpin:
-		b = frostui.LabeledButton(c, "changes-allow", "Unpin version", false)
+		b = frostui.LabeledButton("changes-allow", "Unpin version", false)
 	case ActUninstall:
-		b = frostui.LabeledButton(c, "user-trash", "Uninstall", false).TextColor(t.Danger).AlignSelf(ui.Start)
+		b = frostui.LabeledButton("user-trash", "Uninstall", false).Style(s.TextColor(t.Danger), s.AlignSelf(s.Start))
 	default:
 		return
 	}
 	// Open starts the app and changes nothing, so it stays while a job runs.
-	if b.Disabled(e.Busy && a != ActOpen).Clicked() {
+	b.Key(int(a)).Disabled(e.Busy && a != ActOpen).OnClick(func() {
 		p.act(e, a)
-	}
+		p.changed()
+	})
 }
 
 // act sends action to the domain of e's kind.
@@ -442,7 +472,9 @@ func (p *appsPage) refresh() {
 
 // show opens the Installed tab with a kind filter.
 func (p *appsPage) show(filter string) {
-	p.tab, p.filter, p.query = appsTabInstalled, filter, ""
+	p.tab, p.filter = appsTabInstalled, filter
+	p.query.Set("")
+	p.changed()
 	p.s.Env.Navigate(navigation.Apps)
 }
 
@@ -665,7 +697,7 @@ func appsKindLabel(k AppKind) string {
 
 // appsKindColor is the Source pill's color: Flatpak in the accent, the
 // user's Flatpak apps in green, formulae in amber, casks in violet.
-func appsKindColor(t *ui.Theme, k AppKind) ui.Color {
+func appsKindColor(t *ui.Theme, k AppKind) s.Color {
 	switch k {
 	case AppFlatpakSystem:
 		return t.Accent
@@ -675,24 +707,24 @@ func appsKindColor(t *ui.Theme, k AppKind) ui.Color {
 		return t.Warning
 	}
 	if t.Dark {
-		return ui.Oklch(0.78, 0.13, 300)
+		return s.Oklch(0.78, 0.13, 300)
 	}
-	return ui.Oklch(0.5, 0.2, 300)
+	return s.Oklch(0.5, 0.2, 300)
 }
 
 // appsStatusPill is the last column: a spinner while a job works on the
 // entry, else Update or Pinned. The table draws it under SoftSelection, so
 // the Update pill takes the page theme's accent from t.
-func appsStatusPill(c *ui.Context, t *ui.Theme, e AppEntry) {
+func appsStatusPill(t *ui.Theme, e AppEntry) {
 	switch {
 	case e.Busy:
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c).Size(14, 14).Label("Working")
-			frostui.Caption(c, "Working").TextColor(t.TextMuted)
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Spinner().Style(s.Width(14), s.Height(14)).Label("Working")
+			frostui.Caption("Working").Style(s.TextColor(t.TextMuted))
 		})
 	case e.Update != "":
-		frostui.DotPill(c, "Update", t.Accent).Tooltip("Update to " + e.Update)
+		frostui.DotPill("Update", t.Accent).Tooltip("Update to " + e.Update)
 	case e.Pinned:
-		frostui.IconPill(c, "changes-prevent", "Pinned", frostui.Neutral)
+		frostui.IconPill("changes-prevent", "Pinned", frostui.Neutral)
 	}
 }
