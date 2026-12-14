@@ -3,13 +3,13 @@ module github.com/frostyard/chairlift
 go 1.27.5
 
 require (
-	github.com/egoist/mygo v0.10.0
-	github.com/frostyard/frostui v0.10.1
+	github.com/egoist/mygo v0.11.1
+	github.com/frostyard/frostui v0.11.0
 	github.com/frostyard/frostui/suite v0.12.0
 	github.com/frostyard/std v0.5.1
 	github.com/frostyard/updex/v2 v2.4.2
 	github.com/wailsapp/wails/v3 v3.0.0
-	golang.org/x/text v0.44.0
+	golang.org/x/text v0.45.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
