@@ -1,8 +1,7 @@
-//go:build mygo1pending
-
 package window
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/firstrun"
@@ -20,99 +19,133 @@ const (
 // View draws the window: one card centered on the window's background,
 // with the step indicator, the step's icon, title and description, its
 // content, and Back and Next under it.
-func (w *FirstRun) View(c *ui.Context) {
-	t := frostui.Adapt(c)
-	w.start()
+//
+// MyGo 1.0 runs a view once. The wizard's state is plain Go state moved
+// by the flow; every handler and every posted result bumps the window's
+// revision (changed). The step's content is made anew only when the step
+// changes (ui.DynamicOn), so its lists keep their scroll; the parts that
+// follow the state inside it, the step dots and the footer are
+// ui.Dynamic over the revision. MyGo keeps the keyboard focus on the
+// element in the same place, so the controls keep their place (see
+// footer).
+func (w *FirstRun) View() {
+	c := ui.Current()
+	frostui.Adapt()
+	w.toaster = func(t ui.Toast) { c.AddToast(t) }
+	w.openURL = c.OpenURLThen
 	for _, toast := range w.toasts {
 		c.AddToast(toast)
 	}
 	w.toasts = nil
 	// At the top, with a close button: MyGo's own toasts would cover Back
 	// and Next, and the persistent configuration error would block Next.
-	frostui.TopToasts(c, i18n.T(i18n.MsgClose))
+	frostui.TopToasts(i18n.T(i18n.MsgClose))
+	w.start()
 
-	step := w.flow.Current()
-	ui.Column(c).Fill().Background(t.Background).Padding(frostui.SpaceXL).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(frostui.SpaceXL),
+		s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		// The kit's card: the panel face over a hairline, square and with
 		// no shadow, as the brand draws every card (frostui ADR-0011).
-		frostui.Card(c).WidthPercent(100).MaxWidth(wizardWidth).Grow(1).MaxHeight(wizardMaxHeight).
-			Padding(28, 32, 24, 32).Gap(18).Children(func() {
-			w.stepDots(c)
-			// Keyed by step, so each step starts with fresh local state
-			// (focus, scroll) and the Done step's Exit takes the focus.
-			ui.Column(c.Key(step.String())).Grow(1).Basis(0).Gap(18).AlignItems(ui.Stretch).Children(func() {
-				w.stepView(c, step)
+		frostui.Card().Style(s.Width(s.Fill), s.MaxWidth(wizardWidth), s.Grow(1), s.MaxHeight(wizardMaxHeight),
+			s.Padding(28, 32, 24, 32), s.Gap(18)).Children(func() {
+			w.follow(w.stepDots)
+			ui.DynamicOn(w.currentStep, func(step firstrun.Step) {
+				ui.Column().Key(step.String()).Style(s.Grow(1), s.Basis(0), s.Gap(18), s.Align(s.Stretch)).Children(func() {
+					w.stepView(step)
+				})
 			})
-			w.footer(c, step)
+			w.follow(func() { w.footer(w.flow.Current()) })
 		})
 	})
 }
 
+// changed has the card drawn anew: after a handler or a posted result
+// moved the wizard's state.
+func (w *FirstRun) changed() { w.rev.Set(w.rev.Peek() + 1) }
+
+// follow makes what fn draws anew whenever the wizard's state changes.
+func (w *FirstRun) follow(fn func()) {
+	ui.Dynamic(func() {
+		w.rev.Get()
+		fn()
+	})
+}
+
+// currentStep is the step shown, read with the revision.
+func (w *FirstRun) currentStep() firstrun.Step {
+	w.rev.Get()
+	return w.flow.Current()
+}
+
 // stepView draws the current step.
-func (w *FirstRun) stepView(c *ui.Context, step firstrun.Step) {
+func (w *FirstRun) stepView(step firstrun.Step) {
 	switch step {
 	case firstrun.StepWelcome:
-		w.welcomeStep(c)
+		w.welcomeStep()
 	case firstrun.StepConnectivity:
-		w.connectivityStep(c)
+		w.follow(w.connectivityStep)
 	case firstrun.StepStyle:
-		frostui.Hero(c, frostui.HeroIcon{Name: "applications-graphics"}, i18n.T(i18n.MsgColorScheme), i18n.T(i18n.MsgColorSchemeDesc))
-		w.styleStep(c)
+		frostui.Hero(frostui.HeroIcon{Name: "applications-graphics"}, i18n.T(i18n.MsgColorScheme), i18n.T(i18n.MsgColorSchemeDesc))
+		w.follow(w.styleStep)
 	case firstrun.StepReporting:
-		frostui.Hero(c, frostui.HeroIcon{Name: "send-to"}, i18n.T(i18n.MsgReportingTitle), i18n.T(i18n.MsgReportingDesc))
-		w.reportingStep(c)
+		frostui.Hero(frostui.HeroIcon{Name: "send-to"}, i18n.T(i18n.MsgReportingTitle), i18n.T(i18n.MsgReportingDesc))
+		w.follow(w.reportingStep)
 	case firstrun.StepApps:
-		frostui.Hero(c, frostui.HeroIcon{Name: "system-software-install"}, i18n.T(i18n.MsgApplications), i18n.T(i18n.MsgApplicationsDesc))
-		w.appsStep(c)
+		frostui.Hero(frostui.HeroIcon{Name: "system-software-install"}, i18n.T(i18n.MsgApplications), i18n.T(i18n.MsgApplicationsDesc))
+		w.appsStep()
 	case firstrun.StepProgress:
-		frostui.Hero(c, frostui.HeroIcon{Name: "folder-download", Busy: !w.flow.ProgressFinished()}, i18n.T(i18n.MsgProgress), i18n.T(i18n.MsgProgressDesc))
-		w.progressStep(c)
+		w.follow(func() {
+			frostui.Hero(frostui.HeroIcon{Name: "folder-download", Busy: !w.flow.ProgressFinished()}, i18n.T(i18n.MsgProgress), i18n.T(i18n.MsgProgressDesc))
+		})
+		w.progressStep()
 	case firstrun.StepDone:
-		w.doneStep(c)
+		w.doneStep()
 	}
 }
 
 // stepDots is the step indicator: one dot per visible step, the current
 // one drawn long in the accent. Apps joins or leaves the row as the
 // connectivity check decides.
-func (w *FirstRun) stepDots(c *ui.Context) {
+func (w *FirstRun) stepDots() {
 	steps := w.flow.VisibleSteps()
 	current := 0
-	for i, s := range steps {
-		if s == w.flow.Current() {
+	for i, st := range steps {
+		if st == w.flow.Current() {
 			current = i
 		}
 	}
-	frostui.StepDots(c, len(steps), current)
+	frostui.StepDots(len(steps), current)
 }
 
 // footer holds Back and Next. Welcome and Done have their own buttons in
 // the content (Start, Exit), as the GTK window had; Back shows when the
 // flow allows it, Next is disabled until the flow allows it.
-func (w *FirstRun) footer(c *ui.Context, step firstrun.Step) {
+func (w *FirstRun) footer(step firstrun.Step) {
 	if step == firstrun.StepWelcome || step == firstrun.StepDone {
 		return
 	}
-	ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Center).Children(func() {
-		// Keyed: Next keeps its identity, and so the keyboard focus, when
-		// Back comes and goes.
-		if w.flow.CanBack() {
-			ui.Button(c.Key("back"), i18n.T(i18n.MsgBack)).OnClick(w.goBack)
-		}
-		ui.Spacer(c.Key("spacer"))
-		frostui.PrimaryButton(c.Key("next"), i18n.T(i18n.MsgNext)).Disabled(!w.flow.CanNext()).OnClick(w.goNext)
+	ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+		// Back has a slot of its own, empty when it hides: Next keeps its
+		// place, and so the keyboard focus, when Back comes and goes.
+		ui.Box().Children(func() {
+			if w.flow.CanBack() {
+				ui.Button(i18n.T(i18n.MsgBack)).Key("back").OnClick(w.goBack)
+			}
+		})
+		ui.Spacer()
+		frostui.PrimaryButton(i18n.T(i18n.MsgNext)).Key("next").Disabled(!w.flow.CanNext()).OnClick(w.goNext)
 	})
 }
 
 // welcomeStep greets the user by name, with Start and, when GNOME Settings
 // is installed, Accessibility.
-func (w *FirstRun) welcomeStep(c *ui.Context) {
-	ui.Column(c).Grow(1).Gap(28).Justify(ui.Center).AlignItems(ui.Stretch).Children(func() {
-		frostui.Hero(c, frostui.HeroIcon{Logo: w.logo}, i18n.Format(i18n.T(i18n.MsgHello), w.name), i18n.T(i18n.MsgWelcomeDesc))
-		ui.Column(c).Gap(frostui.SpaceM).AlignItems(ui.Center).Children(func() {
-			frostui.PrimaryButton(c, i18n.T(i18n.MsgStart)).MinWidth(200).AutoFocus().OnClick(w.goNext)
+func (w *FirstRun) welcomeStep() {
+	ui.Column().Style(s.Grow(1), s.Gap(28), s.Justify(s.Center), s.Align(s.Stretch)).Children(func() {
+		frostui.Hero(frostui.HeroIcon{Logo: w.logo}, i18n.Format(i18n.T(i18n.MsgHello), w.name), i18n.T(i18n.MsgWelcomeDesc))
+		ui.Column().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
+			frostui.PrimaryButton(i18n.T(i18n.MsgStart)).Style(s.MinWidth(200)).AutoFocus().OnClick(w.goNext)
 			if w.settings {
-				frostui.LabeledButton(c, "preferences-desktop-accessibility", i18n.T(i18n.MsgAccessibility), false).MinWidth(200).
+				frostui.LabeledButton("preferences-desktop-accessibility", i18n.T(i18n.MsgAccessibility), false).Style(s.MinWidth(200)).
 					OnClick(func() { w.launchSettings(firstrun.PanelAccessibility) })
 			}
 		})
@@ -121,25 +154,25 @@ func (w *FirstRun) welcomeStep(c *ui.Context) {
 
 // connectivityStep shows the connectivity status. It is status only:
 // offline, the user can go on and the Apps step is skipped.
-func (w *FirstRun) connectivityStep(c *ui.Context) {
-	ui.Column(c).Grow(1).Gap(24).Justify(ui.Center).AlignItems(ui.Stretch).Children(func() {
+func (w *FirstRun) connectivityStep() {
+	ui.Column().Style(s.Grow(1), s.Gap(24), s.Justify(s.Center), s.Align(s.Stretch)).Children(func() {
 		offline := false
 		switch w.flow.Connectivity() {
 		case firstrun.ConnChecking:
-			frostui.Hero(c, frostui.HeroIcon{Busy: true}, i18n.T(i18n.MsgCheckingConnection), i18n.T(i18n.MsgCheckingDesc))
+			frostui.Hero(frostui.HeroIcon{Busy: true}, i18n.T(i18n.MsgCheckingConnection), i18n.T(i18n.MsgCheckingDesc))
 		case firstrun.ConnOnline:
-			frostui.Hero(c, frostui.HeroIcon{Name: "network-transmit-receive", Tone: frostui.Success}, i18n.T(i18n.MsgConnectionAvailable), i18n.T(i18n.MsgConnectionDesc))
+			frostui.Hero(frostui.HeroIcon{Name: "network-transmit-receive", Tone: frostui.Success}, i18n.T(i18n.MsgConnectionAvailable), i18n.T(i18n.MsgConnectionDesc))
 		case firstrun.ConnOffline:
 			offline = true
-			frostui.Hero(c, frostui.HeroIcon{Name: "network-offline", Tone: frostui.Warning}, i18n.T(i18n.MsgNoInternet), i18n.T(i18n.MsgOfflineDesc))
+			frostui.Hero(frostui.HeroIcon{Name: "network-offline", Tone: frostui.Warning}, i18n.T(i18n.MsgNoInternet), i18n.T(i18n.MsgOfflineDesc))
 		}
 		if !offline {
 			return
 		}
-		ui.Row(c).Gap(frostui.SpaceS).Justify(ui.Center).Children(func() {
-			frostui.LabeledButton(c, "view-refresh", i18n.T(i18n.MsgCheckAgain), false).OnClick(w.startConnectivityCheck)
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.Center)).Children(func() {
+			frostui.LabeledButton("view-refresh", i18n.T(i18n.MsgCheckAgain), false).OnClick(w.startConnectivityCheck)
 			if w.settings {
-				frostui.LabeledButton(c, "network-wireless", i18n.T(i18n.MsgOpenSettings), false).
+				frostui.LabeledButton("network-wireless", i18n.T(i18n.MsgOpenSettings), false).
 					OnClick(func() { w.launchSettings(firstrun.PanelWifi) })
 			}
 		})
@@ -148,7 +181,8 @@ func (w *FirstRun) connectivityStep(c *ui.Context) {
 
 // styleStep offers Light and Dark as two preview tiles. A choice applies
 // at once, as in first-setup.
-func (w *FirstRun) styleStep(c *ui.Context) {
+func (w *FirstRun) styleStep() {
+	c := ui.Current()
 	shown := w.chosen
 	if shown == "" {
 		// Before the first choice the step shows the desktop's scheme, as
@@ -158,17 +192,17 @@ func (w *FirstRun) styleStep(c *ui.Context) {
 			shown = firstrun.SchemeDark
 		}
 	}
-	ui.Row(c).Gap(frostui.SpaceL).Justify(ui.Center).Role(ui.RoleRadioGroup).Label(i18n.T(i18n.MsgColorScheme)).Children(func() {
-		for _, s := range []struct {
+	ui.Row().Style(s.Gap(frostui.SpaceL), s.Justify(s.Center)).Role(ui.RoleRadioGroup).Label(i18n.T(i18n.MsgColorScheme)).Children(func() {
+		for _, t := range []struct {
 			scheme         firstrun.ColorScheme
 			label, tooltip string
 		}{
 			{firstrun.SchemeLight, i18n.T(i18n.MsgLight), i18n.T(i18n.MsgLightMode)},
 			{firstrun.SchemeDark, i18n.T(i18n.MsgDark), i18n.T(i18n.MsgDarkMode)},
 		} {
-			selected := s.scheme == shown
-			scheme := s.scheme
-			schemeTile(c.Key(string(scheme)), scheme == firstrun.SchemeDark, s.label, s.tooltip, selected).OnClick(func() {
+			selected := t.scheme == shown
+			scheme := t.scheme
+			schemeTile(scheme == firstrun.SchemeDark, t.label, t.tooltip, selected).Key(string(scheme)).OnClick(func() {
 				// Choosing the scheme that shows already changes nothing, as
 				// a toggle that is already active.
 				if !selected {
@@ -182,26 +216,25 @@ func (w *FirstRun) styleStep(c *ui.Context) {
 // schemeTile is a radio tile with a small drawing of a window in the light
 // or dark theme, and its label under it. The chosen tile is the selected
 // row of the brand: the selected fill inside an accent hairline.
-func schemeTile(c *ui.Context, dark bool, label, tooltip string, selected bool) ui.Element {
-	t := c.Theme()
+func schemeTile(dark bool, label, tooltip string, selected bool) ui.Element {
+	c := ui.Current()
 	preview := schemePreview(c, dark)
-	border, face := t.Border, ui.Transparent
+	border, face := s.Palette.Border, s.Color{}
+	icon, color := "radio", s.Palette.TextMuted
 	if selected {
-		border, face = t.Accent, frostui.ColorsOf(t).SelectedFill
+		border, face = s.Palette.Accent, frostui.ColorsOf(c.Theme()).SelectedFill
+		icon, color = "object-select", s.Palette.Accent
 	}
-	tile := ui.ButtonBase(c).Role(ui.RoleRadio).Checked(selected).Label(label).Tooltip(tooltip).Cursor(ui.CursorPointer)
+	tile := ui.ButtonBase().Role(ui.RoleRadio).Checked(selected).Label(label).Tooltip(tooltip).Style(s.Cursor(s.CursorPointer))
 	tile.Children(func() {
-		ui.Column(c).Gap(10).Padding(10).Radius(frostui.RadiusCard).Background(face).Border(1, border).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(196, 118).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Column().Style(s.Gap(10), s.Padding(10), s.Radius(frostui.RadiusCard), s.Background(face), s.BorderWidth(1), s.BorderColor(border),
+			s.Align(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(196), s.Height(118)).Draw(func(p *ui.Painter, r ui.Rect) {
 				drawWindowSketch(p, r, preview)
 			})
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				icon, color := "radio", t.TextMuted
-				if selected {
-					icon, color = "object-select", t.Accent
-				}
-				frostui.Icon(c, icon).TextColor(color)
-				frostui.Strong(c, label).SingleLine()
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				frostui.Icon(icon).Style(s.TextColor(color))
+				frostui.Strong(label).Style(s.SingleLine(true))
 			})
 		})
 	})
@@ -213,14 +246,15 @@ func schemeTile(c *ui.Context, dark bool, label, tooltip string, selected bool) 
 // its accent, as frostui.Adapt sets the window's own theme.
 func schemePreview(c *ui.Context, dark bool) *ui.Theme {
 	p := c.Preferences()
-	p.Accent = ui.Color{}
+	p.Accent = s.Color{}
 	return frostui.FrostyardTheme(dark).WithPreferences(p)
 }
 
 // drawWindowSketch paints a tiny window in theme pt, as the brand draws
 // one: the chrome's title bar and side bar, and a square card on the panel
-// gradient over a hairline, with two lines of text and a primary button on
-// the brand gradient.
+// face over a hairline, with two lines of text and a primary button in the
+// accent. The kit dropped the card and button gradients with MyGo 1.0
+// (frostui ADR-0022), so the sketch draws what the window now shows.
 func drawWindowSketch(p *ui.Painter, r ui.Rect, pt *ui.Theme) {
 	const bar = 18
 	k := frostui.ColorsOf(pt)
@@ -237,144 +271,155 @@ func drawWindowSketch(p *ui.Painter, r ui.Rect, pt *ui.Theme) {
 	}
 	card := ui.Rect{X: side.X + side.W + 10, Y: r.Y + bar + 10, W: r.W - side.W - 20, H: r.H - bar - 20}
 	p.Fill(card, k.Panel, frostui.RadiusCard)
-	p.FillGradient(card, ui.LinearGradient{From: k.PanelFrom, To: k.PanelTo, Angle: 160, End: 0.62}, frostui.RadiusCard)
-	p.Stroke(card, pt.Border, frostui.RadiusCard, 1)
+	p.Border(card, pt.Border, 1, frostui.RadiusCard)
 	p.Fill(ui.Rect{X: card.X + 8, Y: card.Y + 10, W: card.W * 0.62, H: 6}, pt.Text.Alpha(0.75), frostui.RadiusChip)
 	p.Fill(ui.Rect{X: card.X + 8, Y: card.Y + 22, W: card.W * 0.42, H: 5}, pt.TextMuted.Alpha(0.6), frostui.RadiusChip)
-	button := ui.Rect{X: card.X + 8, Y: card.Y + card.H - 18, W: 40, H: 10}
-	p.FillGradient(button, ui.LinearGradient{From: k.GradientFrom, To: k.GradientTo, Angle: 135}, frostui.RadiusChip)
-	p.Stroke(r, pt.Border, radius, 1)
+	p.Fill(ui.Rect{X: card.X + 8, Y: card.Y + card.H - 18, W: 40, H: 10}, pt.Accent, frostui.RadiusChip)
+	p.Border(r, pt.Border, 1, radius)
 }
 
 // appsStep lists the configured applications: one section per category
 // with a switch that turns the whole category on or off, and one row with
 // a switch per application while its category is on. It shows no icons and
 // fetches nothing from the network.
-func (w *FirstRun) appsStep(c *ui.Context) {
+func (w *FirstRun) appsStep() {
 	if w.apps == nil {
 		return
 	}
-	t := c.Theme()
-	frostui.Muted(c, i18n.T(i18n.MsgSelectApps)).TextAlign(ui.Center)
-	ui.Scroll(c).Grow(1).Basis(0).Children(func() {
-		ui.Column(c).Gap(frostui.SpaceM).AlignItems(ui.Stretch).Padding(0, 4, 0, 0).Children(func() {
+	frostui.Muted(i18n.T(i18n.MsgSelectApps)).Style(s.TextAlign(s.Center))
+	ui.ScrollView().Style(s.Grow(1), s.Basis(0)).Children(func() {
+		ui.Column().Style(s.Gap(frostui.SpaceM), s.Align(s.Stretch), s.Padding(0, 4, 0, 0)).Children(func() {
 			for _, category := range w.apps.Categories {
 				key := category.Key
 				title := i18n.T(category.Title)
-				categoryOn := w.selection.CategoryOn(key)
-				ui.Column(c.Key("category:"+key)).Radius(frostui.RadiusCard).Background(t.Background).Border(1, t.Border).
-					AlignItems(ui.Stretch).Children(func() {
-					ui.Row(c).Gap(frostui.SpaceM).Padding(12, 14).AlignItems(ui.Center).Children(func() {
-						ui.Column(c).Grow(1).Gap(2).Children(func() {
-							frostui.Strong(c, title)
+				on := ui.NewSignal(w.selection.CategoryOn(key))
+				ui.Column().Key("category:"+key).Style(s.Radius(frostui.RadiusCard), s.Background(s.Palette.Background),
+					s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Stretch)).Children(func() {
+					ui.Row().Style(s.Gap(frostui.SpaceM), s.Padding(12, 14), s.Align(s.Center)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+							frostui.Strong(title)
 							if category.Subtitle != "" {
-								frostui.Muted(c, i18n.T(category.Subtitle))
+								frostui.Muted(i18n.T(category.Subtitle))
 							}
 						})
-						on := categoryOn
-						if ui.Switch(c, &on).Label(title).Changed() {
-							w.selection.SetCategory(key, on)
-						}
-					})
-					if !categoryOn {
-						return
-					}
-					for _, app := range category.Apps {
-						id := app.ID
-						ui.Column(c.Key("app:" + id)).AlignItems(ui.Stretch).Children(func() {
-							frostui.RowDivider(c)
-							ui.Row(c).Gap(frostui.SpaceM).Padding(10, 14, 10, 28).AlignItems(ui.Center).Children(func() {
-								ui.Column(c).Grow(1).Gap(1).Children(func() {
-									frostui.Body(c, app.Name).SingleLine()
-									frostui.Caption(c, id).Font("monospace").SingleLine()
-								})
-								on := w.selection.AppOn(id)
-								if ui.Switch(c, &on).Label(app.Name).Changed() {
-									w.selection.SetApp(id, on)
-								}
-							})
+						// The switch's signal shows the category's apps; the
+						// rows are made anew from the selection as it turns on.
+						ui.Switch(on, "").Label(title).OnChange(func() {
+							w.selection.SetCategory(key, on.Peek())
 						})
-					}
+					})
+					ui.Show(on, func() {
+						w.appRows(category)
+					})
 				})
 			}
 		})
 	})
 }
 
+// appRows draws one row with a switch per application of category.
+func (w *FirstRun) appRows(category firstrun.Category) {
+	for _, app := range category.Apps {
+		id := app.ID
+		ui.Column().Key("app:" + id).Style(s.Align(s.Stretch)).Children(func() {
+			frostui.RowDivider()
+			ui.Row().Style(s.Gap(frostui.SpaceM), s.Padding(10, 14, 10, 28), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {
+					frostui.Body(app.Name).Style(s.SingleLine(true))
+					frostui.Caption(id).Style(s.Font("monospace"), s.SingleLine(true))
+				})
+				on := ui.NewSignal(w.selection.AppOn(id))
+				ui.Switch(on, "").Label(app.Name).OnChange(func() {
+					w.selection.SetApp(id, on.Peek())
+				})
+			})
+		})
+	}
+}
+
 // progressStep lists the planned actions, each with its state: waiting,
 // a spinner while it runs, then a check or a warning.
-func (w *FirstRun) progressStep(c *ui.Context) {
+func (w *FirstRun) progressStep() {
 	if len(w.actions) == 0 {
 		return
 	}
-	t := c.Theme()
-	ended := 0
-	for _, s := range w.states {
-		if s == firstrun.ActionSucceeded || s == firstrun.ActionFailed {
-			ended++
-		}
-	}
-	ui.Progress(c, float64(ended)/float64(len(w.actions))).Label(i18n.T(i18n.MsgProgress))
-	ui.Scroll(c).Grow(1).Basis(0).Children(func() {
-		ui.Column(c).Radius(frostui.RadiusCard).Background(t.Background).Border(1, t.Border).AlignItems(ui.Stretch).
-			Role(ui.RoleList).Label(i18n.T(i18n.MsgProgress)).Children(func() {
-			for i, action := range w.actions {
-				state := w.states[i]
-				title := action.Title()
-				ui.Column(c.Key(i)).AlignItems(ui.Stretch).Children(func() {
-					if i > 0 {
-						frostui.RowDivider(c)
-					}
-					row := ui.Row(c).Gap(frostui.SpaceM).Padding(11, 14).AlignItems(ui.Center).Role(ui.RoleListItem).Label(title)
-					if state == firstrun.ActionPending {
-						row.Opacity(0.6)
-					}
-					row.Children(func() {
-						ui.Box(c).Size(18, 18).Center().Children(func() {
-							switch state {
-							case firstrun.ActionRunning:
-								ui.Spinner(c).Size(16, 16).Label(title)
-							case firstrun.ActionSucceeded:
-								frostui.Icon(c, "object-select").TextColor(t.Success)
-							case firstrun.ActionFailed:
-								frostui.Icon(c, "dialog-warning").TextColor(t.Warning)
-							default:
-								frostui.Icon(c, "content-loading").TextColor(t.TextMuted)
-							}
-						})
-						frostui.Body(c, title).Grow(1).SingleLine()
-					})
-				})
+	w.follow(func() {
+		ended := 0
+		for _, st := range w.states {
+			if st == firstrun.ActionSucceeded || st == firstrun.ActionFailed {
+				ended++
 			}
-		})
+		}
+		ui.ProgressBar(float64(ended) / float64(len(w.actions))).Label(i18n.T(i18n.MsgProgress))
+	})
+	// The list is made anew inside the scroll view, which keeps its
+	// place.
+	ui.ScrollView().Style(s.Grow(1), s.Basis(0)).Children(func() {
+		w.follow(w.progressList)
+	})
+}
+
+// progressList is the planned actions with their states.
+func (w *FirstRun) progressList() {
+	ui.Column().Style(s.Radius(frostui.RadiusCard), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Align(s.Stretch)).Role(ui.RoleList).Label(i18n.T(i18n.MsgProgress)).Children(func() {
+		for i, action := range w.actions {
+			state := w.states[i]
+			title := action.Title()
+			ui.Column().Key(i).Style(s.Align(s.Stretch)).Children(func() {
+				if i > 0 {
+					frostui.RowDivider()
+				}
+				opacity := float32(1)
+				if state == firstrun.ActionPending {
+					opacity = 0.6
+				}
+				ui.Row().Style(s.Gap(frostui.SpaceM), s.Padding(11, 14), s.Align(s.Center), s.Opacity(opacity)).
+					Role(ui.RoleListItem).Label(title).Children(func() {
+					ui.Box().Style(s.Width(18), s.Height(18), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						switch state {
+						case firstrun.ActionRunning:
+							ui.Spinner().Style(s.Width(16), s.Height(16)).Label(title)
+						case firstrun.ActionSucceeded:
+							frostui.Icon("object-select").Style(s.TextColor(s.Palette.Success))
+						case firstrun.ActionFailed:
+							frostui.Icon("dialog-warning").Style(s.TextColor(s.Palette.Warning))
+						default:
+							frostui.Icon("content-loading").Style(s.TextColor(s.Palette.TextMuted))
+						}
+					})
+					frostui.Body(title).Style(s.Grow(1), s.SingleLine(true))
+				})
+			})
+		}
 	})
 }
 
 // doneStep says the first run finished, with Exit and, when an action or
 // the completion failed, the warning icon and the error log.
-func (w *FirstRun) doneStep(c *ui.Context) {
+func (w *FirstRun) doneStep() {
 	done := w.done
 	icon := frostui.HeroIcon{Name: "object-select", Tone: frostui.Success}
 	if done.Warning {
 		icon = frostui.HeroIcon{Name: "dialog-warning", Tone: frostui.Warning}
 	}
-	ui.Column(c).Grow(1).Gap(24).Justify(ui.Center).AlignItems(ui.Stretch).Children(func() {
-		frostui.Hero(c, icon, i18n.T(i18n.MsgFinished), i18n.T(done.Description))
-		ui.Row(c).Justify(ui.Center).Children(func() {
-			frostui.PrimaryButton(c, i18n.T(i18n.MsgExit)).MinWidth(200).AutoFocus().OnClick(w.exit)
+	ui.Column().Style(s.Grow(1), s.Gap(24), s.Justify(s.Center), s.Align(s.Stretch)).Children(func() {
+		frostui.Hero(icon, i18n.T(i18n.MsgFinished), i18n.T(done.Description))
+		ui.Row().Style(s.Justify(s.Center)).Children(func() {
+			frostui.PrimaryButton(i18n.T(i18n.MsgExit)).Style(s.MinWidth(200)).AutoFocus().OnClick(w.exit)
 		})
 		if len(done.Entries) == 0 {
 			return
 		}
-		t := c.Theme()
-		ui.Column(c).Padding(10, 14).Radius(frostui.RadiusCard).Background(t.Background).Border(1, t.Border).AlignItems(ui.Stretch).Children(func() {
-			ui.Collapsible(c, i18n.T(i18n.MsgErrorLog), &w.errorLogOpen, func() {
-				ui.Scroll(c).MaxHeight(180).Children(func() {
-					ui.Column(c).Gap(frostui.SpaceS).Padding(frostui.SpaceS, 0, 0, 0).AlignItems(ui.Stretch).Children(func() {
+		ui.Column().Style(s.Padding(10, 14), s.Radius(frostui.RadiusCard), s.Background(s.Palette.Background), s.BorderWidth(1),
+			s.BorderColor(s.Palette.Border), s.Align(s.Stretch)).Children(func() {
+			ui.Collapsible(i18n.T(i18n.MsgErrorLog), w.errorLogOpen, func() {
+				ui.ScrollView().Style(s.MaxHeight(180)).Children(func() {
+					ui.Column().Style(s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceS, 0, 0, 0), s.Align(s.Stretch)).Children(func() {
 						for i, entry := range done.Entries {
-							ui.Column(c.Key(i)).Gap(2).Children(func() {
-								frostui.Strong(c, entry.Title).Selectable()
-								frostui.Mono(c, entry.Message).Selectable()
+							ui.Column().Key(i).Style(s.Gap(2)).Children(func() {
+								frostui.Strong(entry.Title).Selectable()
+								frostui.Mono(entry.Message).Selectable()
 							})
 						}
 					})
