@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "internal/views/overview.go",
+  "correction": "Belief: the ported Overview could read the theme and the desktop's text size once, as the page was made. Reality: the hero, the deployment chain and the chart's labels then kept a stale text size until the next Env.Changed; their styles now take functions, or MyGo's palette colors, so they follow the text size and theme at once.",
+  "evidence": "frostyard/chairlift#378, cross-review of head e3abc4f; fixed in 35b1096 (TestOverviewFollowsTheTextSize)",
+  "promoted_to": "internal/views/overview_test.go"
+}
