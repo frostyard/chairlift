@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "docs/design/overview.md (Debian publication)",
+  "correction": "Belief: as snapshot.yml publishes only after a successful Tests run that a push started, a pull request whose head branch is named main cannot start it. Reality: the workflow_run trigger's branches filter matches the head branch, so the Tests run of such a pull request still starts snapshot.yml; only its publishing job, guarded by workflow_run.event == 'push', is skipped. The design doc now says what a pull request can start and which job publishes.",
+  "evidence": "frostyard/chairlift#376, cross-review of the docs/design/overview.md text from 83cc091; fixed in 0acbd5f (cites TestSnapshotPublishesOnlyAfterAPushToMain)",
+  "promoted_to": "docs/design/overview.md"
+}
