@@ -69,3 +69,58 @@ func TestConsolePausesWithOneLine(t *testing.T) {
 		t.Error("resumed, the newest line does not show")
 	}
 }
+
+// TestConsoleControlsFitTheSmallestWindow pins the console's toolbar in
+// ChairLift's main window at its smallest supported width, 1040 DIPs, with
+// the sidebar beside the console, at the usual and a larger text size:
+// every console control shows whole inside the window, and Pause and
+// Close take a click. With one row for the title, filters and buttons,
+// Pause started off the window's right edge, with nothing showing.
+func TestConsoleControlsFitTheSmallestWindow(t *testing.T) {
+	const width, height = 1040, 640
+	controls := append(slices.Clone(frostui.LevelNames[:]), "Filter lines", "Pause following",
+		"Show the newest line", "Copy the lines shown", "Clear the console", "Close the console")
+	for _, scale := range []float32{1, 1.5} {
+		t.Run(fmt.Sprintf("text %gx", scale), func(t *testing.T) {
+			m, post := newTestMainPost(t)
+			tt := ui.NewTesterWith(func() {
+				post.bind(ui.Current())
+				m.View()
+			}, width, height, ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale}})
+			tt.Frame()
+			m.Env.Console.Add(frostui.LevelInfo, "", "console line")
+			m.Shell.Console.SetOpen(true)
+			tt.Frame()
+			tt.Frame()
+			for _, name := range controls {
+				a, ok := tt.AccessNamed(name)
+				switch {
+				case !ok:
+					t.Errorf("%q is not there", name)
+				case a.Bounds.W < 12 || a.Bounds.H < 12:
+					t.Errorf("%q does not show: bounds %+v", name, a.Bounds)
+				case a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > width+0.5 ||
+					a.Bounds.Y < 0 || a.Bounds.Y+a.Bounds.H > height+0.5:
+					t.Errorf("%q is cut by the %dx%d window: bounds %+v", name, width, height, a.Bounds)
+				}
+			}
+			if t.Failed() {
+				return
+			}
+			if err := tt.Click("Pause following"); err != nil {
+				t.Fatalf("Pause takes no click: %v", err)
+			}
+			tt.Frame()
+			if a, _ := tt.AccessByRole(ui.RoleToggleButton, "Pause following"); !a.Checked {
+				t.Error("a click on Pause did not pause")
+			}
+			if err := tt.Click("Close the console"); err != nil {
+				t.Fatalf("Close takes no click: %v", err)
+			}
+			tt.Frame()
+			if m.Shell.Console.IsOpen() {
+				t.Error("a click on Close left the console open")
+			}
+		})
+	}
+}
