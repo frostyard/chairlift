@@ -7,7 +7,7 @@ require (
 	github.com/frostyard/frostui v0.10.1
 	github.com/frostyard/frostui/suite v0.12.0
 	github.com/frostyard/std v0.5.1
-	github.com/frostyard/updex/v2 v2.4.1
+	github.com/frostyard/updex/v2 v2.4.2
 	github.com/wailsapp/wails/v3 v3.0.0
 	golang.org/x/text v0.44.0
 	gopkg.in/yaml.v3 v3.0.1
@@ -24,7 +24,7 @@ require (
 	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/hashicorp/go-version v1.9.0 // indirect
-	github.com/klauspost/compress v1.20.4 // indirect
+	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/kr/pretty v0.3.1 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
