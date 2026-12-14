@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "internal/window console (FrostUI pin)",
+  "correction": "Belief: with the console's Pause back, every console control was usable in the main window. Reality: at the 1040 wide minimum window Pause sat at x=1087 with zero visible bounds, and at 1280 Close was off screen too, as the console header was one row; the FrostUI re-pin to 7aa5af1 makes the header two rows so every control shows and takes clicks.",
+  "evidence": "frostyard/chairlift#385, cross-review of head ec28254; fixed in 2f4805e (TestConsoleControlsFitTheSmallestWindow, at 1040x640 and text scales 1 and 1.5; it fails on the ec28254 pin)",
+  "promoted_to": "internal/window/console_test.go"
+}

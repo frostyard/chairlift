@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "AGENTS.md (navigation invariant)",
+  "correction": "Belief: AGENTS.md could keep saying that Main.View calls Palette.RunPending first, before it takes the toasts or captures the page. Reality: on MyGo 1.0 Main.View no longer calls it; the palette posts a chosen command to run once it closes, and the command navigates with no post of its own.",
+  "evidence": "frostyard/chairlift#383, cross-review of head a1173d1; fixed in aac8dd5",
+  "promoted_to": "AGENTS.md"
+}
