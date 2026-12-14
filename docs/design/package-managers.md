@@ -1704,8 +1704,8 @@ The window's own release build and runtime libraries are pinned the same way:
   **`TestNoMyGoUpdater`** keeps MyGo's self-updater out of ChairLift, which
   updates through the APT repository only.
 - **`TestGoreleaserDebDeclaresUIDependencies`** pins the GUI package's deb
-  dependencies (`libgtk-3-0t64 | libgtk-3-0`, `libpangocairo-1.0-0`,
-  `libepoxy0`, which MyGo loads at run time with purego) and keeps them off
+  dependencies (`libgtk-4-1 (>= 4.14)` and `libpangocairo-1.0-0`, which MyGo
+  loads at run time with purego) and keeps them off
   every other format and off the system-integration package.
 - **`TestGoreleaserPackagesDependOnPkexec`** checks the pkexec dependency for
   every nFPM package and format: `pkexec` for deb, `/usr/bin/pkexec` for rpm,

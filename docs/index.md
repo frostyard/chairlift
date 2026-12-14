@@ -1,6 +1,6 @@
 # ChairLift
 
-ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management app written in Go on [MyGo](https://mygo.egoist.dev), which draws its own widgets on GTK 3 and OpenGL loaded at run time — no CGO. One window manages the system image (bootc or native A/B), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups.
+ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management app written in Go on [MyGo](https://mygo.egoist.dev), which draws its own widgets on GTK 4 loaded at run time — no CGO. One window manages the system image (bootc or native A/B), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups.
 
 The UI is YAML-configuration-driven, making it portable to other Linux distributions by toggling feature groups on or off ([CONFIG.md](https://github.com/frostyard/chairlift/blob/main/CONFIG.md), [reference](reference.md)).
 
@@ -86,9 +86,9 @@ configuration enables, not on runtime tool availability.
 | Updex | System feature toggles and updates |
 | System monitor | Overview opens the first installed configured monitor: GNOME System Monitor or KDE System Monitor by default |
 
-The window itself needs GTK 3, libepoxy with an OpenGL driver (Mesa), and
-Pango at run time. MyGo loads them when the window opens and draws on the
-CPU when OpenGL cannot run on a GPU.
+The window itself needs GTK 4 (4.14 or later) and Pango at run time. MyGo
+loads them when the window opens. It draws with Vulkan on a GPU; without
+one, GTK draws with its Cairo renderer on the CPU.
 
 ## Installation
 

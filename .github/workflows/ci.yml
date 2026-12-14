@@ -123,11 +123,11 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # MyGo 1.0 loads GTK 4 (4.14 or later) at run time and draws
-      # ChairLift's window under Xvfb, with Mesa's software drivers; Vulkan
-      # is optional and WebKitGTK only serves web pages, which ChairLift
-      # does not show. Pango lays text out. x11-utils gives xwininfo, which
-      # reads the windows' WM_CLASS.
+      # MyGo 1.0 loads GTK 4 (4.14 or later) at run time. The runner has no
+      # GPU, so GTK draws ChairLift's window under Xvfb with its Cairo
+      # renderer on the CPU. Vulkan is optional, and WebKitGTK only serves
+      # web pages, which ChairLift does not show. Pango lays text out.
+      # x11-utils gives xwininfo, which reads the windows' WM_CLASS.
       - name: Install headless GTK runtime
         run: |
           sudo apt-get update

@@ -46,9 +46,10 @@ dependency. See [the port plan](../plans/0001-wails-port.md#phase-2--prove-the-l
   stdout and stderr, and fails with GIO's reason when the entry is missing
   or cannot be launched. The lookup and the launch are synchronous, so the
   views call it on a goroutine (`Env.launchApp`) and post the result back.
-- **The waker.** MyGo's `Window.Update` rebuilds the view on every call, so
-  ChairLift wakes the window from a burst of console lines through
-  `frostui.Waker`.
+- **Waking the window.** MyGo 1.0's `Window.Update` rebuilds nothing, so
+  ChairLift uses no waker: the console wakes the window itself through its
+  post, with at most one post pending, and the page area follows
+  `Env.Version()` ([overview.md](./overview.md#the-application-and-the-window-internalapp-internalwindow)).
 - **What stays here.** `internal/cmdlog` (the backends' command tracer),
   `internal/sysinfo` (host facts), `internal/activity` (ChairLift's own
   record), everything under `internal/views`, and the first run's frame and
@@ -58,8 +59,9 @@ dependency. See [the port plan](../plans/0001-wails-port.md#phase-2--prove-the-l
 
 ChairLift draws in the kit's two themes, Frostyard and Frostyard light
 (frostui's ADR-0011, from frostui v0.5.0). `Shell.View`, which `Main.View`
-calls, and the first run's `FirstRun.View` call `frostui.Adapt` first in
-every frame: it picks the theme that matches the desktop's light or dark
+calls, and the first run's `FirstRun.View` call `frostui.Adapt` once, when
+the view first runs, and it sets the themes again whenever the desktop's
+preferences change: it picks the theme that matches the desktop's light or dark
 setting and applies the desktop's high contrast and text size, but not its
 accent. ChairLift sets no theme of its own. The first run's Style step
 changes MyGo's theme source (`forceAppearance`), and `Adapt` turns that
