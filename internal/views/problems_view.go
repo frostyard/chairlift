@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package views
 
 import (
@@ -7,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/problems"
@@ -66,62 +65,62 @@ func (v *problemsView) Commands() []frostui.Command {
 	return cmds
 }
 
-// View draws the page.
-func (v *problemsView) View(c *ui.Context) {
+// View makes the page.
+func (v *problemsView) View() {
 	p := v.p
 	now := p.env.Now()
 	shown := len(p.system) + len(p.apps)
 	subtitle := pageview.ProblemsSubtitle(shown, p.loaded, p.dataOn(), p.reportingOn, p.consentCopy())
-	frostui.PageHeader(c, "Problems", subtitle, func() {
-		if p.dataOn() && frostui.IconButton(c, "view-refresh", "Reload problems").Disabled(p.loading || !p.started).Clicked() {
-			p.Reload()
+	frostui.PageHeader("Problems", subtitle, func() {
+		if p.dataOn() {
+			frostui.IconButton("view-refresh", "Reload problems").Disabled(p.loading || !p.started).OnClick(p.then(p.Reload))
 		}
 	})
-	ui.Row(c).Gap(frostui.SpaceL).AlignItems(ui.Start).Wrap().Children(func() {
+	ui.Row().Style(s.Gap(frostui.SpaceL), s.Align(s.Start), s.Wrap(true)).Children(func() {
 		if p.dataOn() {
-			ui.Column(c).Key("problem-lists").Grow(1).Basis(0).MinWidth(420).Gap(10).AlignItems(ui.Stretch).Children(func() {
+			ui.Column().Key("problem-lists").Style(s.Grow(1), s.Basis(0), s.MinWidth(420), s.Gap(10), s.Align(s.Stretch)).Children(func() {
 				if p.systemOn {
 					status := p.systemStatus(now)
 					notes := pageview.ProblemsSystemNotes(p.outcome, p.generated, len(p.system), p.systemHidden, now, p.loc)
-					p.section(c, "system", "computer", pageview.ProblemsSystemSection, pageview.ProblemsSystemSectionNote, notes, status, p.system, now)
+					p.section("system", "computer", pageview.ProblemsSystemSection, pageview.ProblemsSystemSectionNote, notes, status, p.system, now)
 				}
 				if p.appsOn {
 					status := p.appsStatus()
 					notes := pageview.ProblemsAppsNotes(p.appsHidden)
-					p.section(c, "apps", "avatar-default", pageview.ProblemsAppsSection, pageview.ProblemsAppsSectionNote, notes, status, p.apps, now)
+					p.section("apps", "avatar-default", pageview.ProblemsAppsSection, pageview.ProblemsAppsSectionNote, notes, status, p.apps, now)
 				}
 			})
 		}
 		if p.reportingOn {
-			col := ui.Column(c).Key("reports").Gap(frostui.SpaceL).AlignItems(ui.Stretch)
-			if p.dataOn() {
-				col.Width(reportsColumnWidth)
-			} else {
-				col.Grow(1).MaxWidth(560)
+			width := s.Width(reportsColumnWidth)
+			if !p.dataOn() {
+				width = s.MaxWidth(560)
 			}
-			col.Children(func() { p.reportsCard(c, now) })
+			ui.Column().Key("reports").Style(s.Gap(frostui.SpaceL), s.Align(s.Stretch), width, s.When(!p.dataOn(), s.Grow(1))).Children(func() {
+				p.reportsCard(now)
+			})
 		}
 	})
-	p.dialogView(c)
+	p.dialogView()
 }
 
-// section draws one problem list: its header with the status notes, then
+// section makes one problem list: its header with the status notes, then
 // "Loading…", the status row that stands for no items, or the cards.
-func (p *Problems) section(c *ui.Context, key, icon, title, note string, notes []string, status pageview.ProblemsStatus, items []problems.Item, now time.Time) {
-	ui.Column(c).Key(key).Gap(10).AlignItems(ui.Stretch).Padding(0, 0, 6, 0).Children(func() {
-		frostui.SectionHeader(c, frostui.SectionHead{Icon: icon, Title: title, Note: note, Aside: strings.Join(notes, " · "), Quiet: true})
+func (p *Problems) section(key, icon, title, note string, notes []string, status pageview.ProblemsStatus, items []problems.Item, now time.Time) {
+	ui.Column().Key(key).Style(s.Gap(10), s.Align(s.Stretch), s.Padding(0, 0, 6, 0)).Children(func() {
+		frostui.SectionHeader(frostui.SectionHead{Icon: icon, Title: title, Note: note, Aside: strings.Join(notes, " · "), Quiet: true})
 		switch {
 		case !p.loaded:
-			frostui.Loading(c, pageview.ProblemsLoading)
+			frostui.Loading(pageview.ProblemsLoading)
 		case status.Empty != nil:
-			p.emptyCard(c, *status.Empty, len(items) == 0 && p.outcome != problems.SourceUnreadable && p.outcome != problems.SourceMalformed)
+			p.emptyCard(*status.Empty, len(items) == 0 && p.outcome != problems.SourceUnreadable && p.outcome != problems.SourceMalformed)
 		default:
 			ids := map[string]int{}
 			for _, it := range items {
 				// A broken file may repeat an id: the key stays unique.
 				n := ids[it.ID]
 				ids[it.ID] = n + 1
-				p.problemCard(c, problemKey{it.ID, n}, it, now)
+				p.problemCard(problemKey{it.ID, n}, it, now)
 			}
 		}
 	})
@@ -135,7 +134,7 @@ type problemKey struct {
 
 // emptyCard stands for a list with no item: "No problems found", "System
 // checks are not available on this system", or "could not be read".
-func (p *Problems) emptyCard(c *ui.Context, row pageview.Row, fine bool) {
+func (p *Problems) emptyCard(row pageview.Row, fine bool) {
 	icon := "dialog-information"
 	if row.Title == pageview.ProblemsNoneFound {
 		icon = "object-select"
@@ -143,8 +142,8 @@ func (p *Problems) emptyCard(c *ui.Context, row pageview.Row, fine bool) {
 	if !fine {
 		icon = "dialog-warning"
 	}
-	frostui.Card(c).Padding(4).Children(func() {
-		frostui.Empty(c, icon, row.Title, row.Subtitle)
+	frostui.Card().Style(s.Padding(4)).Children(func() {
+		frostui.Empty(icon, row.Title, row.Subtitle)
 	})
 }
 
@@ -185,169 +184,176 @@ func severityTone(s pageview.Severity) frostui.Tone {
 	return frostui.Accent
 }
 
-// problemCard draws one problem as a card that a click expands: its icon,
+// problemCard makes one problem as a card that a click expands: its icon,
 // title and "subject · last seen" line, how often it happened, and when
 // open, what it means, the recorded values, the local details and its
-// actions.
-func (p *Problems) problemCard(c *ui.Context, key problemKey, it problems.Item, now time.Time) {
+// actions. p.open keeps which cards are open across rebuilds.
+func (p *Problems) problemCard(key problemKey, it problems.Item, now time.Time) {
 	text := pageview.ProblemCardText(it, now, p.loc)
-	open := p.open[it.ID]
-	toggled := frostui.DisclosureCard(c.Key(key), &open, frostui.Disclosure{
+	id := it.ID
+	open := ui.NewSignal(p.open[id])
+	frostui.DisclosureCard(open, frostui.Disclosure{
 		Icon: problemIcon(it), Title: text.Title, Subtitle: text.Subtitle,
-		Trailing: func() { frostui.Pill(c, text.Count, severityTone(text.Severity)) },
-		Body:     func() { p.problemBody(c, it, text) },
-	})
-	if toggled {
-		if open {
-			p.open[it.ID] = true
-		} else {
-			delete(p.open, it.ID)
-		}
-	}
+		Trailing: func() { frostui.Pill(text.Count, severityTone(text.Severity)) },
+		Body:     func() { p.problemBody(it, text) },
+		OnToggle: func(o bool) {
+			if o {
+				p.open[id] = true
+			} else {
+				delete(p.open, id)
+			}
+		},
+	}).Key(key)
 }
 
 // problemBody is an open card's content: pageview.ProblemDetails (the
 // hint, the recorded values, what this computer adds), when it was first
 // seen, and Copy details, Report… and Dismiss.
-func (p *Problems) problemBody(c *ui.Context, it problems.Item, text pageview.ProblemCard) {
-	t := c.Theme()
+func (p *Problems) problemBody(it problems.Item, text pageview.ProblemCard) {
+	c := ui.Current()
 	details := pageview.ProblemDetails(it)
 	if len(details) > 0 {
-		frostui.Body(c, details[0].Subtitle).Wrap()
+		frostui.Body(details[0].Subtitle).Style(s.Wrap(true))
 	}
 	if len(details) > 1 {
 		// The details sit on the kit's code face, as the console does,
 		// inside a hairline.
-		ui.Column(c).Padding(10, 12).Radius(frostui.RadiusChip).Background(frostui.ColorsOf(t).Code).Border(1, t.Border).
-			Gap(frostui.SpaceS).AlignItems(ui.Stretch).Children(func() {
+		code := func() s.Color { return frostui.ColorsOf(c.Theme()).Code }
+		ui.Column().Style(s.Padding(10, 12), s.Radius(frostui.RadiusChip), s.Background(code), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Gap(frostui.SpaceS), s.Align(s.Stretch)).Children(func() {
 			for i, row := range details[1:] {
-				ui.Column(c.Key(i)).Gap(3).AlignItems(ui.Stretch).Children(func() {
-					frostui.Caption(c, row.Title)
-					frostui.Mono(c, row.Subtitle).Wrap().Selectable()
+				ui.Column().Key(i).Style(s.Gap(3), s.Align(s.Stretch)).Children(func() {
+					frostui.Caption(row.Title)
+					frostui.Mono(row.Subtitle).Style(s.Wrap(true)).Selectable()
 				})
 			}
 		})
 	}
-	ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Center).Wrap().Children(func() {
-		frostui.Muted(c, text.FirstSeen).Grow(1)
-		if frostui.LabeledButton(c, "edit-copy", "Copy details", false).Clicked() {
+	ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		frostui.Muted(text.FirstSeen).Style(s.Grow(1))
+		frostui.LabeledButton("edit-copy", "Copy details", false).OnClick(p.then(func() {
 			p.copyDetails(c.WriteClipboard, it, text.Title)
-		}
+		}))
 		switch {
 		case p.reported[it.ID]:
-			frostui.LabeledButton(c, "object-select", pageview.ReportedLabel, false).Disabled(true)
+			frostui.LabeledButton("object-select", pageview.ReportedLabel, false).Disabled(true)
 		case p.reportOffered(it):
-			if frostui.LabeledButton(c, "mail-send", pageview.ReportButtonLabel, false).Disabled(p.reportBusy[it.ID]).Clicked() {
+			frostui.LabeledButton("mail-send", pageview.ReportButtonLabel, false).Disabled(p.reportBusy[it.ID]).OnClick(p.then(func() {
 				p.reportItem(it, text.Title)
-			}
+			}))
 		}
-		if frostui.LabeledButton(c, "view-conceal", "Dismiss", false).Disabled(p.dismissing[it.ID]).Clicked() {
+		frostui.LabeledButton("view-conceal", "Dismiss", false).Disabled(p.dismissing[it.ID]).OnClick(p.then(func() {
 			p.dismiss(it, text.Title)
-		}
+		}))
 	})
 }
 
 // reportsCard is the reporting card: the consent switch, the mode, the
 // limits, the send or weekly count action, the privacy link and the sent
 // reports.
-func (p *Problems) reportsCard(c *ui.Context, now time.Time) {
-	t := c.Theme()
+func (p *Problems) reportsCard(now time.Time) {
 	consent := p.consentCopy()
 	state := p.stateCopy()
 	description := pageview.ReportingDescription(consent)
 	if p.reportingEndpointErr != nil {
 		description = pageview.ReportingEndpointInvalid
 	}
-	frostui.Card(c).Gap(14).Children(func() {
-		frostui.CardHeader(c, pageview.ReportingCardTitle, description, nil)
+	frostui.Card().Style(s.Gap(14)).Children(func() {
+		frostui.CardHeader(pageview.ReportingCardTitle, description, nil)
 
-		on := consent.Allows()
-		if frostui.SwitchRow(c.Key("reporting-switch"), pageview.ReportingSwitchTitle, "", &on).Disabled(!p.reportingLoaded).Changed() {
-			p.onReportingSwitched(on)
-		}
+		// The switch and the mode show the saved consent; a change asks
+		// or saves, and the next rebuild shows what was saved.
+		on := ui.NewSignal(consent.Allows())
+		frostui.SwitchRow(pageview.ReportingSwitchTitle, "", on).Key("reporting-switch").Disabled(!p.reportingLoaded).OnChange(p.then(func() {
+			p.onReportingSwitched(on.Peek())
+		}))
 
-		mode := modeIndex(consent.Mode)
-		ui.Column(c).Gap(6).AlignItems(ui.Stretch).Children(func() {
-			frostui.Caption(c, pageview.ReportingModeTitle)
-			if ui.Segmented(c.Key("reporting-mode"), &mode, pageview.ReportingModeAsk, pageview.ReportingModeAuto).
-				Label(pageview.ReportingModeTitle).Disabled(!p.reportingLoaded || !consent.Allows()).Changed() {
-				p.onReportingModeSelected(modeOf(mode))
-			}
+		mode := ui.NewSignal(modeIndex(consent.Mode))
+		ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {
+			frostui.Caption(pageview.ReportingModeTitle)
+			ui.Segmented(mode, pageview.ReportingModeAsk, pageview.ReportingModeAuto).Key("reporting-mode").
+				Label(pageview.ReportingModeTitle).Disabled(!p.reportingLoaded || !consent.Allows()).OnChange(p.then(func() {
+				p.onReportingModeSelected(modeOf(mode.Peek()))
+			}))
 		})
-		frostui.Muted(c, pageview.ReportingLimits()).Wrap()
+		frostui.Muted(pageview.ReportingLimits()).Style(s.Wrap(true))
 
 		if consent.Allows() && consent.Mode == reporting.ModeAuto {
 			blocked := p.sendPendingBlocked()
-			b := frostui.LabeledButton(c, "mail-send", pageview.ReportingSendPending, false).Disabled(blocked != "")
+			b := frostui.LabeledButton("mail-send", pageview.ReportingSendPending, false).Disabled(blocked != "").OnClick(p.then(func() {
+				p.runAutomaticReports(true)
+			}))
 			if blocked != "" {
 				b.Tooltip("Not now: " + blocked)
 			}
-			if b.Clicked() {
-				p.runAutomaticReports(true)
-			}
 		}
 		if row, offered := pageview.ReportingCountRow(consent, state, now); offered {
-			ui.Row(c).Gap(frostui.SpaceM).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Grow(1).Gap(2).Children(func() {
-					frostui.Strong(c, row.Title)
-					frostui.Muted(c, row.Subtitle).Wrap()
+			ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+					frostui.Strong(row.Title)
+					frostui.Muted(row.Subtitle).Style(s.Wrap(true))
 				})
-				if ui.Button(c, pageview.ReportingCountAction).Clicked() {
-					p.reviewWeeklyCount()
-				}
+				ui.Button(pageview.ReportingCountAction).OnClick(p.then(p.reviewWeeklyCount))
 			})
 		}
 
 		what := pageview.ReportingWhat()
-		ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Center).Children(func() {
-			frostui.Icon(c, "web-browser").TextColor(t.TextMuted)
-			ui.Link(c, what.Title, what.Subtitle).Tooltip(what.Subtitle)
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+			frostui.Icon("web-browser").Style(s.TextColor(s.Palette.TextMuted))
+			ui.Link(what.Title, what.Subtitle).Tooltip(what.Subtitle)
 		})
 
-		frostui.RowDivider(c)
-		p.sentList(c, consent, state)
+		frostui.RowDivider()
+		p.sentList(consent, state)
 	})
 }
 
 // sentList shows how many reports were sent and, opened, each with its
 // date, kind and report ID (pageview.SentRows: newest first, at most 50).
-func (p *Problems) sentList(c *ui.Context, consent reporting.Consent, state *reporting.State) {
-	t := c.Theme()
+func (p *Problems) sentList(consent reporting.Consent, state *reporting.State) {
 	rows := pageview.SentRows(state, p.loc)
 	summary := pageview.ReportingSentSummary(state)
 	if len(rows) == 0 {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			frostui.Icon(c, "document-send").TextColor(t.TextMuted)
-			frostui.Muted(c, summary)
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			frostui.Icon("document-send").Style(s.TextColor(s.Palette.TextMuted))
+			frostui.Muted(summary)
 		})
 		return
 	}
-	ui.Collapsible(c.Key("sent-reports"), summary, &p.sentOpen, func() {
-		ui.Scroll(c).MaxHeight(260).Children(func() {
-			ui.Column(c).Gap(frostui.SpaceS).AlignItems(ui.Stretch).Padding(frostui.SpaceS, 0, 0, 0).Children(func() {
+	open := ui.NewSignal(p.sentOpen)
+	ui.Collapsible(summary, open, func() {
+		ui.ScrollView().Style(s.MaxHeight(260)).Children(func() {
+			ui.Column().Style(s.Gap(frostui.SpaceS), s.Align(s.Stretch), s.Padding(frostui.SpaceS, 0, 0, 0)).Children(func() {
 				for i, row := range rows {
-					ui.Column(c.Key(i)).Gap(2).AlignItems(ui.Stretch).Children(func() {
-						frostui.Body(c, row.Title).FontSize(frostui.TextSize(c, 12.5))
-						frostui.Caption(c, row.Subtitle).Font("monospace").Selectable()
+					ui.Column().Key(i).Style(s.Gap(2), s.Align(s.Stretch)).Children(func() {
+						frostui.Body(row.Title).Style(s.FontSize(frostui.TextSize(12.5)))
+						frostui.Caption(row.Subtitle).Style(s.Font("monospace")).Selectable()
 					})
 				}
 			})
 		})
-	}).Disabled(!consent.Allows())
+	}).Key("sent-reports").Disabled(!consent.Allows()).OnChange(func() { p.sentOpen = open.Peek() })
 }
 
-// dialogView draws the Report dialog while it is open: the report's text,
+// dialogView makes the Report dialog while it is open: the report's text,
 // exactly the bytes Send posts, in a scrollable monospaced box.
-func (p *Problems) dialogView(c *ui.Context) {
+func (p *Problems) dialogView() {
 	if !p.dialog.open {
 		return
 	}
 	d := p.dialog
-	send, cancel := frostui.CodeDialog(c, d.title, pageview.ReportSummary(d.report.Kind), d.report.Text(), "Send")
-	switch {
-	case send:
-		p.sendDialogReport()
-	case cancel:
-		p.cancelReport()
+	shown := ui.NewSignal(&frostui.CodeText{
+		Title: d.title, Summary: pageview.ReportSummary(d.report.Kind), Text: d.report.Text(), Action: "Send",
+	})
+	frostui.CodeDialog(shown, func(*frostui.CodeText) { p.then(p.sendDialogReport)() },
+		func(*frostui.CodeText) { p.then(p.cancelReport)() })
+}
+
+// then returns fn followed by a rebuild of the page, for a handler that
+// changes the page's plain state.
+func (p *Problems) then(fn func()) func() {
+	return func() {
+		fn()
+		p.env.Changed()
 	}
 }
