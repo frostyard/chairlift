@@ -4,7 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # mygo-1.0 collects the MyGo 1.0 port; its pull requests get the same
+    # checks. No push trigger for it, so nothing publishes from that branch.
+    branches: [main, mygo-1.0]
 
 permissions: {}
 
