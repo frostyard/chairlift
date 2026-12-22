@@ -540,7 +540,7 @@ Exported surface:
 
 **The pending-reboot rule:** `updex.CheckResult.PendingReboot` is true when a component's link names a version other than the merged one, so the new version takes effect at the next boot. That is neither an update nor a wait, but it is not nothing either, so `Feature` reports it once neither of those applies and gives the row the subtitle `<name> — changes apply after reboot` — the same words as the update action's `Changes apply after reboot.` toast. A pending-reboot feature is counted as neither an update nor a wait.
 
-The seven subtitle branches, in precedence order, for a feature named `<name>`:
+The subtitle branches (the hold row, shown on an enabled feature's row and tile as `held`, is not an update), in precedence order, for a feature named `<name>`:
 
 | Situation | Subtitle |
 |-----------|----------|
@@ -549,6 +549,7 @@ The seven subtitle branches, in precedence order, for a feature named `<name>`:
 | exactly one component has an update, empty `CurrentVersion` | `<name> — update available for <component> (→ v<new>)` |
 | two or more components have updates | `<name> — updates available for <n> components` |
 | no update, no wait, at least one component pends a reboot | `<name> — changes apply after reboot` |
+| no update, no wait, no pending reboot, a component has a still-binding `RollbackRejected` (newest not newer than it) or `RollbackHeldBy` (`Status.Held`; not an update) | `<name> — held at v<version> by a feature rollback — [<component> ]rejected v<x> / held with a related component or feature[, ...]` (`held by a feature rollback` when versions disagree; the `RollbackHeldBy` text is never shown) |
 | no update, every component agrees on a non-empty `CurrentVersion` | `<name> — v<version>` |
 | no update, components disagree or any `CurrentVersion` is empty | `<name> — up to date` |
 

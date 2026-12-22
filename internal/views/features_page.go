@@ -243,6 +243,8 @@ func (p *featuresView) tileSub(row featureRow, busy bool) string {
 			parts = append(parts, "update ready")
 		case status.PendingReboot:
 			parts = append(parts, "applies after reboot")
+		case status.Held:
+			parts = append(parts, "held")
 		}
 	}
 	return strings.Join(parts, " · ")
@@ -256,6 +258,9 @@ func (p *featuresView) version(row featureRow, status featurestatus.Status, ok b
 	}
 	if !ok {
 		return ""
+	}
+	if status.Held {
+		return status.Version
 	}
 	_, v := featureLine(row.Name, status.Subtitle)
 	return v
@@ -281,7 +286,13 @@ func (p *featuresView) listRow(row featureRow) ui.Element {
 	title := featureTitle(row)
 	busy := f.busy(row.Name)
 	status, checked := f.status(row.Name)
-	line, _ := featureLine(row.Name, f.subtitle(row.Name))
+	subtitle := f.subtitle(row.Name)
+	if checked && status.Held && !row.On {
+		// A hold is shown for a feature that is on; a feature that is off
+		// keeps its quiet row.
+		subtitle = f.baseSubtitles[row.Name]
+	}
+	line, _ := featureLine(row.Name, subtitle)
 	return ui.Row().Style(s.Gap(frostui.SpaceM), s.Padding(10, 0), s.Align(s.Center)).Children(func() {
 		tone := frostui.Neutral
 		if row.On {
