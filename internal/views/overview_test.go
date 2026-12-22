@@ -881,3 +881,85 @@ func TestOverviewHeroNeverCallsAFailedCheckUpToDate(t *testing.T) {
 		t.Errorf("none failed: title = %q", title)
 	}
 }
+
+// ovFail, ovChecking and ovNever make sources in the states of a check.
+func ovFail(id SourceID, at time.Time) *ovSource {
+	src := ovFake(id, at)
+	src.st.Err = "offline"
+	return src
+}
+
+func ovChecking(id SourceID, at time.Time) *ovSource {
+	src := ovFake(id, at)
+	src.st.Checking = true
+	return src
+}
+
+func TestOverviewNeverClaimsCurrentWithoutCompleteChecks(t *testing.T) {
+	at := sysFixedNow.Add(-12 * time.Minute)
+	cases := []struct {
+		name    string
+		sources []UpdateSource
+		hero    string // the hero's headline
+		note    string // the Updates figure's note
+		tone    frostui.Tone
+		current bool // "Up to date" and "all current" may show
+	}{
+		{"all success", []UpdateSource{ovFake(SourceFlatpak, at), ovFake(SourceBrew, at)}, "Up to date", "all current", frostui.Success, true},
+		{"mixed checked and never checked", []UpdateSource{ovFake(SourceFlatpak, at), ovFake(SourceBrew, time.Time{})},
+			"Some sources not checked yet", "some not checked yet", frostui.Warning, false},
+		{"all unchecked", []UpdateSource{ovFake(SourceFlatpak, time.Time{}), ovFake(SourceBrew, time.Time{})},
+			"Not checked yet", "not checked yet", frostui.Neutral, false},
+		{"all failed", []UpdateSource{ovFail(SourceFlatpak, at), ovFail(SourceBrew, time.Time{})},
+			"Could not check for updates", "could not check", frostui.Warning, false},
+		{"partial failure", []UpdateSource{ovFake(SourceFlatpak, at), ovFail(SourceBrew, at)},
+			"Some checks failed", "some checks failed", frostui.Warning, false},
+		{"checking", []UpdateSource{ovFake(SourceFlatpak, at), ovChecking(SourceBrew, at)},
+			"Checking for updates", "checking…", frostui.Neutral, false},
+		{"no sources", nil, "No update sources", "no update sources", frostui.Neutral, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, p, _ := ovStore(t, sysConfig(sysAllGroups...), false, newSysFake())
+			p.sources = func() []UpdateSource { return c.sources }
+			var fig frostui.Figure
+			for _, f := range p.figures(tallyUpdates(c.sources)) {
+				if f.Label == "Updates" {
+					fig = f
+				}
+			}
+			if fig.Note != c.note || fig.Tone != c.tone || fig.Value != "0" {
+				t.Errorf("figure = %q %q tone %v, want 0 %q tone %v", fig.Value, fig.Note, fig.Tone, c.note, c.tone)
+			}
+			tt := ui.NewTester(ovView(p), 1360, 1500)
+			ovHas(t, tt, c.hero, c.note)
+			if !c.current {
+				ovHasNot(t, tt, "Up to date", "all current")
+			}
+		})
+	}
+}
+
+func TestOverviewTallyKeepsOldestCompletedCheck(t *testing.T) {
+	old, recent := sysFixedNow.Add(-3*time.Hour), sysFixedNow.Add(-time.Minute)
+	got := tallyUpdates([]UpdateSource{ovFake(SourceFlatpak, recent), ovFake(SourceBrew, old), ovFake(SourceFirmware, time.Time{})})
+	if !got.checkedAt.Equal(old) || len(got.unchecked) != 1 || got.unchecked[0] != "firmware" {
+		t.Errorf("tally = %+v", got)
+	}
+	// A source that does not apply is neither unchecked nor counted.
+	off := ovFake(SourceFirmware, time.Time{})
+	off.st.Available = false
+	if got := tallyUpdates([]UpdateSource{ovFake(SourceFlatpak, recent), off}); got.applicable != 1 || len(got.unchecked) != 0 {
+		t.Errorf("tally with an unavailable source = %+v", got)
+	}
+}
+
+func TestOverviewPositiveCountsKeepTheirNoteWhenUnchecked(t *testing.T) {
+	_, p, _ := ovStore(t, sysConfig(sysAllGroups...), false, newSysFake())
+	srcs := []UpdateSource{ovFake(SourceFlatpak, sysFixedNow, ovItems("app", 2, nil)...), ovFake(SourceBrew, time.Time{})}
+	for _, f := range p.figures(tallyUpdates(srcs)) {
+		if f.Label == "Updates" && (f.Note != "across 1 source" || f.Tone != frostui.Accent || f.Value != "2") {
+			t.Errorf("figure = %+v", f)
+		}
+	}
+}

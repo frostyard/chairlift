@@ -81,15 +81,28 @@ type updateTally struct {
 	// failed. "Up to date" is claimed only when none failed.
 	applicable int
 	failed     []string
+	// unchecked names the applicable sources that never ended a check and
+	// are not checking now; the oldest completed check says nothing of them.
+	unchecked []string
+	// noSources is set by tallyUpdates when no source applies: no check can
+	// have run, so nothing is "checked" or "current".
+	noSources bool
 }
 
 func tallyUpdates(sources []UpdateSource) updateTally {
 	var t updateTally
 	for _, src := range sources {
 		st := src.Status()
+		if !st.Available {
+			continue
+		}
 		t.applicable++
-		if st.Err != "" && !st.Checking {
+		switch {
+		case st.Checking:
+		case st.Err != "":
 			t.failed = append(t.failed, src.Title())
+		case st.CheckedAt.IsZero():
+			t.unchecked = append(t.unchecked, src.Title())
 		}
 		t.checking = t.checking || st.Checking
 		if !st.CheckedAt.IsZero() && (t.checkedAt.IsZero() || st.CheckedAt.Before(t.checkedAt)) {
@@ -111,6 +124,7 @@ func tallyUpdates(sources []UpdateSource) updateTally {
 			}
 		}
 	}
+	t.noSources = t.applicable == 0
 	return t
 }
 
@@ -208,9 +222,15 @@ func heroText(state heroState, info SystemInfo, t updateTally, now time.Time) (t
 			return "Could not check for updates", "Check now tries again"
 		case len(t.failed) > 0:
 			return "Some checks failed", join("Could not check "+strings.Join(t.failed, ", "), checked)
+		case t.noSources:
+			// No check can have run: there is nothing to ask.
+			return "No update sources", "Nothing here can be checked for updates"
 		case t.checkedAt.IsZero():
 			// Nothing answered yet: "Up to date" would be a guess.
 			return "Not checked yet", "Check now asks every source what is new"
+		case len(t.unchecked) > 0:
+			// Some answered, others never did: the answers do not cover all.
+			return "Some sources not checked yet", join("Not checked: "+strings.Join(t.unchecked, ", "), checked)
 		}
 		return "Up to date", checked
 	}
@@ -637,8 +657,21 @@ func (p *overviewPage) figures(t updateTally) []frostui.Figure {
 	var figs []frostui.Figure
 	if p.visible(navigation.Updates) {
 		note, tone := "all current", frostui.Success
-		if t.items > 0 {
+		switch {
+		case t.items > 0:
 			note, tone = "across "+overviewPlural(t.sources, "source", "sources"), frostui.Accent
+		case t.noSources:
+			note, tone = "no update sources", frostui.Neutral
+		case t.checking:
+			note, tone = "checking…", frostui.Neutral
+		case len(t.failed) > 0 && len(t.failed) == t.applicable:
+			note, tone = "could not check", frostui.Warning
+		case len(t.failed) > 0:
+			note, tone = "some checks failed", frostui.Warning
+		case len(t.unchecked) == t.applicable:
+			note, tone = "not checked yet", frostui.Neutral
+		case len(t.unchecked) > 0:
+			note, tone = "some not checked yet", frostui.Warning
 		}
 		figs = append(figs, frostui.Figure{Label: "Updates", Value: strconv.Itoa(t.items), Note: note, Tone: tone,
 			OnClick: func() { env.Navigate(navigation.Updates) }})
