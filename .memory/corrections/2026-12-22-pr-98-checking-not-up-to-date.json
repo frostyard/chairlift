@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "scope": "internal/views/updates.go",
+  "correction": "Belief: a source with a nonzero CheckedAt has a completed successful check, so the Updates page may show Everything is up to date. Reality: a retained CheckedAt from an earlier check is not proof of success while a new check is running or after a failed retry; the page must not claim up to date during an active check.",
+  "evidence": "frostyard/chairlift#98; TestUpdatesCheckingNeverClaimsUpToDate fails with the old code",
+  "promoted_to": "internal/views/updates_test.go"
+}
