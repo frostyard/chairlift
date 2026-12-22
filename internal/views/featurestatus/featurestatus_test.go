@@ -1033,3 +1033,62 @@ func TestSummarizePendingRebootIsCountedInNeitherCount(t *testing.T) {
 		t.Errorf("Summarize Waiting = %d, want 0: a pending reboot is not a wait", got.Waiting)
 	}
 }
+
+func TestFeatureRollbackHolds(t *testing.T) {
+	cur := func(c string, mod func(*updex.CheckResult)) updex.CheckResult {
+		r := updex.CheckResult{Component: c, CurrentVersion: "2.0", NewestVersion: "2.0"}
+		if mod != nil {
+			mod(&r)
+		}
+		return r
+	}
+	rejected := func(r *updex.CheckResult) { r.RollbackRejected = "2.1" }
+	heldBy := func(r *updex.CheckResult) {
+		r.RollbackHeldBy = "grp: it advances only when grp updates (or run 'updex features rollback --clear grp')"
+	}
+	for _, tc := range []struct {
+		name    string
+		results []updex.CheckResult
+		held    bool
+		want    string
+		update  bool
+		pending bool
+		waiting bool
+	}{
+		{"rejected", []updex.CheckResult{cur("a", rejected)}, true, "a — held at v2.0 by a feature rollback — rejected v2.1", false, false, false},
+		{"held by", []updex.CheckResult{cur("a", heldBy)}, true, "a — held at v2.0 by a feature rollback — held with a related component or feature", false, false, false},
+		{"both fields on one component", []updex.CheckResult{cur("a", func(r *updex.CheckResult) { rejected(r); heldBy(r) })}, true, "a — held at v2.0 by a feature rollback — held with a related component or feature", false, false, false},
+		{"multi", []updex.CheckResult{cur("x", rejected), cur("y", heldBy), cur("z", nil)}, true, "a — held at v2.0 by a feature rollback — x rejected v2.1, y held with a related component or feature", false, false, false},
+		{"disagreeing versions", []updex.CheckResult{cur("x", rejected), {Component: "y", CurrentVersion: "1.0"}}, true, "a — held by a feature rollback — x rejected v2.1", false, false, false},
+		{"stale rejection is ordinary current", []updex.CheckResult{{Component: "a", CurrentVersion: "3.0.0", NewestVersion: "3.0.0", RollbackRejected: "2.0.0"}}, false, "a — v3.0.0", false, false, false},
+		{"rejection equal to newest holds", []updex.CheckResult{{Component: "a", CurrentVersion: "1.0.0", NewestVersion: "2.0.0", RollbackRejected: "2.0.0"}}, true, "a — held at v1.0.0 by a feature rollback — rejected v2.0.0", false, false, false},
+		{"ordinary current", []updex.CheckResult{cur("a", nil), cur("b", nil)}, false, "a — v2.0", false, false, false},
+		{"update elsewhere wins", []updex.CheckResult{cur("x", rejected), {Component: "y", CurrentVersion: "1", NewestVersion: "2", UpdateAvailable: true}}, false, "a — update available for y (v1 → v2)", true, false, false},
+		{"pending reboot wins", []updex.CheckResult{cur("x", rejected), cur("y", func(r *updex.CheckResult) { r.PendingReboot = true })}, false, "a — changes apply after reboot", false, true, false},
+		{"needs image wins", []updex.CheckResult{cur("x", heldBy), cur("y", func(r *updex.CheckResult) { r.NeedsImage = "needs image >= 9" })}, false, "a — waiting for a newer OS image (y: needs image >= 9)", false, false, true},
+		{"errored component not judged", []updex.CheckResult{cur("x", func(r *updex.CheckResult) { rejected(r); r.Error = "boom" })}, false, "a — v2.0", false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := Feature("a", tc.results)
+			if !ok || got.Subtitle != tc.want || got.Held != tc.held ||
+				got.HasUpdate != tc.update || got.PendingReboot != tc.pending || got.WaitingForImage != tc.waiting {
+				t.Errorf("Feature = %+v, %v; want held=%v %q", got, ok, tc.held, tc.want)
+			}
+			if strings.Contains(got.Subtitle, "updex") || strings.Contains(got.Subtitle, "grp") || strings.Contains(strings.ToLower(got.Subtitle), "os rolled") {
+				t.Errorf("subtitle %q leaks a command or blames the OS", got.Subtitle)
+			}
+		})
+	}
+	s := Summarize([]string{"a"}, []updex.FeatureCheck{{Feature: "a", Results: []updex.CheckResult{cur("a", rejected)}}})
+	if s.Updates != 0 || s.Waiting != 0 || !s.Rows["a"].Held {
+		t.Errorf("a hold is counted as an update or wait: %+v", s)
+	}
+}
+
+// A prerelease of the rejected version sorts below it in updex, so it is held.
+func TestFeatureHeldPrereleaseMatchesUpdex(t *testing.T) {
+	got, ok := Feature("a", []updex.CheckResult{{Component: "a", CurrentVersion: "0.9.0", NewestVersion: "1.0.0-rc1", RollbackRejected: "1.0.0"}})
+	if !ok || !got.Held || got.HasUpdate || got.Subtitle != "a — held at v0.9.0 by a feature rollback — rejected v1.0.0" {
+		t.Errorf("Feature = %+v, %v", got, ok)
+	}
+}

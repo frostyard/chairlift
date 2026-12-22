@@ -14,6 +14,7 @@ const (
 	updexModulePath      = "github.com/frostyard/updex/v2"
 	updexSDKPath         = updexModulePath + "/updex"
 	updexImageCompatPath = updexModulePath + "/imagecompat"
+	updexVersionPath     = updexModulePath + "/version"
 )
 
 func TestUpdexDependencyUsesCorrectedV2Module(t *testing.T) {
@@ -39,6 +40,9 @@ func TestUpdexDependencyUsesCorrectedV2Module(t *testing.T) {
 		filepath.Join("internal", "updexhelper", "updexhelper_test.go"): updexSDKPath,
 		// The Features page's tests build updex results for their fakes.
 		filepath.Join("internal", "views", "features_test.go"): updexSDKPath,
+		// The held-feature check orders versions with updex's own comparator so
+		// a hold is judged exactly as updex judges it.
+		filepath.Join("internal", "views", "featurestatus", "featurestatus.go"): updexVersionPath,
 	}
 	if len(imports) != len(wantImports) {
 		t.Fatalf("active Updex import count = %d, want %d: %+v", len(imports), len(wantImports), imports)

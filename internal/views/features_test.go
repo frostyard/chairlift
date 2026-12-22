@@ -1116,3 +1116,74 @@ func TestFeaturesUpdatedSourceOffersNoRepeatJob(t *testing.T) {
 		t.Error("Update everything offers the completed feature again")
 	}
 }
+
+// A feature that a feature rollback holds says so on its tile and its row,
+// keeps its version, and is not an update.
+func TestFeaturesShowRollbackHolds(t *testing.T) {
+	cur := func(c string, mod func(*updexapi.CheckResult)) updexapi.CheckResult {
+		r := updexapi.CheckResult{Component: c, CurrentVersion: "28.5.1", NewestVersion: "28.5.1"}
+		if mod != nil {
+			mod(&r)
+		}
+		return r
+	}
+	rejected := func(r *updexapi.CheckResult) { r.RollbackRejected = "28.5.2" }
+	heldBy := func(r *updexapi.CheckResult) { r.RollbackHeldBy = "grp: it advances only when grp updates" }
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{
+		features: []updex.Feature{
+			fakeFeature("docker", "Docker Containers", true, "28.5.1"),
+			fakeFeature("dev", "Development Tools", true, "28.5.1"),
+			fakeFeature("podman", "Podman Containers", true, "28.5.1"),
+			fakeFeature("nix", "Nix Package Manager", true, "28.5.1"),
+			fakeFeature("incus", "Incus", false, "28.5.1"),
+		},
+		checks: []updex.FeatureCheck{
+			{Feature: "docker", Results: []updex.CheckResult{cur("docker", rejected)}},
+			{Feature: "dev", Results: []updex.CheckResult{cur("dev", heldBy)}},
+			{Feature: "podman", Results: []updex.CheckResult{cur("p1", rejected), cur("p2", heldBy)}},
+			{Feature: "nix", Results: []updex.CheckResult{cur("nix", func(r *updex.CheckResult) { r.RollbackRejected = "28.5.0" })}}, // stale record: ordinary current
+			{Feature: "incus", Results: []updex.CheckResult{cur("incus", rejected)}},
+		},
+	})
+	h.start(t)
+	tt := ui.NewTester(h.view, 1360, 1600)
+
+	tile := func(name, desc string) string {
+		sw := featureSwitches(tt, name+", "+desc)
+		if len(sw) == 0 {
+			t.Fatalf("no switch for %s: %q", name, tt.Texts())
+		}
+		return sw[0].Description
+	}
+	for name, desc := range map[string]string{"docker": "Docker Containers", "dev": "Development Tools", "podman": "Podman Containers"} {
+		if got, want := tile(name, desc), "On · 28.5.1 · held"; got != want {
+			t.Errorf("%s tile = %q, want %q", name, got, want)
+		}
+	}
+	if got, want := tile("nix", "Nix Package Manager"), "On · 28.5.1"; got != want {
+		t.Errorf("current tile = %q, want %q", got, want)
+	}
+	for _, want := range []string{
+		"Held at v28.5.1 by a feature rollback — rejected v28.5.2",
+		"Held at v28.5.1 by a feature rollback — held with a related component or feature",
+		"Held at v28.5.1 by a feature rollback — p1 rejected v28.5.2, p2 held with a related component or feature",
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("row text %q missing: %q", want, tt.Texts())
+		}
+	}
+	if n := countText(tt, "Up to date"); n != 1 {
+		t.Errorf("%d rows say Up to date, want only nix", n)
+	}
+	// A held feature is no update: no badge count, no update button.
+	if tt.HasText("Update features") || tt.HasText("update ready") {
+		t.Errorf("a hold is offered as an update: %q", tt.Texts())
+	}
+	if b, _ := h.page.(interface{ Badge() (string, frostui.Tone) }).Badge(); b != "" {
+		t.Errorf("badge = %q, want none", b)
+	}
+	// An off feature keeps its quiet row and has no tile.
+	if n := countText(tt, "Held at v28.5.1 by a feature rollback — rejected v28.5.2"); n != 1 {
+		t.Error("the off feature shows a hold")
+	}
+}

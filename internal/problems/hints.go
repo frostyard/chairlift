@@ -65,7 +65,7 @@ var valueHints = map[string]string{
 	"booted_older_image.how=other":           "The older version was chosen in another way.",
 	// S4 sysext_update_failed outcome
 	"sysext_update_failed.outcome=failed":              "The update of the feature failed.",
-	"sysext_update_failed.outcome=held_by_rollback":    "The feature is held at its version because the system rolled back.",
+	"sysext_update_failed.outcome=held_by_rollback":    "A feature rollback holds the feature at its version.",
 	"sysext_update_failed.outcome=needs_image":         "The new feature version needs a newer system version first.",
 	"sysext_update_failed.outcome=skipped_unreachable": "The feature server could not be reached, so the update was skipped.",
 	"sysext_update_failed.outcome=skipped_busy":        "The feature was in use, so the update was skipped.",

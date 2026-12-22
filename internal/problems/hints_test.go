@@ -312,3 +312,17 @@ func TestRetiredFrostreadJournalKeepsGenericPresentation(t *testing.T) {
 		t.Errorf("payload app_id = %v, want the raw v1 id", doc.Detail["app_id"])
 	}
 }
+
+// A held_by_rollback outcome is a feature rollback, never an OS rollback.
+func TestHeldByRollbackHintNamesAFeatureRollback(t *testing.T) {
+	it := Item{Kind: KindSysextUpdateFailed, KnownKind: true, Fields: []Field{
+		{Name: "outcome", Display: "held_by_rollback", Value: "held_by_rollback", Valid: true},
+	}}
+	got := Hint(it)
+	if !strings.Contains(got, "feature rollback") {
+		t.Errorf("hint = %q, want a feature rollback", got)
+	}
+	if strings.Contains(got, "the system rolled back") || strings.Contains(got, "updex") {
+		t.Errorf("hint = %q blames the system or shows a command", got)
+	}
+}
