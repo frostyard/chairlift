@@ -48,8 +48,14 @@ type Flatpak struct {
 	listUpdates func(user bool) ([]flatpak.UpdateInfo, error)
 	update      func(appID string, user bool) error
 	uninstall   func(appID string, user bool) error
-	launch      func(appID string) error
-	dryRun      func() bool
+	install     func(appID string, user bool) error
+	// installApp installs one application from a named remote.
+	installApp func(remote, appID string, user bool) error
+	launch     func(appID string) error
+	dryRun     func() bool
+
+	// starter is the Apps page's Starter apps tab (flatpak_starter.go).
+	starter starterApps
 
 	// tool is what the last load learned of the flatpak command.
 	tool fpTool
@@ -59,8 +65,12 @@ type Flatpak struct {
 	// rows, and says why in its error.
 	userApps, systemApps []flatpak.Application
 	userErr, systemErr   error
-	appsLoading          bool
-	appsRefresh          actionstate.RefreshGate
+	// userKnown and systemKnown say that the last load of the installation
+	// succeeded; a failed or missing load leaves it unknown, whatever rows
+	// are kept.
+	userKnown, systemKnown bool
+	appsLoading            bool
+	appsRefresh            actionstate.RefreshGate
 
 	// updates is the last authoritative update inventory, user
 	// installation first; its length is the Flatpak update count.
@@ -93,8 +103,11 @@ func NewFlatpak(env *Env) *Flatpak {
 		listUpdates: flatpak.ListUpdates,
 		update:      flatpak.Update,
 		uninstall:   flatpak.Uninstall,
+		install:     flatpak.Install,
+		installApp:  flatpak.InstallApp,
 		launch:      launchDesktopApp,
 		dryRun:      flatpak.IsDryRun,
+		starter:     newStarterApps(),
 	}
 }
 
@@ -117,6 +130,7 @@ func (f *Flatpak) Start() {
 	if f.updatesOn() {
 		f.loadUpdates()
 	}
+	f.loadStarterCatalogue()
 }
 
 func (f *Flatpak) setTool(present bool) {
@@ -179,8 +193,10 @@ func (f *Flatpak) applyApps(generation uint64, r fpAppsResult) {
 	f.setTool(r.present)
 	if !r.present {
 		f.userApps, f.systemApps, f.userErr, f.systemErr = nil, nil, nil, nil
+		f.userKnown, f.systemKnown = false, false
 		return
 	}
+	f.userKnown, f.systemKnown = r.userErr == nil, r.systemErr == nil
 	if r.userErr == nil {
 		f.userApps = r.user
 	}

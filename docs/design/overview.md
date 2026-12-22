@@ -251,7 +251,7 @@ Help is not a page, and neither is the first-run wizard
 | ----------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview    | `overview.go` (with `system.go`, `live.go`)                | The system image hero (OS name, channel, Secure Boot, the deployment chain Rollback → Booted → Staged, the update state and its main action: Check now, Update everything or Review), a strip of figures (Updates, Problems, Features on, Free space), the live chart and the disk card, System details and Recent activity | `system_page`: `bootc_status_group` (the hero), `system_info_group` (System details), `health_group` (the live chart and the system monitor button). Always shown |
 | Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run as a pipeline of every source's jobs, and one card per available source with a row per item                                                                                                                                              | `updates_page`: `bootc_updates_group`, `sysupdate_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
-| Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles; Find more: Homebrew search and install; the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Find more), `brew_bundles_group` (Bundles) |
+| Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles; Find more: Homebrew search and install; Starter apps: the first-run catalogue offered again after setup (see [First-run mode](#first-run-mode)); the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Find more), `brew_bundles_group` (Bundles), `first_run_page`'s `first_run_apps_group` with both Flatpak groups (Starter apps) |
 | Features    | `features_page.go` (with `features.go`)                    | A toggle tile per feature that is on, a list of every feature with its state, version, update line and switch, Check for updates and Update features; toggles ask first                                                                                                                   | `features_page`: `features_group`                                                                                                                                |
 | Problems    | `problems_view.go` (with `problems.go`, `problems_reporting.go`) | The system and apps problem lists as expandable cards, and the reporting card ([Problems page](#problems-page))                                                                                                                                                                    | `problems_page`: `problems_system_group`, `problems_apps_group`, `problems_reporting_group`                                                                      |
 | Maintenance | `maintenance_view.go` (with `maintenance.go`)              | The Clean up card (configured actions, Homebrew cleanup, unused Flatpak runtimes; Clean everything), the free space and, read-only, the deployment chain                                                                                                                                  | `maintenance_page`: `maintenance_cleanup_group`, `maintenance_brew_group`, `maintenance_flatpak_group`                                                          |
@@ -2278,6 +2278,49 @@ holds the switches: a category starts on when at least one of its apps is
 active; `Selected` returns the apps whose category and own switch are on, in
 list order.
 
+### Starter apps after setup
+
+The Apps page's **Starter apps** tab (`internal/views/flatpak_starter.go`,
+`Flatpak.DrawStarter`) offers the same optional catalogue later, in the main
+window, to someone who finished the first run offline. It is a tab of the
+shipped Apps page: not a new app, not a rerun of setup, not a repair of core
+apps, and it reads and writes nothing of the first run's selections or
+markers. Reused as they are: `firstrun.LoadConfiguredApps` (so
+`first_run_apps_group` and its `apps_path` apply, and no app ID is written in
+Go), the first run's user Flathub step (`firstrun.FlatpakRunner` with
+`ActionAddFlathub`) and `flatpak.InstallApp` (`flatpak install -y --user --app flathub <id>`: it names the user's `flathub` remote, so no other remote is searched and no runtime matches). The catalogue's `active`
+defaults are ignored: every valid app is listed and none is preselected.
+
+- **Availability.** The tab is hidden when the catalogue is absent, invalid or
+  empty (logged as `Starter apps hidden: ...`), `first_run_apps_group` or
+  either `flatpak_user_group`/`flatpak_system_group` is disabled, or Flatpak
+  is missing. It needs neither Bazaar nor `applications_installed_group`,
+  and Installed stays the default tab where it applies. An administrator's
+  disabled group is never bypassed; the "already installed" answer needs both
+  installations, so a disabled scope hides the tab instead of guessing.
+- **View only until asked.** An app already installed for the user or for the
+  system shows as Installed. Install is offered only while both inventories
+  are known: loading or unknown inventories show disabled buttons, a failed
+  list shows its error and a "Check installed apps again" retry. Install asks
+  first (`Env.Dialogs`), naming the app, "user installation" and that the
+  Flathub remote is added for this user if missing; Cancel changes nothing.
+- **One tracked job.** Confirm queues one `frostui.Job` (source Flatpak, key
+  the user's Flatpak key of the app, `Unstoppable` like every Flatpak
+  mutation, so `Main.CanClose` holds the window). It rechecks both
+  installations (an app that turned up installed ends the job with no change),
+  runs the user Flathub step, and installs only that app, from the user's Flathub remote, for the user. While
+  any starter job waits or runs, every Install is disabled. Nothing replaces a
+  remote (`--if-not-exists`), touches the system installation, uses pkexec or
+  a shell string, or retries silently.
+- **Layout.** With this tab the page's tabs sit on their own row under the header, so they stay reachable at the minimum width with larger text.
+- **Results.** A failure (remote or install) is a toast and stays on the
+  app's row, whose button becomes Retry (asks again); the installed status
+  reloads after a failure, a late install and a live success. A dry run
+  shows the preview toast, changes nothing and reloads nothing.
+
+The Wails port tracks this tab in plan step P3-S4 and the
+[parity baseline](./mygo-parity-baseline.md).
+
 ### Markers and completion
 
 The config home is `$XDG_CONFIG_HOME` when it is not empty, else
@@ -2446,7 +2489,7 @@ the configuration page, not always the page of the window that shows it (see
 | `problems_page`     | `problems_system_group`          | Problems page: snosi-health's system problems; "System checks are not available on this system" without `/var/lib/snosi-health/problems.json` ([ADR-0015](../adr/0015-problems-page-and-opt-in-reporting.md)) |
 | `problems_page`     | `problems_apps_group`            | Problems page: the user's crashes (coredumpctl) and frostyard app problem records (user journal) |
 | `problems_page`     | `problems_reporting_group`       | Problems page: the reporting card (switch, Ask/Auto mode, sent reports, weekly count); `endpoint` counts only from an administrator-owned file ([spec](../specs/problem-reporting.md)) |
-| `first_run_page`    | `first_run_apps_group`           | Not a page: the first run's Apps step and its `apps_path` list (default `/usr/share/snow/first-run/apps.json`); disabled, a configuration error, or a missing/invalid list hides the step ([ADR-0014](../adr/0014-first-run-mode.md)) |
+| `first_run_page`    | `first_run_apps_group`           | Not a page: the first run's Apps step and its `apps_path` list (default `/usr/share/snow/first-run/apps.json`); disabled, a configuration error, or a missing/invalid list hides the step ([ADR-0014](../adr/0014-first-run-mode.md)); also gates the Apps page's Starter apps tab |
 
 ## Build and Release
 
