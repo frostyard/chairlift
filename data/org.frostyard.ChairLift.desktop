@@ -8,3 +8,4 @@ Categories=System;GTK;
 StartupNotify=true
 StartupWMClass=org.frostyard.ChairLift
 NoDisplay=false
+Keywords=update;updates;software;firmware;features;
