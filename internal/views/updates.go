@@ -169,9 +169,16 @@ func (p *updatesPage) subtitle(srcs []UpdateSource) string {
 	ready, held := 0, 0
 	checking, image := false, false
 	var newest time.Time
-	var failed []string
+	var failed, unchecked []string
+	noCheck := 0 // sources without any completed check, retries included
 	for _, src := range srcs {
 		st := src.Status()
+		if st.CheckedAt.IsZero() {
+			noCheck++
+		}
+		if updatesUnchecked(st) {
+			unchecked = append(unchecked, src.Title())
+		}
 		if st.Err != "" && !st.Checking {
 			failed = append(failed, src.Title())
 		}
@@ -199,6 +206,18 @@ func (p *updatesPage) subtitle(srcs []UpdateSource) string {
 		return "Could not check for updates · Check now tries again"
 	case ready+held == 0 && len(failed) > 0:
 		parts = append(parts, "Nothing found")
+	case ready+held == 0 && len(unchecked) > 0:
+		// A source without a completed check cannot vouch for "up to
+		// date", and another source's timestamp does not stand in for it.
+		if len(unchecked) == len(srcs) {
+			return "Not checked yet · Check now looks for updates"
+		}
+		parts = append(parts, "Nothing found")
+	case ready+held == 0 && (noCheck > 0 || checking):
+		// A never-completed source (say a retry that still holds its
+		// error) cannot vouch for "up to date" either, and a running
+		// check may follow a failed one that kept its timestamp.
+		parts = append(parts, "Nothing found")
 	case ready+held == 0:
 		parts = append(parts, "Everything is up to date")
 	case held > 0:
@@ -209,10 +228,18 @@ func (p *updatesPage) subtitle(srcs []UpdateSource) string {
 	if len(failed) > 0 {
 		parts = append(parts, "could not check "+strings.Join(failed, ", "))
 	}
+	if ready+held == 0 && len(unchecked) > 0 {
+		parts = append(parts, "not checked yet: "+strings.Join(unchecked, ", "))
+	}
 	if checking {
 		parts = append(parts, "checking now")
-	} else if !newest.IsZero() {
-		parts = append(parts, strings.TrimPrefix(pageview.LastChecked(newest, p.env.Now(), time.Local), "Last "))
+	} else {
+		if !newest.IsZero() {
+			parts = append(parts, strings.TrimPrefix(pageview.LastChecked(newest, p.env.Now(), time.Local), "Last "))
+		}
+		if ready+held == 0 && len(unchecked) > 0 {
+			parts = append(parts, "Check now to look")
+		}
 	}
 	if image {
 		parts = append(parts, "staged system updates apply on restart")
@@ -231,6 +258,12 @@ func (p *updatesPage) actions(srcs []UpdateSource) {
 	if reason != "" {
 		all.Tooltip(reason)
 	}
+}
+
+// updatesUnchecked reports whether a source has no completed check to
+// speak for it: none ended (CheckedAt is zero) and it did not fail.
+func updatesUnchecked(st SourceStatus) bool {
+	return st.CheckedAt.IsZero() && st.Err == ""
 }
 
 func updatesChecking(srcs []UpdateSource) bool {
@@ -359,6 +392,8 @@ func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, 
 		st.Empty = "Checking…"
 	case status.Err != "":
 		st.Empty = "Check failed"
+	case updatesUnchecked(status):
+		st.Empty = "Not checked yet"
 	}
 	var spent time.Duration
 	counted := map[int]bool{} // items that share a job count its time once
@@ -434,7 +469,11 @@ func (p *updatesPage) sourceCard(src UpdateSource) {
 			frostui.Muted(status.Note).Style(s.Wrap(true))
 		}
 		if len(items) == 0 {
-			if !status.Checking && status.Err == "" {
+			if !status.Checking && updatesUnchecked(status) {
+				ui.Row().Style(s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceXS, 0), s.Align(s.Center)).Children(func() {
+					frostui.Muted("Not checked yet · Check now looks for updates")
+				})
+			} else if !status.Checking && status.Err == "" {
 				ui.Row().Style(s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceXS, 0), s.Align(s.Center)).Children(func() {
 					frostui.Icon("object-select").Style(s.TextColor(s.Palette.Success))
 					frostui.Muted("Up to date")

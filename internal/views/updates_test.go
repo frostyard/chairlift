@@ -719,3 +719,126 @@ func TestUpdatesDryRunRowSaysPreviewed(t *testing.T) {
 		t.Errorf("a dry run's row must say Previewed, not Updated: %q", tt.Texts())
 	}
 }
+
+// updEmptyPage returns a page over two sources with no items, a tester of
+// its page, and the sources.
+func updEmptyPage(t *testing.T, a, b SourceStatus) (*updatesPage, *updFake, *updFake, func() *ui.Tester) {
+	t.Helper()
+	updIcons(t)
+	env, _ := updEnv(t, false)
+	image, features, _, _ := updFakes(env)
+	image.items, features.items = nil, nil
+	image.status, features.status = a, b
+	p := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{image, features} })
+	return p, image, features, func() *ui.Tester { return ui.NewTester(pageView(env, p), 1128, 800) }
+}
+
+func TestUpdatesNeverCheckedIsNotUpToDate(t *testing.T) {
+	p, image, _, view := updEmptyPage(t, SourceStatus{}, SourceStatus{})
+	got := p.subtitle(p.sources())
+	if strings.Contains(got, "up to date") || !strings.Contains(got, "Not checked yet") || !strings.Contains(got, "Check now") {
+		t.Errorf("subtitle = %q", got)
+	}
+	tt := view()
+	if !tt.HasText("Not checked yet · Check now looks for updates") || tt.HasText("Up to date") {
+		t.Errorf("never checked page: %q", tt.Texts())
+	}
+	if st, _, _ := p.stage(image, time.Now()); st.Empty != "Not checked yet" {
+		t.Errorf("stage empty = %q", st.Empty)
+	}
+}
+
+func TestUpdatesMixedCheckedAndUncheckedIsNotUpToDate(t *testing.T) {
+	checked := SourceStatus{CheckedAt: time.Now().Add(-time.Minute)}
+	p, image, features, view := updEmptyPage(t, checked, SourceStatus{})
+	got := p.subtitle(p.sources())
+	if strings.Contains(got, "up to date") || !strings.Contains(got, "not checked yet: "+features.Title()) || !strings.Contains(got, "Check now") {
+		t.Errorf("mixed subtitle = %q", got)
+	}
+	tt := view()
+	if !tt.HasText("Not checked yet · Check now looks for updates") || !tt.HasText("Up to date") {
+		t.Errorf("mixed page: %q", tt.Texts())
+	}
+	if st, _, _ := p.stage(image, time.Now()); st.Empty != "Up to date" {
+		t.Errorf("checked stage empty = %q", st.Empty)
+	}
+	if st, _, _ := p.stage(features, time.Now()); st.Empty != "Not checked yet" {
+		t.Errorf("unchecked stage empty = %q", st.Empty)
+	}
+	// A first check running next to a checked source is no proof either.
+	features.status.Checking = true
+	got = p.subtitle(p.sources())
+	if strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+		t.Errorf("first check running subtitle = %q", got)
+	}
+	if st, _, _ := p.stage(features, time.Now()); st.Empty != "Checking…" {
+		t.Errorf("checking stage empty = %q", st.Empty)
+	}
+	// A retry that still holds its error has no completed check either.
+	features.status = SourceStatus{Checking: true, Err: "offline"}
+	got = p.subtitle(p.sources())
+	if strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+		t.Errorf("retry with retained error subtitle = %q", got)
+	}
+}
+
+func TestUpdatesCheckingAndFailureKeepPrecedence(t *testing.T) {
+	p, image, features, view := updEmptyPage(t, SourceStatus{Checking: true}, SourceStatus{Checking: true})
+	if got := p.subtitle(p.sources()); got != "Checking for updates…" {
+		t.Errorf("checking subtitle = %q", got)
+	}
+	if tt := view(); tt.HasText("Not checked yet") || tt.HasText("Up to date") {
+		t.Errorf("checking page: %q", tt.Texts())
+	}
+	image.status = SourceStatus{Err: "offline"}
+	features.status = SourceStatus{Err: "offline"}
+	if got := p.subtitle(p.sources()); !strings.HasPrefix(got, "Could not check for updates") {
+		t.Errorf("all failed subtitle = %q", got)
+	}
+	features.status = SourceStatus{}
+	got := p.subtitle(p.sources())
+	if !strings.Contains(got, "could not check "+image.Title()) || strings.Contains(got, "up to date") {
+		t.Errorf("partial failure subtitle = %q", got)
+	}
+	if st, _, _ := p.stage(image, time.Now()); st.Empty != "Check failed" {
+		t.Errorf("failed stage empty = %q", st.Empty)
+	}
+	if tt := view(); tt.HasText("Up to date") {
+		t.Errorf("failure page: %q", tt.Texts())
+	}
+}
+
+func TestUpdatesAllCheckedStillUpToDate(t *testing.T) {
+	checked := SourceStatus{CheckedAt: time.Now().Add(-time.Minute)}
+	p, image, _, view := updEmptyPage(t, checked, checked)
+	if got := p.subtitle(p.sources()); !strings.HasPrefix(got, "Everything is up to date") || strings.Contains(got, "Not checked") {
+		t.Errorf("subtitle = %q", got)
+	}
+	if tt := view(); !tt.HasText("Up to date") || tt.HasText("Not checked yet") {
+		t.Errorf("page: %q", tt.Texts())
+	}
+	if st, _, _ := p.stage(image, time.Now()); st.Empty != "Up to date" {
+		t.Errorf("stage empty = %q", st.Empty)
+	}
+}
+
+func TestUpdatesCheckingNeverClaimsUpToDate(t *testing.T) {
+	old := time.Now().Add(-time.Minute)
+	// Retrying a failed check: CheckedAt is retained and so is the error.
+	p, _, features, _ := updEmptyPage(t, SourceStatus{CheckedAt: old}, SourceStatus{CheckedAt: old})
+	features.status = SourceStatus{CheckedAt: old, Err: "offline", Checking: true}
+	if got := p.subtitle(p.sources()); strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+		t.Errorf("retry with retained timestamp subtitle = %q", got)
+	}
+	// Retry whose error was cleared at start.
+	features.status = SourceStatus{CheckedAt: old, Checking: true}
+	if got := p.subtitle(p.sources()); strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+		t.Errorf("retry with cleared error subtitle = %q", got)
+	}
+	// Checking beside previously completed sources.
+	p, image, _, _ := updEmptyPage(t, SourceStatus{CheckedAt: old}, SourceStatus{CheckedAt: old})
+	image.status.Checking = true
+	if got := p.subtitle(p.sources()); strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+		t.Errorf("checking beside completed subtitle = %q", got)
+	}
+}
