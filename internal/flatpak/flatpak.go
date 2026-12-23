@@ -249,56 +249,77 @@ func listApplications(installFlag string) ([]Application, error) {
 // parseApplicationList parses the tabular output from flatpak list
 func parseApplicationList(output string, installFlag string) ([]Application, error) {
 	var apps []Application
-	lines := strings.Split(strings.TrimSpace(output), "\n")
 
 	installation := "system"
 	if installFlag == "--user" {
 		installation = "user"
 	}
 
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
+	for _, line := range splitTableLines(output) {
+		fields, ok := tableFields(line, 6)
+		if !ok {
 			continue
 		}
 
-		// Split by tab (flatpak uses tabs as column separators)
-		fields := strings.Split(line, "\t")
-		if len(fields) < 6 {
-			// Try splitting by multiple spaces for systems that might use spaces
-			fields = strings.Fields(line)
-			if len(fields) < 2 {
-				continue
-			}
-		}
-
-		app := Application{
-			Installation: installation,
-		}
-
-		if len(fields) >= 1 {
-			app.Name = strings.TrimSpace(fields[0])
-		}
-		if len(fields) >= 2 {
-			app.ApplicationID = strings.TrimSpace(fields[1])
-		}
-		if len(fields) >= 3 {
-			app.Version = strings.TrimSpace(fields[2])
-		}
-		if len(fields) >= 4 {
-			app.Branch = strings.TrimSpace(fields[3])
-		}
-		if len(fields) >= 5 {
-			app.Origin = strings.TrimSpace(fields[4])
-		}
-		if len(fields) >= 6 {
-			app.Ref = strings.TrimSpace(fields[5])
-		}
-
-		apps = append(apps, app)
+		apps = append(apps, Application{
+			Name:          fields[0],
+			ApplicationID: fields[1],
+			Version:       fields[2],
+			Branch:        fields[3],
+			Origin:        fields[4],
+			Ref:           fields[5],
+			Installation:  installation,
+		})
 	}
 
 	return apps, nil
+}
+
+// splitTableLines splits command output into non-blank lines without their
+// line terminator (LF or CRLF). Lines are not trimmed, because a leading or
+// trailing tab is an empty cell that must keep its position.
+func splitTableLines(output string) []string {
+	var lines []string
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// tableFields returns exactly width trimmed cells of one row. A row holding a
+// tab is tabular: its cells keep their positions, empty cells included, and
+// missing trailing cells are empty. Whitespace splitting is only the fallback
+// for a row with no tab. ok is false for a row without a usable application
+// ID (the second cell), which is skipped rather than shifted or invented. A
+// tabular row has tabbed true.
+func tableFields(line string, width int) (fields []string, ok bool) {
+	fields, _, ok = tableRow(line, width)
+	return fields, ok
+}
+
+func tableRow(line string, width int) (fields []string, tabbed, ok bool) {
+	fields = make([]string, width)
+	var cells []string
+	if strings.Contains(line, "\t") {
+		tabbed = true
+		cells = strings.Split(line, "\t")
+	} else {
+		cells = strings.Fields(line)
+		if len(cells) < 2 {
+			return nil, false, false
+		}
+	}
+	for i := 0; i < width && i < len(cells); i++ {
+		fields[i] = strings.TrimSpace(cells[i])
+	}
+	if fields[1] == "" {
+		return nil, tabbed, false
+	}
+	return fields, tabbed, true
 }
 
 // Install installs a Flatpak application
@@ -567,43 +588,24 @@ func parseUpdateRows(output string, user bool) []updateRow {
 	var rows []updateRow
 	installation := installationName(user)
 
-	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
+	for _, line := range splitTableLines(output) {
+		fields, tabbed, ok := tableRow(line, 6)
+		if !ok {
 			continue
 		}
 
-		// Split by tab (flatpak uses tabs as column separators)
-		fields := strings.Split(line, "\t")
-		tabbed := true
-		if len(fields) < 5 {
-			// Try splitting by multiple spaces for systems that might use spaces
-			tabbed = false
-			fields = strings.Fields(line)
-			if len(fields) < 2 {
-				continue
-			}
-		}
-
-		row := updateRow{info: UpdateInfo{Installation: installation}}
-
-		if len(fields) >= 1 {
-			row.info.Name = strings.TrimSpace(fields[0])
-		}
-		if len(fields) >= 2 {
-			row.info.ApplicationID = strings.TrimSpace(fields[1])
-		}
-		if len(fields) >= 3 {
-			row.info.NewVersion = strings.TrimSpace(fields[2])
-		}
-		if len(fields) >= 4 {
-			row.info.Branch = strings.TrimSpace(fields[3])
-		}
-		if len(fields) >= 5 {
-			row.info.Origin = strings.TrimSpace(fields[4])
-		}
-		if tabbed && len(fields) >= 6 {
-			row.commit = strings.TrimSpace(fields[5])
+		row := updateRow{info: UpdateInfo{
+			Name:          fields[0],
+			ApplicationID: fields[1],
+			NewVersion:    fields[2],
+			Branch:        fields[3],
+			Origin:        fields[4],
+			Installation:  installation,
+		}}
+		// The whitespace fallback cannot tell an empty field from a missing
+		// one, so only a tabular row has a commit.
+		if tabbed {
+			row.commit = fields[5]
 		}
 
 		rows = append(rows, row)
