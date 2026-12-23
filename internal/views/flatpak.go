@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,7 +44,7 @@ type Flatpak struct {
 	// The backend, replaceable in tests. present, the lists, the changes
 	// and launch run on goroutines (launch through Env.launchApp: GIO's
 	// lookup may block); dryRun is read on the UI thread.
-	present     func() bool
+	probe       func() (flatpak.ProbeStatus, uint64, error)
 	listApps    func(user bool) ([]flatpak.Application, error)
 	listUpdates func(user bool) ([]flatpak.UpdateInfo, error)
 	update      func(appID string, user bool) error
@@ -57,8 +58,15 @@ type Flatpak struct {
 	// starter is the Apps page's Starter apps tab (flatpak_starter.go).
 	starter starterApps
 
-	// tool is what the last load learned of the flatpak command.
-	tool fpTool
+	// tool is what the newest finished load learned of the flatpak
+	// command; toolErr is why a failed probe could not tell. toolSeq is the
+	// order number of the underlying probe outcome tool shows (assigned by
+	// the probe when it finished, shared by every caller that joined it): an
+	// earlier outcome never overrides a later one, so a stale failure cannot
+	// hide a later success however late its waiter resumed.
+	tool    fpTool
+	toolErr error
+	toolSeq uint64
 
 	// The installed apps of each enabled installation. An installation
 	// whose list failed keeps the apps it had, as the old page kept its
@@ -92,13 +100,17 @@ const (
 	fpToolUnknown fpTool = iota
 	fpToolPresent
 	fpToolMissing
+	// fpToolFailed: the probe could not tell whether flatpak is there (a
+	// timeout, a nonzero exit). Nothing is cached; the user's refresh
+	// probes again.
+	fpToolFailed
 )
 
 // NewFlatpak returns the Flatpak state, wired to internal/flatpak.
 func NewFlatpak(env *Env) *Flatpak {
 	return &Flatpak{
 		env:         env,
-		present:     flatpak.IsInstalledCached,
+		probe:       flatpak.ProbeOrdered,
 		listApps:    fpListApps,
 		listUpdates: flatpak.ListUpdates,
 		update:      flatpak.Update,
@@ -133,18 +145,59 @@ func (f *Flatpak) Start() {
 	f.loadStarterCatalogue()
 }
 
-func (f *Flatpak) setTool(present bool) {
-	if present {
-		f.tool = fpToolPresent
-	} else {
-		f.tool = fpToolMissing
+// setTool records a load's probe result, unless a load that began later
+// already did. A failed probe also forgets nothing: the rows stay.
+func (f *Flatpak) setTool(seq uint64, present bool, probeErr error) {
+	if seq < f.toolSeq {
+		return
 	}
+	f.toolSeq = seq
+	switch {
+	case probeErr != nil:
+		f.tool, f.toolErr = fpToolFailed, probeErr
+	case present:
+		f.tool, f.toolErr = fpToolPresent, nil
+	default:
+		f.tool, f.toolErr = fpToolMissing, nil
+	}
+}
+
+// fpProbe runs the probe and says whether flatpak is verified present; the
+// error is non-nil when the probe could not tell.
+// seq orders the underlying probe outcome (shared by callers that joined
+// one probe).
+func fpProbe(probe func() (flatpak.ProbeStatus, uint64, error)) (present bool, seq uint64, err error) {
+	status, seq, err := probe()
+	if err != nil || status == flatpak.ProbeFailed {
+		if err == nil {
+			err = &flatpak.ProbeError{Message: "Could not check for Flatpak"}
+		}
+		return false, seq, err
+	}
+	return status == flatpak.ProbePresent, seq, nil
+}
+
+// toolVerified reports whether the last probe found flatpak. Install and
+// update actions need it.
+func (f *Flatpak) toolVerified() bool { return f.tool == fpToolPresent }
+
+// toolMessage is the check failure the pages show, "" unless the probe
+// failed.
+func (f *Flatpak) toolMessage(retry string) string {
+	if f.tool != fpToolFailed || f.toolErr == nil {
+		return ""
+	}
+	return fmt.Sprintf("Flatpak could not be checked: %v. %s", f.toolErr, retry)
 }
 
 // --- Installed apps ---------------------------------------------------------
 
 type fpAppsResult struct {
+	// present is a verified flatpak; probeErr is set instead when the probe
+	// could not tell. Neither: flatpak is missing. seq numbers the probe.
 	present            bool
+	probeErr           error
+	seq                uint64
 	user, system       []flatpak.Application
 	userErr, systemErr error
 }
@@ -161,13 +214,17 @@ func (f *Flatpak) RefreshApps() {
 // Call it on the UI thread, so loads take generations in the order they
 // were asked for.
 func (f *Flatpak) loadApps() {
+	user, system := f.userOn(), f.systemOn()
+	if !user && !system {
+		return
+	}
 	generation := f.appsRefresh.Begin()
 	f.appsLoading = true
-	user, system := f.userOn(), f.systemOn()
-	present, list := f.present, f.listApps
+	probe, list := f.probe, f.listApps
 	Go(f.env, func() fpAppsResult {
 		var r fpAppsResult
-		if r.present = present(); !r.present {
+		r.present, r.seq, r.probeErr = fpProbe(probe)
+		if !r.present {
 			return r
 		}
 		if user {
@@ -190,7 +247,13 @@ func (f *Flatpak) applyApps(generation uint64, r fpAppsResult) {
 		return
 	}
 	f.appsLoading = false
-	f.setTool(r.present)
+	f.setTool(r.seq, r.present, r.probeErr)
+	if r.probeErr != nil {
+		// The probe could not tell: nothing was listed, so the rows are
+		// kept for display, but neither inventory is verified.
+		f.userKnown, f.systemKnown = false, false
+		return
+	}
 	if !r.present {
 		f.userApps, f.systemApps, f.userErr, f.systemErr = nil, nil, nil, nil
 		f.userKnown, f.systemKnown = false, false
@@ -211,6 +274,10 @@ func (f *Flatpak) AppsStatus() AppsStatus {
 	st := AppsStatus{
 		Available: (f.userOn() || f.systemOn()) && f.tool != fpToolMissing,
 		Loading:   f.appsLoading,
+	}
+	if msg := f.toolMessage("Refresh to try again."); msg != "" {
+		st.Err = msg
+		return st
 	}
 	var errs []string
 	if f.userErr != nil && f.userOn() {
@@ -260,10 +327,15 @@ func (f *Flatpak) Apps() []AppEntry {
 				Update:  updates[key],
 				Busy:    f.env.Jobs.Pending(string(SourceFlatpak), key),
 			}
-			if e.Update != "" {
+			// Update and uninstall need a verified flatpak; the rows stay
+			// for display while a failed check hides them.
+			if e.Update != "" && f.toolVerified() {
 				e.Actions = append(e.Actions, ActUpdate)
 			}
-			e.Actions = append(e.Actions, ActOpen, ActUninstall)
+			e.Actions = append(e.Actions, ActOpen)
+			if f.toolVerified() {
+				e.Actions = append(e.Actions, ActUninstall)
+			}
 			out = append(out, e)
 		}
 	}
@@ -292,11 +364,15 @@ func (f *Flatpak) Act(key string, action AppAction) {
 	}
 	switch action {
 	case ActUpdate:
-		f.queueUpdate(key)
+		if slices.Contains(entry.Actions, ActUpdate) {
+			f.queueUpdate(key)
+		}
 	case ActOpen:
 		f.LaunchApp(entry.ID)
 	case ActUninstall:
-		f.confirmUninstall(entry)
+		if slices.Contains(entry.Actions, ActUninstall) {
+			f.confirmUninstall(entry)
+		}
 	}
 }
 
@@ -391,10 +467,12 @@ func (f *Flatpak) finishUninstall(key, appID, name string, err error) {
 // --- Updates ----------------------------------------------------------------
 
 type fpUpdatesResult struct {
-	present bool
-	updates []flatpak.UpdateInfo
-	status  flatpakstatus.Result
-	failed  bool
+	present  bool
+	probeErr error // the probe could not tell; see fpAppsResult
+	seq      uint64
+	updates  []flatpak.UpdateInfo
+	status   flatpakstatus.Result
+	failed   bool
 }
 
 // loadUpdates starts a generation-guarded refresh of the update
@@ -403,12 +481,16 @@ type fpUpdatesResult struct {
 // the UI thread so concurrent completions take generations in the order
 // they finished.
 func (f *Flatpak) loadUpdates() {
+	if !f.updatesOn() {
+		return
+	}
 	generation := f.flatpakUpdatesRefresh.Begin()
 	f.updatesChecking = true
-	present, list := f.present, f.listUpdates
+	probe, list := f.probe, f.listUpdates
 	Go(f.env, func() fpUpdatesResult {
 		var r fpUpdatesResult
-		if r.present = present(); !r.present {
+		r.present, r.seq, r.probeErr = fpProbe(probe)
+		if !r.present {
 			return r
 		}
 		// The updates are kept even with an error: a remote failure
@@ -437,7 +519,17 @@ func (f *Flatpak) applyUpdates(generation uint64, r fpUpdatesResult) {
 	}
 	f.updatesChecking = false
 	f.updatesChecked = f.env.Now()
-	f.setTool(r.present)
+	f.setTool(r.seq, r.present, r.probeErr)
+	if r.probeErr != nil {
+		// Could not tell: keep the known rows, show a check failure.
+		f.updatesFailed = true
+		f.updatesStatus = flatpakstatus.Result{Subtitle: f.toolMessage("Check now tries again.")}
+		if f.updatesStatus.Subtitle == "" {
+			// A newer probe already settled the tool; its load reports.
+			f.updatesStatus.Subtitle = "Flatpak could not be checked. Check now tries again."
+		}
+		return
+	}
 	if !r.present {
 		f.updates, f.updatesFailed = nil, false
 		f.updatesStatus = flatpakstatus.Result{Subtitle: "Flatpak not installed"}
@@ -516,14 +608,18 @@ func (f *Flatpak) items() []UpdateItem {
 		if u.Installation == "user" {
 			detail += " (user)"
 		}
-		items = append(items, UpdateItem{
+		item := UpdateItem{
 			Key:    key,
 			Title:  fpName(row.Title, u.ApplicationID),
 			Detail: detail,
 			From:   installed[key],
 			To:     u.NewVersion,
 			Action: "Update",
-		})
+		}
+		if !f.toolVerified() {
+			item.Held, item.HeldWhy = true, "Flatpak could not be checked"
+		}
+		items = append(items, item)
 	}
 	return items
 }
@@ -532,6 +628,9 @@ func (f *Flatpak) items() []UpdateItem {
 // for none (no Flatpak row is held or asks first). A row whose job waits
 // or runs is left out.
 func (f *Flatpak) updateJobs(keys ...string) []*frostui.Job {
+	if !f.toolVerified() {
+		return nil
+	}
 	want := map[string]bool{}
 	for _, k := range keys {
 		want[k] = true
