@@ -165,7 +165,7 @@ func (f *Flatpak) starterStateOf(id string) starterState {
 		return starterAsking
 	case f.appsLoading || (f.tool == fpToolUnknown):
 		return starterChecking
-	case !f.userKnown || !f.systemKnown:
+	case !f.toolVerified() || !f.userKnown || !f.systemKnown:
 		return starterUnknown
 	}
 	return starterInstall
@@ -176,6 +176,9 @@ func (f *Flatpak) starterStateOf(id string) starterState {
 func (f *Flatpak) starterInventoryErr() string {
 	if f.appsLoading || f.tool == fpToolUnknown {
 		return ""
+	}
+	if msg := f.toolMessage("Nothing can be installed until it is checked."); msg != "" {
+		return msg
 	}
 	var errs []string
 	if !f.userKnown {

@@ -404,6 +404,20 @@ Features page says that the feature manager is not available, and
 Maintenance leaves the cleanup out.
 Nothing loads for a disabled group.
 
+Flatpak tells a missing tool from a failed probe. `flatpak.Probe()` runs
+`flatpak --version` and returns `ProbePresent`, `ProbeMissing` (the executable
+does not exist, `exec.ErrNotFound`/`fs.ErrNotExist`) or `ProbeFailed` with a
+`*flatpak.ProbeError` (a timeout, a nonzero exit, any other exec failure). Only
+present and missing are cached for the session; a failure is not, and nothing
+retries it automatically. Concurrent callers share one in-flight probe.
+`IsInstalledCached()` keeps its `bool` shape for other callers (it is false on
+a failed probe, without being remembered). In the view, a failed probe leaves
+the Apps status and the Updates source *available* with a "Flatpak could not
+be checked" error that points at the existing Refresh and Check now controls,
+keeps the rows already known for display, and offers no update, uninstall or
+install until a later probe verifies the tool. A load whose group is disabled
+never probes, and a probe outcome that finished before the one shown is ignored (outcomes are numbered by `flatpak.ProbeOrdered` when the underlying probe finishes, shared by callers that joined it).
+
 ### bootc boot gate
 
 The bootc parts of the window — the Overview hero's deployments with `system_page`'s `bootc_status_group`, and the system image source with `updates_page`'s `bootc_updates_group` — are gated on `bootc.IsBootcBootedCached()` (`System.readDeployments`), which runs `bootc status --format json` once (via `sync.Once`) and reports true only when the parsed `status.booted` field is non-null. This is deliberately not a sentinel-file check: `/run/ostree-booted` is absent on snow's composefs-based deployments, so relying on it would hide the groups on every snow bootc host. `bootc status` itself exits 0 with a null `booted` entry on non-bootc hosts, so the gate must inspect the JSON body rather than the exit code.
