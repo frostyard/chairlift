@@ -307,6 +307,15 @@ func Install(appID string, user bool) error {
 	return err
 }
 
+// InstallApp installs one application from the named remote of the user or
+// system installation: `flatpak install -y --user --app REMOTE APPID`. Naming
+// the remote stops flatpak from searching every configured remote, and --app
+// stops it from matching a runtime of the same name.
+func InstallApp(remote, appID string, user bool) error {
+	_, err := runFlatpakCommand("install", "-y", installationFlag(user), "--app", remote, appID)
+	return err
+}
+
 // FlathubRemoteName and FlathubRepoURL name the remote the first run adds
 // before it installs applications (first-setup's setup-flatpak-remote).
 const (

@@ -20,6 +20,7 @@ const (
 	appsTabInstalled = "installed"
 	appsTabBundles   = "bundles"
 	appsTabSearch    = "search"
+	appsTabStarter   = "starter"
 )
 
 // The kind filter's choices, in its order.
@@ -55,6 +56,10 @@ type appsPage struct {
 	actFlatpak, actBrew       func(key string, action AppAction)
 	bundles, search           func() bool
 	drawBundles, drawSearch   func()
+	// starter reports whether the Starter apps tab applies; drawStarter
+	// draws it.
+	starter     func() bool
+	drawStarter func()
 	// searchRequest reports, once, that the palette's "Search Homebrew…"
 	// ran: the page opens its Find more tab.
 	searchRequest func() bool
@@ -90,6 +95,8 @@ func newAppsPage(st *Store) *appsPage {
 		search:        func() bool { return st.Brew.SearchAvailable() },
 		drawBundles:   func() { st.Brew.DrawBundles() },
 		drawSearch:    func() { st.Brew.DrawSearch() },
+		starter:       func() bool { return st.Flatpak.StarterAvailable() },
+		drawStarter:   func() { st.Flatpak.DrawStarter() },
 		searchRequest: func() bool { return st.Brew.TakeSearchRequest() },
 		tab:           appsTabInstalled,
 		filter:        appsShowAll,
@@ -118,7 +125,8 @@ func (p *appsPage) changed() {
 type appsTab struct{ id, title, icon string }
 
 // tabs are the tabs that apply: Installed while Flatpak or Homebrew lists
-// anything, Bundles and Find more as Homebrew offers them.
+// anything, Bundles and Find more as Homebrew offers them, and Starter apps
+// when the first-run catalogue is offered after setup (Flatpak.StarterAvailable).
 func (p *appsPage) tabs(fp, br AppsStatus) []appsTab {
 	var tabs []appsTab
 	if fp.Available || br.Available {
@@ -129,6 +137,9 @@ func (p *appsPage) tabs(fp, br AppsStatus) []appsTab {
 	}
 	if p.search() {
 		tabs = append(tabs, appsTab{appsTabSearch, "Find more", "edit-find"})
+	}
+	if p.starter() {
+		tabs = append(tabs, appsTab{appsTabStarter, "Starter apps", "starred"})
 	}
 	return tabs
 }
@@ -176,8 +187,15 @@ func (p *appsPage) View() {
 				Tooltip("Open the application manager to install and manage applications").
 				OnClick(func() { p.s.Flatpak.LaunchApp(appID) })
 		}
-		p.tabBar(tabs)
+		// The tabs share the header row until Starter apps makes five
+		// controls: at the minimum width and large text they would not fit.
+		if !p.starter() {
+			p.tabBar(tabs)
+		}
 	})
+	if p.starter() {
+		p.tabBar(tabs)
+	}
 	if len(tabs) == 0 {
 		p.nothing()
 		return
@@ -187,6 +205,8 @@ func (p *appsPage) View() {
 		p.drawBundles()
 	case appsTabSearch:
 		p.drawSearch()
+	case appsTabStarter:
+		p.drawStarter()
 	default:
 		p.installed(entries, fp, br)
 	}
