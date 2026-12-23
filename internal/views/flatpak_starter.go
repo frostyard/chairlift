@@ -110,8 +110,11 @@ const (
 	starterInstalled
 	// starterAsking: a confirmation is open, for this or another app.
 	starterAsking
-	// starterInstalling: its job (or another starter job) waits or runs.
+	// starterInstalling: this app's own job waits or runs.
 	starterInstalling
+	// starterBlocked: another app's starter job waits or runs; this row is
+	// not actionable and claims no progress.
+	starterBlocked
 	// starterChecking: an inventory loads or has not loaded yet.
 	starterChecking
 	// starterUnknown: an inventory failed; the tab offers a retry.
@@ -154,8 +157,10 @@ func (f *Flatpak) starterStateOf(id string) starterState {
 	switch {
 	case f.starterInstalledIn(id):
 		return starterInstalled
-	case f.starterJobPending():
+	case f.env.Jobs.Pending(string(SourceFlatpak), starterKey(id)):
 		return starterInstalling
+	case f.starterJobPending():
+		return starterBlocked
 	case f.starter.asking != "":
 		return starterAsking
 	case f.appsLoading || (f.tool == fpToolUnknown):
@@ -344,8 +349,12 @@ func (f *Flatpak) drawStarterApp(app firstrun.App) {
 				ui.Button("Installing…").Disabled(true)
 			case starterChecking:
 				ui.Button("Checking…").Disabled(true)
-			case starterUnknown, starterAsking:
-				ui.Button("Install").Label("Install " + app.Name).Disabled(true)
+			case starterUnknown, starterAsking, starterBlocked:
+				label := "Install"
+				if f.starter.failed[app.ID] != "" {
+					label = "Retry"
+				}
+				ui.Button(label).Label(label + " " + app.Name).Disabled(true)
 			default:
 				label := "Install"
 				if f.starter.failed[app.ID] != "" {

@@ -1,6 +1,7 @@
 package views
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/firstrun"
 	"github.com/frostyard/chairlift/internal/flatpak"
+	"github.com/frostyard/frostui"
 	"github.com/frostyard/frostui/frostuitest"
 )
 
@@ -561,5 +563,152 @@ func TestStarterTabIsClickableInTheFullHeader(t *testing.T) {
 		if !tt.HasText("Alpha Browser") {
 			t.Errorf("%gx: Starter apps tab = %q", scale, tt.Texts())
 		}
+	}
+}
+
+// starterHold holds the next install open until the returned release runs;
+// release is idempotent and also runs at cleanup, so a failing test never
+// leaves the job goroutine blocked.
+func starterHold(t *testing.T, x *starterFixture) (release func()) {
+	t.Helper()
+	ch := make(chan struct{})
+	var once sync.Once
+	release = func() { once.Do(func() { close(ch) }) }
+	t.Cleanup(release)
+	x.fake.mu.Lock()
+	x.fake.hold = ch
+	x.fake.mu.Unlock()
+	return release
+}
+
+// starterRowY is the vertical centre of the element showing text.
+func starterRowY(t *testing.T, tt *ui.Tester, text string) float32 {
+	t.Helper()
+	el, ok := tt.Find(text)
+	if !ok {
+		t.Fatalf("no %q in %q", text, tt.Texts())
+	}
+	return el.Y + el.H/2
+}
+
+// TestStarterProgressBelongsOnlyToTheRunningApp: while Alpha's job is held,
+// exactly one progress indication shows, on Alpha's row; Beta and Gamma are
+// disabled, cannot ask even by direct call, and get their actions back
+// after the release and refresh.
+func TestStarterProgressBelongsOnlyToTheRunningApp(t *testing.T) {
+	x := starterStart(t, starterConfig(starterFile(t, starterCatalogue), true, true, true), false, func(k *fpFake) {
+		k.user = []flatpak.Application{fpApp("Gamma Tool", "org.example.Gamma", "1", "flathub", true)}
+	})
+	release := starterHold(t, x)
+	tt := x.tester(900)
+	if !starterAsks(t, x, tt, "Install Alpha Browser") {
+		t.Fatal("no confirmation")
+	}
+	// An unrelated job holds the queue, so Alpha's job is queued, not yet
+	// running, for the first frame. The barrier is released at cleanup too.
+	gate := make(chan struct{})
+	var gateOnce sync.Once
+	openGate := func() { gateOnce.Do(func() { close(gate) }) }
+	t.Cleanup(openGate)
+	x.env.Jobs.Enqueue(&frostui.Job{Source: "test", Key: "gate", Title: "Gate", Run: func(context.Context, *frostui.Progress) error {
+		<-gate
+		return nil
+	}})
+	fpConfirm(t, x.env, "Install")
+
+	// Queued behind the gate, then running held inside the install.
+	check := func(stage string) {
+		t.Helper()
+		tt.Frame()
+		if n := starterCountText(tt, "Installing…"); n != 1 {
+			t.Fatalf("%s: %d progress indications, want 1: %q", stage, n, tt.Texts())
+		}
+		ay, by := starterRowY(t, tt, "Alpha Browser"), starterRowY(t, tt, "Beta Browser")
+		iy := starterRowY(t, tt, "Installing…")
+		if d := iy - ay; d < -30 || d > 30 || iy-by > -30 && iy-by < 30 {
+			t.Errorf("%s: progress at %v is not on Alpha (%v), Beta is at %v", stage, iy, ay, by)
+		}
+		if starterCountText(tt, "INSTALLED") != 1 {
+			t.Errorf("%s: installed precedence lost: %q", stage, tt.Texts())
+		}
+		if _, ok := tt.Find("Install Beta Browser"); !ok {
+			t.Errorf("%s: Beta shows no disabled Install", stage)
+		}
+		for _, name := range []string{"Beta Browser", "Alpha Browser"} {
+			if starterAsks(t, x, tt, "Install "+name) {
+				t.Errorf("%s: Install %s opened a dialog", stage, name)
+				fpConfirm(t, x.env, "Cancel")
+			}
+			x.f.AskStarterInstall(starterCatalogueApp(t, x.f, "org.example."+name[:len(name)-len(" Browser")]))
+			if x.env.Dialogs.Showing() {
+				t.Errorf("%s: a direct ask opened a dialog for %s", stage, name)
+			}
+		}
+		if starterCountText(tt, "Installing…") != 1 {
+			t.Errorf("%s: progress changed after the clicks", stage)
+		}
+	}
+	if !x.env.Jobs.Pending(string(SourceFlatpak), starterKey("org.example.Alpha")) {
+		t.Fatal("the job is not pending right after the confirmation")
+	}
+	if cur := x.env.Jobs.Current(); cur == nil || cur.Key != "gate" || len(x.env.Jobs.Queued()) != 1 {
+		t.Fatalf("Alpha is not queued behind the gate: current=%v queued=%d", cur, len(x.env.Jobs.Queued()))
+	}
+	check("queued")
+	openGate()
+	x.loop.RunUntil(t, func() bool { return slices.Contains(x.fake.log(), "install user org.example.Alpha") })
+	check("running")
+	x.f.AskStarterInstall(starterCatalogueApp(t, x.f, "org.example.Gamma"))
+	if x.env.Dialogs.Showing() {
+		t.Error("an installed app asked")
+	}
+
+	release()
+	x.settle(t)
+	tt.Frame()
+	if n := starterCountText(tt, "Installing…"); n != 0 {
+		t.Errorf("progress remains after release: %q", tt.Texts())
+	}
+	if !starterAsks(t, x, tt, "Install Beta Browser") {
+		t.Fatalf("Beta has no action after release: %q", tt.Texts())
+	}
+	fpConfirm(t, x.env, "Cancel")
+	if got := x.fake.log(); !slices.Equal(got, []string{"remote-add --user flathub", "install user org.example.Alpha"}) {
+		t.Errorf("calls = %v, want only Alpha's install", got)
+	}
+}
+
+// TestStarterOtherRowKeepsItsFailureAndRetriesAfterRelease: Beta's earlier
+// failure stays visible and its Retry is disabled while Alpha installs.
+func TestStarterOtherRowKeepsItsFailureAndRetriesAfterRelease(t *testing.T) {
+	x := starterStart(t, starterConfig(starterFile(t, starterCatalogue), true, true, true), false, nil)
+	tt := x.tester(900)
+	x.f.starter.failed["org.example.Beta"] = "disk full"
+	x.env.Changed()
+	tt.Frame()
+	release := starterHold(t, x)
+	if !starterAsks(t, x, tt, "Install Alpha Browser") {
+		t.Fatal("no confirmation")
+	}
+	fpConfirm(t, x.env, "Install")
+	tt.Frame()
+	if !strings.Contains(strings.Join(tt.Texts(), "|"), "disk full") {
+		t.Errorf("failure detail lost: %q", tt.Texts())
+	}
+	if starterAsks(t, x, tt, "Retry Beta Browser") {
+		t.Error("Retry is actionable while Alpha installs")
+		fpConfirm(t, x.env, "Cancel")
+	}
+	if _, ok := tt.Find("Retry Beta Browser"); !ok {
+		t.Error("no disabled Retry for Beta")
+	}
+	if n := starterCountText(tt, "Installing…"); n != 1 {
+		t.Errorf("%d progress indications: %q", n, tt.Texts())
+	}
+	release()
+	x.settle(t)
+	tt.Frame()
+	if !starterAsks(t, x, tt, "Retry Beta Browser") {
+		t.Errorf("no Retry after release: %q", tt.Texts())
 	}
 }
