@@ -126,9 +126,41 @@ func SysupdateUpdateSubtitle(outcome, version, checkedAt string) string {
 		return "System is up to date"
 	case "failed":
 		return "Last update check failed — use Check for Updates to retry"
+	case "held-rollback":
+		return HeldRollbackSubtitle(checkedAt)
 	default:
 		return "Check for and download the latest system image"
 	}
+}
+
+// HeldRollbackWhy is the few-word reason of the held system image item.
+const HeldRollbackWhy = "matches another deployment"
+
+// HeldRollbackSubtitle is the note of a system image whose published digest
+// equals the rollback deployment. The wording is neutral on purpose: the
+// match proves neither direction of version movement nor who started it,
+// and the check time is the last known one, not now.
+func HeldRollbackSubtitle(checkedAt string) string {
+	text := "Held — the published image matches another deployment, so nothing was staged"
+	if formatted := formatCheckedAt(checkedAt); formatted != "" {
+		text += fmt.Sprintf(" (last known check %s)", formatted)
+	}
+	return text
+}
+
+// UnconfirmedSubtitle is the note after a stage run that staged nothing and
+// left no affirmative record of its own check: the host is neither shown
+// as current nor as failed. When an earlier record said current, that stays
+// visible as the last known state, with its own check time.
+func UnconfirmedSubtitle(lastKnownCurrent bool, checkedAt string) string {
+	text := "Not confirmed — the last run left no result"
+	if lastKnownCurrent {
+		if formatted := formatCheckedAt(checkedAt); formatted != "" {
+			return text + fmt.Sprintf("; last known up to date (checked %s)", formatted)
+		}
+		return text + "; last known up to date"
+	}
+	return text + "; Check and stage tries again"
 }
 
 // formatCheckedAt renders a stager ISO-8601 timestamp as a local wall-clock

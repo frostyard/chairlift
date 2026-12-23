@@ -614,7 +614,11 @@ func TestOverviewOpensTheHealthApp(t *testing.T) {
 }
 
 func TestOverviewCommands(t *testing.T) {
-	s, p, q := ovStore(t, sysConfig(sysAllGroups...), false, ovBootc(""))
+	f := ovBootc("")
+	// The run's own fresh current record is what makes "nothing newer"
+	// known; a silent no-op would not (see system_outcome_test.go).
+	f.suAfter = sysRecord(sysRecCurrent2)
+	s, p, q := ovStore(t, sysConfig(sysAllGroups...), false, f)
 	find := func(id string) *frostui.Command {
 		for _, cmd := range p.Commands() {
 			if cmd.ID == id {

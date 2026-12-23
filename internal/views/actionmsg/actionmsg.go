@@ -329,7 +329,8 @@ func BootcStage(dryRun bool, staged bool) string {
 	if staged {
 		return "System update staged. Restart to apply."
 	}
-	return "System is up to date"
+	// Nothing staged is not proof of "up to date": see ImageStage.
+	return unconfirmedStageToast
 }
 
 // SysupdateStage returns the toast text for a click of the Updates page's
@@ -346,7 +347,62 @@ func SysupdateStage(dryRun bool, staged bool) string {
 	if staged {
 		return "System update staged. Restart to apply."
 	}
-	return "System is up to date"
+	// Nothing staged is not proof of "up to date": see ImageStage.
+	return unconfirmedStageToast
+}
+
+const (
+	stagedStageToast      = "System update staged. Restart to apply."
+	currentStageToast     = "System is up to date"
+	unconfirmedStageToast = "Update check not confirmed — nothing was staged. Check again later."
+	heldStageToast        = "Nothing staged — the published image matches another deployment. This shows neither which way the version moved nor who started it."
+	failedStageToast      = "Update check failed — nothing was staged"
+)
+
+// ImageStageEvidence is what a finished system image stage run (exit zero,
+// not canceled) found. Never infer any field from stdout/stderr, from the
+// exit status alone or from a lack of a staged deployment.
+type ImageStageEvidence struct {
+	DryRun bool
+	// Staged: the re-read status shows a staged deployment.
+	Staged bool
+	// Held: the status reads a known held-rollback outcome (no staged).
+	Held bool
+	// FreshCurrent: this run left an outcome=current record that differs
+	// from the one before it (sysupdate.UpdateCheck.FreshSince).
+	FreshCurrent bool
+	// FreshFailed: likewise for an outcome=failed record.
+	FreshFailed bool
+}
+
+// ImageStageDecision is the single decision of a stage run: the toast and
+// whether the host may be treated as current derive from it and nowhere
+// else (ADR-0009).
+type ImageStageDecision struct {
+	// Current is true only for a live run with a fresh current record.
+	Current bool
+	Toast   string
+	// Success marks the toast as a success toast.
+	Success bool
+}
+
+// ImageStage decides a finished run. Order: dry run (checked nothing),
+// staged, held, fresh failure, fresh current, else unconfirmed.
+// Errors and cancellation are decided before this is called.
+func ImageStage(e ImageStageEvidence) ImageStageDecision {
+	switch {
+	case e.DryRun:
+		return ImageStageDecision{Toast: BootcStage(true, false)}
+	case e.Staged:
+		return ImageStageDecision{Toast: stagedStageToast, Success: true}
+	case e.Held:
+		return ImageStageDecision{Toast: heldStageToast}
+	case e.FreshFailed:
+		return ImageStageDecision{Toast: failedStageToast}
+	case e.FreshCurrent:
+		return ImageStageDecision{Current: true, Toast: currentStageToast}
+	}
+	return ImageStageDecision{Toast: unconfirmedStageToast}
 }
 
 // TapTrustDecision is the result of deciding whether trusting a Homebrew tap

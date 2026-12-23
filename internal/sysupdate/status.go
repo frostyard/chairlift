@@ -5,6 +5,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"time"
 )
 
 const (
@@ -23,8 +24,13 @@ const (
 	OutcomeCurrent CheckOutcome = "current"
 	OutcomeStaged  CheckOutcome = "staged"
 	OutcomeFailed  CheckOutcome = "failed"
-	// OutcomeUnknown covers an absent file or an unrecognized outcome value
-	// (held-rollback is bootc-transport-only and never written on native).
+	// OutcomeHeldRollback is the bootc stager's record that the published
+	// digest equals the rollback deployment. Nothing was staged, and the
+	// match proves neither direction of version movement nor who started
+	// it: it is not "current". It is bootc-transport-only; the native A/B
+	// presentation treats it as unknown.
+	OutcomeHeldRollback CheckOutcome = "held-rollback"
+	// OutcomeUnknown covers an absent file or an unrecognized outcome value.
 	OutcomeUnknown CheckOutcome = ""
 )
 
@@ -85,7 +91,7 @@ func ParseUpdateCheck(data []byte) UpdateCheck {
 		RemoteVersion:  fields["remote_version"],
 	}
 	switch outcome := CheckOutcome(fields["outcome"]); outcome {
-	case OutcomeCurrent, OutcomeStaged, OutcomeFailed:
+	case OutcomeCurrent, OutcomeStaged, OutcomeFailed, OutcomeHeldRollback:
 		check.Outcome = outcome
 	default:
 		check.Outcome = OutcomeUnknown
@@ -121,6 +127,23 @@ func (s *StagedUpdate) DisplayVersion() string {
 		return digest
 	}
 	return ""
+}
+
+// FreshSince reports whether c is affirmative evidence that a check ran
+// after before was read: the record must carry a parseable checked_at and
+// differ from the earlier record. A missing, malformed or unchanged record
+// proves nothing about the latest attempt, because the stager exits zero
+// without writing when another job holds its lock. Timestamps have second
+// resolution, so an identical repeat reads as unchanged and stays
+// unconfirmed rather than risking a false success.
+func (c *UpdateCheck) FreshSince(before *UpdateCheck) bool {
+	if c == nil {
+		return false
+	}
+	if _, err := time.Parse(time.RFC3339, c.CheckedAt); err != nil {
+		return false
+	}
+	return before == nil || *before != *c
 }
 
 // readUpdateCheckFrom reads and parses an update-check file. An absent file
@@ -199,6 +222,7 @@ func (s Status) IsStaged() bool {
 //   - no semaphore, outcome=staged    -> ("staged", remote_version, "")
 //   - outcome=current                 -> ("current", "", checked_at)
 //   - outcome=failed                  -> ("failed", "", checked_at)
+//   - outcome=held-rollback           -> ("held-rollback", "", checked_at)
 //   - files absent or outcome unknown -> ("", "", "")   (idle prompt)
 //
 // The semaphore wins over every check outcome: it is the OS's reboot-pending
@@ -217,6 +241,8 @@ func (s Status) Presentation() (outcome, version, checkedAt string) {
 		return string(OutcomeCurrent), "", s.Check.CheckedAt
 	case OutcomeFailed:
 		return string(OutcomeFailed), "", s.Check.CheckedAt
+	case OutcomeHeldRollback:
+		return string(OutcomeHeldRollback), "", s.Check.CheckedAt
 	default:
 		return "", "", ""
 	}
