@@ -44,10 +44,16 @@ func TestParseUpdateCheckOutcomes(t *testing.T) {
 			},
 		},
 		{
-			// held-rollback is bootc-transport-only; on native it must map
-			// to unknown, not crash or masquerade as a real outcome.
-			name: "unknown outcome value",
+			// held-rollback is its own bootc outcome: it is neither
+			// current nor unknown (the stager staged nothing because the
+			// published digest equals the rollback deployment).
+			name: "held-rollback",
 			data: "outcome=held-rollback\nchecked_at=t\nimage=i\nrunning_version=\nremote_version=\n",
+			want: UpdateCheck{Outcome: OutcomeHeldRollback, CheckedAt: "t", Image: "i"},
+		},
+		{
+			name: "unknown outcome value",
+			data: "outcome=from-the-future\nchecked_at=t\nimage=i\n",
 			want: UpdateCheck{Outcome: OutcomeUnknown, CheckedAt: "t", Image: "i"},
 		},
 		{
@@ -222,5 +228,43 @@ func TestReadUpdateCheckFromFile(t *testing.T) {
 	}
 	if check == nil || check.Outcome != OutcomeStaged || check.RemoteVersion != "20260810200801" {
 		t.Errorf("readUpdateCheckFrom = %+v", check)
+	}
+}
+
+func TestPresentationHeldRollback(t *testing.T) {
+	held := &UpdateCheck{Outcome: OutcomeHeldRollback, CheckedAt: "2026-11-10T11:00:57-05:00"}
+	outcome, version, at := Status{Check: held}.Presentation()
+	if outcome != "held-rollback" || version != "" || at != held.CheckedAt {
+		t.Errorf("Presentation() = %q %q %q", outcome, version, at)
+	}
+	// Staged evidence wins over a hold.
+	staged := &StagedUpdate{Digest: "sha256:fd9d0a3d966db12fe9f66c6e6f6c4e88075d858a81d1771a1c4edaddde7bb0a9"}
+	if outcome, _, _ := (Status{Check: held, Staged: staged}).Presentation(); outcome != "staged" {
+		t.Errorf("staged over hold = %q", outcome)
+	}
+	if (Status{Check: held}).IsStaged() {
+		t.Error("a hold is not a staged update")
+	}
+}
+
+func TestFreshSince(t *testing.T) {
+	old := &UpdateCheck{Outcome: OutcomeCurrent, CheckedAt: "2026-11-10T11:00:57-05:00"}
+	newer := &UpdateCheck{Outcome: OutcomeCurrent, CheckedAt: "2026-11-10T12:00:57-05:00"}
+	same := *old
+	for name, tt := range map[string]struct {
+		c, before *UpdateCheck
+		want      bool
+	}{
+		"no record":                {nil, old, false},
+		"unchanged old record":     {&same, old, false},
+		"malformed time":           {&UpdateCheck{Outcome: OutcomeCurrent, CheckedAt: "yesterday"}, old, false},
+		"empty time":               {&UpdateCheck{Outcome: OutcomeCurrent}, nil, false},
+		"first record":             {newer, nil, true},
+		"newer record":             {newer, old, true},
+		"same time, other outcome": {&UpdateCheck{Outcome: OutcomeFailed, CheckedAt: old.CheckedAt}, old, true},
+	} {
+		if got := tt.c.FreshSince(tt.before); got != tt.want {
+			t.Errorf("%s: FreshSince = %v, want %v", name, got, tt.want)
+		}
 	}
 }

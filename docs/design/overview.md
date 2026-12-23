@@ -421,7 +421,7 @@ The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun
 
 **The general rule, applied uniformly:** every state-changing action branches on the relevant dry-run flag to show an explicit preview toast instead of a completed/saved/installed message. Anywhere that same action would _also_ change a row, a source's items or a switch on success, that decision is pulled out of the view and expressed as a small struct or an `actionstate.Decision` — `ScriptDecision.Execute`, `BundleInstallDecision.Complete`, `TapTrustDecision.MutateUI`, `FeatureToggleDecision.Confirm`, `FeatureUpdateDecision.Persistent`, `FirmwareInstallDecision.PublishList`, `ProblemDismissDecision.Hide`, `PackageInstall`, `PackageUninstall`, or `PackagePin`. The domain reads the flag once, builds the decision, and branches solely on it for both the change _and_ the toast, so a table-driven test proves the change and the toast cannot drift apart (see [package-managers.md](./package-managers.md#view-layer-toast-and-decision-helpers-internalviewsactionmsg-internalviewstrustmsg) for the full function/type list). `FeatureUpdateDecision.Persistent` is the same pattern for the features update's toast: it decides whether the toast stays on screen as an error toast, and the same struct's `Recheck` decides whether the update check runs again, so the rows show the state after the update instead of the startup check's state. Sites with no second decision to gate (package upgrade/update/self-update, Flatpak uninstall, cleanup, Brewfile export, and image stage toasts) get a plain string function instead. A dry run records no activity (`Env.Record`).
 
-**Intentional exception:** the system image stage's completion **toast** is dry-run-aware (`actionmsg.BootcStage`, or `actionmsg.SysupdateStage` on a native A/B host), but its **status** deliberately is not. `System.stageJob` re-reads the deployments after the run in both modes — a plain read of what is staged or booted right now, not a completion claim — so the source's note and the hero stay accurate. Only the toast, which answers "what did this click just do," needs dry-run wording, which is why `BootcStage` and `SysupdateStage` are strings rather than decision structs.
+**Intentional exception:** the system image stage's completion **toast** is dry-run-aware (`actionmsg.BootcStage`, or `actionmsg.SysupdateStage` on a native A/B host), but its **status** deliberately is not. `System.stageJob` re-reads the deployments after the run in both modes — a plain read of what is staged or booted right now, not a completion claim — so the source's note and the hero stay accurate. Only the toast, which answers "what did this click just do," needs dry-run wording, `actionmsg.ImageStage` is the one decision for the completed run's toast and for whether the host counts as current (a fresh `outcome=current` record only; see package-managers.md).
 
 Per-wrapper mechanics:
 
@@ -1394,9 +1394,9 @@ source and the hero show what is really staged. `System.finishStage` applies the
 generation (the run's read is newer than any load in flight), shows the
 error (a cancel is a plain toast), or the dry-run-aware toast
 (`actionmsg.BootcStage`, `actionmsg.SysupdateStage`); after a live run that
-staged nothing it keeps the script's last line as the source's note
-(`pageview.BootcStageResultSubtitle`, `pageview.SysupdateStageResultSubtitle`),
-and after a live run that staged a new image it records the activity.
+staged nothing on a fresh current record it keeps the script's last line as
+the source's note (`lastRunNote`; `BootcStageResultSubtitle` is no longer the
+completion path), and after a live run that staged a new image it records the activity.
 "Check now" re-reads the status only; it never prompts.
 
 ### Firmware updates (the firmware source)

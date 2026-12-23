@@ -388,6 +388,10 @@ func TestSystemStageThatFindsNothingClearsTheItem(t *testing.T) {
 	f.bootcHost, f.bootcScript = true, true
 	f.status = sysBootcStatus("2026.11.05", "", "")
 	f.stageLines = []string{"Already on the newest image"}
+	// Changed: a no-op run alone no longer proves "current" (the stager
+	// exits zero without writing when its lock is held). This run wrote a
+	// fresh current record, which does.
+	f.suAfter = sysRecord(sysRecCurrent2)
 	s := sysStart(t, env, q, f)
 
 	sysRunJobs(t, env, q, s.Source().Jobs())
