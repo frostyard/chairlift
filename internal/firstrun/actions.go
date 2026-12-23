@@ -116,6 +116,10 @@ type ErrorEntry struct {
 	Title string
 	// Message is the action's error text.
 	Message string
+	// Install is true when the failed action was a starter app install, as
+	// opposed to adding the Flathub remote. Only an install failure means
+	// the starter apps are incomplete.
+	Install bool
 }
 
 // ErrorLog returns one entry per failed action, in action order. It is empty
@@ -129,6 +133,7 @@ func ErrorLog(actions []Action, report Report) []ErrorEntry {
 		entries = append(entries, ErrorEntry{
 			Title:   i18n.T(i18n.MsgSetupFailed) + actions[i].Title(),
 			Message: err.Error(),
+			Install: actions[i].Kind != ActionAddFlathub,
 		})
 	}
 	return entries
