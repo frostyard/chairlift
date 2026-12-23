@@ -2364,6 +2364,22 @@ and calls `MarkDone` only when `WriteMarkers` is true;
 
 The warning icon and the error log show after every completion failure.
 
+Starter apps on the Done step (text only, no control). `Flow.AppsSkippedOffline`
+is true when the list loaded and its group is enabled but the connectivity
+check said offline; the window reads it when Progress starts and passes it as
+`ProgressSteps.AppsSkipped` to `firstrun.DoneStateFor`, which adds the note
+"This computer was offline, so the starter apps were not offered. You can find
+them later in Apps in ChairLift." Skipped is never inferred from zero actions:
+an absent or empty list, deselected choices and a successful online retry keep
+the normal success text. When a starter install failed (a failed Flathub remote
+alone only adds the warning and log), an otherwise successful completion reads "Setup finished, but some starter apps were not installed"
+with the note "The failed installs will not be retried automatically. See the
+error log, then find the starter apps later in Apps in ChairLift."; nothing
+retries. The
+dry-run and completion-failure descriptions keep precedence, and the note is
+added to them. The headless tests prove the text and layout at 640x560; they
+are not proof on an installed desktop.
+
 `firstrun.RunProgress(actions, steps)` is the Progress worker's whole
 sequence, in this order: run every action (`Execute`), drain the
 color-scheme writer (`Drain`, the window's `SchemeWriter.Wait`), record the

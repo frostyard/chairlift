@@ -71,6 +71,12 @@ const (
 	// config home).
 	MsgFinishedWithErrors = "Setup finished with errors"
 
+	// Done step: starter apps. Skipped offline; installation incomplete.
+	// Neither promises a retry; both name where starter apps are later.
+	MsgStarterSkippedOffline = "This computer was offline, so the starter apps were not offered. You can find them later in Apps in ChairLift."
+	MsgStarterIncomplete     = "Setup finished, but some starter apps were not installed"
+	MsgStarterIncompleteNote = "The failed installs will not be retried automatically. See the error log, then find the starter apps later in Apps in ChairLift."
+
 	// Reporting step (ADR-0015): the optional problem-reporting consent
 	// of the first run, between Style and Apps.
 	MsgReportingTitle      = "Problem Reports"
@@ -95,6 +101,7 @@ var Messages = []string{
 	MsgProgress, MsgProgressDesc, MsgInstalling, MsgSettingUpFlathub,
 	MsgFinished, MsgFinishedDesc, MsgExit, MsgSetupFailed, MsgErrorLog, MsgDryRunFinished,
 	MsgCompletionFailed, MsgCompletionFailedDesc, MsgFinishedWithErrors,
+	MsgStarterSkippedOffline, MsgStarterIncomplete, MsgStarterIncompleteNote,
 	MsgReportingTitle, MsgReportingDesc, MsgReportingSwitch, MsgReportingOff,
 	MsgReportingOn, MsgReportingOnAuto, MsgReportingWhat, MsgReportingSaveFailed,
 }

@@ -405,6 +405,9 @@ func (w *FirstRun) doneStep() {
 	}
 	ui.Column().Style(s.Grow(1), s.Gap(24), s.Justify(s.Center), s.Align(s.Stretch)).Children(func() {
 		frostui.Hero(icon, i18n.T(i18n.MsgFinished), i18n.T(done.Description))
+		if done.Note != "" {
+			frostui.Muted(i18n.T(done.Note)).Style(s.TextAlign(s.Center))
+		}
 		ui.Row().Style(s.Justify(s.Center)).Children(func() {
 			frostui.PrimaryButton(i18n.T(i18n.MsgExit)).Style(s.MinWidth(200)).AutoFocus().OnClick(w.exit)
 		})

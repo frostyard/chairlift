@@ -935,3 +935,132 @@ func TestFirstRunRetryOnlineWithOnlyChromiumInstallsIt(t *testing.T) {
 		t.Error("the completion is not recorded")
 	}
 }
+
+// wantNoStarterNote fails when the Done step shows a starter-app note.
+func (f *frFixture) wantNoStarterNote() {
+	f.t.Helper()
+	if f.fr.done.Note != "" {
+		f.t.Errorf("done note = %q, want none", f.fr.done.Note)
+	}
+	for _, id := range []string{i18n.MsgStarterSkippedOffline, i18n.MsgStarterIncompleteNote, i18n.MsgStarterIncomplete} {
+		if f.tt.HasText(i18n.T(id)) {
+			f.t.Errorf("Done shows %q", id)
+		}
+	}
+}
+
+// TestFirstRunOfflineDoneSaysStarterAppsWereSkipped: offline with a list.
+// It also checks the 640x560 minimum size and that no action ran.
+func TestFirstRunOfflineDoneSaysStarterAppsWereSkipped(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: false, apps: true})
+	f.tt.Resize(640, 560)
+	f.toConnectivity()
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgFinishedDesc), i18n.T(i18n.MsgStarterSkippedOffline), i18n.T(i18n.MsgExit))
+	if ran := f.ranActions(); len(ran) != 0 {
+		t.Errorf("ran %+v, want none", ran)
+	}
+	if f.fr.done.Warning || !firstrun.IsDone(f.paths) {
+		t.Errorf("done = %+v, want a normal recorded success", f.fr.done)
+	}
+	if info, ok := f.tt.AccessByRole(ui.RoleButton, i18n.T(i18n.MsgExit)); !ok || info.Bounds.Y+info.Bounds.H > 560 || info.Bounds.X+info.Bounds.W > 640 {
+		t.Errorf("Exit is not inside 640x560: %+v", info)
+	}
+	if info, ok := f.tt.AccessByRole(ui.RoleButton, i18n.T(i18n.MsgExit)); ok && f.quits == 0 {
+		f.tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
+		if f.quits != 1 {
+			t.Errorf("Exit did not quit: %d", f.quits)
+		}
+	}
+}
+
+func TestFirstRunOfflineWithoutListSaysNothingAboutStarterApps(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: false})
+	f.toConnectivity()
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgFinishedDesc))
+	f.wantNoStarterNote()
+}
+
+func TestFirstRunOfflineDryRunKeepsThePreviewText(t *testing.T) {
+	setFirstRunDryRun(t)
+	f := newFRFixture(t, frOptions{online: false, apps: true})
+	f.toConnectivity()
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgDryRunFinished), i18n.T(i18n.MsgStarterSkippedOffline))
+	if f.tt.HasText(i18n.T(i18n.MsgFinishedDesc)) || firstrun.IsDone(f.paths) {
+		t.Error("dry run claims or records a change")
+	}
+}
+
+func TestFirstRunOfflineCompletionFailureKeepsItsTextAndNote(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: false, apps: true, pathsErr: errors.New("neither XDG_CONFIG_HOME nor HOME is set")})
+	f.toConnectivity()
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgFinishedWithErrors), i18n.T(i18n.MsgStarterSkippedOffline), i18n.T(i18n.MsgErrorLog))
+}
+
+func TestFirstRunOnlineDeselectedOrRetriedSuccessHasNoStarterNote(t *testing.T) {
+	// Everything deselected after a successful online retry.
+	f := newFRFixture(t, frOptions{online: false, apps: true})
+	f.retryOnlineToApps()
+	for _, name := range []string{i18n.T(i18n.MsgBrowsers), i18n.T(i18n.MsgUtilities), i18n.T(i18n.MsgOffice)} {
+		f.clickRole(ui.RoleSwitch, name)
+	}
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgFinishedDesc))
+	f.wantNoStarterNote()
+
+	// A successful online retry that installs.
+	f = newFRFixture(t, frOptions{online: false, apps: true})
+	f.retryOnlineToApps()
+	f.toDone()
+	if len(f.ranActions()) == 0 {
+		t.Fatal("the retry installed nothing")
+	}
+	f.wantText(i18n.T(i18n.MsgFinishedDesc))
+	f.wantNoStarterNote()
+}
+
+// TestFirstRunPartialFailureIsNotSuccess: one install fails, the others
+// succeed: incomplete text, recovery note, error log, completion recorded.
+func TestFirstRunPartialFailureIsNotSuccess(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: true, apps: true, fail: map[string]error{"org.mozilla.firefox": errors.New("no remote refs")}})
+	f.tt.Resize(640, 560)
+	f.toConnectivity()
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgStarterIncomplete), i18n.T(i18n.MsgStarterIncompleteNote), i18n.T(i18n.MsgErrorLog), i18n.T(i18n.MsgExit))
+	if f.tt.HasText(i18n.T(i18n.MsgFinishedDesc)) || f.tt.HasText(i18n.T(i18n.MsgStarterSkippedOffline)) {
+		t.Errorf("Done claims success or a skip: %q", f.tt.Texts())
+	}
+	if !f.fr.done.Warning || !firstrun.IsDone(f.paths) {
+		t.Errorf("done = %+v, marker %v", f.fr.done, firstrun.IsDone(f.paths))
+	}
+	if n := len(f.ranActions()); n != 5 {
+		t.Errorf("ran %d actions, want 5 (remote + 4 default apps, no retry)", n)
+	}
+	// The error log opens and Exit works at 640x560.
+	f.click(i18n.T(i18n.MsgErrorLog))
+	f.tt.Advance(time.Second)
+	f.wantText(i18n.T(i18n.MsgSetupFailed)+i18n.T(i18n.MsgInstalling)+" Firefox", "no remote refs")
+	if info, ok := f.tt.AccessByRole(ui.RoleButton, i18n.T(i18n.MsgExit)); !ok || info.Bounds.Y+info.Bounds.H > 560 || info.Bounds.X+info.Bounds.W > 640 {
+		t.Fatalf("Exit is not inside 640x560: %+v", info)
+	}
+	f.click(i18n.T(i18n.MsgExit))
+	if f.quits != 1 {
+		t.Errorf("Exit did not quit: %d", f.quits)
+	}
+}
+
+// TestFirstRunFlathubFailureAloneDoesNotClaimIncompleteInstall: the remote
+// fails but every app installs: warning and log, no incomplete-install text.
+func TestFirstRunFlathubFailureAloneDoesNotClaimIncompleteInstall(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: true, apps: true, fail: map[string]error{"": errors.New("remote exists")}})
+	f.toConnectivity()
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgErrorLog))
+	f.wantNoStarterNote()
+	if !f.fr.done.Warning || !firstrun.IsDone(f.paths) {
+		t.Errorf("done = %+v, want a warning with the marker recorded", f.fr.done)
+	}
+}

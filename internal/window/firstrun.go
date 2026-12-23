@@ -323,6 +323,7 @@ func (w *FirstRun) startProgress() {
 	w.states = make([]firstrun.ActionState, len(actions))
 
 	dryRun := firstrun.IsDryRun()
+	skipped := w.flow.AppsSkippedOffline()
 	paths, pathsErr := w.paths, w.pathsErr
 	post := w.post
 	// RunProgress runs the actions, waits for the color-scheme writer to
@@ -337,7 +338,8 @@ func (w *FirstRun) startProgress() {
 		Complete: func() firstrun.Completion {
 			return firstrun.CompleteAt(dryRun, paths, pathsErr)
 		},
-		Gate: func() firstrun.GateState { return firstrun.GateStateAt(paths, pathsErr) },
+		Gate:        func() firstrun.GateState { return firstrun.GateStateAt(paths, pathsErr) },
+		AppsSkipped: skipped,
 	}
 	go func() {
 		decision, done := firstrun.RunProgress(actions, steps)

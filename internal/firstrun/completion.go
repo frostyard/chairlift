@@ -124,6 +124,11 @@ type Done struct {
 	Warning bool
 	// Description is the msgid of the description.
 	Description string
+	// Note is the msgid of one more line of guidance under the description,
+	// or "" for none: the starter apps were skipped because the computer was
+	// offline, or some starter installation did not finish. Both point to
+	// Apps in ChairLift; nothing retries by itself.
+	Note string
 	// Entries is the error log; the log is hidden when it is empty.
 	Entries []ErrorEntry
 }
@@ -138,6 +143,18 @@ type Done struct {
 // config home: the gate exits 1) it is "Setup finished with errors", which
 // promises no further run.
 func DoneState(actionEntries []ErrorEntry, c Completion, gate GateState) Done {
+	return DoneStateFor(actionEntries, c, gate, false)
+}
+
+// DoneStateFor is DoneState with appsSkipped: the configured starter app
+// list was skipped because the computer was offline (Flow.AppsSkippedOffline).
+// Failed installs (an entry with Install set; a failed Flathub remote alone
+// is only a warning and log entry) make an otherwise successful completion
+// read "Setup finished, but some starter apps were not installed" instead of
+// "This computer is ready." The completion failure texts keep precedence
+// over that description, and the Note is added to either. A skipped list
+// with failed actions cannot happen (nothing runs), but the failure wins.
+func DoneStateFor(actionEntries []ErrorEntry, c Completion, gate GateState, appsSkipped bool) Done {
 	entries := append(append([]ErrorEntry(nil), actionEntries...), c.ErrorLog()...)
 	description := c.DoneDescription
 	if c.Err != nil {
@@ -146,9 +163,24 @@ func DoneState(actionEntries []ErrorEntry, c Completion, gate GateState) Done {
 			description = i18n.MsgCompletionFailedDesc
 		}
 	}
+	installFailed := false
+	for _, e := range actionEntries {
+		installFailed = installFailed || e.Install
+	}
+	note := ""
+	switch {
+	case installFailed:
+		note = i18n.MsgStarterIncompleteNote
+		if c.Err == nil && c.DoneDescription == i18n.MsgFinishedDesc {
+			description = i18n.MsgStarterIncomplete
+		}
+	case appsSkipped && len(actionEntries) == 0:
+		note = i18n.MsgStarterSkippedOffline
+	}
 	return Done{
 		Warning:     c.ShowWarning || len(entries) > 0,
 		Description: description,
+		Note:        note,
 		Entries:     entries,
 	}
 }
@@ -169,6 +201,9 @@ type ProgressSteps struct {
 	// Gate reports the gate state after Complete (GateStateAt in
 	// production).
 	Gate func() GateState
+	// AppsSkipped is Flow.AppsSkippedOffline when Progress started: the
+	// starter list was not offered because the computer was offline.
+	AppsSkipped bool
 }
 
 // RunProgress is the Progress worker's whole sequence, in this order: run
@@ -184,5 +219,5 @@ func RunProgress(actions []Action, steps ProgressSteps) (Completion, Done) {
 		steps.Drain()
 	}
 	completion := steps.Complete()
-	return completion, DoneState(ErrorLog(actions, report), completion, steps.Gate())
+	return completion, DoneStateFor(ErrorLog(actions, report), completion, steps.Gate(), steps.AppsSkipped)
 }
