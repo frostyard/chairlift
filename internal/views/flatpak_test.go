@@ -834,3 +834,15 @@ func TestFlatpakKeys(t *testing.T) {
 		t.Error("fpName")
 	}
 }
+
+func TestFlatpakSystemUninstallExplainsAdministratorDenial(t *testing.T) {
+	fake := fpSample()
+	fake.removeErr = flatpak.ErrAdministratorRequired
+	f, env, p := fpStarted(t, fake, fpConfig(true, true, true), false)
+	f.Act("flatpak:system:org.mozilla.firefox", ActUninstall)
+	fpConfirm(t, env, "Uninstall")
+	p.RunUntil(t, func() bool { return !env.Jobs.Busy() })
+	if got := fpToasts(env); !slices.Equal(got, []string{"An administrator has to remove system apps."}) {
+		t.Errorf("toasts = %q", got)
+	}
+}

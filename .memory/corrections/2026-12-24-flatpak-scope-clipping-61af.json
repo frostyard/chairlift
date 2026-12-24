@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "Apps installed table",
+  "correction": "Appending the scope to the single-line app ID caption keeps both strings in the view tree but can hide most of the scope in the actual window. Keep the ID caption and give the scope its own wrapping line.",
+  "evidence": "Snow GNOME at 1280x800, 507888a3f3dbc18a85431d2b35edff38428ae918; the Calculator row screenshot chairlift-userscope-r3-03-plain-installed-row.png shows the scope cut off.",
+  "promoted_to": "internal/views/apps_test.go"
+}

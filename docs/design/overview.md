@@ -2316,10 +2316,9 @@ library or launch. The lookup works with both scope groups disabled.
   1 MiB and validates the version, names and unique Flatpak app IDs.
   Unknown fields in version 1 are ignored. It
   never falls back to another image. Snowfield uses its own file; Floe has
-  none. `flatpak_system_group` must be enabled. Only a **system** install
-  satisfies a core app, and installation uses the image's configured system
-  `flathub` remote. ChairLift does not add or replace that remote or widen
-  Flatpak's own authorization.
+  none. `flatpak_system_group` must be enabled. Either scope satisfies a
+  core app. System installs use the image's configured `flathub` remote.
+  ChairLift does not add or replace it or widen Flatpak's authorization.
 - **Starter:** `firstrun.LoadConfiguredApps` reads `first_run_apps_group`'s
   `apps_path`, with both Flatpak scope groups required. An app installed in
   either scope is not offered. The wizard's `active` defaults are ignored.
@@ -2332,9 +2331,9 @@ library or launch. The lookup works with both scope groups disabled.
   once no defaults are missing and no inventory needs a retry. With the tab,
   the tabs sit below the header so they fit at minimum width and larger text.
 - **Consent and execution:** **Install selected apps** asks through
-  `Env.Dialogs`, listing the selected app names and who each group installs
-  for. If any app installs for everyone, the dialog warns that an
-  administrator password may be needed. Confirmation queues one
+  `Env.Dialogs`, listing the selected app names and explaining that core
+  apps can install for this account only if system installation is not
+  allowed and `flatpak_user_group` is enabled. Confirmation queues one
   `Unstoppable` Flatpak job. Confirming during a refresh queues nothing and
   tells the user to confirm again. A completed refresh can only remove apps
   from the frozen confirmation.
@@ -2343,9 +2342,16 @@ library or launch. The lookup works with both scope groups disabled.
   required read blocks the entire batch. Offline starts no install
   and preserves the selection for an explicit **Try again**. The offline
   message stays until the next install attempt, even if the installed apps
-  refresh. Core actions use `flatpak install -y --system --app flathub <id>`.
-  Starter actions use the wizard's `PlanActions` (user `remote-add --if-not-exists`, then each
-  app using `--user`), the same `FlatpakRunner` and `firstrun.Execute`.
+  refresh. For a missing core app, the job checks Flatpak's `app-install`
+  action without permission to prompt, before downloading. If authorized,
+  the job runs the original `flatpak install -y --system --app flathub <id>`.
+  A denial routes to the existing `--user` path without trying a system
+  download first. Flatpak can use a compatible runtime from a system
+  installation. A failed probe keeps the original system install path;
+  a failed system install is reported, not retried in a second scope. Starter actions use the wizard's
+  `PlanActions`; both user paths share user `remote-add --if-not-exists` once
+  per batch, and use the same `FlatpakRunner` and `firstrun.Execute`. The
+  Installed table labels user Flatpaks “Installed for you only”.
   The queue and `Env.Post` deliver progress to the shared MyGo display
   (`internal/views/install_progress.go`). An app failure does not stop
   later actions, but failed user Flathub setup blocks all remaining starter

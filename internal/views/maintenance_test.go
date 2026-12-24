@@ -20,6 +20,7 @@ import (
 	"github.com/frostyard/chairlift/internal/activity"
 	"github.com/frostyard/chairlift/internal/cmdlog"
 	"github.com/frostyard/chairlift/internal/config"
+	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/fwupd"
 	"github.com/frostyard/chairlift/internal/sysinfo"
 	"github.com/frostyard/chairlift/internal/views/pageview"
@@ -886,5 +887,22 @@ func TestMaintenanceCleanEverythingRunsOnlyWhatItListed(t *testing.T) {
 	want := []string{"pkexec /usr/libexec/bls-gc", "/usr/libexec/snow-trim-caches ", "flatpak"}
 	if !reflect.DeepEqual(order, want) {
 		t.Errorf("ran %q, want only the listed %q", order, want)
+	}
+}
+
+func TestMaintenanceExplainsFlatpakSystemCleanupDenial(t *testing.T) {
+	f := newMaintFixture(t, maintConfig(), false)
+	f.fake.flatpakErr = flatpak.ErrAdministratorRequired
+	f.start()
+	tt := f.tester()
+	f.m.Ask("flatpak")
+	f.click(tt, "Run cleanup")
+	f.settle()
+	const want = "An administrator has to clean up unused system runtimes."
+	if r := f.m.Result("flatpak"); r.Err != want || r.Outcome != cleanupFailed {
+		t.Errorf("cleanup result = %+v", r)
+	}
+	if toasts := maintToasts(f.env); len(toasts) != 1 || toasts[0].Title != want {
+		t.Errorf("toasts = %+v", toasts)
 	}
 }

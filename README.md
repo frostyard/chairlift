@@ -17,7 +17,7 @@ ChairLift is a desktop app for people who run [Snow Linux](https://github.com/fr
 
 - **Overview.** The running image and its deployment chain, the updates waiting, live processor and memory use, free space, and what ChairLift changed recently.
 - **Updates.** One run across the system image (bootc or native A/B), features, Flatpak, Homebrew and firmware, with each step's state. Firmware asks first, device by device.
-- **Apps.** Every installed Flatpak app and Homebrew package in one table, curated Brewfile bundles, and Homebrew search. On images that publish defaults, go to **Apps → Not installed** to choose missing core or starter apps and install them from Flathub. Nothing is installed automatically.
+- **Apps.** Every installed Flatpak app and Homebrew package in one table, curated Brewfile bundles, and Homebrew search. On images that publish defaults, go to **Apps → Not installed** to choose missing core or starter apps and install them from Flathub. If you cannot install a core app for everyone, ChairLift can install it for your account only. Nothing is installed automatically.
 - **Features, Problems and Maintenance.** System extensions through updex, the problems recorded on this computer, and cleanups.
 - **Command palette, console and status bar.** Ctrl K finds and runs an action, Ctrl J shows the console, and the status bar shows the running job.
 - **Dark and light.** ChairLift draws Frostyard's dark theme when the desktop is dark and its light theme otherwise, and follows the desktop's text size and high-contrast setting.

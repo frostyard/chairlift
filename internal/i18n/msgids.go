@@ -92,13 +92,16 @@ const (
 	MsgNotInstalled                = "Not installed"
 	MsgDefaultAppsOffer            = "Choose any of these default apps to install from Flathub."
 	MsgCoreApps                    = "Core apps"
-	MsgCoreAppsScope               = "Install for everyone on this computer."
+	MsgCoreAppsScope               = "Install for everyone if allowed, or for your account if available."
 	MsgStarterApps                 = "Starter apps"
 	MsgStarterAppsScope            = "Install for your account only."
 	MsgInstallDefaultSelection     = "Install selected apps"
 	MsgConfirmDefaultInstall       = "Install the selected apps?"
 	MsgDefaultInstallScope         = "ChairLift installs these apps from Flathub."
-	MsgDefaultInstallAdmin         = "You may need an administrator password to install apps for everyone."
+	MsgDefaultInstallAdmin         = "An administrator has to install core apps for everyone."
+	MsgDefaultInstallFallback      = "If you cannot install core apps for everyone, ChairLift installs them for your account only."
+	MsgDefaultForEveryoneIfAllowed = "For everyone if allowed"
+	MsgInstalledForYouOnly         = "Installed for you only"
 	MsgDefaultInstallUserRemote    = "ChairLift adds Flathub for your account if needed."
 	MsgDefaultDryRun               = "[DRY-RUN] Preview: no apps were installed"
 	MsgInstallingDefaultApps       = "Installing selected apps"
@@ -119,7 +122,7 @@ const (
 	MsgDefaultOfferChanged         = "The offer has changed. Check which apps are still available to install."
 	MsgDefaultSystemCheckFailed    = "Could not check the system installation"
 	MsgDefaultUserCheckFailed      = "Could not check your installation"
-	MsgDefaultUserFlathubFailed    = "Flathub is not set up for your account. Try again later."
+	MsgDefaultUserFlathubFailed    = "Flathub could not be set up for your account."
 	MsgDefaultFlathubSetupFailed   = "Could not set up Flathub for your account: {}"
 	MsgDefaultAppInstalled         = "Installed {}"
 	MsgDefaultAppsInstalled        = "Installed {} apps"
@@ -152,6 +155,9 @@ var Messages = []string{
 	MsgConfirmDefaultInstall,
 	MsgDefaultInstallScope,
 	MsgDefaultInstallAdmin,
+	MsgDefaultInstallFallback,
+	MsgDefaultForEveryoneIfAllowed,
+	MsgInstalledForYouOnly,
 	MsgDefaultInstallUserRemote,
 	MsgDefaultDryRun,
 	MsgInstallingDefaultApps,

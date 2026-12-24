@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "internal/flatpak and internal/views",
+  "correction": "Testing the core fallback alone did not protect the refusal messages, the disabled-user-scope guard, or the live inventory recheck for user-installed core apps. Each needs a test that fails when its branch is removed.",
+  "evidence": "Blocking review of 52e816309c0f582f6a13187398b2601651dd4311 removed each of those paths without a CI test failing.",
+  "promoted_to": "internal/views/flatpak_defaults_test.go"
+}

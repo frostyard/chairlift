@@ -1105,3 +1105,51 @@ esac`)
 		t.Fatalf("ListUpdates ran %q, want %q", got, wantCalls)
 	}
 }
+
+func TestFlatpakRemovalReportsActualSystemDenial(t *testing.T) {
+	const denial = "Flatpak system operation Uninstall not allowed for user"
+	capture := installAppendingFlatpak(t, `echo "error: `+denial+`" >&2; exit 1`)
+	if err := Uninstall("org.example.App", false); !errors.Is(err, ErrAdministratorRequired) {
+		t.Errorf("system uninstall = %v", err)
+	}
+	if err := Uninstall("org.example.App", true); errors.Is(err, ErrAdministratorRequired) || err == nil || !strings.Contains(err.Error(), denial) {
+		t.Errorf("user uninstall = %v", err)
+	}
+	want := []string{"uninstall -y --system org.example.App", "uninstall -y --user org.example.App"}
+	if got := capturedFlatpakArgs(t, capture); !slices.Equal(got, want) {
+		t.Errorf("commands = %v, want %v", got, want)
+	}
+}
+
+func TestFlatpakCleanupFinishesUserWorkAfterActualSystemDenial(t *testing.T) {
+	for _, tc := range []struct {
+		name, message, userBody, wantError string
+		retry                              bool
+	}{
+		{name: "system denied", message: "Flatpak system operation Uninstall not allowed for user", userBody: "echo user-cleaned", retry: true},
+		{name: "user cleanup failed", message: "Flatpak system operation Uninstall not allowed for user", userBody: "echo disk-error >&2; exit 1", wantError: "could not clean up your runtimes", retry: true},
+		{name: "other failure", message: "cannot read repo", userBody: "exit 1", wantError: "cannot read repo"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			capture := installAppendingFlatpak(t, `
+case "$*" in *--user*) `+tc.userBody+`; exit 0;; esac
+printf 'error: %s\n' '`+tc.message+`' >&2
+exit 1`)
+			out, err := UninstallUnused()
+			want := []string{"uninstall --unused -y"}
+			if tc.retry {
+				want = append(want, "uninstall --unused -y --user")
+			}
+			if got := capturedFlatpakArgs(t, capture); !slices.Equal(got, want) {
+				t.Errorf("commands = %v, want %v", got, want)
+			}
+			if tc.wantError == "" {
+				if !errors.Is(err, ErrAdministratorRequired) || out != "user-cleaned\n" {
+					t.Errorf("cleanup = %q, %v", out, err)
+				}
+			} else if errors.Is(err, ErrAdministratorRequired) || err == nil || !strings.Contains(err.Error(), tc.wantError) {
+				t.Errorf("cleanup error = %v, want %q", err, tc.wantError)
+			}
+		})
+	}
+}

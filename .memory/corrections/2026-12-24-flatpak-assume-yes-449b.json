@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "internal/flatpak",
+  "correction": "Flatpak's -y does not just answer terminal confirmation questions: it disables interaction in the transaction, including PolicyKit authentication for system mutations.",
+  "evidence": "Flatpak 1.16.6 app/flatpak-cli-transaction.c:1679, common/flatpak-dir.c:2278 and system-helper/flatpak-system-helper.c:2164; live Snow pkcheck app-install exits 0 for the administrator and 2 for the other local user.",
+  "promoted_to": "docs/design/package-managers.md#non-interactive-flatpak-permissions"
+}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "internal/flatpak UninstallUnused",
+  "correction": "A denied system runtime-uninstall permission does not imply a global cleanup would fail. Rejecting the command before it runs breaks cleanup of unused user runtimes. Run the original cleanup and finish user cleanup if Flatpak actually refuses a system uninstall.",
+  "evidence": "Blocking review of 52e816309c0f582f6a13187398b2601651dd4311: an unprivileged account with one unused user runtime and no unused system runtimes could remove the user runtime on main, but the permission precheck rejected the whole operation.",
+  "promoted_to": "docs/design/package-managers.md#non-interactive-flatpak-permissions"
+}
