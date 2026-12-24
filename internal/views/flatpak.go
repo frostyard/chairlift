@@ -49,14 +49,11 @@ type Flatpak struct {
 	listUpdates func(user bool) ([]flatpak.UpdateInfo, error)
 	update      func(appID string, user bool) error
 	uninstall   func(appID string, user bool) error
-	install     func(appID string, user bool) error
-	// installApp installs one application from a named remote.
-	installApp func(remote, appID string, user bool) error
-	launch     func(appID string) error
-	dryRun     func() bool
+	launch      func(appID string) error
+	dryRun      func() bool
 
-	// starter is the Apps page's Starter apps tab (flatpak_starter.go).
-	starter starterApps
+	// defaults is the Apps page's Not installed tab.
+	defaults defaultApps
 
 	// tool is what the newest finished load learned of the flatpak
 	// command; toolErr is why a failed probe could not tell. toolSeq is the
@@ -79,6 +76,9 @@ type Flatpak struct {
 	userKnown, systemKnown bool
 	appsLoading            bool
 	appsRefresh            actionstate.RefreshGate
+	// centerMissing is true only after a successful desktop inventory, with
+	// no matching installed app in the Flatpak scopes that are checked.
+	centerMissing bool
 
 	// updates is the last authoritative update inventory, user
 	// installation first; its length is the Flatpak update count.
@@ -115,11 +115,9 @@ func NewFlatpak(env *Env) *Flatpak {
 		listUpdates: flatpak.ListUpdates,
 		update:      flatpak.Update,
 		uninstall:   flatpak.Uninstall,
-		install:     flatpak.Install,
-		installApp:  flatpak.InstallApp,
 		launch:      launchDesktopApp,
 		dryRun:      flatpak.IsDryRun,
-		starter:     newStarterApps(),
+		defaults:    newDefaultApps(),
 	}
 }
 
@@ -136,13 +134,11 @@ func (f *Flatpak) updatesOn() bool { return f.env.Enabled("updates_page", "flatp
 
 // Start begins the first load of each enabled group.
 func (f *Flatpak) Start() {
-	if f.userOn() || f.systemOn() {
-		f.loadApps()
-	}
+	f.loadApps()
 	if f.updatesOn() {
 		f.loadUpdates()
 	}
-	f.loadStarterCatalogue()
+	f.loadDefaultApps()
 }
 
 // setTool records a load's probe result, unless a load that began later
@@ -200,13 +196,11 @@ type fpAppsResult struct {
 	seq                uint64
 	user, system       []flatpak.Application
 	userErr, systemErr error
+	centerMissing      bool
 }
 
 // RefreshApps reloads the installed apps.
 func (f *Flatpak) RefreshApps() {
-	if !f.userOn() && !f.systemOn() {
-		return
-	}
 	f.loadApps()
 }
 
@@ -215,7 +209,8 @@ func (f *Flatpak) RefreshApps() {
 // were asked for.
 func (f *Flatpak) loadApps() {
 	user, system := f.userOn(), f.systemOn()
-	if !user && !system {
+	center, desktopApps := configuredAppsCenter(f.env), f.env.DesktopApps
+	if !user && !system && (center == "" || desktopApps == nil) {
 		return
 	}
 	generation := f.appsRefresh.Begin()
@@ -223,8 +218,23 @@ func (f *Flatpak) loadApps() {
 	probe, list := f.probe, f.listApps
 	Go(f.env, func() fpAppsResult {
 		var r fpAppsResult
+		if center != "" && desktopApps != nil {
+			apps, err := desktopApps()
+			r.centerMissing = err == nil
+			desktopID := strings.TrimSuffix(center, ".desktop") + ".desktop"
+			for _, app := range apps {
+				if app.ID == desktopID {
+					r.centerMissing = false
+					break
+				}
+			}
+		}
+		if !user && !system {
+			return r
+		}
 		r.present, r.seq, r.probeErr = fpProbe(probe)
 		if !r.present {
+			r.centerMissing = r.centerMissing && r.probeErr == nil
 			return r
 		}
 		if user {
@@ -237,6 +247,9 @@ func (f *Flatpak) loadApps() {
 				log.Printf("Error loading system flatpak applications: %v", r.systemErr)
 			}
 		}
+		id := strings.TrimSuffix(center, ".desktop")
+		r.centerMissing = r.centerMissing && r.userErr == nil && r.systemErr == nil &&
+			!hasFlatpak(r.user, id) && !hasFlatpak(r.system, id)
 		return r
 	}, func(r fpAppsResult) { f.applyApps(generation, r) })
 }
@@ -247,6 +260,10 @@ func (f *Flatpak) applyApps(generation uint64, r fpAppsResult) {
 		return
 	}
 	f.appsLoading = false
+	f.centerMissing = r.centerMissing
+	if !f.userOn() && !f.systemOn() {
+		return // desktop inventory only; there was no Flatpak probe
+	}
 	f.setTool(r.seq, r.present, r.probeErr)
 	if r.probeErr != nil {
 		// The probe could not tell: nothing was listed, so the rows are
@@ -267,6 +284,7 @@ func (f *Flatpak) applyApps(generation uint64, r fpAppsResult) {
 		f.systemApps = r.system
 	}
 	f.userErr, f.systemErr = r.userErr, r.systemErr
+	f.forgetInstalledDefaults()
 }
 
 // AppsStatus is the state of the installed-apps load.

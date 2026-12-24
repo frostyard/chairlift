@@ -258,12 +258,17 @@ An agent must not break these:
   ChairLift is MIT, so a catalog added later is contributed under MIT and
   copies nothing from First Setup or another GPL-licensed source. The msgids'
   sentences are ChairLift's own (`TestNoMsgidCopiesFirstSetup`).
-  The Apps page's Starter apps tab (`internal/views/flatpak_starter.go`)
-  reuses the configured list, loader and user Flathub step for one confirmed,
-  per-app, user-scoped install after setup; it is a tab of the shipped page,
-  hidden when the list, `first_run_apps_group` or either Flatpak scope is off,
-  and it never touches selections, markers or the system installation
-  ([design](docs/design/overview.md#starter-apps-after-setup)).
+  The Apps page's Not installed tab (`internal/views/flatpak_defaults.go`)
+  offers only missing core and starter apps. It uses the running image's
+  core list and the configured first-run list, with no preselection. Core
+  installs target the system Flathub remote and use Flatpak's own system
+  authorization, as system Flatpak updates and uninstalls do. Starter
+  installs and remote setup remain per-user. The tab adds no helper,
+  policy, system remote or marker changes; it reuses the wizard's runner,
+  action progress and `internal/i18n`. The separate software center action
+  hides only when its absence is known from the desktop inventory and the
+  enabled Flatpak inventories (see
+  [design](docs/design/overview.md#default-apps-after-setup)).
 - **OS staging execution has one owner.** `internal/stageexec` is the pure-Go
   leaf package that owns the progress event contract, merged stdout/stderr
   streaming, direct-child cancellation, error classification, completion event,

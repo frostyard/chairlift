@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/config"
+	"github.com/frostyard/chairlift/internal/firstrun"
 	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/views/flatpakstatus"
 	"github.com/frostyard/frostui/frostuitest"
@@ -73,6 +74,7 @@ type fpFake struct {
 }
 
 func (k *fpFake) wire(f *Flatpak, dryRun bool) {
+	f.defaults.loadCore = func() ([]firstrun.App, error) { return nil, nil }
 	f.probe = func() (flatpak.ProbeStatus, uint64, error) {
 		k.mu.Lock()
 		defer k.mu.Unlock()

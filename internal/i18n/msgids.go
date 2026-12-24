@@ -1,6 +1,6 @@
 package i18n
 
-// The msgids of the first run. Every string the first-run window shows goes
+// The msgids of the first run and the default apps offer. Every string the first-run window shows goes
 // through T with one of these constants, and a string no catalog translates
 // shows the English msgid. Changing a msgid drops its translations in every
 // catalog. TestEveryEmbeddedMsgidIsAFirstRunMsgid fails when an embedded .po
@@ -87,9 +87,32 @@ const (
 	MsgReportingOnAuto     = "On: reports are sent automatically, and ChairLift lists each one."
 	MsgReportingWhat       = "What is sent"
 	MsgReportingSaveFailed = "Could not save the problem reporting setting"
+
+	// Apps page: missing core and starter apps.
+	MsgNotInstalled              = "Not installed"
+	MsgDefaultAppsOffer          = "Choose any of these default apps to install from Flathub."
+	MsgCoreApps                  = "Core apps"
+	MsgCoreAppsScope             = "Install for everyone on this computer."
+	MsgStarterApps               = "Starter apps"
+	MsgStarterAppsScope          = "Install for your account only."
+	MsgInstallDefaultSelection   = "Install selected apps"
+	MsgConfirmDefaultInstall     = "Install the selected apps?"
+	MsgDefaultInstallScope       = "Core apps install for everyone on this computer. Starter apps install for your account only. ChairLift adds Flathub for your account if needed."
+	MsgDefaultDryRun             = "[DRY-RUN] Preview: no apps were installed"
+	MsgInstallingDefaultApps     = "Installing selected apps"
+	MsgCheckingDefaultConnection = "Checking the connection to Flathub…"
+	MsgWaitingDefaultInstall     = "Waiting for other tasks to finish…"
+	MsgPreparingDefaultInstall   = "Preparing to install…"
+	MsgCheckingDefaultApps       = "Checking installed apps…"
+	MsgDefaultInventoryFailed    = "Could not check which default apps are installed."
+	MsgCheckDefaultAppsAgain     = "Check installed apps again"
+	MsgDefaultAppsOffline        = "Could not reach Flathub. Check your internet connection and try again."
+	MsgTryDefaultInstallAgain    = "Try again"
+	MsgDefaultInstallProblem     = "Could not finish setting up the installation. Try again later."
+	MsgDefaultAppFailed          = "Could not install {}. Try again later."
 )
 
-// Messages lists every first-run msgid.
+// Messages lists every translatable msgid.
 var Messages = []string{
 	MsgBack, MsgNext, MsgClose,
 	MsgHello, MsgWelcomeDesc, MsgStart, MsgAccessibility,
@@ -104,4 +127,25 @@ var Messages = []string{
 	MsgStarterSkippedOffline, MsgStarterIncomplete, MsgStarterIncompleteNote,
 	MsgReportingTitle, MsgReportingDesc, MsgReportingSwitch, MsgReportingOff,
 	MsgReportingOn, MsgReportingOnAuto, MsgReportingWhat, MsgReportingSaveFailed,
+	MsgNotInstalled,
+	MsgDefaultAppsOffer,
+	MsgCoreApps,
+	MsgCoreAppsScope,
+	MsgStarterApps,
+	MsgStarterAppsScope,
+	MsgInstallDefaultSelection,
+	MsgConfirmDefaultInstall,
+	MsgDefaultInstallScope,
+	MsgDefaultDryRun,
+	MsgInstallingDefaultApps,
+	MsgCheckingDefaultConnection,
+	MsgWaitingDefaultInstall,
+	MsgPreparingDefaultInstall,
+	MsgCheckingDefaultApps,
+	MsgDefaultInventoryFailed,
+	MsgCheckDefaultAppsAgain,
+	MsgDefaultAppsOffline,
+	MsgTryDefaultInstallAgain,
+	MsgDefaultInstallProblem,
+	MsgDefaultAppFailed,
 }

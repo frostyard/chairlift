@@ -50,12 +50,6 @@ func TestFlatpakProbeFailureIsACheckFailureNotMissing(t *testing.T) {
 	if jobs := f.Source().Jobs(); len(jobs) != 0 {
 		t.Errorf("update jobs without a verified flatpak: %d", len(jobs))
 	}
-	if msg := f.starterInventoryErr(); !strings.Contains(msg, "could not be checked") {
-		t.Errorf("starter message = %q", msg)
-	}
-	if got := f.starterStateOf("any.app"); got != starterUnknown {
-		t.Errorf("starter state = %v, want unknown", got)
-	}
 
 	// No automatic retry: idle turns of the loop never probe again.
 	before := fpProbes(fake)
@@ -100,9 +94,6 @@ func TestFlatpakProbeRecoversThroughUserRetry(t *testing.T) {
 	if !f.userKnown || !f.systemKnown {
 		t.Error("inventories not known after retry")
 	}
-	if got := f.starterStateOf("any.app"); got != starterInstall {
-		t.Errorf("starter state = %v, want install", got)
-	}
 }
 
 func TestFlatpakTrueNotFoundStaysMissing(t *testing.T) {
@@ -112,7 +103,7 @@ func TestFlatpakTrueNotFoundStaysMissing(t *testing.T) {
 	if f.tool != fpToolMissing || f.toolErr != nil {
 		t.Fatalf("tool = %v, err %v", f.tool, f.toolErr)
 	}
-	if f.AppsStatus().Available || f.Source().Status().Available || f.StarterAvailable() {
+	if f.AppsStatus().Available || f.Source().Status().Available || f.DefaultAppsAvailable() {
 		t.Error("a missing flatpak must stay unavailable")
 	}
 	if f.Source().Status().Err != "" || f.Source().Status().Note != "Flatpak not installed" {
@@ -167,9 +158,6 @@ func TestFlatpakFailedProbeKeepsKnownRowsButDisablesActions(t *testing.T) {
 	f.Source().Update("flatpak:system:org.mozilla.firefox")
 	if env.Jobs.Busy() || len(fake.updated) != 0 || len(fake.removed) != 0 {
 		t.Error("a mutation ran without a verified flatpak")
-	}
-	if !f.userKnown && f.starterStateOf("x") == starterInstall {
-		t.Error("starter offers install on an unverified inventory")
 	}
 }
 
