@@ -26,7 +26,14 @@
 // feature is not counted as an update and is counted separately, in the group
 // description's featuresWaiting argument.
 //
-// Below both of them sits a feature whose new version is linked and takes
+// A feature rollback can hold a feature that is otherwise current: a
+// component's RollbackRejected or RollbackHeldBy is set and no update is
+// offered. That row says "held by a feature rollback" with the version and, per
+// held component, the rejected version or that a related component or feature holds it.
+// It sits below the update, wait and pending-reboot branches, so a real change
+// still shows, and it is never an update. Status.Held is set then.
+//
+// Below the first two of them sits a feature whose new version is linked and takes
 // effect at the next boot: a component's check result carries PendingReboot
 // when the systemd-sysext link names a version other than the merged one. That
 // is neither an update nor a wait, and it is not nothing: the row says
@@ -61,6 +68,7 @@ import (
 	"strings"
 
 	"github.com/frostyard/chairlift/internal/updex"
+	"github.com/frostyard/updex/v2/version"
 )
 
 // Status is the row state derived from one feature's check results. Both
@@ -81,6 +89,14 @@ type Status struct {
 	// component whose new version is linked and becomes active at the next
 	// boot. The callers count such a feature as neither an update nor a wait.
 	PendingReboot bool
+	// Held reports that the feature has no update, no wait and no pending
+	// reboot, but a component that a feature rollback record keeps at its
+	// version (RollbackRejected or RollbackHeldBy). It is not an update and is
+	// not counted as one; it says the feature, not the OS, was rolled back.
+	Held bool
+	// Version is the version every component of a held feature agrees on, ""
+	// when they disagree or Held is false. The rows show it as context.
+	Version string
 }
 
 // Feature derives the row state for the feature called name from the check
@@ -142,7 +158,70 @@ func Feature(name string, results []updex.CheckResult) (Status, bool) {
 		}
 	}
 
+	// An otherwise current feature that a feature rollback record holds says
+	// so: a hold is neither an update nor the OS rolling back.
+	if status, ok := heldStatus(name, results); ok {
+		return status, true
+	}
+
 	return Status{Subtitle: subtitleText(name, results, updates)}, true
+}
+
+// heldStatus reports the hold of a feature whose components a feature
+// rollback record keeps at their version. RollbackHeldBy wins over
+// RollbackRejected on one component, as it does in updex's own output. A
+// component that failed its check is not judged. The reason text of
+// RollbackHeldBy is not shown: it can carry a command.
+func heldStatus(name string, results []updex.CheckResult) (Status, bool) {
+	var details []string
+	for _, res := range results {
+		if res.Error != "" {
+			continue
+		}
+		var detail string
+		switch {
+		case res.RollbackHeldBy != "":
+			detail = "held with a related component or feature"
+		case rejectionHolds(res):
+			detail = "rejected v" + strings.TrimPrefix(res.RollbackRejected, "v")
+		default:
+			continue
+		}
+		if len(results) > 1 {
+			detail = res.Component + " " + detail
+		}
+		details = append(details, detail)
+	}
+	if len(details) == 0 {
+		return Status{}, false
+	}
+	ver, _ := commonVersion(results)
+	head := "held by a feature rollback"
+	if ver != "" {
+		head = "held at v" + ver + " by a feature rollback"
+	}
+	return Status{
+		Subtitle: fmt.Sprintf("%s — %s — %s", name, head, strings.Join(details, ", ")),
+		Held:     true,
+		Version:  ver,
+	}, true
+}
+
+// rejectionHolds reports whether a component's RollbackRejected still holds
+// it: updex holds only while the newest version is not newer than the rejected
+// one. A retained record below the newest (or current) version is history.
+func rejectionHolds(res updex.CheckResult) bool {
+	if res.RollbackRejected == "" {
+		return false
+	}
+	newest := res.NewestVersion
+	if newest == "" {
+		newest = res.CurrentVersion
+	}
+	if newest == "" {
+		return true
+	}
+	return version.Compare(newest, res.RollbackRejected) <= 0
 }
 
 func subtitleText(name string, results, updates []updex.CheckResult) string {

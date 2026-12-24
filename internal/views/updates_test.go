@@ -105,9 +105,9 @@ func (s *updFake) Update(key string) {
 	s.env.Jobs.Enqueue(s.Jobs(key)...)
 }
 
-func (s *updFake) Extra(c *ui.Context) {
+func (s *updFake) Extra() {
 	if s.banner != "" {
-		frostui.Banner(c, frostui.Warning, "changes-prevent", s.banner, "Trust tap", true)
+		frostui.Banner(frostui.Warning, "changes-prevent", s.banner, "Trust tap", nil, func() {})
 	}
 }
 
@@ -158,19 +158,6 @@ func updSetup(t *testing.T) (env *Env, q *frostuitest.Loop, p *updatesPage, srcs
 	srcs = []UpdateSource{image, features, flat, brew, fw.Source()}
 	p = newUpdatesPage(env, func() []UpdateSource { return srcs })
 	return env, q, p, srcs, []*updFake{image, features, flat, brew}, fw, ff
-}
-
-// updView draws page as the shell does, with the dialogs over it.
-func updView(env *Env, page Page) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		t := frostui.Adapt(c)
-		ui.Column(c).Fill().Background(t.Background).AlignItems(ui.Stretch).Children(func() {
-			ui.Scroll(c).Grow(1).Fill().Padding(frostui.SpaceXL, 28).Children(func() {
-				ui.Column(c).Gap(18).AlignItems(ui.Stretch).Children(func() { page.View(c) })
-			})
-		})
-		env.Dialogs.View(c)
-	}
 }
 
 func updIcons(t *testing.T) {
@@ -236,7 +223,7 @@ func TestUpdateEverythingQueuesDefaultJobsInSourceOrder(t *testing.T) {
 // for screen readers.
 func TestUpdatesPipelineIsNamedForScreenReaders(t *testing.T) {
 	env, _, p, _, _, _, _ := updSetup(t)
-	tt := ui.NewTester(updView(env, p), 1128, 3000)
+	tt := ui.NewTester(pageView(env, p), 1128, 3000)
 	if _, ok := tt.AccessByRole(ui.RoleList, "Update run"); !ok {
 		t.Errorf("no list named Update run on the page: %q", tt.Texts())
 	}
@@ -247,7 +234,7 @@ func TestUpdatesPipelineFollowsTheJobs(t *testing.T) {
 	flat := fakes[2]
 	release := make(chan struct{})
 	flat.hold = map[string]chan struct{}{"firefox": release}
-	p.track(srcs) // the view tracks every frame from the start
+	p.track(srcs) // the view tracks each time it is made, from the start
 	p.updateEverything()
 	q.RunUntil(t, func() bool { cur := env.Jobs.Current(); return cur != nil && cur.Key == "firefox" })
 	p.track(srcs)
@@ -349,7 +336,7 @@ func TestUpdatesRowsAndButtons(t *testing.T) {
 	brew := fakes[3]
 	release := make(chan struct{})
 	brew.hold = map[string]chan struct{}{"gh": release}
-	tt := ui.NewTester(updView(env, p), 1128, 3000)
+	tt := ui.NewTester(pageView(env, p), 1128, 3000)
 	for _, want := range []string{"Updates", "Update run", "System image", "Snow Linux", "2026.11.05", "2026.11.08",
 		"Firefox", "bluefin-cli", "Thunderbolt 4 Dock", "Needs attention: lid-is-closed", brew.banner} {
 		if !tt.HasText(want) {
@@ -391,7 +378,7 @@ func TestUpdatesFirmwareRowAsksFirst(t *testing.T) {
 	updIcons(t)
 	env, q, p, _, _, _, ff := updSetup(t)
 	ff.setReport(fwupd.InstallReport{Result: fwupd.InstallFlashed, Updates: []fwupd.Update{fwDbx, fwEC}})
-	tt := ui.NewTester(updView(env, p), 1128, 3000)
+	tt := ui.NewTester(pageView(env, p), 1128, 3000)
 	if err := tt.Click("Install Thunderbolt 4 Dock"); err != nil {
 		t.Fatal(err)
 	}
@@ -414,7 +401,7 @@ func TestUpdatesFirmwareRowAsksFirst(t *testing.T) {
 func TestUpdatesCheckNow(t *testing.T) {
 	updIcons(t)
 	env, q, p, _, fakes, _, ff := updSetup(t)
-	tt := ui.NewTester(updView(env, p), 1128, 3000)
+	tt := ui.NewTester(pageView(env, p), 1128, 3000)
 	calls := ff.listCount()
 	if err := tt.Click("Check now"); err != nil {
 		t.Fatal(err)
@@ -428,6 +415,7 @@ func TestUpdatesCheckNow(t *testing.T) {
 	q.RunUntil(t, func() bool { return !p.sources()[4].Status().Checking })
 	// While a source checks, Check now is off.
 	fakes[2].status.Checking = true
+	env.Changed()
 	tt.Frame()
 	if b, ok := tt.AccessByRole(ui.RoleButton, "Check now"); !ok || !b.Disabled {
 		t.Errorf("Check now while checking = %+v, %v; want disabled", b, ok)
@@ -477,7 +465,7 @@ func TestUpdatesEmptyStates(t *testing.T) {
 	updIcons(t)
 	env, _ := updEnv(t, false)
 	none := newUpdatesPage(env, func() []UpdateSource { return nil })
-	tt := ui.NewTester(updView(env, none), 1128, 800)
+	tt := ui.NewTester(pageView(env, none), 1128, 800)
 	if !tt.HasText("No update source applies here") {
 		t.Errorf("no empty state: %q", tt.Texts())
 	}
@@ -488,7 +476,7 @@ func TestUpdatesEmptyStates(t *testing.T) {
 	image, features, _, _ := updFakes(env)
 	image.items, features.items = nil, nil
 	current := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{image, features} })
-	tt = ui.NewTester(updView(env, current), 1128, 800)
+	tt = ui.NewTester(pageView(env, current), 1128, 800)
 	if !tt.HasText("Up to date") || tt.HasText("Update run") {
 		t.Errorf("up-to-date page: %q", tt.Texts())
 	}
@@ -558,7 +546,7 @@ func TestSnapshotUpdates(t *testing.T) {
 		env, q, p, _, fakes, _, _ := updSetup(t)
 		release := make(chan struct{})
 		fakes[2].hold = map[string]chan struct{}{"bazaar": release}
-		tt := ui.NewTesterWith(updView(env, p), 1128, 1780, ui.TesterOptions{Dark: dark})
+		tt := ui.NewTesterWith(pageView(env, p), 1128, 1780, ui.TesterOptions{Dark: dark})
 		snapshot(t, tt, "updates-idle-"+theme)
 
 		if err := tt.Click("Install UEFI dbx"); err != nil {
@@ -574,6 +562,7 @@ func TestSnapshotUpdates(t *testing.T) {
 		}
 		q.RunUntil(t, func() bool { cur := env.Jobs.Current(); return cur != nil && cur.Key == "bazaar" })
 		updAge(env.Jobs.BatchJobs())
+		env.Changed()
 		tt.Frame()
 		if !tt.HasText("Job 5 of 10") {
 			t.Errorf("no batch progress: %q", tt.Texts())
@@ -584,6 +573,7 @@ func TestSnapshotUpdates(t *testing.T) {
 		q.RunUntil(t, func() bool { return !env.Jobs.Busy() })
 		tt.Frame() // the page keeps the finished batch
 		updAge(p.run)
+		env.Changed()
 		tt.Frame()
 		if !tt.HasText("Last run: 10 done") {
 			t.Errorf("no run summary: %q", tt.Texts())
@@ -719,7 +709,7 @@ func TestUpdatesDryRunRowSaysPreviewed(t *testing.T) {
 	updIcons(t)
 	env, q, p, _, _, _, _ := updSetup(t)
 	env.DryRun = true
-	tt := ui.NewTester(updView(env, p), 1128, 3000)
+	tt := ui.NewTester(pageView(env, p), 1128, 3000)
 	if err := tt.Click("Update gh"); err != nil {
 		t.Fatal(err)
 	}
@@ -727,5 +717,128 @@ func TestUpdatesDryRunRowSaysPreviewed(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("Previewed") || tt.HasText("Updated") {
 		t.Errorf("a dry run's row must say Previewed, not Updated: %q", tt.Texts())
+	}
+}
+
+// updEmptyPage returns a page over two sources with no items, a tester of
+// its page, and the sources.
+func updEmptyPage(t *testing.T, a, b SourceStatus) (*updatesPage, *updFake, *updFake, func() *ui.Tester) {
+	t.Helper()
+	updIcons(t)
+	env, _ := updEnv(t, false)
+	image, features, _, _ := updFakes(env)
+	image.items, features.items = nil, nil
+	image.status, features.status = a, b
+	p := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{image, features} })
+	return p, image, features, func() *ui.Tester { return ui.NewTester(pageView(env, p), 1128, 800) }
+}
+
+func TestUpdatesNeverCheckedIsNotUpToDate(t *testing.T) {
+	p, image, _, view := updEmptyPage(t, SourceStatus{}, SourceStatus{})
+	got := p.subtitle(p.sources())
+	if strings.Contains(got, "up to date") || !strings.Contains(got, "Not checked yet") || !strings.Contains(got, "Check now") {
+		t.Errorf("subtitle = %q", got)
+	}
+	tt := view()
+	if !tt.HasText("Not checked yet · Check now looks for updates") || tt.HasText("Up to date") {
+		t.Errorf("never checked page: %q", tt.Texts())
+	}
+	if st, _, _ := p.stage(image, time.Now()); st.Empty != "Not checked yet" {
+		t.Errorf("stage empty = %q", st.Empty)
+	}
+}
+
+func TestUpdatesMixedCheckedAndUncheckedIsNotUpToDate(t *testing.T) {
+	checked := SourceStatus{CheckedAt: time.Now().Add(-time.Minute)}
+	p, image, features, view := updEmptyPage(t, checked, SourceStatus{})
+	got := p.subtitle(p.sources())
+	if strings.Contains(got, "up to date") || !strings.Contains(got, "not checked yet: "+features.Title()) || !strings.Contains(got, "Check now") {
+		t.Errorf("mixed subtitle = %q", got)
+	}
+	tt := view()
+	if !tt.HasText("Not checked yet · Check now looks for updates") || !tt.HasText("Up to date") {
+		t.Errorf("mixed page: %q", tt.Texts())
+	}
+	if st, _, _ := p.stage(image, time.Now()); st.Empty != "Up to date" {
+		t.Errorf("checked stage empty = %q", st.Empty)
+	}
+	if st, _, _ := p.stage(features, time.Now()); st.Empty != "Not checked yet" {
+		t.Errorf("unchecked stage empty = %q", st.Empty)
+	}
+	// A first check running next to a checked source is no proof either.
+	features.status.Checking = true
+	got = p.subtitle(p.sources())
+	if strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+		t.Errorf("first check running subtitle = %q", got)
+	}
+	if st, _, _ := p.stage(features, time.Now()); st.Empty != "Checking…" {
+		t.Errorf("checking stage empty = %q", st.Empty)
+	}
+	// A retry that still holds its error has no completed check either.
+	features.status = SourceStatus{Checking: true, Err: "offline"}
+	got = p.subtitle(p.sources())
+	if strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+		t.Errorf("retry with retained error subtitle = %q", got)
+	}
+}
+
+func TestUpdatesCheckingAndFailureKeepPrecedence(t *testing.T) {
+	p, image, features, view := updEmptyPage(t, SourceStatus{Checking: true}, SourceStatus{Checking: true})
+	if got := p.subtitle(p.sources()); got != "Checking for updates…" {
+		t.Errorf("checking subtitle = %q", got)
+	}
+	if tt := view(); tt.HasText("Not checked yet") || tt.HasText("Up to date") {
+		t.Errorf("checking page: %q", tt.Texts())
+	}
+	image.status = SourceStatus{Err: "offline"}
+	features.status = SourceStatus{Err: "offline"}
+	if got := p.subtitle(p.sources()); !strings.HasPrefix(got, "Could not check for updates") {
+		t.Errorf("all failed subtitle = %q", got)
+	}
+	features.status = SourceStatus{}
+	got := p.subtitle(p.sources())
+	if !strings.Contains(got, "could not check "+image.Title()) || strings.Contains(got, "up to date") {
+		t.Errorf("partial failure subtitle = %q", got)
+	}
+	if st, _, _ := p.stage(image, time.Now()); st.Empty != "Check failed" {
+		t.Errorf("failed stage empty = %q", st.Empty)
+	}
+	if tt := view(); tt.HasText("Up to date") {
+		t.Errorf("failure page: %q", tt.Texts())
+	}
+}
+
+func TestUpdatesAllCheckedStillUpToDate(t *testing.T) {
+	checked := SourceStatus{CheckedAt: time.Now().Add(-time.Minute)}
+	p, image, _, view := updEmptyPage(t, checked, checked)
+	if got := p.subtitle(p.sources()); !strings.HasPrefix(got, "Everything is up to date") || strings.Contains(got, "Not checked") {
+		t.Errorf("subtitle = %q", got)
+	}
+	if tt := view(); !tt.HasText("Up to date") || tt.HasText("Not checked yet") {
+		t.Errorf("page: %q", tt.Texts())
+	}
+	if st, _, _ := p.stage(image, time.Now()); st.Empty != "Up to date" {
+		t.Errorf("stage empty = %q", st.Empty)
+	}
+}
+
+func TestUpdatesCheckingNeverClaimsUpToDate(t *testing.T) {
+	old := time.Now().Add(-time.Minute)
+	// Retrying a failed check: CheckedAt is retained and so is the error.
+	p, _, features, _ := updEmptyPage(t, SourceStatus{CheckedAt: old}, SourceStatus{CheckedAt: old})
+	features.status = SourceStatus{CheckedAt: old, Err: "offline", Checking: true}
+	if got := p.subtitle(p.sources()); strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+		t.Errorf("retry with retained timestamp subtitle = %q", got)
+	}
+	// Retry whose error was cleared at start.
+	features.status = SourceStatus{CheckedAt: old, Checking: true}
+	if got := p.subtitle(p.sources()); strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+		t.Errorf("retry with cleared error subtitle = %q", got)
+	}
+	// Checking beside previously completed sources.
+	p, image, _, _ := updEmptyPage(t, SourceStatus{CheckedAt: old}, SourceStatus{CheckedAt: old})
+	image.status.Checking = true
+	if got := p.subtitle(p.sources()); strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+		t.Errorf("checking beside completed subtitle = %q", got)
 	}
 }

@@ -342,7 +342,7 @@ func TestSystemStagedImageHasNoItem(t *testing.T) {
 		t.Errorf("Update everything would stage again: %+v", jobs)
 	}
 	// The old page's button stays: the source's extra offers a new check.
-	tt := ui.NewTester(func(c *ui.Context) { src.Extra(c) }, 900, 200)
+	tt := ui.NewTester(src.Extra, 900, 200)
 	if !tt.HasText("Check and stage") {
 		t.Errorf("no stage button in the extra: %q", tt.Texts())
 	}
@@ -388,6 +388,10 @@ func TestSystemStageThatFindsNothingClearsTheItem(t *testing.T) {
 	f.bootcHost, f.bootcScript = true, true
 	f.status = sysBootcStatus("2026.11.05", "", "")
 	f.stageLines = []string{"Already on the newest image"}
+	// Changed: a no-op run alone no longer proves "current" (the stager
+	// exits zero without writing when its lock is held). This run wrote a
+	// fresh current record, which does.
+	f.suAfter = sysRecord(sysRecCurrent2)
 	s := sysStart(t, env, q, f)
 
 	sysRunJobs(t, env, q, s.Source().Jobs())
@@ -513,7 +517,7 @@ func TestSystemNativeABSource(t *testing.T) {
 	if items := src.Items(); len(items) != 1 {
 		t.Fatalf("a failed check offers no stage: %+v", items)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { src.Extra(c) }, 1000, 200)
+	tt := ui.NewTester(src.Extra, 1000, 200)
 	if !tt.HasText(pageview.SysupdateRollbackSubtitle("20261020000000")) {
 		t.Errorf("no rollback line: %q", tt.Texts())
 	}

@@ -10,9 +10,11 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -202,27 +204,208 @@ func runFlatpakCommandAt(ctx context.Context, exe string, env []string, args ...
 
 // IsInstalled checks if Flatpak is installed and accessible
 func IsInstalled() bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	status, _ := probeOnce(context.Background(), "flatpak", probeTimeout)
+	return status == ProbePresent
+}
+
+// probeTimeout bounds one `flatpak --version` probe.
+const probeTimeout = 5 * time.Second
+
+// ProbeStatus is what one probe of the flatpak command learned.
+type ProbeStatus int
+
+const (
+	// ProbePresent: `flatpak --version` ran and succeeded.
+	ProbePresent ProbeStatus = iota + 1
+	// ProbeMissing: the executable does not exist. This is definitive.
+	ProbeMissing
+	// ProbeFailed: the probe could not tell (a timeout, a nonzero exit,
+	// an exec failure other than absence). It is transient: nothing is
+	// remembered of it, and the next probe runs afresh.
+	ProbeFailed
+)
+
+// ProbeError is the failure of a probe that could not tell whether Flatpak
+// is installed. It wraps the cause, so errors.Is sees context.DeadlineExceeded
+// for a timeout.
+type ProbeError struct {
+	Message string
+	Err     error
+}
+
+func (e *ProbeError) Error() string { return e.Message }
+
+// Unwrap exposes the underlying cause.
+func (e *ProbeError) Unwrap() error { return e.Err }
+
+// probeOnce runs `exe --version` under timeout and classifies the outcome.
+// The error is non-nil only for ProbeFailed.
+func probeOnce(ctx context.Context, exe string, timeout time.Duration) (ProbeStatus, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "flatpak", "--version")
+	cmd := exec.CommandContext(ctx, exe, "--version")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	cmd.WaitDelay = waitDelay
 	trace := cmdlog.Start("flatpak", "--version")
 	err := cmd.Run()
 	trace.End(err)
-	return err == nil
+	if err == nil {
+		return ProbePresent, nil
+	}
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded):
+		return ProbeFailed, &ProbeError{
+			Message: fmt.Sprintf("Checking for Flatpak timed out after %s", timeout),
+			Err:     context.DeadlineExceeded,
+		}
+	case errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, context.Canceled):
+		return ProbeFailed, &ProbeError{Message: "Checking for Flatpak was canceled", Err: context.Canceled}
+	case errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist):
+		// Go reports ErrNotFound for a file that exists but is not
+		// executable, and ENOENT for an executable whose interpreter is
+		// missing. Only a lookup that establishes absence is definitive;
+		// an indeterminate one (e.g. an untraversable PATH directory)
+		// stays a retryable failure.
+		if lookupFile(exe) == fileAbsent {
+			return ProbeMissing, nil
+		}
+	}
+	return ProbeFailed, &ProbeError{Message: "Could not check for Flatpak: " + err.Error(), Err: err}
 }
 
-var (
-	installedOnce   sync.Once
-	installedResult bool
+type fileLookup int
+
+const (
+	fileAbsent fileLookup = iota
+	fileFound
+	fileUnknown
 )
 
-// IsInstalledCached returns a cached result of IsInstalled, running the check at most once.
+// lookupFile reports whether exe names an existing non-directory file,
+// executable or not. A bare name is searched along PATH. Any stat error
+// other than "does not exist"/"not a directory" makes the answer unknown.
+func lookupFile(exe string) fileLookup {
+	check := func(p string) fileLookup {
+		fi, err := os.Stat(p)
+		switch {
+		case err == nil:
+			if fi.IsDir() {
+				return fileAbsent
+			}
+			return fileFound
+		case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
+			return fileAbsent
+		}
+		return fileUnknown
+	}
+	if strings.Contains(exe, "/") {
+		return check(exe)
+	}
+	res := fileAbsent
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir == "" {
+			dir = "."
+		}
+		switch check(filepath.Join(dir, exe)) {
+		case fileFound:
+			return fileFound
+		case fileUnknown:
+			res = fileUnknown
+		}
+	}
+	return res
+}
+
+// prober caches a definitive probe result (present or missing) and shares
+// one in-flight probe among concurrent callers. A failed probe is neither
+// cached nor retried automatically: the next call probes again.
+type prober struct {
+	exe     string
+	timeout time.Duration
+
+	mu       sync.Mutex
+	status   ProbeStatus // ProbePresent or ProbeMissing once known, else 0
+	inflight *probeCall
+}
+
+type probeCall struct {
+	done   chan struct{}
+	status ProbeStatus
+	err    error
+	seq    uint64
+}
+
+// probeOrder numbers probe outcomes in the order they were obtained, across
+// every prober. A caller that joined a shared probe gets the number of that
+// probe, whenever it resumes, so a late waiter cannot make an old failure
+// look newer than a later success.
+var probeOrder atomic.Uint64
+
+func newProber(exe string, timeout time.Duration) *prober {
+	return &prober{exe: exe, timeout: timeout}
+}
+
+// probe returns the cached definitive status, or runs (or joins) a probe.
+func (p *prober) probe() (ProbeStatus, error) {
+	st, _, err := p.probeOrdered()
+	return st, err
+}
+
+// probeOrdered is probe plus the order number of the underlying outcome.
+func (p *prober) probeOrdered() (ProbeStatus, uint64, error) {
+	p.mu.Lock()
+	if p.status != 0 {
+		st := p.status
+		seq := probeOrder.Add(1)
+		p.mu.Unlock()
+		return st, seq, nil
+	}
+	if call := p.inflight; call != nil {
+		p.mu.Unlock()
+		<-call.done
+		return call.status, call.seq, call.err
+	}
+	call := &probeCall{done: make(chan struct{})}
+	p.inflight = call
+	p.mu.Unlock()
+
+	call.status, call.err = probeOnce(context.Background(), p.exe, p.timeout)
+
+	p.mu.Lock()
+	call.seq = probeOrder.Add(1) // numbered when the probe finished
+	if call.status == ProbePresent || call.status == ProbeMissing {
+		p.status = call.status
+	}
+	p.inflight = nil
+	p.mu.Unlock()
+	close(call.done)
+	return call.status, call.seq, call.err
+}
+
+var defaultProber = newProber("flatpak", probeTimeout)
+
+// Probe reports whether the flatpak command is there. Present and missing
+// are cached for the session; a failed probe returns ProbeFailed with a
+// *ProbeError and is not cached, so a later call probes again. Concurrent
+// calls share one probe.
+func Probe() (ProbeStatus, error) { return defaultProber.probe() }
+
+// ProbeOrdered is Probe plus a number that orders probe outcomes: callers
+// sharing one probe get the same number, and a probe that finished later has
+// a higher one. A view uses it to keep an old failure from displacing a
+// newer success however late its waiter resumes.
+func ProbeOrdered() (ProbeStatus, uint64, error) { return defaultProber.probeOrdered() }
+
+// IsInstalledCached reports whether Flatpak is known to be installed. A
+// definitive answer is cached; a failed probe reports false without being
+// remembered, so a later call can still find Flatpak.
 func IsInstalledCached() bool {
-	installedOnce.Do(func() {
-		installedResult = IsInstalled()
-	})
-	return installedResult
+	status, _ := defaultProber.probe()
+	return status == ProbePresent
 }
 
 // ListUserApplications returns all user-installed Flatpak applications
@@ -249,61 +432,91 @@ func listApplications(installFlag string) ([]Application, error) {
 // parseApplicationList parses the tabular output from flatpak list
 func parseApplicationList(output string, installFlag string) ([]Application, error) {
 	var apps []Application
-	lines := strings.Split(strings.TrimSpace(output), "\n")
 
 	installation := "system"
 	if installFlag == "--user" {
 		installation = "user"
 	}
 
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
+	for _, line := range splitTableLines(output) {
+		fields, ok := tableFields(line, 6)
+		if !ok {
 			continue
 		}
 
-		// Split by tab (flatpak uses tabs as column separators)
-		fields := strings.Split(line, "\t")
-		if len(fields) < 6 {
-			// Try splitting by multiple spaces for systems that might use spaces
-			fields = strings.Fields(line)
-			if len(fields) < 2 {
-				continue
-			}
-		}
-
-		app := Application{
-			Installation: installation,
-		}
-
-		if len(fields) >= 1 {
-			app.Name = strings.TrimSpace(fields[0])
-		}
-		if len(fields) >= 2 {
-			app.ApplicationID = strings.TrimSpace(fields[1])
-		}
-		if len(fields) >= 3 {
-			app.Version = strings.TrimSpace(fields[2])
-		}
-		if len(fields) >= 4 {
-			app.Branch = strings.TrimSpace(fields[3])
-		}
-		if len(fields) >= 5 {
-			app.Origin = strings.TrimSpace(fields[4])
-		}
-		if len(fields) >= 6 {
-			app.Ref = strings.TrimSpace(fields[5])
-		}
-
-		apps = append(apps, app)
+		apps = append(apps, Application{
+			Name:          fields[0],
+			ApplicationID: fields[1],
+			Version:       fields[2],
+			Branch:        fields[3],
+			Origin:        fields[4],
+			Ref:           fields[5],
+			Installation:  installation,
+		})
 	}
 
 	return apps, nil
 }
 
+// splitTableLines splits command output into non-blank lines without their
+// line terminator (LF or CRLF). Lines are not trimmed, because a leading or
+// trailing tab is an empty cell that must keep its position.
+func splitTableLines(output string) []string {
+	var lines []string
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// tableFields returns exactly width trimmed cells of one row. A row holding a
+// tab is tabular: its cells keep their positions, empty cells included, and
+// missing trailing cells are empty. Whitespace splitting is only the fallback
+// for a row with no tab. ok is false for a row without a usable application
+// ID (the second cell), which is skipped rather than shifted or invented. A
+// tabular row has tabbed true.
+func tableFields(line string, width int) (fields []string, ok bool) {
+	fields, _, ok = tableRow(line, width)
+	return fields, ok
+}
+
+func tableRow(line string, width int) (fields []string, tabbed, ok bool) {
+	fields = make([]string, width)
+	var cells []string
+	if strings.Contains(line, "\t") {
+		tabbed = true
+		cells = strings.Split(line, "\t")
+	} else {
+		cells = strings.Fields(line)
+		if len(cells) < 2 {
+			return nil, false, false
+		}
+	}
+	for i := 0; i < width && i < len(cells); i++ {
+		fields[i] = strings.TrimSpace(cells[i])
+	}
+	if fields[1] == "" {
+		return nil, tabbed, false
+	}
+	return fields, tabbed, true
+}
+
 // Install installs a Flatpak application
 func Install(appID string, user bool) error {
 	_, err := runFlatpakCommand("install", "-y", installationFlag(user), appID)
+	return err
+}
+
+// InstallApp installs one application from the named remote of the user or
+// system installation: `flatpak install -y --user --app REMOTE APPID`. Naming
+// the remote stops flatpak from searching every configured remote, and --app
+// stops it from matching a runtime of the same name.
+func InstallApp(remote, appID string, user bool) error {
+	_, err := runFlatpakCommand("install", "-y", installationFlag(user), "--app", remote, appID)
 	return err
 }
 
@@ -558,43 +771,24 @@ func parseUpdateRows(output string, user bool) []updateRow {
 	var rows []updateRow
 	installation := installationName(user)
 
-	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
+	for _, line := range splitTableLines(output) {
+		fields, tabbed, ok := tableRow(line, 6)
+		if !ok {
 			continue
 		}
 
-		// Split by tab (flatpak uses tabs as column separators)
-		fields := strings.Split(line, "\t")
-		tabbed := true
-		if len(fields) < 5 {
-			// Try splitting by multiple spaces for systems that might use spaces
-			tabbed = false
-			fields = strings.Fields(line)
-			if len(fields) < 2 {
-				continue
-			}
-		}
-
-		row := updateRow{info: UpdateInfo{Installation: installation}}
-
-		if len(fields) >= 1 {
-			row.info.Name = strings.TrimSpace(fields[0])
-		}
-		if len(fields) >= 2 {
-			row.info.ApplicationID = strings.TrimSpace(fields[1])
-		}
-		if len(fields) >= 3 {
-			row.info.NewVersion = strings.TrimSpace(fields[2])
-		}
-		if len(fields) >= 4 {
-			row.info.Branch = strings.TrimSpace(fields[3])
-		}
-		if len(fields) >= 5 {
-			row.info.Origin = strings.TrimSpace(fields[4])
-		}
-		if tabbed && len(fields) >= 6 {
-			row.commit = strings.TrimSpace(fields[5])
+		row := updateRow{info: UpdateInfo{
+			Name:          fields[0],
+			ApplicationID: fields[1],
+			NewVersion:    fields[2],
+			Branch:        fields[3],
+			Origin:        fields[4],
+			Installation:  installation,
+		}}
+		// The whitespace fallback cannot tell an empty field from a missing
+		// one, so only a tabular row has a commit.
+		if tabbed {
+			row.commit = fields[5]
 		}
 
 		rows = append(rows, row)

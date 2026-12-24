@@ -125,6 +125,7 @@ esac`
 			want: []string{"list", "--system", "--app", "--columns=name,application,version,branch,origin,ref"},
 		},
 		{name: "install user", run: func() error { return Install("org.example.App", true) }, want: []string{"install", "-y", "--user", "org.example.App"}},
+		{name: "install app from remote for the user", run: func() error { return InstallApp("flathub", "org.example.App", true) }, want: []string{"install", "-y", "--user", "--app", "flathub", "org.example.App"}},
 		{name: "install system", run: func() error { return Install("org.example.App", false) }, want: []string{"install", "-y", "--system", "org.example.App"}},
 		{
 			name: "add user remote",
@@ -984,5 +985,125 @@ func TestTimeoutConstants(t *testing.T) {
 	}
 	if mutationTimeout != 30*time.Minute {
 		t.Errorf("mutationTimeout = %v, want 30m", mutationTimeout)
+	}
+}
+
+func TestParseApplicationListPreservesEmptyCells(t *testing.T) {
+	app := func(name, id, version, branch, origin, ref string) Application {
+		return Application{Name: name, ApplicationID: id, Version: version, Branch: branch, Origin: origin, Ref: ref, Installation: "system"}
+	}
+	const ref = "app/org.example.App/x86_64/stable"
+	tests := []struct {
+		name   string
+		output string
+		want   []Application
+	}{
+		{"leading empty name, only row", "\torg.example.App\t1.2\tstable\tflathub\t" + ref,
+			[]Application{app("", "org.example.App", "1.2", "stable", "flathub", ref)}},
+		{"leading empty name, later row", "Other\torg.other.App\t3\tstable\tflathub\t" + ref + "\n\torg.example.App\t1.2\tstable\tflathub\t" + ref + "\n",
+			[]Application{
+				app("Other", "org.other.App", "3", "stable", "flathub", ref),
+				app("", "org.example.App", "1.2", "stable", "flathub", ref),
+			}},
+		{"empty name and empty version", "\torg.example.App\t\tstable\tflathub\t" + ref,
+			[]Application{app("", "org.example.App", "", "stable", "flathub", ref)}},
+		{"empty last field with multiword name", "My Great App\torg.example.App\t1.2\tstable\tflathub\t",
+			[]Application{app("My Great App", "org.example.App", "1.2", "stable", "flathub", "")}},
+		{"missing optional cells stay positional", "\torg.example.App\t\tstable",
+			[]Application{app("", "org.example.App", "", "stable", "", "")}},
+		{"absent id is skipped, never shifted", "\t\t1.2\tstable\tflathub\t" + ref + "\nName\t\t1.2\tstable\tflathub\t" + ref + "\n", nil},
+		{"CRLF", "\torg.example.App\t1.2\tstable\tflathub\t" + ref + "\r\n\r\nB\torg.b.B\t2\tstable\tflathub\t\r\n",
+			[]Application{
+				app("", "org.example.App", "1.2", "stable", "flathub", ref),
+				app("B", "org.b.B", "2", "stable", "flathub", ""),
+			}},
+		{"non-tab fallback", "GIMP org.gimp.GIMP 2.10 stable flathub " + ref,
+			[]Application{app("GIMP", "org.gimp.GIMP", "2.10", "stable", "flathub", ref)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseApplicationList(tt.output, "--system")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("got %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseUpdateRowsPreservesEmptyCells(t *testing.T) {
+	up := func(name, id, version, branch, origin string) UpdateInfo {
+		return UpdateInfo{Name: name, ApplicationID: id, NewVersion: version, Branch: branch, Origin: origin, Installation: "system"}
+	}
+	const commit = "6a4d13a462af"
+	tests := []struct {
+		name   string
+		output string
+		want   []updateRow
+	}{
+		{"leading empty name, only row", "\torg.example.App\t1.2\tstable\tflathub\t" + commit,
+			[]updateRow{{info: up("", "org.example.App", "1.2", "stable", "flathub"), commit: commit}}},
+		{"leading empty name, later row", "Other\torg.other.App\t3\tstable\tflathub\tabc\n\torg.example.App\t1.2\tstable\tflathub\t" + commit + "\n",
+			[]updateRow{
+				{info: up("Other", "org.other.App", "3", "stable", "flathub"), commit: "abc"},
+				{info: up("", "org.example.App", "1.2", "stable", "flathub"), commit: commit},
+			}},
+		{"empty name and empty version", "\torg.example.App\t\tstable\tflathub\t" + commit,
+			[]updateRow{{info: up("", "org.example.App", "", "stable", "flathub"), commit: commit}}},
+		{"empty last field with multiword name", "My Great App\torg.example.App\t1.2\tstable\tflathub\t",
+			[]updateRow{{info: up("My Great App", "org.example.App", "1.2", "stable", "flathub")}}},
+		{"missing commit cell stays positional", "\torg.example.App\t1.2\tstable\tflathub",
+			[]updateRow{{info: up("", "org.example.App", "1.2", "stable", "flathub")}}},
+		{"absent id is skipped, never shifted", "\t\t1.2\tstable\tflathub\t" + commit + "\n", nil},
+		{"CRLF", "\torg.example.App\t1.2\tstable\tflathub\t" + commit + "\r\n\r\n",
+			[]updateRow{{info: up("", "org.example.App", "1.2", "stable", "flathub"), commit: commit}}},
+		{"non-tab fallback infers no commit", "GIMP org.gimp.GIMP 2.10 stable flathub " + commit,
+			[]updateRow{{info: up("GIMP", "org.gimp.GIMP", "2.10", "stable", "flathub")}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := parseUpdateRows(tt.output, false)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("got %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// An OCI row with an empty name still reaches the Alt-id filter with its real
+// application ID, so the installed image is dropped and the other row kept.
+func TestListUpdatesFiltersOCIRowWithEmptyName(t *testing.T) {
+	SetDryRun(false)
+	logPath := fakeFlatpakScript(t, `case "$1" in
+remotes) printf 'frostyard\tuser,oci\n' ;;
+remote-ls) printf '\torg.frostyard.Frostnotes\t0.6.0\tstable\tfrostyard\t6a4d13a462af\n\torg.frostyard.Frostmail\t0.7.0\tstable\tfrostyard\ta28092da7134\n' ;;
+info)
+	case "$3" in
+	org.frostyard.Frostnotes//stable) printf '      Alt-id: 6a4d13a462afe0e62a656f36c24bbe63d777b573dde6710dadab9114c487398b\n' ;;
+	*) printf '      Alt-id: ffff92da7134e0e62a656f36c24bbe63d777b573dde6710dadab9114c487398b\n' ;;
+	esac ;;
+esac`)
+
+	updates, err := ListUpdates(true)
+	if err != nil {
+		t.Fatalf("ListUpdates error = %v", err)
+	}
+	want := []UpdateInfo{{
+		ApplicationID: "org.frostyard.Frostmail", NewVersion: "0.7.0",
+		Branch: "stable", Origin: "frostyard", Installation: "user",
+	}}
+	if !reflect.DeepEqual(updates, want) {
+		t.Fatalf("ListUpdates = %#v, want %#v", updates, want)
+	}
+	wantCalls := []string{
+		"remotes --user --columns=name,options",
+		"remote-ls --updates --app --columns=name,application,version,branch,origin,commit --user frostyard",
+		"info --user org.frostyard.Frostnotes//stable",
+		"info --user org.frostyard.Frostmail//stable",
+	}
+	if got := loggedCalls(t, logPath); !reflect.DeepEqual(got, wantCalls) {
+		t.Fatalf("ListUpdates ran %q, want %q", got, wantCalls)
 	}
 }

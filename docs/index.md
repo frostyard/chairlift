@@ -1,6 +1,6 @@
 # ChairLift
 
-ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management app written in Go on [MyGo](https://mygo.egoist.dev), which draws its own widgets on GTK 3 and OpenGL loaded at run time — no CGO. One window manages the system image (bootc or native A/B), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups.
+ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management app written in Go on [MyGo](https://mygo.egoist.dev), which draws its own widgets on GTK 4 loaded at run time — no CGO. One window manages the system image (bootc or native A/B), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups.
 
 The UI is YAML-configuration-driven, making it portable to other Linux distributions by toggling feature groups on or off ([CONFIG.md](https://github.com/frostyard/chairlift/blob/main/CONFIG.md), [reference](reference.md)).
 
@@ -26,7 +26,7 @@ when you click them.
 |------|-------------|
 | **Overview** | The system image with its deployment chain (rollback, booted, staged) and its one main action (Check now, Update everything, or Review), figures for updates, problems, features and free space, live processor and memory use, the disk, the system details, and what ChairLift changed recently. Always shown. |
 | **Updates** | One update run across every source — the system image (staged with bootc or native A/B, applies on restart), features, Flatpak, Homebrew and firmware — drawn as a pipeline, then a card per source. "Update everything" leaves out held packages and firmware, which installs device by device after a confirmation. Untrusted Homebrew taps show as banners with a Trust tap action. |
-| **Apps** | Installed: every Flatpak app and Homebrew formula and cask in one sortable, filterable table, with an inspector to update, open, pin or unpin, and uninstall. Bundles: curated Brewfiles to install. Find more: Homebrew search and install. A button opens the configured software center (Bazaar by default) for new Flatpak apps. |
+| **Apps** | Installed: every Flatpak app and Homebrew formula and cask in one sortable, filterable table, with an inspector to update, open, pin or unpin, and uninstall. Bundles: curated Brewfiles to install. Find more: Homebrew search and install. Starter apps: the optional apps of the first-run list, installed one at a time for you after a confirmation, when the image ships the list. A button opens the configured software center (Bazaar by default) for new Flatpak apps. |
 | **Features** | Turn system features managed by updex on or off, after a confirmation, and update them. |
 | **Problems** | Problems recorded on this computer — Snow's system checks (`snosi-health`), crashes of your programs, and frostyard app problems — each with a hint, Copy details, Dismiss and Report…. Reporting is opt-in and off by default; then each report is either shown before it is sent or sent automatically, at most 20 a day plus one weekly count ([ADR-0015](adr/0015-problems-page-and-opt-in-reporting.md), [specs/problem-reporting.md](specs/problem-reporting.md)). |
 | **Maintenance** | Clean up Homebrew, remove unused Flatpak runtimes, and run the configured maintenance scripts, one at a time or with Clean everything; the free space and the deployments. |
@@ -86,9 +86,9 @@ configuration enables, not on runtime tool availability.
 | Updex | System feature toggles and updates |
 | System monitor | Overview opens the first installed configured monitor: GNOME System Monitor or KDE System Monitor by default |
 
-The window itself needs GTK 3, libepoxy with an OpenGL driver (Mesa), and
-Pango at run time. MyGo loads them when the window opens and draws on the
-CPU when OpenGL cannot run on a GPU.
+The window itself needs GTK 4 (4.14 or later) and Pango at run time. MyGo
+loads them when the window opens. It draws with Vulkan on a GPU; without
+one, GTK draws with its Cairo renderer on the CPU.
 
 ## Installation
 

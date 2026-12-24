@@ -149,7 +149,7 @@ func openMain(o Options) *mygo.Window {
 	if cfgErr != nil {
 		env.ConfigErr = cfgErr
 	}
-	wireConsole(env.Console, post)
+	wireConsole(env.Console)
 	if path, err := activity.DefaultPath(os.Getenv); err == nil {
 		l, err := activity.Open(path, o.DryRun)
 		if err != nil {
@@ -210,11 +210,10 @@ func openFirstRun() *mygo.Window {
 }
 
 // wireConsole sends every command the backends run, every in-process
-// desktop launch, and every log line, to the console. Redraws are coalesced: Window.Update rebuilds the view
-// on every call.
-func wireConsole(con *frostui.Console, post func(func())) {
-	waker := frostui.NewWaker(post, 60*time.Millisecond)
-	con.SetNotify(waker.Wake)
+// desktop launch, and every log line, to the console. The console tells
+// the window of new lines itself, one post at a time (frostui.NewJobs
+// gives it the window's post).
+func wireConsole(con *frostui.Console) {
 	// Commands run side by side (status reads beside a job): each output
 	// and end line carries its command's tool as its source.
 	var mu sync.Mutex

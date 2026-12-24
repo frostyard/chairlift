@@ -5,7 +5,7 @@ Living design document (formerly `yeti/OVERVIEW.md`; folded into `docs/` per
 
 ## Purpose
 
-ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management GUI written in Go on [MyGo](https://mygo.egoist.dev) (`github.com/egoist/mygo`), which draws its own widgets on GTK 3 and OpenGL loaded at run time with purego — no CGO ([ADR-0017](../adr/0017-mygo-command-center-window.md)). One window manages the OS image (staged via the snow `bootc-update-stage` script on bootc installs, or the snow `snosi-sysupdate-stage` script on native A/B installs), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups. The window is a command center: a top bar with a command palette, a left rail of six pages (Overview, Updates, Apps, Features, Problems, Maintenance), a console that streams the commands ChairLift runs and their output (see [The console](#the-console-internalcmdlog) for the few that bypass it), and a status bar; Help is a dialog. The UI is YAML-configuration-driven: every card sits behind its configuration group, which makes ChairLift portable to other Linux distributions by toggling groups off. A separate first-run mode (`chairlift --first-run`, started by the pure-Go `chairlift-first-run` gate) replaces SNOW First Setup on images that ship its trigger; see [First-run mode](#first-run-mode). The Problems page shows the problems that the system checks, the user's crashes and frostyard apps recorded on this computer, and sends nothing until the user opts in to reporting; see [Problems page](#problems-page). The UI kit the window is drawn with is a module of its own, `github.com/frostyard/frostui`; see [frostui.md](./frostui.md).
+ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management GUI written in Go on [MyGo](https://mygo.egoist.dev) (`github.com/egoist/mygo`, 1.0), which draws its own widgets on GTK 4 loaded at run time with purego — no CGO ([ADR-0017](../adr/0017-mygo-command-center-window.md)). One window manages the OS image (staged via the snow `bootc-update-stage` script on bootc installs, or the snow `snosi-sysupdate-stage` script on native A/B installs), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups. The window is a command center: a top bar with a command palette, a left rail of six pages (Overview, Updates, Apps, Features, Problems, Maintenance), a console that streams the commands ChairLift runs and their output (see [The console](#the-console-internalcmdlog) for the few that bypass it), and a status bar; Help is a dialog. The UI is YAML-configuration-driven: every card sits behind its configuration group, which makes ChairLift portable to other Linux distributions by toggling groups off. A separate first-run mode (`chairlift --first-run`, started by the pure-Go `chairlift-first-run` gate) replaces SNOW First Setup on images that ship its trigger; see [First-run mode](#first-run-mode). The Problems page shows the problems that the system checks, the user's crashes and frostyard apps recorded on this computer, and sends nothing until the user opts in to reporting; see [Problems page](#problems-page). The UI kit the window is drawn with is a module of its own, `github.com/frostyard/frostui`; see [frostui.md](./frostui.md).
 
 ## Architecture
 
@@ -112,20 +112,22 @@ builds `views.NewStore` and `window.NewMain`, creates the MyGo window
 content, attaches the poster, logs `window: built (pages=…)` and calls
 `Store.Start`.
 
-**The poster.** `app.poster.post` is the `Env.Post` of the window: it is safe
-from any goroutine and calls MyGo's `Window.Update`. A function posted before
-the window exists is kept and handed over, in order, by `attach`, so a loader
-that ends before the window is created never loses its result.
+**The poster.** `app.poster.post` hands functions to the window: it is safe
+from any goroutine and calls MyGo's `Window.Update`, which runs the function
+on the UI thread and rebuilds nothing. `Env.Post` wraps it: it runs the
+posted function and then `Env.Changed`. A function posted before the window
+exists is kept and handed over, in order, by `attach`, so a loader that ends
+before the window is created never loses its result.
 
 **`window.Main`** (`internal/window/main.go`) holds the `Env`, the `Store`, the
 `frostui.Shell` and the visible `navigation.Items`. `NewMain` takes the
 visible pages from `navigation.VisibleItems(env.Enabled)`, sets
 `Env.Navigate` to `Main.Navigate`, and reads the Help links. `Main.View` runs
-every frame: it runs the command the palette's last frame chose, shows the
-toasts queued since the last frame (`Env.TakeToasts`), shows the configuration
-error once as a toast that stays (`ID: "config-error"`, `Timeout: -1`,
-`LoadError.ToastMessage`; ADR-0003), shows why a close was refused,
-binds the shortcuts, and draws `Shell.View` with a `frostui.Frame`:
+once, as MyGo 1.0 runs every view: it hands toasts to the window
+(`Env.SetToaster`, which first shows the toasts queued before the window
+existed), shows the configuration error once as a toast that stays
+(`ID: "config-error"`, `Timeout: -1`, `LoadError.ToastMessage`; ADR-0003),
+binds the shortcuts, and calls `Shell.View` with a `frostui.Frame`:
 
 - the rail: each visible page's title, icon, Alt+number hint and
   `Page.Badge()` (Updates: `Store.UpdateCount`; Features: features with an
@@ -138,11 +140,20 @@ binds the shortcuts, and draws `Shell.View` with a `frostui.Frame`:
 - the selected page's `View`, the palette's `Main.Commands`, the status bar
   (`statusStart`, `statusEnd`) and the console.
 
-**`frostui.Waker`** coalesces redraw requests from many goroutines into at most
-one empty post per interval (60 ms in `wireConsole`): `Window.Update`
-rebuilds the view on every call, and a command that prints thousands of lines
-must not rebuild it thousands of times. The console's notify calls
-`Waker.Wake`.
+**The coarse rebuild.** State lives in plain Go structs, not in signals, so
+the window follows a revision: `Env.Changed` moves it, and `Env.Version()`
+reads it with the job queue's revision. The page area is
+`ui.DynamicOn(Shell.Selected, …)` around a `ui.Dynamic` that reads
+`Env.Version()` and calls the page's `View()`, so a page is remade when the
+state changes; the rail, the host card, the palette's commands and the status
+bar read `Env.Version()` too. A handler that changes plain state calls
+`Env.Changed()`, and `Main.Commands` wraps each palette command to call it
+after the command runs. The cost: a remade page can lose an inner scroll
+offset or a hover (MyGo keeps the focus by position), and an update run
+remakes the Updates page about once a second. A close refused while an
+unstoppable job runs posts a toast (`ID: "close-refused"`). The console wakes
+the window itself through its post, with at most one post pending, so a
+command that prints thousands of lines does not post thousands of times.
 
 ### Views and the Store (`internal/views`)
 
@@ -240,7 +251,7 @@ Help is not a page, and neither is the first-run wizard
 | ----------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview    | `overview.go` (with `system.go`, `live.go`)                | The system image hero (OS name, channel, Secure Boot, the deployment chain Rollback → Booted → Staged, the update state and its main action: Check now, Update everything or Review), a strip of figures (Updates, Problems, Features on, Free space), the live chart and the disk card, System details and Recent activity | `system_page`: `bootc_status_group` (the hero), `system_info_group` (System details), `health_group` (the live chart and the system monitor button). Always shown |
 | Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run as a pipeline of every source's jobs, and one card per available source with a row per item                                                                                                                                              | `updates_page`: `bootc_updates_group`, `sysupdate_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
-| Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles; Find more: Homebrew search and install; the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Find more), `brew_bundles_group` (Bundles) |
+| Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles; Find more: Homebrew search and install; Starter apps: the first-run catalogue offered again after setup (see [First-run mode](#first-run-mode)); the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Find more), `brew_bundles_group` (Bundles), `first_run_page`'s `first_run_apps_group` with both Flatpak groups (Starter apps) |
 | Features    | `features_page.go` (with `features.go`)                    | A toggle tile per feature that is on, a list of every feature with its state, version, update line and switch, Check for updates and Update features; toggles ask first                                                                                                                   | `features_page`: `features_group`                                                                                                                                |
 | Problems    | `problems_view.go` (with `problems.go`, `problems_reporting.go`) | The system and apps problem lists as expandable cards, and the reporting card ([Problems page](#problems-page))                                                                                                                                                                    | `problems_page`: `problems_system_group`, `problems_apps_group`, `problems_reporting_group`                                                                      |
 | Maintenance | `maintenance_view.go` (with `maintenance.go`)              | The Clean up card (configured actions, Homebrew cleanup, unused Flatpak runtimes; Clean everything), the free space and, read-only, the deployment chain                                                                                                                                  | `maintenance_page`: `maintenance_cleanup_group`, `maintenance_brew_group`, `maintenance_flatpak_group`                                                          |
@@ -278,7 +289,8 @@ Views and every state struct in `internal/views` and `internal/window` belong
 to the UI thread, where MyGo runs every `View`. No external tool call runs
 there. A loader copies what it needs, runs the backend on a goroutine that
 reads no state, and hands the result back with `Env.Post` (MyGo's
-`Window.Update`, through the poster). The usual shape is `views.Go`:
+`Window.Update`, through the poster), which runs it and then calls
+`Env.Changed`, so the page shows the result. The usual shape is `views.Go`:
 
 ```go
 gen := s.refreshGate.Begin() // on the UI thread
@@ -304,9 +316,11 @@ outdated, taps and search loads, `Firmware.load`, `Features.load` and
 exceptions to "UI thread only" are the kit's `Console.Add`/`Addf`/`Writer`
 and a job's `Progress.Set`/`Log`, which any goroutine may call, and the
 Problems page's consent under its mutex, which the send goroutine reads
-before every request. Because `Window.Update` rebuilds the view on every
-call, console output wakes the window through `frostui.Waker` (at most every
-60 ms).
+before every request. `Window.Update` rebuilds nothing: a view runs once,
+and what changes is remade by the `ui.Dynamic` regions that read
+`Env.Version()` (see the coarse rebuild in
+[The application and the window](#the-application-and-the-window-internalapp-internalwindow)). The
+console wakes the window itself, with at most one post pending.
 
 ### The serial job queue (`frostui.Jobs`)
 
@@ -390,6 +404,20 @@ Features page says that the feature manager is not available, and
 Maintenance leaves the cleanup out.
 Nothing loads for a disabled group.
 
+Flatpak tells a missing tool from a failed probe. `flatpak.Probe()` runs
+`flatpak --version` and returns `ProbePresent`, `ProbeMissing` (the executable
+does not exist, `exec.ErrNotFound`/`fs.ErrNotExist`) or `ProbeFailed` with a
+`*flatpak.ProbeError` (a timeout, a nonzero exit, any other exec failure). Only
+present and missing are cached for the session; a failure is not, and nothing
+retries it automatically. Concurrent callers share one in-flight probe.
+`IsInstalledCached()` keeps its `bool` shape for other callers (it is false on
+a failed probe, without being remembered). In the view, a failed probe leaves
+the Apps status and the Updates source *available* with a "Flatpak could not
+be checked" error that points at the existing Refresh and Check now controls,
+keeps the rows already known for display, and offers no update, uninstall or
+install until a later probe verifies the tool. A load whose group is disabled
+never probes, and a probe outcome that finished before the one shown is ignored (outcomes are numbered by `flatpak.ProbeOrdered` when the underlying probe finishes, shared by callers that joined it).
+
 ### bootc boot gate
 
 The bootc parts of the window — the Overview hero's deployments with `system_page`'s `bootc_status_group`, and the system image source with `updates_page`'s `bootc_updates_group` — are gated on `bootc.IsBootcBootedCached()` (`System.readDeployments`), which runs `bootc status --format json` once (via `sync.Once`) and reports true only when the parsed `status.booted` field is non-null. This is deliberately not a sentinel-file check: `/run/ostree-booted` is absent on snow's composefs-based deployments, so relying on it would hide the groups on every snow bootc host. `bootc status` itself exits 0 with a null `booted` entry on non-bootc hosts, so the gate must inspect the JSON body rather than the exit code.
@@ -407,7 +435,7 @@ The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun
 
 **The general rule, applied uniformly:** every state-changing action branches on the relevant dry-run flag to show an explicit preview toast instead of a completed/saved/installed message. Anywhere that same action would _also_ change a row, a source's items or a switch on success, that decision is pulled out of the view and expressed as a small struct or an `actionstate.Decision` — `ScriptDecision.Execute`, `BundleInstallDecision.Complete`, `TapTrustDecision.MutateUI`, `FeatureToggleDecision.Confirm`, `FeatureUpdateDecision.Persistent`, `FirmwareInstallDecision.PublishList`, `ProblemDismissDecision.Hide`, `PackageInstall`, `PackageUninstall`, or `PackagePin`. The domain reads the flag once, builds the decision, and branches solely on it for both the change _and_ the toast, so a table-driven test proves the change and the toast cannot drift apart (see [package-managers.md](./package-managers.md#view-layer-toast-and-decision-helpers-internalviewsactionmsg-internalviewstrustmsg) for the full function/type list). `FeatureUpdateDecision.Persistent` is the same pattern for the features update's toast: it decides whether the toast stays on screen as an error toast, and the same struct's `Recheck` decides whether the update check runs again, so the rows show the state after the update instead of the startup check's state. Sites with no second decision to gate (package upgrade/update/self-update, Flatpak uninstall, cleanup, Brewfile export, and image stage toasts) get a plain string function instead. A dry run records no activity (`Env.Record`).
 
-**Intentional exception:** the system image stage's completion **toast** is dry-run-aware (`actionmsg.BootcStage`, or `actionmsg.SysupdateStage` on a native A/B host), but its **status** deliberately is not. `System.stageJob` re-reads the deployments after the run in both modes — a plain read of what is staged or booted right now, not a completion claim — so the source's note and the hero stay accurate. Only the toast, which answers "what did this click just do," needs dry-run wording, which is why `BootcStage` and `SysupdateStage` are strings rather than decision structs.
+**Intentional exception:** the system image stage's completion **toast** is dry-run-aware (`actionmsg.BootcStage`, or `actionmsg.SysupdateStage` on a native A/B host), but its **status** deliberately is not. `System.stageJob` re-reads the deployments after the run in both modes — a plain read of what is staged or booted right now, not a completion claim — so the source's note and the hero stay accurate. Only the toast, which answers "what did this click just do," needs dry-run wording, `actionmsg.ImageStage` is the one decision for the completed run's toast and for whether the host counts as current (a fresh `outcome=current` record only; see package-managers.md).
 
 Per-wrapper mechanics:
 
@@ -1281,9 +1309,11 @@ with `ID: "config-error"` and `Timeout: -1`, so the startup error stays on
 screen until the user closes it instead of expiring; the first-run window
 does the same (`newFirstRun`). MyGo toasts are plain text and parse no
 markup, so a path or tool error containing `<`, `>` or `&` shows as it is.
-Every toast is built and shown on the UI thread: the views queue them with
-`Env.Toast`, `Env.ToastSuccess` and `Env.ToastError`, and `Main.View` hands
-them to MyGo (`Env.TakeToasts`).
+Every toast is built and shown on the UI thread: the views make them with
+`Env.Toast`, `Env.ToastSuccess` and `Env.ToastError`, which show them through
+the window's toaster (`Env.SetToaster`, set by `Main.View`). Toasts made
+before the window exists wait in a queue (`Env.TakeToasts`), which
+`SetToaster` shows first.
 
 ### Package manager wrapper pattern
 
@@ -1378,9 +1408,9 @@ source and the hero show what is really staged. `System.finishStage` applies the
 generation (the run's read is newer than any load in flight), shows the
 error (a cancel is a plain toast), or the dry-run-aware toast
 (`actionmsg.BootcStage`, `actionmsg.SysupdateStage`); after a live run that
-staged nothing it keeps the script's last line as the source's note
-(`pageview.BootcStageResultSubtitle`, `pageview.SysupdateStageResultSubtitle`),
-and after a live run that staged a new image it records the activity.
+staged nothing on a fresh current record it keeps the script's last line as
+the source's note (`lastRunNote`; `BootcStageResultSubtitle` is no longer the
+completion path), and after a live run that staged a new image it records the activity.
 "Check now" re-reads the status only; it never prompts.
 
 ### Firmware updates (the firmware source)
@@ -1538,8 +1568,8 @@ run` line, a line with "error" or "failed" a `Warn` line, anything else
 start and end, and a job's `Progress.Log` adds lines under its source.
 
 The console (`frostui.Console`, `frostui.ConsoleView`) keeps the newest 5000
-lines in a ring buffer and is safe from any goroutine; its notify wakes the
-window through `frostui.Waker`. The pane opens under the page (Ctrl J, the
+lines in a ring buffer and is safe from any goroutine; it wakes the window
+itself through its post, with at most one post pending. The pane opens under the page (Ctrl J, the
 status bar's Console item, the palette, a click on the running job in the
 status bar), filters by level (Debug is hidden by default) and by text,
 follows the newest line, copies the lines shown, and clears.
@@ -1550,13 +1580,14 @@ Ctrl K (or the top bar's field, or the main menu) opens `frostui.Palette`:
 a dialog with a field that filters the commands, ranked by
 `frostui.Match` (an ordered subsequence; word starts, runs and a match at
 the start count more), chosen with Up, Down and Enter. `Main.Commands`
-builds the list every frame: each visible page's `Commands()`, then "Go to"
+builds the list each time the palette asks for it: each visible page's `Commands()`, then "Go to"
 each visible page (with its Alt+number), then the window's own: Check for
 updates (Ctrl R), Stop the running jobs, Show or hide the console (Ctrl J),
 Keyboard shortcuts (Ctrl ?), Help (F1) and About ChairLift. A command may be
-`Disabled` with a `Reason`. A chosen command runs at the start of the next
-frame, first thing in `Main.View` (`Palette.RunPending`), so the page it opens
-and the toast it makes show in that frame. The palette keys its rows by `Command.ID`, so IDs must be unique;
+`Disabled` with a `Reason`. A chosen command runs once the palette has closed
+(`Palette.RunPending`, which the palette posts), and `Main.Commands` wraps its
+`Run` to call `Env.Changed` after it, so the page it opens and the toast it
+makes show. The palette keys its rows by `Command.ID`, so IDs must be unique;
 `uniqueCommands` keeps the first of each ID, because two pages may list the
 same shared command (Homebrew's on Apps and Updates). The palette lists only
 actions the pages offer, through the same domain methods, confirmations and
@@ -1564,7 +1595,7 @@ fixed paths ([ADR-0017](../adr/0017-mygo-command-center-window.md)).
 
 ### The status bar
 
-`Main.statusStart` and `Main.statusEnd` build the status bar every frame. At
+`Main.statusStart` and `Main.statusEnd` build the status bar; they read `Env.Version()`, so the bar follows the state. At
 its start: the running image (`<OS name> <booted version>`), the update
 channel, the uptime, a staged image (`<version> staged`, which opens the
 Overview), and "Dry run: nothing changes" under `--dry-run`. At its end: the
@@ -2173,8 +2204,11 @@ it. It draws in the kit's Frostyard themes, as the main window does
 text goes through `i18n.T`. Its state belongs to the UI thread; the
 connectivity check and the Progress worker copy their inputs and hand their
 results back through the app's poster (`Window.Update`), which keeps what is
-posted before the window exists. The connectivity check starts in the first
-frame (`FirstRun.start`, called by `View`), not in `NewFirstRun`.
+posted before the window exists. `View` runs once; the wizard keeps its own
+revision signal, which every handler and posted result moves, and the current
+step sits in a `ui.DynamicOn`, so a step's lists keep their scroll. The
+connectivity check starts when the view first runs (`FirstRun.start`, called
+by `View`), not in `NewFirstRun`.
 
 Toasts sit at the top of the window, over the step indicator, each with a
 close button (`topToasts`): MyGo's own toasts sit at the bottom, where they
@@ -2258,6 +2292,49 @@ holds the switches: a category starts on when at least one of its apps is
 active; `Selected` returns the apps whose category and own switch are on, in
 list order.
 
+### Starter apps after setup
+
+The Apps page's **Starter apps** tab (`internal/views/flatpak_starter.go`,
+`Flatpak.DrawStarter`) offers the same optional catalogue later, in the main
+window, to someone who finished the first run offline. It is a tab of the
+shipped Apps page: not a new app, not a rerun of setup, not a repair of core
+apps, and it reads and writes nothing of the first run's selections or
+markers. Reused as they are: `firstrun.LoadConfiguredApps` (so
+`first_run_apps_group` and its `apps_path` apply, and no app ID is written in
+Go), the first run's user Flathub step (`firstrun.FlatpakRunner` with
+`ActionAddFlathub`) and `flatpak.InstallApp` (`flatpak install -y --user --app flathub <id>`: it names the user's `flathub` remote, so no other remote is searched and no runtime matches). The catalogue's `active`
+defaults are ignored: every valid app is listed and none is preselected.
+
+- **Availability.** The tab is hidden when the catalogue is absent, invalid or
+  empty (logged as `Starter apps hidden: ...`), `first_run_apps_group` or
+  either `flatpak_user_group`/`flatpak_system_group` is disabled, or Flatpak
+  is missing. It needs neither Bazaar nor `applications_installed_group`,
+  and Installed stays the default tab where it applies. An administrator's
+  disabled group is never bypassed; the "already installed" answer needs both
+  installations, so a disabled scope hides the tab instead of guessing.
+- **View only until asked.** An app already installed for the user or for the
+  system shows as Installed. Install is offered only while both inventories
+  are known: loading or unknown inventories show disabled buttons, a failed
+  list shows its error and a "Check installed apps again" retry. Install asks
+  first (`Env.Dialogs`), naming the app, "user installation" and that the
+  Flathub remote is added for this user if missing; Cancel changes nothing.
+- **One tracked job.** Confirm queues one `frostui.Job` (source Flatpak, key
+  the user's Flatpak key of the app, `Unstoppable` like every Flatpak
+  mutation, so `Main.CanClose` holds the window). It rechecks both
+  installations (an app that turned up installed ends the job with no change),
+  runs the user Flathub step, and installs only that app, from the user's Flathub remote, for the user. While
+  any starter job waits or runs, every Install is disabled. Nothing replaces a
+  remote (`--if-not-exists`), touches the system installation, uses pkexec or
+  a shell string, or retries silently.
+- **Layout.** With this tab the page's tabs sit on their own row under the header, so they stay reachable at the minimum width with larger text.
+- **Results.** A failure (remote or install) is a toast and stays on the
+  app's row, whose button becomes Retry (asks again); the installed status
+  reloads after a failure, a late install and a live success. A dry run
+  shows the preview toast, changes nothing and reloads nothing.
+
+The Wails port tracks this tab in plan step P3-S4 and the
+[parity baseline](./mygo-parity-baseline.md).
+
 ### Markers and completion
 
 The config home is `$XDG_CONFIG_HOME` when it is not empty, else
@@ -2300,6 +2377,22 @@ and calls `MarkDone` only when `WriteMarkers` is true;
   `GateUnknown` is the zero value, so an unset state never promises a run.
 
 The warning icon and the error log show after every completion failure.
+
+Starter apps on the Done step (text only, no control). `Flow.AppsSkippedOffline`
+is true when the list loaded and its group is enabled but the connectivity
+check said offline; the window reads it when Progress starts and passes it as
+`ProgressSteps.AppsSkipped` to `firstrun.DoneStateFor`, which adds the note
+"This computer was offline, so the starter apps were not offered. You can find
+them later in Apps in ChairLift." Skipped is never inferred from zero actions:
+an absent or empty list, deselected choices and a successful online retry keep
+the normal success text. When a starter install failed (a failed Flathub remote
+alone only adds the warning and log), an otherwise successful completion reads "Setup finished, but some starter apps were not installed"
+with the note "The failed installs will not be retried automatically. See the
+error log, then find the starter apps later in Apps in ChairLift."; nothing
+retries. The
+dry-run and completion-failure descriptions keep precedence, and the note is
+added to them. The headless tests prove the text and layout at 640x560; they
+are not proof on an installed desktop.
 
 `firstrun.RunProgress(actions, steps)` is the Progress worker's whole
 sequence, in this order: run every action (`Execute`), drain the
@@ -2426,31 +2519,34 @@ the configuration page, not always the page of the window that shows it (see
 | `problems_page`     | `problems_system_group`          | Problems page: snosi-health's system problems; "System checks are not available on this system" without `/var/lib/snosi-health/problems.json` ([ADR-0015](../adr/0015-problems-page-and-opt-in-reporting.md)) |
 | `problems_page`     | `problems_apps_group`            | Problems page: the user's crashes (coredumpctl) and frostyard app problem records (user journal) |
 | `problems_page`     | `problems_reporting_group`       | Problems page: the reporting card (switch, Ask/Auto mode, sent reports, weekly count); `endpoint` counts only from an administrator-owned file ([spec](../specs/problem-reporting.md)) |
-| `first_run_page`    | `first_run_apps_group`           | Not a page: the first run's Apps step and its `apps_path` list (default `/usr/share/snow/first-run/apps.json`); disabled, a configuration error, or a missing/invalid list hides the step ([ADR-0014](../adr/0014-first-run-mode.md)) |
+| `first_run_page`    | `first_run_apps_group`           | Not a page: the first run's Apps step and its `apps_path` list (default `/usr/share/snow/first-run/apps.json`); disabled, a configuration error, or a missing/invalid list hides the step ([ADR-0014](../adr/0014-first-run-mode.md)); also gates the Apps page's Starter apps tab |
 
 ## Build and Release
 
 - **Build**: `make build` builds three binaries: `build/chairlift` (main app), `build/chairlift-updex-helper` (privileged helper), and `build/chairlift-first-run` (pure-Go first-run gate), all with `CGO_ENABLED=0`. The window is a MyGo production build (`-tags mygo_noinspector`, `-X github.com/egoist/mygo.production=1`, in the Makefile's `APP_TAGS`/`APP_LDFLAGS` and in `.goreleaser.yaml`): no inspector and no automation plugin. `make build-automation` builds `build/chairlift-automation` (`-tags automation`), a development window that `mygo-automation` can drive and capture (`MYGO_AUTOMATION=<socket>`); it is never shipped.
 - **Tests**: `make test` runs `go test ./...`. The views, the window, the kit and the app are tested headless with MyGo's `ui.NewTester`, which renders on the CPU and needs Pango and cairo but no GTK and no display (the CI unit-test jobs install `libpangocairo-1.0-0` and a font). Set `CHAIRLIFT_SNAPSHOT_DIR` to make the snapshot tests write PNGs of the pages.
 - **Make gate** ([ADR-0016](../adr/0016-adopt-the-repository-baseline.md); core ADR-0043, ADR-0044): `make verify` runs the non-mutating checks — `go mod tidy -diff`, `go vet`, the gofmt check, `golangci-lint` at the `mise.toml` pin (`make lint-version-check` refuses another release), the template gate (`scripts/check-template.mjs` and `test/check-template.test.mjs`: instruction aliases, the `docs/README.md` index, `.github/risk-paths.json`, `.memory/corrections/`, vendored hashes) — and then the unit tests (`./internal/...` under `-run "^Test[^I]" -skip "Integration"`). `make check` formats first and then runs `verify`. `mise install` provisions the pinned golangci-lint and Node (22 or later is required); Go comes from go.mod. `mise.lock` also records Go (mise reads go.mod's go line), and no CI step installs Go through mise, so `internal/installcheck.TestMiseLockGoMatchesGoMod` fails `make verify` when the lock's Go version or a platform's artifact URL differs from go.mod (run `mise lock` after a Go bump; issue #351). It reads both files and writes nothing; it cannot check the checksums offline, only that each is a sha256 digest.
-- **CI mirror**: `make ci` runs `make verify`, then the corrections check against `BASE` when set (`node scripts/check-corrections.mjs --base`), the race detector, and the build, in fail-fast order; the Verify job of `.github/workflows/ci.yml` runs it with the PR base. Its build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into `build/ci-linux-<arch>/` before rebuilding natively, so a compile failure on the non-host architecture cannot pass locally. Codecov's remote project status additionally rejects coverage regressions greater than one percentage point, with no fixed project or patch target; it cannot be mirrored locally. The runtime-dependent E2E job is deliberately separate: `make e2e` builds the three binaries, executes the application's `--help` path (which must list `--first-run`), boots the dry-run window under a private D-Bus/Xvfb session (MyGo draws with Mesa's llvmpipe there) with `CHAIRLIFT_PROBLEMS_FIXTURES` set to the fixtures of `test/e2e/testdata/problems/`, polls all four readiness markers (`Running in dry-run mode`, `ChairLift activated`, `app: window presented`, and `problems: page built system=16 apps=7 source=ok`) for at most 30 seconds, requires one second of post-readiness stability, then terminates its private process group, stages the real `make install` layout under a temporary `DESTDIR` (which must hold an executable `usr/bin/chairlift-first-run` and no autostart path), and executes the staged `chairlift-updex-helper` rejection paths. For the first run it also checks `chairlift-first-run --help`, runs `--mark-done` and the gate against temporary homes (as `nobody` when the test runs as root), and boots `chairlift --first-run --dry-run` until it logs `first-run: window presented`, then checks that no marker exists. Before it stops the main window or the first run's, it requires a window whose `WM_CLASS` instance is that mode's app ID (`xwininfo -root -tree` on the display xvfb-run chose, which a shell under xvfb-run prints before it becomes ChairLift), so a window named after the executable, which GNOME shows with a generic icon, fails the job. Its Go test package lives at `test/e2e`, imports no UI package, and is enforced by that explicit target rather than the `./internal/...` unit-test filter. The readiness markers are a log-line contract — decision record [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md).
+- **CI mirror**: `make ci` runs `make verify`, then the corrections check against `BASE` when set (`node scripts/check-corrections.mjs --base`), the race detector, and the build, in fail-fast order; the Verify job of `.github/workflows/ci.yml` runs it with the PR base. Its build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into `build/ci-linux-<arch>/` before rebuilding natively, so a compile failure on the non-host architecture cannot pass locally. Codecov's remote project status additionally rejects coverage regressions greater than one percentage point, with no fixed project or patch target; it cannot be mirrored locally. The runtime-dependent E2E job is deliberately separate: `make e2e` builds the three binaries, executes the application's `--help` path (which must list `--first-run`), boots the dry-run window under a private D-Bus/Xvfb session (with no GPU there, GTK draws with its Cairo renderer on the CPU) with `CHAIRLIFT_PROBLEMS_FIXTURES` set to the fixtures of `test/e2e/testdata/problems/`, polls all four readiness markers (`Running in dry-run mode`, `ChairLift activated`, `app: window presented`, and `problems: page built system=16 apps=7 source=ok`) for at most 30 seconds, requires one second of post-readiness stability, then terminates its private process group, stages the real `make install` layout under a temporary `DESTDIR` (which must hold an executable `usr/bin/chairlift-first-run` and no autostart path), and executes the staged `chairlift-updex-helper` rejection paths. For the first run it also checks `chairlift-first-run --help`, runs `--mark-done` and the gate against temporary homes (as `nobody` when the test runs as root), and boots `chairlift --first-run --dry-run` until it logs `first-run: window presented`, then checks that no marker exists. Before it stops the main window or the first run's, it requires a window whose `WM_CLASS` instance is that mode's app ID (`xwininfo -root -tree` on the display xvfb-run chose, which a shell under xvfb-run prints before it becomes ChairLift), so a window named after the executable, which GNOME shows with a generic icon, fails the job. Its Go test package lives at `test/e2e`, imports no UI package, and is enforced by that explicit target rather than the `./internal/...` unit-test filter. The readiness markers are a log-line contract — decision record [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md).
 - **Dev build**: `make dev` builds with `CGO_ENABLED=1` and `-race` flag for race detection
 - **Version**: Set via ldflags by goreleaser (`buildVersion`, `buildCommit`, `buildDate`, `buildBy`)
 - **Semantic versioning**: Uses [svu](https://github.com/caarlos0/svu) via `make bump`
-- **CI**: GitHub Actions workflows for CI (`ci.yml`, workflow name `Tests`), snapshot, release, and PR triage (`risk-paths.yml`, workflow name `PR triage`, which runs core's `pr-triage.yml` to add the level label `level:L1` to `level:L4` from `.github/risk-paths.json` at the base, and `risk:high` for L1 and L2, and to remove `ready-for-human` when the head moves after the label; core ADR-0077, ADR-0078) (`.github/workflows/`); per [ADR-0034](../org-adrs.md), snapshot publishers use the repository-scoped `goreleaser-nightly` concurrency group with in-progress cancellation so only the newest tested `main` commit publishes to the rolling `dev` release and concurrent GoReleaser uploads cannot collide. Every external `uses:` reference in every workflow is pinned to a full 40-character commit SHA with a `# vX.Y.Z` or `# vX.Y` comment (a frostyard/core reusable workflow carries a comment that names its core commit); `internal/installcheck.TestWorkflowActionsUseImmutableCommitSHAs` inventories every `.yml` and `.yaml` file in `.github/workflows/` and `.github/actions/`, rejects mutable tags, branches, short SHAs, and expressions while allowing repository-local `./` actions, and checks each comment and 1 SHA for each action across all files (core ADR-0021, ADR-0090); other tests check an action by name and 40-hex form, never by a literal SHA (core ADR-0088). Every workflow starts from `permissions: {}` or read-only permissions and grants write access only to the job that needs it (`TestWorkflowsDefaultToReadOnlyPermissions`, core ADR-0021), and every `actions/setup-go` step takes Go from `go-version-file: go.mod`, so the release and `dev` builds use the Go that CI tested (`TestWorkflowsUseGoModVersion`, core ADR-0043).
+- **CI**: GitHub Actions workflows for CI (`ci.yml`, workflow name `Tests`; it and `candidate.yml` run on pushes to `main` and on pull requests into `main` or the `mygo-1.0` port branch, and `snapshot.yml` publishes only after a successful `Tests` run from a push to `main`, as `internal/installcheck.TestPortBranchGetsChecksButCannotPublish` and `TestSnapshotPublishesOnlyAfterAPushToMain` check; the `Verify` job fails a pull request into `mygo-1.0` whose head branch is named `main`, because `snapshot.yml` on `main` would take that run as `main`'s, so sync `main` into the port branch from a branch with another name, as `TestPortBranchRefusesAHeadNamedMain` checks), snapshot, release, and PR triage (`risk-paths.yml`, workflow name `PR triage`, which runs core's `pr-triage.yml` to add the level label `level:L1` to `level:L4` from `.github/risk-paths.json` at the base, and `risk:high` for L1 and L2, and to remove `ready-for-human` when the head moves after the label; core ADR-0077, ADR-0078) (`.github/workflows/`); per [ADR-0034](../org-adrs.md), snapshot publishers use the repository-scoped `goreleaser-nightly` concurrency group with in-progress cancellation so only the newest tested `main` commit publishes to the rolling `dev` release and concurrent GoReleaser uploads cannot collide. Only a run that will publish joins `goreleaser-nightly`: the group's condition is the snapshot job's push guard, and every other run gets its own `snapshot-skipped-<run id>` group, so a run whose job is skipped cannot cancel a publish in progress (`TestSnapshotWorkflowUsesRollingDevConcurrency` pins the group and checks that its condition equals the job's `if`). Every external `uses:` reference in every workflow is pinned to a full 40-character commit SHA with a `# vX.Y.Z` or `# vX.Y` comment (a frostyard/core reusable workflow carries a comment that names its core commit); `internal/installcheck.TestWorkflowActionsUseImmutableCommitSHAs` inventories every `.yml` and `.yaml` file in `.github/workflows/` and `.github/actions/`, rejects mutable tags, branches, short SHAs, and expressions while allowing repository-local `./` actions, and checks each comment and 1 SHA for each action across all files (core ADR-0021, ADR-0090); other tests check an action by name and 40-hex form, never by a literal SHA (core ADR-0088). Every workflow starts from `permissions: {}` or read-only permissions and grants write access only to the job that needs it (`TestWorkflowsDefaultToReadOnlyPermissions`, core ADR-0021), and every `actions/setup-go` step takes Go from `go-version-file: go.mod`, so the release and `dev` builds use the Go that CI tested (`TestWorkflowsUseGoModVersion`, core ADR-0043).
 - **Release**: GoReleaser config at `.goreleaser.yaml`. Its `metadata.homepage` is the single source of truth for the repository URL and is consumed by `release.footer`, whose "Full Changelog" link is templated from `{{ .Metadata.Homepage }}` rather than a hardcoded owner; two static tests guard that pairing — see the "Install-path consistency (`internal/installcheck`)" section of [package-managers.md](./package-managers.md#install-path-consistency-internalinstallcheck)
-- **Debian publication**: a tag push runs `.github/workflows/release.yml`. GoReleaser creates the GitHub release with the archives, `checksums.txt` and the deb/rpm/apk packages. `actions/attest-build-provenance` then attests all of them, and the final step sends a `publish-deb` `repository_dispatch` with the repository and tag to `frostyard/apt-publisher`, authenticated by `APT_PUBLISH_TOKEN`. apt-publisher is the only writer of `https://repository.frostyard.org/debian/` ([frostyard/core ADR-0055](../org-adrs.md)). It downloads every `.deb` asset of the tag, verifies its provenance against `refs/tags/<tag>`, and publishes it to the codenames registered for chairlift in its `config/producers.tsv`: `trixie` and `forky`. One unmarked build serves both, because the binaries are static and the deb's `Depends` name packages that both codenames ship; a smoke test of v0.17.1 on `debian:forky` passed on 2026-11-13 (install, update, downgrade, the headless checks and the dry-run window under Xvfb; core Plan 0009, Phase 6). After apt can download the new packages through the public URL, it dispatches `build` to the image repositories registered there (ADR-0056). The request is not `continue-on-error`, so a failed request fails the release. The rolling `dev` prerelease from `snapshot.yml` is never published to the APT repository and dispatches nothing. `internal/installcheck/release_workflow_test.go` pins the exact release and snapshot step sequences, the request's inputs, the workflow permissions and attestation subjects, and that the only `.deb` packages GoReleaser builds are the two names that must be registered with apt-publisher.
+- **Debian publication**: a tag push runs `.github/workflows/release.yml`. GoReleaser creates the GitHub release with the archives, `checksums.txt` and the deb/rpm/apk packages. `actions/attest-build-provenance` then attests all of them, and the final step sends a `publish-deb` `repository_dispatch` with the repository and tag to `frostyard/apt-publisher`, authenticated by `APT_PUBLISH_TOKEN`. apt-publisher is the only writer of `https://repository.frostyard.org/debian/` ([frostyard/core ADR-0055](../org-adrs.md)). It downloads every `.deb` asset of the tag, verifies its provenance against `refs/tags/<tag>`, and publishes it to the codenames registered for chairlift in its `config/producers.tsv`: `trixie` and `forky`. One unmarked build serves both, because the binaries are static and the deb's `Depends` name packages that both codenames ship; a smoke test of v0.17.1 on `debian:forky` passed on 2026-11-13 (install, update, downgrade, the headless checks and the dry-run window under Xvfb; core Plan 0009, Phase 6). After apt can download the new packages through the public URL, it dispatches `build` to the image repositories registered there (ADR-0056). The request is not `continue-on-error`, so a failed request fails the release. The rolling `dev` prerelease from `snapshot.yml` is never published to the APT repository and dispatches nothing. A `Tests` run of a pull request whose head branch is named `main` still matches the trigger of `snapshot.yml` and starts the workflow, but its publishing job runs only after a successful `Tests` run that a push started, so for such a pull request it is skipped (`TestSnapshotPublishesOnlyAfterAPushToMain`). `internal/installcheck/release_workflow_test.go` pins the exact release and snapshot step sequences, the request's inputs, the workflow permissions and attestation subjects, and that the only `.deb` packages GoReleaser builds are the two names that must be registered with apt-publisher.
 - **Other targets**: `make fmt` (gofmt), `make lint` (golangci-lint at the `mise.toml` pin), `make install`/`make uninstall` (system install including the three binaries, polkit policies, icons, and wrapper script, and no autostart entry; default `PREFIX=/usr`, the only prefix that matches where polkit reads policy files and the updex helper's fixed pkexec exec-path annotation — see "Privileged operations" above), `make build-linux-amd64`/`make build-linux-arm64` (cross-compilation)
 
 ### Runtime dependencies
 
-- GTK 3, libepoxy with an OpenGL driver (Mesa), and Pango with cairo: shared libraries that MyGo loads at run time with purego, in
-  `App.Run` only, so no development headers or CGO are needed to build. MyGo
-  draws with OpenGL on the GPU and falls back to its CPU renderer when OpenGL
-  would not run on a GPU or its GPU renderer fails (`MYGO_GPU=0` forces the CPU
-  renderer). The `frostyard-chairlift` `.deb` declares them
-  (`.goreleaser.yaml` `overrides.deb.dependencies`: `libgtk-3-0t64 |
-  libgtk-3-0`, `libpangocairo-1.0-0`, `libepoxy0`); the `.rpm` and `.apk`
+- GTK 4 (4.14 or later) and Pango with cairo: shared libraries that MyGo 1.0
+  loads at run time with purego (with GLib, GObject, GIO, cairo and
+  GdkPixbuf), in `App.Run` only, so no development headers or CGO are needed
+  to build. With a GPU, windows draw with Vulkan; without one (or with
+  `MYGO_GPU=0`), GTK draws with its Cairo renderer on the CPU, so Vulkan is
+  optional. libepoxy and OpenGL serve only MyGo's own tests. WebKitGTK 6.0
+  loads only with a window that shows a web page, and ChairLift shows none.
+  The `frostyard-chairlift` `.deb` declares them (`.goreleaser.yaml`
+  `overrides.deb.dependencies`: `libgtk-4-1 (>= 4.14)`,
+  `libpangocairo-1.0-0`); the `.rpm` and `.apk`
   and the system-integration package declare no UI libraries, and
   `internal/installcheck.TestGoreleaserDebDeclaresUIDependencies` pins that.
 - `pkexec` and a running PolicyKit authentication agent are needed for
@@ -2463,7 +2559,7 @@ the configuration page, not always the page of the window that shows it (see
 - `bootc` + `/usr/libexec/bootc-update-stage` (both optional; the image source and the hero's deployments are gated on `bootc.IsBootcBootedCached()`, i.e. `bootc status` reporting a non-null `booted` deployment — not on any sentinel file)
 - `/usr/lib/snosi/native-ab` marker + `/usr/libexec/snosi-sysupdate-stage` (both optional, shipped by native A/B OS images; gated on `sysupdate.IsNativeABCached()` and `sysupdate.StageScriptAvailable()`)
 - Updex features configured on the system (optional; read via Go library, writes via `chairlift-updex-helper`)
-- GIO (`libgio-2.0.so.0`, part of GLib, which GTK 3 itself requires) for the system monitor, the software center and a Flatpak app's Open: `frostui.LaunchDesktopApp` loads it with purego and launches the desktop entry in process, so no launcher program is needed
+- GIO (`libgio-2.0.so.0`, part of GLib, which GTK 4 itself requires) for the system monitor, the software center and a Flatpak app's Open: `frostui.LaunchDesktopApp` loads it with purego and launches the desktop entry in process, so no launcher program is needed
 - Problems page: `/var/lib/snosi-health/problems.json` and `details.json` (optional, written by snosi-health), `coredumpctl` (optional), and `journalctl` (the user journal)
 - First run only: `gsettings` (the Style step), `flatpak` (the Apps step), and `gnome-control-center` (optional; the settings buttons show only when it is on `PATH`)
 
@@ -2471,15 +2567,15 @@ the configuration page, not always the page of the window that shows it (see
 
 | Module                           | Purpose                                                                                     |
 | -------------------------------- | ------------------------------------------------------------------------------------------- |
-| `github.com/egoist/mygo`         | The window: MyGo's native UI (`mygo/ui`) on GTK 3 and OpenGL, the headless `ui.Tester`; kept behind frostui and the views ([ADR-0017](../adr/0017-mygo-command-center-window.md)) |
+| `github.com/egoist/mygo`         | The window: MyGo 1.0's native UI (`mygo/ui`) on GTK 4, the headless `ui.Tester`; kept behind frostui and the views ([ADR-0017](../adr/0017-mygo-command-center-window.md)) |
 | `github.com/frostyard/frostui`   | The UI kit on MyGo: shell, palette, console, job queue, dialogs, cards, and the Frostyard themes the window draws in; `frostuitest` for the tests' UI thread ([frostui.md](./frostui.md)) |
 | `github.com/ebitengine/purego`   | Calling C without CGO: MyGo's library loading, `frostui.SetAppID`'s `g_set_prgname`, and `frostui.LaunchDesktopApp`'s GIO launch |
-| `github.com/frostyard/updex/v2`  | Updex Go library for feature reads and helper binary (currently pinned to v2.4.1 in go.mod) |
+| `github.com/frostyard/updex/v2`  | Updex Go library for feature reads and helper binary (currently pinned to v2.4.2 in go.mod) |
 | `gopkg.in/yaml.v3`               | YAML config parsing                                                                         |
 | `golang.org/x/text`              | Title-casing OS release info keys                                                           |
 | `github.com/frostyard/std`       | `problems`: ChairLift's own problem records and the journal reader of the Problems page    |
 
-The GTK 4 bindings (`codeberg.org/puregotk/puregotk`) and `github.com/frostyard/snowkit` are gone since ADR-0017; `internal/installcheck.TestNoGTK4Bindings` fails if either comes back, because GTK 3 and GTK 4 cannot share a process.
+The GTK 4 bindings (`codeberg.org/puregotk/puregotk`) and `github.com/frostyard/snowkit` are gone since ADR-0017; `internal/installcheck.TestNoGTK4Bindings` fails if either comes back: MyGo loads GTK 4 itself, so a second binding must not load the same libraries.
 
 There is no separate Go client library dependency for bootc: status/stage types (`Status`, `Deployment`, `ProgressEvent`, etc.) are defined locally in `internal/bootc`, parsed directly from `bootc status --format json` and the stage script's line output.
 

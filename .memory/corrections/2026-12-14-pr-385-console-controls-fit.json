@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "internal/window console (FrostUI pin)",
+  "correction": "Belief: with the console's Pause back, every console control was usable in the main window. Reality: at the 1040 wide minimum window the console header was one row, so Pause, Show the newest line, Copy, Clear and Close had zero visible bounds (Pause at x=1087), and at text size 1.5 the Error level and Filter lines too; the FrostUI re-pin to 7aa5af1 makes the header two rows, so all controls are visible, and Pause and Close take clicks.",
+  "evidence": "frostyard/chairlift#385, cross-review of head ec28254; fixed in 2f4805e (TestConsoleControlsFitTheSmallestWindow at 1040x640 and text scales 1 and 1.5: all controls visible, Pause and Close clicked; it fails with the ec28254 FrostUI pin)",
+  "promoted_to": "internal/window/console_test.go"
+}

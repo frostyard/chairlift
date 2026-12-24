@@ -33,7 +33,7 @@ jobs:
       # golangci-lint and Node come from mise.toml and mise.lock,
       # checksum-verified, so `make ci` runs exactly the pinned releases.
       - name: Install golangci-lint and Node
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install: true
           install_args: golangci-lint node
@@ -41,15 +41,20 @@ jobs:
 
       - name: Install compliance tools
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.6.0
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
+      # The same runtime as ci.yml's E2E job: GTK 4 (4.14 or later), drawn
+      # with its Cairo renderer on the CPU (the runner has no GPU), and
+      # Pango. Vulkan is optional and WebKitGTK is not needed.
       - name: Install E2E runtime dependencies
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             dbus-x11 \
-            libadwaita-1-0 \
+            fonts-dejavu-core \
+            libgl1-mesa-dri \
             libgtk-4-1 \
+            libpangocairo-1.0-0 \
             x11-utils \
             xauth \
             xvfb

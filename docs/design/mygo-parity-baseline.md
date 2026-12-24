@@ -57,7 +57,7 @@ window always has a page. Shortcuts are assigned over the **visible** pages, so
 | --- | --- | --- | --- |
 | Overview | `system_page` | `system_info_group`, `bootc_status_group`, `health_group` | Always shows; `system_page` configures its cards |
 | Updates | `updates_page` | `bootc_updates_group`, `sysupdate_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group` | |
-| Apps | `applications_page` | `applications_installed_group`, `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group`, `brew_bundles_group` | |
+| Apps | `applications_page` | `applications_installed_group`, `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group`, `brew_bundles_group` | The Starter apps tab is not a group of its own: it needs `first_run_page`'s `first_run_apps_group` and both Flatpak scopes, and does not show the page by itself. The Wails port must reproduce it ([plan P3-S4](../plans/0001-wails-port.md)) |
 | Features | `features_page` | `features_group` | |
 | Problems | `problems_page` | `problems_system_group`, `problems_apps_group`, `problems_reporting_group` | See [specs/problems-page.md](../specs/problems-page.md) |
 | Maintenance | `maintenance_page` | `maintenance_cleanup_group`, `maintenance_brew_group`, `maintenance_flatpak_group` | `maintenance_optimization_group` is deprecated: schema-only, renders nothing, keeps no page visible |

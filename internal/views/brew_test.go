@@ -2,6 +2,7 @@ package views
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -284,6 +285,17 @@ func (h *brewHarness) idle() {
 func (h *brewHarness) jobsDone() {
 	h.t.Helper()
 	h.loop.until(h.t, "the jobs", func() bool { return !h.env.Jobs.Busy() })
+}
+
+// view makes draw anew on each env.Version, as the window makes a page's
+// content.
+func (h *brewHarness) view(draw func()) func() {
+	return func() {
+		ui.Dynamic(func() {
+			h.env.Version()
+			draw()
+		})
+	}
 }
 
 // confirm answers the open confirmation with the button labelled answer.
@@ -722,7 +734,7 @@ func TestBrewSearchShowsBothKindsAndInstallsTyped(t *testing.T) {
 	f := newFakeBrew()
 	f.search["docker"] = []homebrew.SearchResult{{Name: "docker", Kind: homebrew.Formula}, {Name: "docker", Kind: homebrew.Cask}}
 	h := startBrew(t, f, allBrewGroups...)
-	tt := ui.NewTester(h.b.DrawSearch, 1000, 700)
+	tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 700)
 	if err := tt.Click("Search Homebrew"); err != nil {
 		t.Fatal(err)
 	}
@@ -1004,7 +1016,7 @@ func TestBrewTrustBannerFlow(t *testing.T) {
 			f.errs["trust valkyrie00/bbrew valkyrie00/bbrew/bbrew"] = tc.err
 			h := startBrew(t, f, allBrewGroups...)
 			_ = h.toasts()
-			tt := ui.NewTester(h.b.Source().Extra, 1000, 400)
+			tt := ui.NewTester(h.view(h.b.Source().Extra), 1000, 400)
 			if !tt.HasText(banner) {
 				t.Fatalf("no banner in %q", tt.Texts())
 			}
@@ -1051,7 +1063,7 @@ func TestBrewTrustBannerFlow(t *testing.T) {
 
 func TestBrewTrustBannerCloses(t *testing.T) {
 	h := startBrew(t, newFakeBrew(), allBrewGroups...)
-	tt := ui.NewTester(h.b.Source().Extra, 1000, 400)
+	tt := ui.NewTester(h.view(h.b.Source().Extra), 1000, 400)
 	if err := tt.Click("Dismiss"); err != nil {
 		t.Fatal(err)
 	}
@@ -1088,7 +1100,7 @@ func TestBrewMetadataUpdate(t *testing.T) {
 			f.errs["update"] = tc.err
 			h := startBrew(t, f, allBrewGroups...)
 			_ = h.toasts()
-			tt := ui.NewTester(h.b.Source().Extra, 1000, 400)
+			tt := ui.NewTester(h.view(h.b.Source().Extra), 1000, 400)
 			outdated := f.count("outdated")
 			if err := tt.Click("Update Homebrew metadata"); err != nil {
 				t.Fatal(err)
@@ -1171,5 +1183,52 @@ func TestBrewCommands(t *testing.T) {
 	h.idle()
 	if h.f.count("upgrade gh") != 1 {
 		t.Errorf("upgrade all ran %v", h.f.calls)
+	}
+}
+
+// TestBrewSearchResultsKeepTheirScroll scrolls a long list of results,
+// then moves the Env revision, which draws the tab anew: the list stays
+// where it was. A new search starts at the top.
+func TestBrewSearchResultsKeepTheirScroll(t *testing.T) {
+	f := newFakeBrew()
+	for _, q := range []string{"mock", "other"} {
+		for i := 1; i <= 30; i++ {
+			f.search[q] = append(f.search[q], homebrew.SearchResult{Name: fmt.Sprintf("%s-%02d", q, i), Kind: homebrew.Formula})
+		}
+	}
+	h := startBrew(t, f, allBrewGroups...)
+	tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 900)
+	search := func(q string) {
+		t.Helper()
+		if err := tt.Click("Search Homebrew"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type(q)
+		tt.Key(0, ui.KeyEnter)
+		h.idle()
+		tt.Frame()
+	}
+	search("mock")
+	first, ok := tt.Find("mock-01")
+	if !ok {
+		t.Fatalf("no mock-01 in %q", tt.Texts())
+	}
+	tt.Scroll(ui.Point{X: first.X, Y: first.Y}, 0, 12*brewResultHeight)
+	tt.Frame()
+	want, ok := tt.Find("mock-15")
+	if _, top := tt.Find("mock-01"); top || !ok {
+		t.Fatalf("the results did not scroll to mock-15: %q", tt.Texts())
+	}
+
+	h.env.Changed()
+	tt.Frame()
+	if got, ok := tt.Find("mock-15"); !ok || got.Y != want.Y {
+		t.Errorf("the refresh moved mock-15 from %v to %v (shown %v)", want, got, ok)
+	}
+
+	search("other")
+	if _, ok := tt.Find("other-01"); !ok {
+		t.Errorf("a new search does not start at the top: %q", tt.Texts())
 	}
 }

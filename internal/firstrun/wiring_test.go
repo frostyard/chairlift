@@ -149,8 +149,8 @@ func TestCompletionPathsShareOneMarkerWriter(t *testing.T) {
 	if !calls["CompleteAt"]["Complete"] {
 		t.Error("CompleteAt does not call Complete")
 	}
-	if !calls["RunProgress"]["Execute"] || !calls["RunProgress"]["DoneState"] {
-		t.Error("RunProgress does not call Execute and DoneState")
+	if !calls["RunProgress"]["Execute"] || !calls["RunProgress"]["DoneStateFor"] {
+		t.Error("RunProgress does not call Execute and DoneStateFor")
 	}
 	for fn, set := range calls {
 		if set["MarkDone"] && fn != "Complete" {

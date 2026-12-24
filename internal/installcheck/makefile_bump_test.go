@@ -26,6 +26,10 @@ func TestMakefileBumpGuard(t *testing.T) {
 		{name: "behind", want: "HEAD is not origin/main"},
 		{name: "fetch fails", want: "git fetch origin main failed"},
 		{name: "tag origin/main", want: "HEAD is not origin/main"},
+		// snapshot.yml moves the rolling dev tag; a stale local copy must not
+		// fail the fetch, but a moved release tag still must.
+		{name: "dev tag moved"},
+		{name: "release tag moved", want: "git fetch origin main failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Exclude inherited Git and make controls so only these temporary
@@ -71,6 +75,9 @@ func TestMakefileBumpGuard(t *testing.T) {
 			}
 			commitFile(seed, "initial\n")
 			runGit(seed, "push", "origin", "main")
+			runGit(seed, "tag", "dev")
+			runGit(seed, "tag", "-a", "v0.1.0", "-m", "Version v0.1.0")
+			runGit(seed, "push", "origin", "dev", "v0.1.0")
 			runGit(root, "clone", origin, work)
 			switch tc.name {
 			case "feature":
@@ -84,6 +91,16 @@ func TestMakefileBumpGuard(t *testing.T) {
 				runGit(seed, "push", "origin", "main")
 			case "fetch fails":
 				runGit(work, "remote", "set-url", "origin", filepath.Join(root, "missing.git"))
+			case "dev tag moved":
+				commitFile(seed, "remote\n")
+				runGit(seed, "tag", "-f", "dev")
+				runGit(seed, "push", "--force", "origin", "main", "dev")
+				runGit(work, "pull", "--ff-only", "origin", "main")
+			case "release tag moved":
+				commitFile(seed, "remote\n")
+				runGit(seed, "tag", "-f", "-a", "v0.1.0", "-m", "Version v0.1.0")
+				runGit(seed, "push", "--force", "origin", "main", "v0.1.0")
+				runGit(work, "pull", "--ff-only", "--no-tags", "origin", "main")
 			case "tag origin/main":
 				commitFile(work, "local\n")
 				runGit(work, "tag", "origin/main")

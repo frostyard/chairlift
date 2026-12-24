@@ -296,6 +296,18 @@ Its exported outcomes are:
   native A/B counterparts are `SysupdateUpdateSubtitle`,
   `SysupdateStageResultSubtitle` and `SysupdateRollbackSubtitle`. The system
   image source uses them as its note.
+- A system image run that staged nothing is not "up to date" by itself: the
+  stager exits zero without writing a record when another job holds its
+  lock, and writes `outcome=held-rollback` (exit zero) when the published
+  digest equals the rollback deployment. `HeldRollbackSubtitle` words the
+  hold neutrally (the match proves neither direction of version movement nor
+  who started it; the check time is the last known one) and
+  `UnconfirmedSubtitle` words a run with no affirmative record. A held
+  source publishes the recorded check time as its `CheckedAt` (zero when the
+  record has none), never the reload time, and an unconfirmed run keeps only a
+  valid earlier current record as last known while the item is offered again.
+  A recorded `outcome=failed` (when nothing is staged and `bootc status`
+  works) shows in the source's note and error on both read paths.
 - `system_overview.go` holds the system text of the Overview and the status
   bar: `ImageChannel` is the update channel an image reference names (its
   tag, looked for in the last path element only, so a registry port is not
@@ -306,8 +318,10 @@ Its exported outcomes are:
   entry's localized name ("Mission Center" of
   `io.missioncenter.MissionCenter`; an ID with no capitals stays as it is).
 - `Feature` maps the updex description/name to title/subtitle (the Features
-  page takes its title), while `FeatureGroupDescription` formats the loaded
-  feature count before a check ended.
+  page's palette entries, confirmations and Updates page items take its
+  title; its tiles and list show the name first, the description after it),
+  while `FeatureGroupDescription` formats the loaded feature count before a
+  check ended.
 - `HelpResources` emits Website, Report Issues, and Community Discussions in
   that fixed order while omitting every unconfigured URL; the Help dialog
   lists them.
@@ -405,7 +419,7 @@ app passes to `views.NewEnv`.
   - `Update(dryRun bool, appID string) string` — the Flatpak per-app update toast (`Flatpak.finishUpdate`) (c3)
   - `SelfUpdate(dryRun bool, tool string) string` — the `brew update` metadata toast (`Brew.UpdateMetadata`) (c3)
   - `TapTrustDecision{MutateUI bool; Toast string}` + `TapTrust(dryRun bool, tapName string) TapTrustDecision` — `Brew.runTrust`: gates whether the tap leaves the untrusted list (and its banner goes), its gate completes, and the outdated packages reload (c3)
-  - `BootcStage(dryRun bool, staged bool) string` and `SysupdateStage(dryRun bool, staged bool) string` — `System.finishStage`'s completion toast; string-only since the system image's note stays live in both modes and there is no mutation left to gate (c4)
+  - `ImageStage(ImageStageEvidence) ImageStageDecision` — the one decision of a finished system image run: its toast and `Current` (whether the host may be treated as current) both come from it, in the order dry run, staged, held-rollback, fresh failure, fresh current, else unconfirmed. `BootcStage(dryRun bool, staged bool) string` and `SysupdateStage(dryRun bool, staged bool) string` are string-only previews/staged toasts and never claim "up to date"; formerly `System.finishStage`'s completion toast; string-only since the system image's note stays live in both modes and there is no mutation left to gate (c4)
   - `FirmwareInstallDecision{Toast string; IsError bool; RestoreControl bool; PublishList bool; CompletedLabel string}` + `FirmwareInstall(dryRun bool, installErr error, report fwupd.InstallReport, name string, needsReboot, needsShutdown bool) FirmwareInstallDecision` — `Firmware.installJob` builds it on the job's goroutine and `Firmware.finishInstall` applies it, from the device's own report rather than from an exit status or the shape of the update offer. Decision table: an install error gives `Firmware install failed: <err>` with an error toast and the button restored; dry-run gives the `[DRY-RUN] Preview: firmware for <device> would be installed — no changes made` preview with the button restored; a flashed install gives the completion text naming the restart, the shutdown, or nothing afterwards; a staged install gives `Firmware for <name> is ready. Restart the computer to finish.`; a not-applied install gives `Firmware for <name> was not installed: <reason>` with an error toast; an unverified install gives `fwupdmgr finished for <name>, but ChairLift could not check the result: <reason>` with an error toast. `PublishList` is true for every live result whose `report.ListErr` is nil. With a failed list the old items stay, so a flashed or staged install sets `CompletedLabel` (`Installed` or `Restart required`), which holds its item and keeps the install from being offered again, while a not-applied or unverified result restores the button
   - `ProblemDismissDecision{Persist bool; Hide bool; Toast string; Log string}` + `ProblemDismiss(dryRun bool, id, title string) ProblemDismissDecision` — `Problems.dismiss`: under dry-run nothing is written or hidden, the toast is `[DRY-RUN] Preview: dismiss <title> — no changes made` and the log line `[DRY-RUN] would dismiss problem <id>`; live, the page writes the dismissal and hides the card only after the write succeeds (`Dismissed: <title>`). `ProblemDismissFailed(title, err)` is the error toast of a failed write, which keeps the card, and `ProblemDetailsCopied(title)` the toast of "Copy details" (ADR-0015)
   - `ReportDecision` + `Report(dryRun bool, kind string)`, `ReportFailed(kind string, err error)`, and `ConsentDecision` + `ReportingConsent(dryRun, enabled bool, mode string)` — the Report dialog's send (`Problems.sendDialogReport`) and the consent switch (`Problems.applyReportingConsent` and the first-run Reporting step); see [specs/problem-reporting.md](../specs/problem-reporting.md)
@@ -514,7 +528,7 @@ A failed query never invents updates. The distinguishable outcomes are: both que
 
 The package is pure and holds no state, so it is safe to call from a worker goroutine.
 
-`Flatpak.loadUpdates` (`internal/views/flatpak.go`) is its only call site. It runs on the UI thread, takes a generation from `f.flatpakUpdatesRefresh.Begin()` (an `actionstate.RefreshGate`), and starts its worker with `views.Go`; the first load, `fpSource.Refresh` and a completed live per-app update all call it this way, so overlapping reloads take generations in the order they were requested. The worker keeps both `flatpak.ListUpdates` errors as values — each logged as `Error loading {user,system} flatpak updates: …` — appends each installation's returned updates whether or not its error is nil (a `*flatpak.RemoteError` still carries the healthy remotes' updates; an aborted query returns none), and calls `flatpakstatus.Subtitle(len(updates), userErr != nil, systemErr != nil)` once, on the worker goroutine. `Flatpak.applyUpdates` runs on the UI thread through `Env.Post`; its first statement returns when `!f.flatpakUpdatesRefresh.IsCurrent(generation)`, so a slower, older reload can neither re-add a row a newer one retired nor overwrite a newer count. It keeps the `Result` as the source's status (its `Subtitle` is the note, or the error when a query failed) and replaces `f.updates` only when `actionstate.OutdatedRefresh(r.status.Authoritative, len(f.updates), len(r.updates))` authorizes it. The update count is the length of those rows: `fpSource.Items` lists them, and `Store.UpdateCount` sums every source's items, so the count and the rows cannot drift apart and no separate counter exists. A host without `flatpak` makes the source unavailable (`Flatpak not installed`). The view holds no status text and makes no decision of its own.
+`Flatpak.loadUpdates` (`internal/views/flatpak.go`) is its only call site. It runs on the UI thread, takes a generation from `f.flatpakUpdatesRefresh.Begin()` (an `actionstate.RefreshGate`), and starts its worker with `views.Go`; the first load, `fpSource.Refresh` and a completed live per-app update all call it this way, so overlapping reloads take generations in the order they were requested. The worker keeps both `flatpak.ListUpdates` errors as values — each logged as `Error loading {user,system} flatpak updates: …` — appends each installation's returned updates whether or not its error is nil (a `*flatpak.RemoteError` still carries the healthy remotes' updates; an aborted query returns none), and calls `flatpakstatus.Subtitle(len(updates), userErr != nil, systemErr != nil)` once, on the worker goroutine. `Flatpak.applyUpdates` runs on the UI thread through `Env.Post`; its first statement returns when `!f.flatpakUpdatesRefresh.IsCurrent(generation)`, so a slower, older reload can neither re-add a row a newer one retired nor overwrite a newer count. It keeps the `Result` as the source's status (its `Subtitle` is the note, or the error when a query failed) and replaces `f.updates` only when `actionstate.OutdatedRefresh(r.status.Authoritative, len(f.updates), len(r.updates))` authorizes it. The update count is the length of those rows: `fpSource.Items` lists them, and `Store.UpdateCount` sums every source's items, so the count and the rows cannot drift apart and no separate counter exists. A host without `flatpak` makes the source unavailable (`Flatpak not installed`). A probe that could not tell (`flatpak.Probe` returns `ProbeFailed`: a timeout or a nonzero `flatpak --version`) is not that: `applyUpdates` keeps the known rows, marks the source failed with "Flatpak could not be checked: …. Check now tries again.", holds the rows (no update jobs) and caches nothing, so Check now probes again; each probe outcome carries an order number taken when the underlying probe finished (`flatpak.ProbeOrdered`; callers that joined one probe share its number, however late they resume), and an outcome numbered lower than the one the tool state shows (`toolSeq`) never overrides it. The view holds no status text and makes no decision of its own.
 
 The practical consequence is that a total failure — no installation returned a usable result — no longer renders as an all-up-to-date message and no longer wipes what was known: with both installations errored and no updates found, the source reads `Could not check for updates`, while the items of the last authoritative load stay (on the very first load that is no items). A partial failure is identified as partial rather than silently under-reported: when both installations return a `RemoteError` together with updates, the load is authoritative and the source names both installations; when only one installation failed, the text names that installation. `actionstate/wiring_test.go` pins the generation guard and the `OutdatedRefresh` routing; `flatpak_test.go` (`TestFlatpakNonAuthoritativeReloadKeepsKnownRows`, `TestFlatpakPartialFailureKeepsHealthyRows`, `TestFlatpakOverlappingReloadsKeepTheNewest`) proves the outcomes; and `flatpakstatus_test.go` pins the issue #263 partial-result rule with `TestBothInstallationsPartialPublishesHealthyUpdates`.
 
@@ -538,7 +552,7 @@ Exported surface:
 
 **The pending-reboot rule:** `updex.CheckResult.PendingReboot` is true when a component's link names a version other than the merged one, so the new version takes effect at the next boot. That is neither an update nor a wait, but it is not nothing either, so `Feature` reports it once neither of those applies and gives the row the subtitle `<name> — changes apply after reboot` — the same words as the update action's `Changes apply after reboot.` toast. A pending-reboot feature is counted as neither an update nor a wait.
 
-The seven subtitle branches, in precedence order, for a feature named `<name>`:
+The subtitle branches (the hold row, shown on an enabled feature's row and tile as `held`, is not an update), in precedence order, for a feature named `<name>`:
 
 | Situation | Subtitle |
 |-----------|----------|
@@ -547,6 +561,7 @@ The seven subtitle branches, in precedence order, for a feature named `<name>`:
 | exactly one component has an update, empty `CurrentVersion` | `<name> — update available for <component> (→ v<new>)` |
 | two or more components have updates | `<name> — updates available for <n> components` |
 | no update, no wait, at least one component pends a reboot | `<name> — changes apply after reboot` |
+| no update, no wait, no pending reboot, a component has a still-binding `RollbackRejected` (newest not newer than it) or `RollbackHeldBy` (`Status.Held`; not an update) | `<name> — held at v<version> by a feature rollback — [<component> ]rejected v<x> / held with a related component or feature[, ...]` (`held by a feature rollback` when versions disagree; the `RollbackHeldBy` text is never shown) |
 | no update, every component agrees on a non-empty `CurrentVersion` | `<name> — v<version>` |
 | no update, components disagree or any `CurrentVersion` is empty | `<name> — up to date` |
 
@@ -592,6 +607,12 @@ Wraps the `flatpak` CLI. Parses tabular (tab-delimited, falling back to whitespa
 | `Update(appID, user)` | `flatpak update -y [--user\|--system] [<appID>]` | 30m | State-changing; empty appID updates all |
 | `AddRemote(name, url, user)` | `flatpak remote-add [--user\|--system] --if-not-exists <name> <url>` | 30m | State-changing; the first run's Progress step adds `FlathubRemoteName`/`FlathubRepoURL` to the user installation before it installs applications |
 | `UninstallUnused()` | `flatpak uninstall --unused -y` (no scope flag) | 30m | Maintenance cleanup of every installation; see below |
+| `Probe()` | `flatpak --version` | 5s | Returns `ProbePresent`, `ProbeMissing` or `ProbeFailed` plus a `*ProbeError`; see below |
+| `IsInstalled()` / `IsInstalledCached()` | `flatpak --version` | 5s | `bool` for unrelated callers (Maintenance); true only for `ProbePresent`; the cached form caches present/missing, never a failure |
+
+### Probe recovery
+
+The old `sync.Once` cache turned one timeout or nonzero `flatpak --version` into "Flatpak missing" for the session. `Probe` separates three outcomes: `ProbePresent` (exit 0), `ProbeMissing` (`exec.ErrNotFound` or `fs.ErrNotExist`: the executable is absent) and `ProbeFailed` (a deadline, a nonzero exit, a non-executable file or any other exec failure, wrapped in `*ProbeError` so `errors.Is(err, context.DeadlineExceeded)` works). A mutex-guarded `prober` caches only the first two and lets concurrent callers join one in-flight probe; a failure is delivered to every joined caller and forgotten, so the next explicit call (the user's Refresh or Check now) probes again. Each finished probe takes a number from a process-wide counter (`ProbeOrdered` returns it; a cached answer takes a fresh one), shared by every caller that joined it, so views order outcomes by when the probe finished, not by when a waiter resumed. Nothing retries on its own. Tests drive a `prober` with a fake script (`probe_test.go`): present cached, true not-found cached, nonzero then success, deterministic timeout, concurrent callers sharing one run, and a `-race` run.
 
 ### State-changing commands
 
@@ -1058,7 +1079,7 @@ channel closes; there is no error event duplicating that path.
 
 Unlike bootc's own dry-run flag (not used here), ChairLift's dry-run mode is handled entirely inside `StageUpdate`: if `dryRun` is set, it never invokes `pkexec` at all — it logs the command that would run, sends a synthetic `EventMessage` + `EventComplete`, closes the channel, and returns `nil`.
 
-That part is tested in `internal/bootc/stage_test.go`. The view keeps its toast honest: `System.finishStage` (`internal/views/system.go`) re-reads the deployments after every stage job — a plain read, in both modes — and shows `actionmsg.BootcStage(dryRun, staged)`. Under dry-run that is a single, unambiguous preview string regardless of `staged` (which reflects real system state, not anything this run did); otherwise it is "System update staged. Restart to apply." or "System is up to date". The system image source's note, the Overview's deployment chain and the status bar are deliberately *not* dry-run-aware: they show the live state in both modes, since they are a persistent status display, not a per-run completion claim. A dry run also records no activity entry and does not mark the image as current.
+That part is tested in `internal/bootc/stage_test.go`. The view keeps its toast honest: `System.finishStage` (`internal/views/system.go`) re-reads the deployments after every stage job — a plain read, in both modes — and shows `actionmsg.BootcStage(dryRun, staged)`. Under dry-run that is a single, unambiguous preview string regardless of `staged` (which reflects real system state, not anything this run did); otherwise `actionmsg.ImageStage` decides from evidence: staged, a known `held-rollback` record, a fresh failed record, a fresh current record ("System is up to date"), or else an unconfirmed toast. "Fresh" means an `outcome` record with a parseable `checked_at` that differs from the record read just before the run (`sysupdate.UpdateCheck.FreshSince`); a missing, malformed, failed or unchanged old record is not evidence that this run checked, and neither are exit zero, the output or an empty staged slot. Only a fresh current sets the session's current flag; any other record, error or staged image ends it. A held-rollback record (on `bootc status` and on the file fallback alike; staged evidence wins, including a valid `update-staged` semaphore that the readable `bootc status` snapshot did not observe: it becomes the staged deployment for the source and the completion decision) shows a held item that "Update everything" skips, while the explicit Check and stage button stays. Native A/B treats `held-rollback` as an unknown outcome. The system image source's note, the Overview's deployment chain and the status bar are deliberately *not* dry-run-aware: they show the live state in both modes, since they are a persistent status display, not a per-run completion claim. A dry run also records no activity entry and does not mark the image as current.
 
 ### Operations
 
@@ -1155,8 +1176,9 @@ The snosi stager writes two world-readable state files under `/run/snosi`
 - `UpdateCheckPath` (`/run/snosi/update-check`), written on every stager run:
   `outcome=(current|staged|failed)`, `checked_at=<ISO-8601>`,
   `image=<channel>`, `running_version=`, `remote_version=`. The bootc-only
-  `held-rollback` outcome never occurs on native; `ParseUpdateCheck` maps it
-  (and any unknown value) to `OutcomeUnknown` rather than erroring.
+  `held-rollback` outcome is parsed as its own `OutcomeHeldRollback`; it is
+  bootc-only, so the native A/B presentation treats it as unknown. Any other
+  unrecognized value maps to `OutcomeUnknown` rather than erroring.
 - `StagedSemaphorePath` (`/run/snosi/update-staged`), present exactly while a
   downloaded update awaits its applying reboot: `image=`, `staged_at=`, and
   exactly one of `version=<14-digit>` (native) or `digest=sha256:...`
@@ -1466,7 +1488,7 @@ as `Env.DryRun` through `views.NewEnv`. Behavior varies by wrapper:
 | Homebrew | Skips state-changing commands, returns a mock message, logs `[DRY-RUN] Would execute: brew ...` and reports `cmdlog.DryRun` | Yes |
 | Flatpak | Skips state-changing commands, returns a mock message, logs `[DRY-RUN] Would execute: flatpak ...` and reports `cmdlog.DryRun` | Yes |
 | fwupd | `Install` validates the id, then logs `[DRY-RUN] Would execute: fwupdmgr update ...` and runs nothing; `InstallAndVerify` makes no query | Yes |
-| bootc | `StageUpdate` never invokes pkexec; `stageexec.DryRun` reports `cmdlog.DryRun`, emits synthetic `EventMessage`+`EventComplete` and returns. `System.finishStage` shows an explicit `actionmsg.BootcStage(dryRun, staged)` preview toast, distinct from its normal staged/up-to-date toasts; the image source's note and the deployment chain intentionally stay live (from `bootc.GetStatus()`) in both modes | Yes |
+| bootc | `StageUpdate` never invokes pkexec; `stageexec.DryRun` reports `cmdlog.DryRun`, emits synthetic `EventMessage`+`EventComplete` and returns. `System.finishStage` shows an explicit dry-run preview toast through `actionmsg.ImageStage` (string form `BootcStage(dryRun, staged)`), distinct from its staged, held and fresh-current toasts; the image source's note and the deployment chain intentionally stay live (from `bootc.GetStatus()`) in both modes | Yes |
 | sysupdate | `StageUpdate` never invokes pkexec; emits synthetic `EventMessage`+`EventComplete` and returns. The toast is `actionmsg.SysupdateStage(dryRun, staged)`; the note and the rollback line stay live (from the `/run/snosi` state files and partition labels) in both modes | Yes |
 | Updex | Skips helper execution, logs `[DRY-RUN] would execute: pkexec /usr/bin/chairlift-updex-helper ...` and reports `cmdlog.DryRun`, and returns nil results and a nil error (the features update toast is the `actionmsg.FeatureUpdate` preview); the helper binary itself (`cmd/chairlift-updex-helper`, via `internal/updexhelper`) also honors `--dry-run` for all three subcommands, defense-in-depth even though `updex.runHelper` never invokes pkexec under dry-run | Yes |
 | firstrun (first-run mode) | `ApplyColorScheme` runs no `gsettings` and logs `[DRY-RUN] would execute: gsettings ...`; `Complete` writes no marker and logs `[DRY-RUN] would write first-run markers: ...`, and its `Completion` decision gives the Done step the preview text. The first run's `remote-add` and `install` go through the Flatpak wrapper's own flag (see [overview.md — First-run mode](./overview.md#first-run-mode)) | Yes |
@@ -1704,8 +1726,8 @@ The window's own release build and runtime libraries are pinned the same way:
   **`TestNoMyGoUpdater`** keeps MyGo's self-updater out of ChairLift, which
   updates through the APT repository only.
 - **`TestGoreleaserDebDeclaresUIDependencies`** pins the GUI package's deb
-  dependencies (`libgtk-3-0t64 | libgtk-3-0`, `libpangocairo-1.0-0`,
-  `libepoxy0`, which MyGo loads at run time with purego) and keeps them off
+  dependencies (`libgtk-4-1 (>= 4.14)` and `libpangocairo-1.0-0`, which MyGo
+  loads at run time with purego) and keeps them off
   every other format and off the system-integration package.
 - **`TestGoreleaserPackagesDependOnPkexec`** checks the pkexec dependency for
   every nFPM package and format: `pkexec` for deb, `/usr/bin/pkexec` for rpm,

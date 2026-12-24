@@ -189,13 +189,13 @@ func (f *frFixture) click(label string) {
 
 // clickRole clicks the element of role r named name at its center: a
 // switch whose label is also a visible text.
-func (f *frFixture) clickRole(r ui.Role, name string) {
+func (f *frFixture) clickRole(r ui.AccessRole, name string) {
 	f.t.Helper()
 	info, ok := f.tt.AccessByRole(r, name)
 	if !ok {
 		f.t.Fatalf("no %v named %q; texts %q", r, name, f.tt.Texts())
 	}
-	f.tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	f.tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 }
 
 func (f *frFixture) wantStep(want firstrun.Step) {
@@ -391,6 +391,36 @@ func TestFirstRunAppSelectionReachesPlanActions(t *testing.T) {
 	got := f.ranActions()
 	if len(got) != 3 || !slices.EqualFunc(got, want, func(a, b firstrun.Action) bool { return a.Kind == b.Kind && a.App.ID == b.App.ID }) {
 		t.Errorf("ran %+v, want %+v", got, want)
+	}
+}
+
+// TestFirstRunAppsKeepTheirScrollWhenASwitchFlips scrolls the Apps list
+// and flips a switch there: the list stays where it was, and the switch
+// under the pointer is the one that flipped.
+func TestFirstRunAppsKeepTheirScrollWhenASwitchFlips(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: true, apps: true})
+	f.toConnectivity()
+	f.click(i18n.T(i18n.MsgNext))
+	f.click(i18n.T(i18n.MsgNext))
+	f.wantStep(firstrun.StepApps)
+	before, ok := f.tt.AccessByRole(ui.RoleSwitch, "Flatseal")
+	if !ok {
+		t.Fatal("no Flatseal switch")
+	}
+	f.tt.Scroll(ui.Point{X: before.Bounds.X, Y: before.Bounds.Y}, 0, 80)
+	f.tt.Advance(time.Second)
+	scrolled, _ := f.tt.AccessByRole(ui.RoleSwitch, "Flatseal")
+	if scrolled.Bounds.Y >= before.Bounds.Y {
+		t.Fatalf("the list did not scroll: Flatseal at %v, then %v", before.Bounds.Y, scrolled.Bounds.Y)
+	}
+	f.clickRole(ui.RoleSwitch, "Flatseal")
+	f.tt.Advance(time.Second)
+	after, _ := f.tt.AccessByRole(ui.RoleSwitch, "Flatseal")
+	if after.Bounds.Y != scrolled.Bounds.Y {
+		t.Errorf("the switch moved from %v to %v: the list lost its scroll", scrolled.Bounds.Y, after.Bounds.Y)
+	}
+	if f.fr.selection.AppOn("com.github.tchx84.Flatseal") || after.Checked {
+		t.Error("the Flatseal switch did not turn off")
 	}
 }
 
@@ -731,9 +761,9 @@ func TestSnapshotFirstRunSteps(t *testing.T) {
 		f.clickRole(ui.RoleSwitch, "Chromium")
 		shot(f, "apps")
 		// The window's minimum size (internal/app: 640 x 560).
-		f.tt.SetSize(640, 560)
+		f.tt.Resize(640, 560)
 		shot(f, "apps-small")
-		f.tt.SetSize(760, 680)
+		f.tt.Resize(760, 680)
 		f.click(i18n.T(i18n.MsgNext))
 		f.gate <- struct{}{}
 		f.gate <- struct{}{}
@@ -751,5 +781,286 @@ func TestSnapshotFirstRunSteps(t *testing.T) {
 		shot(f, "connectivity-offline")
 		f.toDone()
 		shot(f, "done")
+	}
+}
+
+// frGateEnv is the next normal (non-root) login's environment for the
+// chairlift-first-run gate: the same isolated config home as the fixture.
+func frGateEnv(f *frFixture) firstrun.GateEnv {
+	return firstrun.GateEnv{
+		UID: 1000,
+		Getenv: func(key string) string {
+			if key == "XDG_CONFIG_HOME" {
+				return f.paths.ConfigHome
+			}
+			return ""
+		},
+		Home: filepath.Join(f.t.TempDir(), "home-not-used"),
+	}
+}
+
+// wantGateLaunches fails unless the gate would start the first run.
+func wantGateLaunches(t *testing.T, env firstrun.GateEnv, why string) {
+	t.Helper()
+	got := firstrun.Gate(env)
+	if got.ExecPath != firstrun.ChairLiftPath || !slices.Equal(got.ExecArgv, []string{"chairlift", "--first-run"}) {
+		t.Fatalf("%s: Gate() = %+v, want an exec of %s --first-run", why, got, firstrun.ChairLiftPath)
+	}
+}
+
+// retryOnlineToApps walks an offline fixture through Check Again to the Apps step.
+func (f *frFixture) retryOnlineToApps() {
+	f.t.Helper()
+	f.toConnectivity()
+	if f.fr.flow.Connectivity() != firstrun.ConnOffline {
+		f.t.Fatalf("connectivity = %v, want offline first", f.fr.flow.Connectivity())
+	}
+	f.wantText(i18n.T(i18n.MsgNoInternet), i18n.T(i18n.MsgCheckAgain))
+	f.online.Store(true)
+	f.click(i18n.T(i18n.MsgCheckAgain))
+	f.settle("online", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOnline })
+	f.click(i18n.T(i18n.MsgNext))
+	f.click(i18n.T(i18n.MsgNext))
+	f.wantStep(firstrun.StepApps)
+}
+
+// TestFirstRunOfflineCompletionSkipsTheNextLogin follows an offline first
+// hour to its outcome: no Flatpak action, the guidance to install later,
+// a recorded completion, and a gate that starts nothing at the next login
+// even once the network is back.
+func TestFirstRunOfflineCompletionSkipsTheNextLogin(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: false, apps: true})
+	env := frGateEnv(f)
+	// Positive control: with no marker the gate does launch the first run.
+	wantGateLaunches(t, env, "fresh, unmarked config")
+
+	f.toConnectivity()
+	f.wantText(i18n.T(i18n.MsgNoInternet), i18n.T(i18n.MsgOfflineDesc))
+	f.click(i18n.T(i18n.MsgNext))
+	f.wantStep(firstrun.StepStyle)
+	f.click(i18n.T(i18n.MsgNext))
+	f.wantStep(firstrun.StepProgress)
+	f.settle("the Done step", func() bool { return f.step() == firstrun.StepDone })
+
+	if ran := f.ranActions(); len(ran) != 0 {
+		t.Errorf("offline run ran %+v, want no Flatpak action (not even the Flathub remote)", ran)
+	}
+	f.wantText(i18n.T(i18n.MsgFinished), i18n.T(i18n.MsgFinishedDesc))
+	if f.fr.done.Warning || len(f.fr.done.Entries) != 0 || f.tt.HasText(i18n.T(i18n.MsgErrorLog)) {
+		t.Errorf("done = %+v, want a clean completion", f.fr.done)
+	}
+	for _, marker := range f.paths.MarkerPaths() {
+		if _, err := os.Stat(marker); err != nil {
+			t.Errorf("marker %s: %v", marker, err)
+		}
+	}
+
+	// The next normal login, with connectivity back: nothing starts.
+	f.online.Store(true)
+	got := firstrun.Gate(env)
+	if got.Code != 0 || got.ExecPath != "" || len(got.ExecArgv) != 0 || !strings.Contains(got.Stderr, "already done") {
+		t.Errorf("next login: Gate() = %+v, want exit 0 \"already done\" and no exec", got)
+	}
+	if ran := f.ranActions(); len(ran) != 0 {
+		t.Errorf("after the next login ran %+v, want none", ran)
+	}
+}
+
+// appSwitchOn reports whether the visible switch named name is on.
+func (f *frFixture) appSwitchOn(name string) bool {
+	f.t.Helper()
+	info, ok := f.tt.AccessByRole(ui.RoleSwitch, name)
+	if !ok {
+		f.t.Fatalf("no switch named %q; texts %q", name, f.tt.Texts())
+	}
+	return info.Checked
+}
+
+// TestFirstRunRetryOnlineWithEverythingOffRunsNoAction reconnects through
+// Check Again, turns every offered category off, and finishes: no action.
+func TestFirstRunRetryOnlineWithEverythingOffRunsNoAction(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: false, apps: true})
+	f.retryOnlineToApps()
+	for _, name := range []string{i18n.T(i18n.MsgBrowsers), i18n.T(i18n.MsgUtilities), i18n.T(i18n.MsgOffice)} {
+		if !f.appSwitchOn(name) {
+			t.Fatalf("category %q starts off", name)
+		}
+		f.clickRole(ui.RoleSwitch, name)
+		if f.appSwitchOn(name) {
+			t.Fatalf("category %q did not turn off", name)
+		}
+	}
+	for _, app := range []string{"Firefox", "Chromium", "Flatseal", "Extension Manager", "LibreOffice"} {
+		if f.tt.HasText(app) {
+			t.Errorf("app %q still shows with every category off", app)
+		}
+	}
+
+	f.toDone()
+	if ran := f.ranActions(); len(ran) != 0 {
+		t.Errorf("ran %+v, want no action with every selection off", ran)
+	}
+	f.wantText(i18n.T(i18n.MsgFinished))
+	if !firstrun.IsDone(f.paths) {
+		t.Error("the completion is not recorded")
+	}
+}
+
+// TestFirstRunRetryOnlineWithOnlyChromiumInstallsIt reconnects, leaves only
+// Chromium on, and expects the Flathub remote then that one install.
+func TestFirstRunRetryOnlineWithOnlyChromiumInstallsIt(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: false, apps: true})
+	f.retryOnlineToApps()
+	f.clickRole(ui.RoleSwitch, i18n.T(i18n.MsgUtilities))
+	f.clickRole(ui.RoleSwitch, i18n.T(i18n.MsgOffice))
+	f.clickRole(ui.RoleSwitch, "Firefox")
+	f.clickRole(ui.RoleSwitch, "Chromium")
+	if f.appSwitchOn("Firefox") || !f.appSwitchOn("Chromium") {
+		t.Fatalf("switches: Firefox %v, Chromium %v; want only Chromium on", f.appSwitchOn("Firefox"), f.appSwitchOn("Chromium"))
+	}
+
+	f.toDone()
+	got := f.ranActions()
+	if len(got) != 2 {
+		t.Fatalf("ran %+v, want the Flathub remote then Chromium", got)
+	}
+	if got[0].Kind != firstrun.ActionAddFlathub {
+		t.Errorf("first action = %+v, want adding the Flathub remote", got[0])
+	}
+	if got[1].Kind != firstrun.ActionInstall || got[1].App.ID != "org.chromium.Chromium" {
+		t.Errorf("second action = %+v, want the install of org.chromium.Chromium", got[1])
+	}
+	f.wantText(i18n.T(i18n.MsgFinished))
+	if !firstrun.IsDone(f.paths) {
+		t.Error("the completion is not recorded")
+	}
+}
+
+// wantNoStarterNote fails when the Done step shows a starter-app note.
+func (f *frFixture) wantNoStarterNote() {
+	f.t.Helper()
+	if f.fr.done.Note != "" {
+		f.t.Errorf("done note = %q, want none", f.fr.done.Note)
+	}
+	for _, id := range []string{i18n.MsgStarterSkippedOffline, i18n.MsgStarterIncompleteNote, i18n.MsgStarterIncomplete} {
+		if f.tt.HasText(i18n.T(id)) {
+			f.t.Errorf("Done shows %q", id)
+		}
+	}
+}
+
+// TestFirstRunOfflineDoneSaysStarterAppsWereSkipped: offline with a list.
+// It also checks the 640x560 minimum size and that no action ran.
+func TestFirstRunOfflineDoneSaysStarterAppsWereSkipped(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: false, apps: true})
+	f.tt.Resize(640, 560)
+	f.toConnectivity()
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgFinishedDesc), i18n.T(i18n.MsgStarterSkippedOffline), i18n.T(i18n.MsgExit))
+	if ran := f.ranActions(); len(ran) != 0 {
+		t.Errorf("ran %+v, want none", ran)
+	}
+	if f.fr.done.Warning || !firstrun.IsDone(f.paths) {
+		t.Errorf("done = %+v, want a normal recorded success", f.fr.done)
+	}
+	if info, ok := f.tt.AccessByRole(ui.RoleButton, i18n.T(i18n.MsgExit)); !ok || info.Bounds.Y+info.Bounds.H > 560 || info.Bounds.X+info.Bounds.W > 640 {
+		t.Errorf("Exit is not inside 640x560: %+v", info)
+	}
+	if info, ok := f.tt.AccessByRole(ui.RoleButton, i18n.T(i18n.MsgExit)); ok && f.quits == 0 {
+		f.tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
+		if f.quits != 1 {
+			t.Errorf("Exit did not quit: %d", f.quits)
+		}
+	}
+}
+
+func TestFirstRunOfflineWithoutListSaysNothingAboutStarterApps(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: false})
+	f.toConnectivity()
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgFinishedDesc))
+	f.wantNoStarterNote()
+}
+
+func TestFirstRunOfflineDryRunKeepsThePreviewText(t *testing.T) {
+	setFirstRunDryRun(t)
+	f := newFRFixture(t, frOptions{online: false, apps: true})
+	f.toConnectivity()
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgDryRunFinished), i18n.T(i18n.MsgStarterSkippedOffline))
+	if f.tt.HasText(i18n.T(i18n.MsgFinishedDesc)) || firstrun.IsDone(f.paths) {
+		t.Error("dry run claims or records a change")
+	}
+}
+
+func TestFirstRunOfflineCompletionFailureKeepsItsTextAndNote(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: false, apps: true, pathsErr: errors.New("neither XDG_CONFIG_HOME nor HOME is set")})
+	f.toConnectivity()
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgFinishedWithErrors), i18n.T(i18n.MsgStarterSkippedOffline), i18n.T(i18n.MsgErrorLog))
+}
+
+func TestFirstRunOnlineDeselectedOrRetriedSuccessHasNoStarterNote(t *testing.T) {
+	// Everything deselected after a successful online retry.
+	f := newFRFixture(t, frOptions{online: false, apps: true})
+	f.retryOnlineToApps()
+	for _, name := range []string{i18n.T(i18n.MsgBrowsers), i18n.T(i18n.MsgUtilities), i18n.T(i18n.MsgOffice)} {
+		f.clickRole(ui.RoleSwitch, name)
+	}
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgFinishedDesc))
+	f.wantNoStarterNote()
+
+	// A successful online retry that installs.
+	f = newFRFixture(t, frOptions{online: false, apps: true})
+	f.retryOnlineToApps()
+	f.toDone()
+	if len(f.ranActions()) == 0 {
+		t.Fatal("the retry installed nothing")
+	}
+	f.wantText(i18n.T(i18n.MsgFinishedDesc))
+	f.wantNoStarterNote()
+}
+
+// TestFirstRunPartialFailureIsNotSuccess: one install fails, the others
+// succeed: incomplete text, recovery note, error log, completion recorded.
+func TestFirstRunPartialFailureIsNotSuccess(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: true, apps: true, fail: map[string]error{"org.mozilla.firefox": errors.New("no remote refs")}})
+	f.tt.Resize(640, 560)
+	f.toConnectivity()
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgStarterIncomplete), i18n.T(i18n.MsgStarterIncompleteNote), i18n.T(i18n.MsgErrorLog), i18n.T(i18n.MsgExit))
+	if f.tt.HasText(i18n.T(i18n.MsgFinishedDesc)) || f.tt.HasText(i18n.T(i18n.MsgStarterSkippedOffline)) {
+		t.Errorf("Done claims success or a skip: %q", f.tt.Texts())
+	}
+	if !f.fr.done.Warning || !firstrun.IsDone(f.paths) {
+		t.Errorf("done = %+v, marker %v", f.fr.done, firstrun.IsDone(f.paths))
+	}
+	if n := len(f.ranActions()); n != 5 {
+		t.Errorf("ran %d actions, want 5 (remote + 4 default apps, no retry)", n)
+	}
+	// The error log opens and Exit works at 640x560.
+	f.click(i18n.T(i18n.MsgErrorLog))
+	f.tt.Advance(time.Second)
+	f.wantText(i18n.T(i18n.MsgSetupFailed)+i18n.T(i18n.MsgInstalling)+" Firefox", "no remote refs")
+	if info, ok := f.tt.AccessByRole(ui.RoleButton, i18n.T(i18n.MsgExit)); !ok || info.Bounds.Y+info.Bounds.H > 560 || info.Bounds.X+info.Bounds.W > 640 {
+		t.Fatalf("Exit is not inside 640x560: %+v", info)
+	}
+	f.click(i18n.T(i18n.MsgExit))
+	if f.quits != 1 {
+		t.Errorf("Exit did not quit: %d", f.quits)
+	}
+}
+
+// TestFirstRunFlathubFailureAloneDoesNotClaimIncompleteInstall: the remote
+// fails but every app installs: warning and log, no incomplete-install text.
+func TestFirstRunFlathubFailureAloneDoesNotClaimIncompleteInstall(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: true, apps: true, fail: map[string]error{"": errors.New("remote exists")}})
+	f.toConnectivity()
+	f.toDone()
+	f.wantText(i18n.T(i18n.MsgErrorLog))
+	f.wantNoStarterNote()
+	if !f.fr.done.Warning || !firstrun.IsDone(f.paths) {
+		t.Errorf("done = %+v, want a warning with the marker recorded", f.fr.done)
 	}
 }

@@ -622,3 +622,26 @@ func TestFirmwareInstallConfirmation(t *testing.T) {
 		})
 	}
 }
+
+func TestHeldAndUnconfirmedSubtitlesAreNeutral(t *testing.T) {
+	held := HeldRollbackSubtitle("2026-11-10T11:00:57-05:00")
+	if !strings.HasPrefix(held, "Held — the published image matches another deployment") || !strings.Contains(held, "last known check") {
+		t.Errorf("HeldRollbackSubtitle = %q", held)
+	}
+	if got := HeldRollbackSubtitle("garbage"); strings.Contains(got, "last known") {
+		t.Errorf("an unparseable time is shown: %q", got)
+	}
+	if got := SysupdateUpdateSubtitle("held-rollback", "", ""); !strings.HasPrefix(got, "Held") {
+		t.Errorf("SysupdateUpdateSubtitle(held-rollback) = %q", got)
+	}
+	for _, text := range []string{held, UnconfirmedSubtitle(false, ""), UnconfirmedSubtitle(true, "2026-11-10T11:00:57-05:00")} {
+		for _, bad := range []string{"rolled back", "downgrade", "up to date)", " now"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%q contains %q", text, bad)
+			}
+		}
+	}
+	if got := UnconfirmedSubtitle(true, ""); !strings.Contains(got, "last known up to date") {
+		t.Errorf("UnconfirmedSubtitle = %q", got)
+	}
+}

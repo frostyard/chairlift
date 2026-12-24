@@ -45,12 +45,12 @@ sudo apt remove frostyard-chairlift   # a source install: sudo make uninstall
 
 ## Requirements
 
-- At run time: GTK 3, libepoxy with an OpenGL driver (Mesa), and Pango. ChairLift loads them when its window opens; without a GPU it draws on the CPU.
+- At run time: GTK 4 (4.14 or later) and Pango. ChairLift loads them when its window opens. It draws with Vulkan on a GPU; without one, GTK draws on the CPU.
 - Optional, each enabling its part: `bootc` with `/usr/libexec/bootc-update-stage`, or a native A/B image with `/usr/libexec/snosi-sysupdate-stage`; updex features; Flatpak; Homebrew; fwupd; snosi-health.
 
 ## How it works
 
-ChairLift is written in Go on [MyGo](https://mygo.egoist.dev), which draws its own widgets on GTK 3 and OpenGL loaded with purego, so it builds with no CGO. The main paths:
+ChairLift is written in Go on [MyGo](https://mygo.egoist.dev), which draws its own widgets on GTK 4 loaded with purego, so it builds with no CGO. The main paths:
 
 - `cmd/chairlift`, `cmd/chairlift-updex-helper` (the privileged helper), `cmd/chairlift-first-run` (the first-run gate)
 - `internal/app` and `internal/window`: the application, the command-center window and the first-run wizard

@@ -118,6 +118,15 @@ func (f *Flow) Visible(s Step) bool {
 	return s >= StepWelcome && s <= StepDone
 }
 
+// AppsSkippedOffline reports whether the configured starter app list was
+// not offered because the connectivity check said offline: the list loaded
+// and its group is enabled, yet the Apps step does not show. A missing,
+// disabled or invalid list is not "skipped": there was nothing to offer.
+// It never derives this from the number of actions.
+func (f *Flow) AppsSkippedOffline() bool {
+	return f.appsAvailable && f.conn == ConnOffline
+}
+
 // VisibleSteps lists the visible steps in order.
 func (f *Flow) VisibleSteps() []Step {
 	var steps []Step

@@ -21,10 +21,11 @@ import (
 // MyGo's flat accent (ui.PrimaryButton).
 
 // kitMetricProblems parses one Go file and reports, one line each, every
-// .Radius or .FontSize call and every FontSize field (a
-// frostui.KeyValuesStyle) whose value is a number literal, every .Shadow
-// call, and every call of MyGo's ui.PrimaryButton, under any import name
-// of github.com/egoist/mygo/ui.
+// .Radius or .FontSize call whose value is a number literal, every
+// FontSize field (a frostui.KeyValuesStyle, which the kit scales to the
+// text size itself) whose value calls frostui.TextSize and so scales
+// twice, every .Shadow call, and every call of MyGo's ui.PrimaryButton,
+// under any import name of github.com/egoist/mygo/ui.
 func kitMetricProblems(name string, src []byte) ([]string, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, name, src, 0)
@@ -63,8 +64,8 @@ func kitMetricProblems(name string, src []byte) ([]string, error) {
 				}
 			}
 		case *ast.KeyValueExpr:
-			if key, ok := n.Key.(*ast.Ident); ok && key.Name == "FontSize" && isNumberLiteral(n.Value) {
-				report(n.Value.Pos(), "FontSize field with a number: scale it with frostui.TextSize")
+			if key, ok := n.Key.(*ast.Ident); ok && key.Name == "FontSize" && callsTextSize(n.Value) {
+				report(n.Value.Pos(), "FontSize field scaled with frostui.TextSize: give the usual size, the kit scales it")
 			}
 		}
 		return true
@@ -95,6 +96,22 @@ func myGoUINames(file *ast.File) (names map[string]bool, dot bool) {
 
 // isNumberLiteral reports whether e is a number literal, signed or in
 // parentheses.
+// callsTextSize reports whether e calls a function named TextSize, as
+// frostui.TextSize(13).
+func callsTextSize(e ast.Expr) bool {
+	call, ok := e.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	switch fn := call.Fun.(type) {
+	case *ast.SelectorExpr:
+		return fn.Sel.Name == "TextSize"
+	case *ast.Ident:
+		return fn.Name == "TextSize"
+	}
+	return false
+}
+
 func isNumberLiteral(e ast.Expr) bool {
 	switch e := e.(type) {
 	case *ast.BasicLit:
@@ -154,7 +171,7 @@ func TestKitMetricFixtures(t *testing.T) {
 		{"literal float radius", "\tui.Box(c).Radius(2.5)\n", 1, ""},
 		{"literal font size", "\tui.Text(c, s).FontSize(13)\n", 1, ""},
 		{"signed literal in parentheses", "\tui.Text(c, s).FontSize((-1))\n", 1, ""},
-		{"style field", "\tfrostui.KeyValues(c, rows, frostui.KeyValuesStyle{KeyWidth: 72, FontSize: 12.5})\n", 1, ""},
+		{"style field at the usual size", "\tfrostui.KeyValues(c, rows, frostui.KeyValuesStyle{KeyWidth: 72, FontSize: 12.5})\n", 0, ""},
 		{"shadow", "\tui.Column(c).Shadow(0, 8, 28, 0, color)\n", 1, ""},
 		{"MyGo's primary button", "\tui.PrimaryButton(c, \"Install\").Disabled(busy)\n", 1, ""},
 		{"kit's primary buttons", "\tfrostui.PrimaryButton(c, \"Install\")\n\tfrostui.LabeledButton(c, \"edit-find\", \"Search\", true)\n", 0, ""},
@@ -164,7 +181,7 @@ func TestKitMetricFixtures(t *testing.T) {
 		{"two in one chain", "\tui.Box(c).Radius(10).Child(ui.Text(c, s).FontSize(11))\n", 2, ""},
 		{"kit metrics", "\tui.Box(c).Radius(frostui.RadiusChip).Radius(t.Radius)\n\tui.Text(c, s).FontSize(frostui.TextSize(c, 13))\n", 0, ""},
 		{"derived from a constant", "\tfrostui.Icon(c, n).FontSize(heroLogo * 9 / 16)\n", 0, ""},
-		{"scaled style field", "\t_ = frostui.KeyValuesStyle{KeyWidth: 72, FontSize: frostui.TextSize(c, 12.5)}\n", 0, ""},
+		{"style field scaled twice", "\t_ = frostui.KeyValuesStyle{KeyWidth: 72, FontSize: frostui.TextSize(12.5)}\n", 1, ""},
 	}
 	for _, fx := range fixtures {
 		t.Run(fx.name, func(t *testing.T) {

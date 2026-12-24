@@ -141,12 +141,7 @@ func (f *maintFixture) settle() {
 
 // view draws the page as the shell's content area does, with the
 // confirmations over it.
-func (f *maintFixture) view(c *ui.Context) {
-	ui.Scroll(c).Fill().Padding(frostui.SpaceXL, 28).Children(func() {
-		ui.Column(c).Gap(18).AlignItems(ui.Stretch).Children(func() { f.page.View(c) })
-	})
-	f.env.Dialogs.View(c)
-}
+func (f *maintFixture) view() { pageView(f.env, f.page)() }
 
 func (f *maintFixture) tester() *ui.Tester { return ui.NewTester(f.view, 1360, 900) }
 
@@ -517,6 +512,7 @@ func TestMaintenanceHeaderAndGaugeShowTheDisk(t *testing.T) {
 		t.Errorf("a free-space card without a disk sample: %q", tt.Texts())
 	}
 	f.disk = sysinfo.Disk{Path: "/var/home", Free: 288_400_000_000, Total: 512_000_000_000}
+	f.env.Changed()
 	tt.Frame()
 	for _, want := range []string{"288 GB free of 512 GB", "Free space", "/var/home", "288 GB", "free of 512 GB"} {
 		if !tt.HasText(want) {
@@ -735,23 +731,28 @@ func TestSnapshotMaintenance(t *testing.T) {
 			f.env.Jobs.Enqueue(f.m.job(cleanup{Key: "flatpak", Kind: cleanupByFlatpak}))
 			defer func() { close(block); f.settle() }()
 
-			shell := &frostui.Shell{Brand: frostui.Brand{Name: "ChairLift", Tagline: "Snow Linux command center"}, Selected: "maintenance"}
-			view := func(c *ui.Context) {
-				shell.View(c, frostui.Frame{
-					Nav: []frostui.NavSection{{Title: "System", Items: []frostui.NavItem{
-						{ID: "overview", Title: "Overview", Icon: "view-grid"},
-						{ID: "updates", Title: "Updates", Icon: "software-update-available"},
-						{ID: "apps", Title: "Apps", Icon: "view-app-grid"},
-						{ID: "features", Title: "Features", Icon: "application-x-addon"},
-						{ID: "problems", Title: "Problems", Icon: "dialog-warning"},
-						{ID: "maintenance", Title: "Maintenance", Icon: "preferences-other"},
-					}}},
-					Content:     func() { f.page.View(c) },
-					Commands:    f.page.Commands(),
-					StatusEnd:   []frostui.StatusItem{{Icon: "drive-harddisk", Text: "288 GB free", Progress: -1}},
+			shell := &frostui.Shell{Brand: frostui.Brand{Name: "ChairLift", Tagline: "Snow Linux command center"}}
+			shell.Select("maintenance")
+			view := func() {
+				shell.View(frostui.Frame{
+					Nav: func() []frostui.NavSection {
+						return []frostui.NavSection{{Title: "System", Items: []frostui.NavItem{
+							{ID: "overview", Title: "Overview", Icon: "view-grid"},
+							{ID: "updates", Title: "Updates", Icon: "software-update-available"},
+							{ID: "apps", Title: "Apps", Icon: "view-app-grid"},
+							{ID: "features", Title: "Features", Icon: "application-x-addon"},
+							{ID: "problems", Title: "Problems", Icon: "dialog-warning"},
+							{ID: "maintenance", Title: "Maintenance", Icon: "preferences-other"},
+						}}}
+					},
+					Content:  func() { ui.Dynamic(func() { f.env.Version(); f.page.View() }) },
+					Commands: func() []frostui.Command { f.env.Version(); return f.page.Commands() },
+					StatusEnd: func() []frostui.StatusItem {
+						return []frostui.StatusItem{{Icon: "drive-harddisk", Text: "288 GB free", Progress: -1}}
+					},
 					ConsoleData: f.env.Console,
 				})
-				f.env.Dialogs.View(c)
+				f.env.Dialogs.View()
 			}
 			tt := ui.NewTesterWith(view, 1440, 920, ui.TesterOptions{Dark: dark})
 			snapshot(t, tt, name)

@@ -403,10 +403,14 @@ func TestBootcStage(t *testing.T) {
 			wantExact: stagedMsg,
 		},
 		{
-			name:      "live run, not staged reports the fixed up-to-date message",
+			// Changed: a run that staged nothing used to claim "up to
+			// date", a false success when the stager exits zero without
+			// writing (lock held). Only ImageStage's fresh-current
+			// evidence may say that now.
+			name:      "live run, not staged claims nothing",
 			dryRun:    false,
 			staged:    false,
-			wantExact: upToDateMsg,
+			wantExact: unconfirmedStageToast,
 		},
 		{
 			name:         "dry-run, staged previews without claiming completion",
@@ -471,10 +475,14 @@ func TestSysupdateStage(t *testing.T) {
 			wantExact: stagedMsg,
 		},
 		{
-			name:      "live run, not staged reports the fixed up-to-date message",
+			// Changed: a run that staged nothing used to claim "up to
+			// date", a false success when the stager exits zero without
+			// writing (lock held). Only ImageStage's fresh-current
+			// evidence may say that now.
+			name:      "live run, not staged claims nothing",
 			dryRun:    false,
 			staged:    false,
-			wantExact: upToDateMsg,
+			wantExact: unconfirmedStageToast,
 		},
 		{
 			name:         "dry-run, staged previews without claiming completion",
@@ -1121,5 +1129,39 @@ func TestProblemDismiss(t *testing.T) {
 	}
 	if got := ProblemDetailsCopied("gnome-shell stopped unexpectedly"); got != "Copied the details of gnome-shell stopped unexpectedly" {
 		t.Errorf("ProblemDetailsCopied = %q", got)
+	}
+}
+
+// TestStageDecisionForImage proves the toast and "treat as current" come from one
+// decision, and that only a fresh current record can say "up to date".
+func TestStageDecisionForImage(t *testing.T) {
+	tests := []struct {
+		name        string
+		e           ImageStageEvidence
+		wantCurrent bool
+		wantSuccess bool
+		wantToast   string
+	}{
+		{"nothing proven", ImageStageEvidence{}, false, false, unconfirmedStageToast},
+		{"fresh current", ImageStageEvidence{FreshCurrent: true}, true, false, currentStageToast},
+		{"fresh failed", ImageStageEvidence{FreshFailed: true}, false, false, failedStageToast},
+		{"held", ImageStageEvidence{Held: true}, false, false, heldStageToast},
+		{"staged over held", ImageStageEvidence{Staged: true, Held: true}, false, true, stagedStageToast},
+		{"staged over current", ImageStageEvidence{Staged: true, FreshCurrent: true}, false, true, stagedStageToast},
+		{"held over current", ImageStageEvidence{Held: true, FreshCurrent: true}, false, false, heldStageToast},
+		{"dry run over everything", ImageStageEvidence{DryRun: true, Staged: true, FreshCurrent: true}, false, false, BootcStage(true, false)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ImageStage(tt.e)
+			if got.Current != tt.wantCurrent || got.Success != tt.wantSuccess || got.Toast != tt.wantToast {
+				t.Errorf("ImageStage(%+v) = %+v", tt.e, got)
+			}
+		})
+	}
+	for _, msg := range []string{heldStageToast, unconfirmedStageToast} {
+		if strings.Contains(msg, "up to date") || strings.Contains(strings.ToLower(msg), "roll") && msg == unconfirmedStageToast {
+			t.Errorf("%q claims too much", msg)
+		}
 	}
 }

@@ -113,7 +113,7 @@ func fwLoaded(t *testing.T, env *Env, q *frostuitest.Loop, updates ...fwupd.Upda
 // fwAsk clicks a device's install and answers its confirmation.
 func fwAsk(t *testing.T, env *Env, fw *Firmware, key, answer string) *ui.Tester {
 	t.Helper()
-	tt := ui.NewTester(func(c *ui.Context) { env.Dialogs.View(c) }, 900, 700)
+	tt := ui.NewTester(env.Dialogs.View, 900, 700)
 	fw.Source().Update(key)
 	tt.Frame()
 	if !env.Dialogs.Showing() {

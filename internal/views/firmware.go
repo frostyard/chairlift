@@ -6,8 +6,6 @@ import (
 	"log"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/frostyard/chairlift/internal/fwupd"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/actionstate"
@@ -375,4 +373,4 @@ func (s *firmwareSource) Jobs(keys ...string) []*frostui.Job {
 // Update asks to install one device's firmware, then queues it.
 func (s *firmwareSource) Update(key string) { s.f.ask(key) }
 
-func (s *firmwareSource) Extra(*ui.Context) {}
+func (s *firmwareSource) Extra() {}

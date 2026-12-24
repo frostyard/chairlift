@@ -212,7 +212,7 @@ func TestGateStateAt(t *testing.T) {
 }
 
 func TestDoneState(t *testing.T) {
-	action := ErrorEntry{Title: "Setup failed: Installing Firefox", Message: "no network"}
+	action := ErrorEntry{Title: "Setup failed: Installing Firefox", Message: "no network", Install: true}
 	failed := Completion{DoneDescription: i18n.MsgCompletionFailedDesc, Err: errors.New("disk full"), ShowWarning: true}
 	finished := Completion{DoneDescription: i18n.MsgFinishedDesc}
 	dry := Completion{DoneDescription: i18n.MsgDryRunFinished}
@@ -228,7 +228,7 @@ func TestDoneState(t *testing.T) {
 		{"all good", nil, finished, GateDone, false, 0, i18n.MsgFinishedDesc},
 		{"dry run", nil, dry, GateRunsAgain, false, 0, i18n.MsgDryRunFinished},
 		{"dry run, unknown paths", nil, dry, GateUnknown, false, 0, i18n.MsgDryRunFinished},
-		{"an action failed", []ErrorEntry{action}, finished, GateDone, true, 1, i18n.MsgFinishedDesc},
+		{"an action failed", []ErrorEntry{action}, finished, GateDone, true, 1, i18n.MsgStarterIncomplete},
 		{"completion failed, no marker", nil, failed, GateRunsAgain, true, 1, i18n.MsgCompletionFailedDesc},
 		{"completion failed, a marker exists", nil, failed, GateDone, true, 1, i18n.MsgFinishedWithErrors},
 		{"completion failed, gate state unknown", nil, failed, GateUnknown, true, 1, i18n.MsgFinishedWithErrors},
@@ -440,5 +440,61 @@ func TestGateWithoutConfigHome(t *testing.T) {
 	got := Gate(GateEnv{UID: 1000, Getenv: envOf(nil)})
 	if got.Code != 1 || got.ExecPath != "" || !strings.Contains(got.Stderr, "cannot find the config home") {
 		t.Fatalf("Gate() = %+v, want exit 1 with no exec", got)
+	}
+}
+
+// TestDoneStateStarterApps covers the starter-app texts: skipped is never
+// inferred from zero actions, incomplete installs are not success, and the
+// completion failures keep their description.
+func TestDoneStateStarterApps(t *testing.T) {
+	action := ErrorEntry{Title: "Setup failed: Installing Firefox", Message: "no network", Install: true}
+	flathub := ErrorEntry{Title: "Setup failed: Setting up Flathub", Message: "no network"}
+	failed := Completion{DoneDescription: i18n.MsgCompletionFailedDesc, Err: errors.New("disk full"), ShowWarning: true}
+	finished := Completion{DoneDescription: i18n.MsgFinishedDesc}
+	dry := Completion{DoneDescription: i18n.MsgDryRunFinished}
+	tests := []struct {
+		name            string
+		actions         []ErrorEntry
+		completion      Completion
+		skipped         bool
+		wantDescription string
+		wantNote        string
+		wantWarning     bool
+	}{
+		{"no actions, not skipped", nil, finished, false, i18n.MsgFinishedDesc, "", false},
+		{"skipped offline", nil, finished, true, i18n.MsgFinishedDesc, i18n.MsgStarterSkippedOffline, false},
+		{"skipped offline, dry run", nil, dry, true, i18n.MsgDryRunFinished, i18n.MsgStarterSkippedOffline, false},
+		{"flathub remote failed only", []ErrorEntry{flathub}, finished, false, i18n.MsgFinishedDesc, "", true},
+		{"incomplete install", []ErrorEntry{action}, finished, false, i18n.MsgStarterIncomplete, i18n.MsgStarterIncompleteNote, true},
+		{"incomplete install, completion failed", []ErrorEntry{action}, failed, false, i18n.MsgCompletionFailedDesc, i18n.MsgStarterIncompleteNote, true},
+	}
+	for _, tt := range tests {
+		got := DoneStateFor(tt.actions, tt.completion, GateRunsAgain, tt.skipped)
+		if got.Description != tt.wantDescription || got.Note != tt.wantNote || got.Warning != tt.wantWarning {
+			t.Errorf("%s: DoneStateFor() = %+v, want %q, note %q, warning %v", tt.name, got, tt.wantDescription, tt.wantNote, tt.wantWarning)
+		}
+	}
+	got := DoneStateFor(nil, failed, GateDone, true)
+	if got.Description != i18n.MsgFinishedWithErrors || got.Note != i18n.MsgStarterSkippedOffline {
+		t.Errorf("completion failure with a marker: %+v", got)
+	}
+}
+
+func TestAppsSkippedOffline(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		available bool
+		conn      Connectivity
+		want      bool
+	}{
+		{"list, offline", true, ConnOffline, true},
+		{"list, online", true, ConnOnline, false},
+		{"no list, offline", false, ConnOffline, false},
+	} {
+		f := NewFlow(tt.available)
+		f.SetConnectivity(tt.conn)
+		if got := f.AppsSkippedOffline(); got != tt.want {
+			t.Errorf("%s: AppsSkippedOffline() = %v, want %v", tt.name, got, tt.want)
+		}
 	}
 }

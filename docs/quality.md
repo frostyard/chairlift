@@ -79,7 +79,7 @@ font); decidable logic still belongs in a pure package under `internal/`, as
 
 The `Nightly compliance` workflow runs every day at 04:17 UTC and can also be
 started manually. It checks out the current default branch, runs the complete
-host-independent `make ci` gate, installs the same GTK 3/libepoxy/Mesa/Xvfb runtime used by the
+host-independent `make ci` gate, installs the same GTK 4/Pango/Xvfb runtime used by the
 hosted E2E job and runs `make e2e`, then runs `govulncheck ./...` against the
 current Go vulnerability database. This catches dependency disclosures and
 environment drift even when no pull request is active.

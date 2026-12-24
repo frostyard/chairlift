@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/views/pageview"
@@ -41,23 +42,23 @@ func newUpdatesPage(env *Env, sources func() []UpdateSource) *updatesPage {
 	return &updatesPage{env: env, sources: sources, shown: map[SourceID][]UpdateItem{}}
 }
 
-// View draws the page.
-func (p *updatesPage) View(c *ui.Context) {
+// View makes the page; the window makes it anew on each Env.Version.
+func (p *updatesPage) View() {
 	srcs := p.sources()
 	p.track(srcs)
-	frostui.PageHeader(c, "Updates", p.subtitle(srcs), func() { p.actions(c, srcs) })
+	frostui.PageHeader("Updates", p.subtitle(srcs), func() { p.actions(srcs) })
 	if len(srcs) == 0 {
-		frostui.Card(c).Children(func() {
-			frostui.Empty(c, "software-update-available", "No update source applies here",
+		frostui.Card().Children(func() {
+			frostui.Empty("software-update-available", "No update source applies here",
 				"The system image, features, Flatpak, Homebrew and firmware are each turned off in the configuration, or their tools are not installed on this computer.")
 		})
 		return
 	}
 	if p.env.Jobs.Busy() || updatesAnyItems(srcs) {
-		p.runCard(c, srcs)
+		p.runCard(srcs)
 	}
 	for _, src := range srcs {
-		p.sourceCard(c, src)
+		p.sourceCard(src)
 	}
 }
 
@@ -168,9 +169,16 @@ func (p *updatesPage) subtitle(srcs []UpdateSource) string {
 	ready, held := 0, 0
 	checking, image := false, false
 	var newest time.Time
-	var failed []string
+	var failed, unchecked []string
+	noCheck := 0 // sources without any completed check, retries included
 	for _, src := range srcs {
 		st := src.Status()
+		if st.CheckedAt.IsZero() {
+			noCheck++
+		}
+		if updatesUnchecked(st) {
+			unchecked = append(unchecked, src.Title())
+		}
 		if st.Err != "" && !st.Checking {
 			failed = append(failed, src.Title())
 		}
@@ -198,6 +206,18 @@ func (p *updatesPage) subtitle(srcs []UpdateSource) string {
 		return "Could not check for updates · Check now tries again"
 	case ready+held == 0 && len(failed) > 0:
 		parts = append(parts, "Nothing found")
+	case ready+held == 0 && len(unchecked) > 0:
+		// A source without a completed check cannot vouch for "up to
+		// date", and another source's timestamp does not stand in for it.
+		if len(unchecked) == len(srcs) {
+			return "Not checked yet · Check now looks for updates"
+		}
+		parts = append(parts, "Nothing found")
+	case ready+held == 0 && (noCheck > 0 || checking):
+		// A never-completed source (say a retry that still holds its
+		// error) cannot vouch for "up to date" either, and a running
+		// check may follow a failed one that kept its timestamp.
+		parts = append(parts, "Nothing found")
 	case ready+held == 0:
 		parts = append(parts, "Everything is up to date")
 	case held > 0:
@@ -208,10 +228,18 @@ func (p *updatesPage) subtitle(srcs []UpdateSource) string {
 	if len(failed) > 0 {
 		parts = append(parts, "could not check "+strings.Join(failed, ", "))
 	}
+	if ready+held == 0 && len(unchecked) > 0 {
+		parts = append(parts, "not checked yet: "+strings.Join(unchecked, ", "))
+	}
 	if checking {
 		parts = append(parts, "checking now")
-	} else if !newest.IsZero() {
-		parts = append(parts, strings.TrimPrefix(pageview.LastChecked(newest, p.env.Now(), time.Local), "Last "))
+	} else {
+		if !newest.IsZero() {
+			parts = append(parts, strings.TrimPrefix(pageview.LastChecked(newest, p.env.Now(), time.Local), "Last "))
+		}
+		if ready+held == 0 && len(unchecked) > 0 {
+			parts = append(parts, "Check now to look")
+		}
 	}
 	if image {
 		parts = append(parts, "staged system updates apply on restart")
@@ -219,23 +247,23 @@ func (p *updatesPage) subtitle(srcs []UpdateSource) string {
 	return strings.Join(parts, " · ")
 }
 
-func (p *updatesPage) actions(c *ui.Context, srcs []UpdateSource) {
+func (p *updatesPage) actions(srcs []UpdateSource) {
 	checking := updatesChecking(srcs)
-	check := frostui.LabeledButton(c, "view-refresh", "Check now", false).Disabled(checking)
+	check := frostui.LabeledButton("view-refresh", "Check now", false).Disabled(checking).OnClick(p.checkNow)
 	if checking {
 		check.Tooltip("A check runs")
 	}
-	if check.Clicked() {
-		p.checkNow()
-	}
 	reason := p.everythingReason(srcs)
-	all := frostui.LabeledButton(c, "software-update-available", "Update everything", true).Disabled(reason != "")
+	all := frostui.LabeledButton("software-update-available", "Update everything", true).Disabled(reason != "").OnClick(p.updateEverything)
 	if reason != "" {
 		all.Tooltip(reason)
 	}
-	if all.Clicked() {
-		p.updateEverything()
-	}
+}
+
+// updatesUnchecked reports whether a source has no completed check to
+// speak for it: none ended (CheckedAt is zero) and it did not fail.
+func updatesUnchecked(st SourceStatus) bool {
+	return st.CheckedAt.IsZero() && st.Err == ""
 }
 
 func updatesChecking(srcs []UpdateSource) bool {
@@ -270,6 +298,7 @@ func (p *updatesPage) checkNow() {
 	for _, src := range p.sources() {
 		src.Refresh()
 	}
+	p.env.Changed()
 }
 
 // updateEverything queues every source's default jobs in source order, as
@@ -289,6 +318,7 @@ func (p *updatesPage) updateEverything() {
 	}
 	p.env.Jobs.Enqueue(jobs...)
 	p.noteBatch()
+	p.env.Changed()
 }
 
 // updateSource queues one source's default jobs, leaving out any that
@@ -306,43 +336,48 @@ func (p *updatesPage) updateSource(src UpdateSource) {
 	}
 	p.env.Jobs.Enqueue(jobs...)
 	p.noteBatch()
+	p.env.Changed()
 }
 
-// runCard draws the update run: one pipeline stage per source.
-func (p *updatesPage) runCard(c *ui.Context, srcs []UpdateSource) {
+// runCard makes the update run: one pipeline stage per source.
+func (p *updatesPage) runCard(srcs []UpdateSource) {
 	q := p.env.Jobs
-	confirm := false
+	confirm, ticking := false, false
 	stages := make([]frostui.Stage, 0, len(srcs))
 	now := p.env.Now()
 	for _, src := range srcs {
 		st, asks, running := p.stage(src, now)
 		confirm = confirm || asks
-		if running {
-			c.After(time.Second) // the running job's time ticks
-		}
+		ticking = ticking || running
 		stages = append(stages, st)
+	}
+	if ticking {
+		// The running job's time ticks: the page shows anew in a second,
+		// unless something else made it anew before.
+		stop := ui.Current().After(time.Second, p.env.Changed)
+		ui.OnCleanup(stop)
 	}
 	sub := "Each source in order."
 	if confirm {
 		sub += " Firmware waits for you, device by device."
 	}
-	frostui.Card(c).Key("run").Children(func() {
-		frostui.CardHeader(c, "Update run", sub, func() {
+	frostui.Card().Key("run").Children(func() {
+		frostui.CardHeader("Update run", sub, func() {
 			if q.Busy() {
 				done, total := q.Batch()
-				ui.Column(c).Gap(6).AlignItems(ui.End).Children(func() {
+				ui.Column().Style(s.Gap(6), s.Align(s.End)).Children(func() {
 					frac := q.BatchFraction()
-					ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Center).Children(func() {
-						frostui.Caption(c, fmt.Sprintf("Job %d of %d", min(done+1, total), total)).SingleLine()
-						ui.Text(c, strconv.Itoa(int(frac*100))+"%").FontSize(frostui.TextSize(c, 12.5)).Bold().SingleLine()
+					ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+						frostui.Caption(fmt.Sprintf("Job %d of %d", min(done+1, total), total)).Style(s.SingleLine(true))
+						ui.Text(strconv.Itoa(int(frac*100))+"%").Style(s.FontSize(textSize(12.5)), s.FontWeight(s.Bold), s.SingleLine(true))
 					})
-					ui.Progress(c, frac).Width(160).Label("Update run progress")
+					ui.ProgressBar(frac).Style(s.Width(160)).Label("Update run progress")
 				})
 			} else if summary := frostui.RunSummary(p.run); summary != "" {
-				frostui.Caption(c, "Last run: "+summary).SingleLine()
+				frostui.Caption("Last run: " + summary).Style(s.SingleLine(true))
 			}
 		})
-		frostui.Pipeline(c, stages).Label("Update run")
+		frostui.Pipeline(stages).Label("Update run")
 	})
 }
 
@@ -357,6 +392,8 @@ func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, 
 		st.Empty = "Checking…"
 	case status.Err != "":
 		st.Empty = "Check failed"
+	case updatesUnchecked(status):
+		st.Empty = "Not checked yet"
 	}
 	var spent time.Duration
 	counted := map[int]bool{} // items that share a job count its time once
@@ -404,54 +441,52 @@ func updatesJobTime(j *frostui.Job, now time.Time) (time.Duration, bool) {
 	return max(end.Sub(j.Started), 0), true
 }
 
-// sourceCard draws one source: its header, what only it shows, its status
+// sourceCard makes one source: its header, what only it shows, its status
 // and a row per item.
-func (p *updatesPage) sourceCard(c *ui.Context, src UpdateSource) {
-	t := c.Theme()
+func (p *updatesPage) sourceCard(src UpdateSource) {
 	status := src.Status()
 	items := p.shown[src.ID()]
-	frostui.Card(c).Key(src.ID()).Gap(frostui.SpaceS).Children(func() {
-		ui.Row(c).Gap(frostui.SpaceM).AlignItems(ui.Center).Padding(0, 0, frostui.SpaceXS, 0).Children(func() {
-			frostui.IconTile(c, src.Icon(), frostui.Accent, 32)
-			ui.Column(c).Grow(1).Gap(2).Children(func() {
-				frostui.Heading(c, src.Title())
-				frostui.Muted(c, src.Blurb()).Wrap()
+	frostui.Card().Key(src.ID()).Style(s.Gap(frostui.SpaceS)).Children(func() {
+		ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center), s.Padding(0, 0, frostui.SpaceXS, 0)).Children(func() {
+			frostui.IconTile(src.Icon(), frostui.Accent, 32)
+			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+				frostui.Heading(src.Title())
+				frostui.Muted(src.Blurb()).Style(s.Wrap(true))
 			})
 			if n := updatesDefault(src); n > 1 {
-				b := ui.Button(c, "Update all").Label("Update all of " + src.Title())
-				if p.sourcePending(src) {
-					b.Disabled(true)
-				}
-				if b.Clicked() {
-					p.updateSource(src)
-				}
+				ui.Button("Update all").Label("Update all of " + src.Title()).Disabled(p.sourcePending(src)).
+					OnClick(func() { p.updateSource(src) })
 			}
 		})
-		src.Extra(c)
+		src.Extra()
 		switch {
 		case status.Checking:
-			frostui.Loading(c, "Checking for updates…")
+			frostui.Loading("Checking for updates…")
 		case status.Err != "":
-			frostui.Problem(c, status.Err)
+			frostui.Problem(status.Err)
 		}
 		if status.Note != "" {
-			frostui.Muted(c, status.Note).Wrap()
+			frostui.Muted(status.Note).Style(s.Wrap(true))
 		}
 		if len(items) == 0 {
-			if !status.Checking && status.Err == "" {
-				ui.Row(c).Gap(frostui.SpaceS).Padding(frostui.SpaceXS, 0).AlignItems(ui.Center).Children(func() {
-					frostui.Icon(c, "object-select").TextColor(t.Success)
-					frostui.Muted(c, "Up to date")
+			if !status.Checking && updatesUnchecked(status) {
+				ui.Row().Style(s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceXS, 0), s.Align(s.Center)).Children(func() {
+					frostui.Muted("Not checked yet · Check now looks for updates")
+				})
+			} else if !status.Checking && status.Err == "" {
+				ui.Row().Style(s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceXS, 0), s.Align(s.Center)).Children(func() {
+					frostui.Icon("object-select").Style(s.TextColor(s.Palette.Success))
+					frostui.Muted("Up to date")
 				})
 			}
 			return
 		}
-		ui.Column(c).AlignItems(ui.Stretch).Children(func() {
+		ui.Column().Style(s.Align(s.Stretch)).Children(func() {
 			for i, it := range items {
 				if i > 0 {
-					frostui.RowDivider(c).Key([2]any{"div", it.Key})
+					frostui.RowDivider().Key([2]any{"div", it.Key})
 				}
-				p.itemRow(c, src, it)
+				p.itemRow(src, it)
 			}
 		})
 	})
@@ -459,34 +494,33 @@ func (p *updatesPage) sourceCard(c *ui.Context, src UpdateSource) {
 
 // itemRow is one item: its name and detail, the versions, and its button
 // or what its job did.
-func (p *updatesPage) itemRow(c *ui.Context, src UpdateSource, it UpdateItem) {
+func (p *updatesPage) itemRow(src UpdateSource, it UpdateItem) {
 	job := p.jobOf(src.ID(), it.jobKey())
-	ui.Row(c).Key([2]any{"row", it.Key}).Gap(frostui.SpaceM).Padding(frostui.SpaceS, 0).AlignItems(ui.Center).Children(func() {
-		ui.Avatar(c, it.Title, nil).Size(32, 32)
-		ui.Column(c).Grow(1).Gap(1).Children(func() {
-			frostui.Strong(c, it.Title).SingleLine()
+	ui.Row().Key([2]any{"row", it.Key}).Style(s.Gap(frostui.SpaceM), s.Padding(frostui.SpaceS, 0), s.Align(s.Center)).Children(func() {
+		ui.Avatar(it.Title, nil).Style(s.Size(32, 32))
+		ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {
+			frostui.Strong(it.Title).Style(s.SingleLine(true))
 			if it.Detail != "" {
-				frostui.Muted(c, it.Detail).SingleLine()
+				frostui.Muted(it.Detail).Style(s.SingleLine(true))
 			}
 		})
 		if it.From != "" || it.To != "" {
-			frostui.VersionChange(c, it.From, it.To)
+			frostui.VersionChange(it.From, it.To)
 		}
-		ui.Row(c).Width(170).Gap(frostui.SpaceS).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			p.itemAction(c, src, it, job)
+		ui.Row().Style(s.Width(170), s.Gap(frostui.SpaceS), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+			p.itemAction(src, it, job)
 		})
 	})
 }
 
-func (p *updatesPage) itemAction(c *ui.Context, src UpdateSource, it UpdateItem, job *frostui.Job) {
-	t := c.Theme()
+func (p *updatesPage) itemAction(src UpdateSource, it UpdateItem, job *frostui.Job) {
 	switch {
 	case job != nil && job.State == frostui.JobQueued:
-		frostui.JobStatus(c, frostui.RowStatus{State: frostui.StepQueued, Text: "Queued", Label: "Queued: " + it.Title, Compact: true})
+		frostui.JobStatus(frostui.RowStatus{State: frostui.StepQueued, Text: "Queued", Label: "Queued: " + it.Title, Compact: true})
 		return
 	case job != nil && job.State == frostui.JobRunning:
 		doing := updatesDoing(it.Action)
-		frostui.JobStatus(c, frostui.RowStatus{State: frostui.StepRunning, Text: doing, Label: doing + " " + it.Title, Compact: true})
+		frostui.JobStatus(frostui.RowStatus{State: frostui.StepRunning, Text: doing, Label: doing + " " + it.Title, Compact: true})
 		return
 	case job != nil && job.State == frostui.JobDone:
 		done := updatesDone(it.Action)
@@ -494,25 +528,26 @@ func (p *updatesPage) itemAction(c *ui.Context, src UpdateSource, it UpdateItem,
 			// A preview changed nothing (ADR-0009).
 			done = "Previewed"
 		}
-		frostui.JobStatus(c, frostui.RowStatus{State: frostui.StepDone, Text: done, Compact: true})
+		frostui.JobStatus(frostui.RowStatus{State: frostui.StepDone, Text: done, Compact: true})
 		return
 	case job != nil && job.State == frostui.JobFailed:
 		msg := "Failed"
 		if job.Err != nil {
 			msg = job.Err.Error()
 		}
-		frostui.JobStatus(c, frostui.RowStatus{State: frostui.StepFailed, Text: "Failed", Tooltip: msg, Compact: true})
+		frostui.JobStatus(frostui.RowStatus{State: frostui.StepFailed, Text: "Failed", Tooltip: msg, Compact: true})
 	}
 	label := strings.TrimSuffix(it.Action, "…") + " " + it.Title
 	if it.Held {
-		frostui.Icon(c, "changes-prevent").TextColor(t.TextMuted).Tooltip(it.HeldWhy)
+		frostui.Icon("changes-prevent").Style(s.TextColor(s.Palette.TextMuted)).Tooltip(it.HeldWhy)
 	}
-	b := ui.Button(c, it.Action).Label(label)
+	key := it.Key
+	b := ui.Button(it.Action).Label(label).OnClick(func() {
+		src.Update(key)
+		p.env.Changed()
+	})
 	if it.Held {
 		b.Disabled(true).Tooltip(it.HeldWhy)
-	}
-	if b.Clicked() {
-		src.Update(it.Key)
 	}
 }
 

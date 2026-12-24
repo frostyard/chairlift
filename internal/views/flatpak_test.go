@@ -41,6 +41,8 @@ func fpConfig(user, system, updates bool) *config.Config {
 type fpFake struct {
 	mu         sync.Mutex
 	present    bool
+	probeErr   error // when set, the probe could not tell
+	probes     int
 	user       []flatpak.Application
 	system     []flatpak.Application
 	userUpd    []flatpak.UpdateInfo
@@ -56,6 +58,7 @@ type fpFake struct {
 	appLists, updateLists int
 	updated, removed      []string
 	launched              []string
+	order                 uint64        // the probe outcomes' order numbers
 	gate                  chan struct{} // when set, an update check waits on it
 	waiting               chan struct{} // the check says here that it waits
 	// launchGate, when set, holds a launch until it is closed (or for
@@ -70,7 +73,19 @@ type fpFake struct {
 }
 
 func (k *fpFake) wire(f *Flatpak, dryRun bool) {
-	f.present = func() bool { k.mu.Lock(); defer k.mu.Unlock(); return k.present }
+	f.probe = func() (flatpak.ProbeStatus, uint64, error) {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		k.probes++
+		k.order++
+		switch {
+		case k.probeErr != nil:
+			return flatpak.ProbeFailed, k.order, k.probeErr
+		case k.present:
+			return flatpak.ProbePresent, k.order, nil
+		}
+		return flatpak.ProbeMissing, k.order, nil
+	}
 	f.listApps = func(user bool) ([]flatpak.Application, error) {
 		k.mu.Lock()
 		defer k.mu.Unlock()
@@ -573,7 +588,7 @@ func fpConfirm(t *testing.T, env *Env, label string) {
 	if !env.Dialogs.Showing() {
 		t.Fatal("no confirmation is up")
 	}
-	tt := ui.NewTester(func(c *ui.Context) { env.Dialogs.View(c) }, 900, 700)
+	tt := ui.NewTester(env.Dialogs.View, 900, 700)
 	if err := tt.Click(label); err != nil {
 		t.Fatalf("click %q: %v in %q", label, err, tt.Texts())
 	}
