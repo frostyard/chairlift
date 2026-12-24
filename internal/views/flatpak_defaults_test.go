@@ -682,6 +682,53 @@ func TestDefaultAppsRecheckSkipsLateUserCoreInstall(t *testing.T) {
 	}
 }
 
+func TestDefaultAppsThunderbirdOffer(t *testing.T) {
+	const oldID = "org.mozilla.Thunderbird"
+	const newID = "org.mozilla.thunderbird_esr"
+	for _, tc := range []struct {
+		name       string
+		user, late bool
+	}{
+		{name: "user", user: true},
+		{name: "system"},
+		{name: "installed after opening the dialog", user: true, late: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k := &fpFake{present: true}
+			addLegacy := func(k *fpFake) {
+				app := fpApp("Thunderbird", oldID, "1", "flathub", tc.user)
+				if tc.user {
+					k.user = append(k.user, app)
+				} else {
+					k.system = append(k.system, app)
+				}
+			}
+			if !tc.late {
+				k.set(addLegacy)
+			}
+			cfg := defaultAppsConfig(t, true, true, true)
+			path := cfg.FirstRunPage["first_run_apps_group"].AppsPath
+			if err := os.WriteFile(path, []byte(`{"office":[{"name":"Thunderbird","id":"`+newID+`"}]}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			x := defaultAppsStart(t, cfg, nil, k, false)
+			if tc.late {
+				x.f.defaults.online = func(context.Context) bool { return true }
+				tt := openDefaultSelection(t, x, "Thunderbird")
+				k.set(addLegacy)
+				defaultClick(t, tt, "Install selected apps")
+				x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() && !x.f.appsLoading })
+				if len(x.env.Activity.Recent(5)) != 0 {
+					t.Error("the skipped install was recorded as a mutation")
+				}
+			}
+			if x.f.DefaultAppsAvailable() {
+				t.Error("installed Thunderbird was offered as missing")
+			}
+		})
+	}
+}
+
 func TestDefaultAppsUsesSystemPermissionProbe(t *testing.T) {
 	got := reflect.ValueOf(newDefaultApps().canInstallSystem).Pointer()
 	if got != reflect.ValueOf(flatpak.SystemInstallAllowed).Pointer() {

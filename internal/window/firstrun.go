@@ -13,6 +13,7 @@ import (
 
 	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/firstrun"
+	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/i18n"
 	"github.com/frostyard/chairlift/internal/reporting"
 	"github.com/frostyard/chairlift/internal/selfreport"
@@ -57,6 +58,7 @@ type FirstRun struct {
 	logo      *ui.SVG
 
 	dial          firstrun.DialFunc
+	listApps      func(context.Context, bool) ([]flatpak.Application, error)
 	run           firstrun.Runner
 	launch        func(firstrun.SettingsPanel) error
 	setAppearance func(firstrun.ColorScheme)
@@ -102,6 +104,7 @@ type firstRunDeps struct {
 
 	scheme        *firstrun.SchemeWriter
 	dial          firstrun.DialFunc
+	listApps      func(context.Context, bool) ([]flatpak.Application, error)
 	run           firstrun.Runner
 	launch        func(firstrun.SettingsPanel) error
 	setAppearance func(firstrun.ColorScheme)
@@ -150,6 +153,7 @@ func NewFirstRun(post func(func())) *FirstRun {
 
 		scheme:        firstrun.NewSchemeWriter(firstrun.ApplyColorScheme),
 		dial:          firstrun.DefaultDial,
+		listApps:      flatpak.ListApplicationsContext,
 		run:           firstrun.FlatpakRunner,
 		launch:        firstrun.LaunchSettings,
 		setAppearance: forceAppearance,
@@ -176,6 +180,7 @@ func newFirstRun(post func(func()), d firstRunDeps) *FirstRun {
 		settings:        d.settings,
 		logo:            ui.MustParseSVG(logoSVG),
 		dial:            d.dial,
+		listApps:        d.listApps,
 		run:             d.run,
 		launch:          d.launch,
 		setAppearance:   d.setAppearance,
@@ -250,8 +255,8 @@ func forceAppearance(scheme firstrun.ColorScheme) {
 	mygo.Theme.SetSource(source)
 }
 
-// startConnectivityCheck runs the TCP check on a worker goroutine. It is
-// status only: offline, the user can go on and the Apps step is skipped.
+// startConnectivityCheck checks connectivity and prepares the starter offer
+// on a worker. Offline, the user can go on and the Apps step is skipped.
 func (w *FirstRun) startConnectivityCheck() {
 	if w.checking {
 		return
@@ -259,11 +264,24 @@ func (w *FirstRun) startConnectivityCheck() {
 	w.checking = true
 	w.flow.SetConnectivity(firstrun.ConnChecking)
 	w.changed()
-	dial, post := w.dial, w.post
+	dial, list, apps, post := w.dial, w.listApps, w.apps, w.post
 	go func() {
 		status := firstrun.CheckConnectivity(context.Background(), dial)
+		filtered := apps
+		if status == firstrun.ConnOnline {
+			var err error
+			filtered, err = firstrun.FilterThunderbird(apps, list)
+			if err != nil {
+				log.Printf("first-run: Thunderbird offer hidden: %v", err)
+			}
+		}
 		post(func() {
 			w.checking = false
+			if filtered != apps {
+				w.apps = filtered
+				w.selection = firstrun.NewSelection(filtered)
+				w.flow.SetAppsAvailable(filtered != nil)
+			}
 			w.flow.SetConnectivity(status)
 		})
 	}()

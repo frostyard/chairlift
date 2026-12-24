@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "Flatpak default app offers",
+  "correction": "Exact ID equality cannot by itself decide whether the Thunderbird starter app is missing. Flathub retired org.mozilla.Thunderbird in favor of org.mozilla.thunderbird_esr, but an installed legacy ref still satisfies the starter offer. Snosi owns the shipped list; ChairLift reads it and decides what to offer.",
+  "evidence": "Snosi shared/snow/tree/usr/share/snow/first-run/apps.json; the Snow Flatpak install probe reported the replacement; TestFirstRunThunderbirdOffer and TestDefaultAppsThunderbirdOffer cover inventory under the legacy ID.",
+  "promoted_to": "docs/design/overview.md; internal/firstrun/thunderbird.go"
+}

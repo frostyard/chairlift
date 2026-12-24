@@ -410,18 +410,20 @@ func IsInstalledCached() bool {
 
 // ListUserApplications returns all user-installed Flatpak applications
 func ListUserApplications() ([]Application, error) {
-	return listApplications("--user")
+	return ListApplicationsContext(context.Background(), true)
 }
 
 // ListSystemApplications returns all system-installed Flatpak applications
 func ListSystemApplications() ([]Application, error) {
-	return listApplications("--system")
+	return ListApplicationsContext(context.Background(), false)
 }
 
-// listApplications lists installed applications for a given installation type
-func listApplications(installFlag string) ([]Application, error) {
+// ListApplicationsContext lists installed applications in the selected scope,
+// respecting the caller's deadline in addition to the default read timeout.
+func ListApplicationsContext(ctx context.Context, user bool) ([]Application, error) {
+	installFlag := installationFlag(user)
 	// Use columns format for structured output
-	output, err := runFlatpakCommand("list", installFlag, "--app", "--columns=name,application,version,branch,origin,ref")
+	output, err := runFlatpakCommandCtx(ctx, "list", installFlag, "--app", "--columns=name,application,version,branch,origin,ref")
 	if err != nil {
 		return nil, err
 	}
