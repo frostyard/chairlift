@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 
 	s "github.com/egoist/mygo/style"
@@ -32,9 +33,10 @@ type defaultApp struct {
 // defaultApps holds the catalogue and UI-only state of the Not installed tab.
 // Selection is opt-in and is never saved or read from the wizard's defaults.
 type defaultApps struct {
-	loadCore func() ([]firstrun.App, error)
-	online   func(context.Context) bool
-	run      firstrun.Runner
+	loadCore         func() ([]firstrun.App, error)
+	online           func(context.Context) bool
+	run              firstrun.Runner
+	canInstallSystem func() (bool, error)
 
 	catalogue []defaultApp
 	selected  map[string]bool
@@ -52,9 +54,10 @@ func newDefaultApps() defaultApps {
 		online: func(ctx context.Context) bool {
 			return firstrun.CheckConnectivity(ctx, firstrun.DefaultDial) == firstrun.ConnOnline
 		},
-		run:      firstrun.FlatpakRunner,
-		selected: map[string]bool{},
-		failed:   map[string]string{},
+		run:              firstrun.FlatpakRunner,
+		canInstallSystem: flatpak.SystemInstallAllowed,
+		selected:         map[string]bool{},
+		failed:           map[string]string{},
 	}
 }
 
@@ -100,7 +103,7 @@ func hasFlatpak(apps []flatpak.Application, id string) bool {
 // could not be read.
 func (f *Flatpak) defaultInstalled(a defaultApp) bool {
 	return (f.systemKnown && hasFlatpak(f.systemApps, a.ID)) ||
-		(!a.system && f.userKnown && hasFlatpak(f.userApps, a.ID))
+		(f.userKnown && hasFlatpak(f.userApps, a.ID))
 }
 
 // Don't reselect an app that a later inventory first finds installed and
@@ -115,13 +118,13 @@ func (f *Flatpak) forgetInstalledDefaults() {
 }
 
 // defaultMissing never treats a failed inventory as an empty installation.
-// Core means system-wide; for a starter app either scope satisfies the offer.
+// An install in either scope satisfies either kind of default app.
 func (f *Flatpak) defaultMissing() (apps []defaultApp, unknown bool) {
 	for _, a := range f.defaults.catalogue {
 		if f.defaultInstalled(a) {
 			continue
 		}
-		if !f.toolVerified() || !f.systemKnown || (!a.system && !f.userKnown) {
+		if !f.toolVerified() || !f.systemKnown || !f.userKnown {
 			unknown = true
 			continue
 		}
@@ -165,7 +168,7 @@ func (f *Flatpak) selectedDefaultActions() []firstrun.Action {
 
 // Give the user the names and scopes in the frozen offer, grouped to keep
 // the confirmation compact even for a full image catalogue.
-func defaultInstallDetails(actions []firstrun.Action) []frostui.KeyValue {
+func defaultInstallDetails(actions []firstrun.Action, userFallback bool) []frostui.KeyValue {
 	var core, starter []string
 	for _, a := range actions {
 		if a.Kind == firstrun.ActionInstall {
@@ -178,7 +181,11 @@ func defaultInstallDetails(actions []firstrun.Action) []frostui.KeyValue {
 	}
 	var details []frostui.KeyValue
 	if len(core) != 0 {
-		details = append(details, frostui.KeyValue{Key: i18n.T(i18n.MsgDefaultForEveryone), Value: strings.Join(core, ", ")})
+		label := i18n.MsgDefaultForEveryone
+		if userFallback {
+			label = i18n.MsgDefaultForEveryoneIfAllowed
+		}
+		details = append(details, frostui.KeyValue{Key: i18n.T(label), Value: strings.Join(core, ", ")})
 	}
 	if len(starter) != 0 {
 		details = append(details, frostui.KeyValue{Key: i18n.T(i18n.MsgDefaultForYou), Value: strings.Join(starter, ", ")})
@@ -200,17 +207,23 @@ func (f *Flatpak) askDefaultInstall() {
 		note = i18n.T(i18n.MsgDefaultDryRun)
 	}
 	body := i18n.T(i18n.MsgDefaultInstallScope)
-	if slices.ContainsFunc(confirmed, func(a firstrun.Action) bool { return a.Kind == firstrun.ActionInstall && a.System }) {
-		body += " " + i18n.T(i18n.MsgDefaultInstallAdmin)
+	core := slices.ContainsFunc(confirmed, func(a firstrun.Action) bool { return a.Kind == firstrun.ActionInstall && a.System })
+	userFallback := f.userOn()
+	if core {
+		if userFallback {
+			body += " " + i18n.T(i18n.MsgDefaultInstallFallback)
+		} else {
+			body += " " + i18n.T(i18n.MsgDefaultInstallAdmin)
+		}
 	}
-	if slices.ContainsFunc(confirmed, func(a firstrun.Action) bool { return a.Kind == firstrun.ActionAddFlathub }) {
+	if (core && userFallback) || slices.ContainsFunc(confirmed, func(a firstrun.Action) bool { return a.Kind == firstrun.ActionAddFlathub }) {
 		body += " " + i18n.T(i18n.MsgDefaultInstallUserRemote)
 	}
 	f.env.Dialogs.Ask(frostui.Confirm{
 		Title:   i18n.T(i18n.MsgConfirmDefaultInstall),
 		Body:    body,
 		Note:    note,
-		Details: defaultInstallDetails(confirmed),
+		Details: defaultInstallDetails(confirmed, userFallback),
 		Action:  i18n.T(i18n.MsgInstallDefaultSelection),
 		OnConfirm: func() {
 			f.defaults.asking = false
@@ -242,6 +255,8 @@ func (f *Flatpak) enqueueDefaultInstall(actions []firstrun.Action) {
 	f.defaults.actions = actions
 	f.defaults.states = make([]firstrun.ActionState, len(actions))
 	online, list, run, dryRun, post := f.defaults.online, f.listApps, f.defaults.run, f.dryRun(), f.env.Post
+	canInstallSystem := f.defaults.canInstallSystem
+	userFallback := f.userOn()
 	var report firstrun.Report // the queue publishes these to Done after Run
 	var installed []firstrun.App
 	f.env.Jobs.Enqueue(&frostui.Job{
@@ -251,8 +266,9 @@ func (f *Flatpak) enqueueDefaultInstall(actions []firstrun.Action) {
 			if !dryRun && !online(ctx) {
 				return errFlathubOffline
 			}
+			install := scopeDefaultInstall(run, canInstallSystem, userFallback, dryRun)
 			runner, err := recheckDefaultApps(actions, list, func(a firstrun.Action) error {
-				if err := run(a); err != nil {
+				if err := install(a); err != nil {
 					return err
 				}
 				if a.Kind == firstrun.ActionInstall && !dryRun {
@@ -283,25 +299,47 @@ func (f *Flatpak) enqueueDefaultInstall(actions []firstrun.Action) {
 	})
 }
 
-// Re-read all needed inventories before any mutation. If either required
-// recheck fails, the user must check again instead of installing a partial
-// selection on unverified inventory. Core-only batches don't read user apps.
+// Choose the core app's destination before running Flatpak. The same user
+// remote setup serves fallback and starter installs, once per batch.
+func scopeDefaultInstall(run firstrun.Runner, canInstallSystem func() (bool, error), userFallback, dryRun bool) firstrun.Runner {
+	check := sync.OnceValues(canInstallSystem)
+	addRemote := sync.OnceValue(func() error { return run(firstrun.Action{Kind: firstrun.ActionAddFlathub}) })
+	return func(a firstrun.Action) error {
+		if a.Kind == firstrun.ActionAddFlathub {
+			return addRemote()
+		}
+		if a.System && !dryRun {
+			allowed, err := check()
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				if !userFallback {
+					return flatpak.ErrAdministratorRequired
+				}
+				if err := addRemote(); err != nil {
+					return fmt.Errorf("%s: %w", i18n.T(i18n.MsgDefaultUserFlathubFailed), err)
+				}
+				a.System = false
+			}
+		}
+		return run(a)
+	}
+}
+
+// Re-read both inventories before any mutation. If either recheck fails,
+// the user must check again instead of installing on unverified inventory.
 func recheckDefaultApps(actions []firstrun.Action, list func(bool) ([]flatpak.Application, error), run firstrun.Runner) (firstrun.Runner, error) {
 	system, systemErr := list(false)
 	if systemErr != nil {
 		return nil, fmt.Errorf("%s: %w", i18n.T(i18n.MsgDefaultSystemCheckFailed), systemErr)
 	}
-	needsUser := slices.ContainsFunc(actions, func(a firstrun.Action) bool { return a.Kind == firstrun.ActionAddFlathub })
-	var user []flatpak.Application
-	if needsUser {
-		var userErr error
-		user, userErr = list(true)
-		if userErr != nil {
-			return nil, fmt.Errorf("%s: %w", i18n.T(i18n.MsgDefaultUserCheckFailed), userErr)
-		}
+	user, userErr := list(true)
+	if userErr != nil {
+		return nil, fmt.Errorf("%s: %w", i18n.T(i18n.MsgDefaultUserCheckFailed), userErr)
 	}
 	missing := func(a firstrun.Action) bool {
-		return !hasFlatpak(system, a.App.ID) && (a.System || !hasFlatpak(user, a.App.ID))
+		return !hasFlatpak(system, a.App.ID) && !hasFlatpak(user, a.App.ID)
 	}
 	var remoteErr error
 	return func(a firstrun.Action) error {

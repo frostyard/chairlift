@@ -63,6 +63,7 @@ func defaultAppsStart(t *testing.T, cfg *config.Config, core []firstrun.App, k *
 	k.wire(f, dry)
 	f.defaults.loadCore = func() ([]firstrun.App, error) { return core, nil }
 	f.defaults.online = func(context.Context) bool { t.Error("unexpected connectivity check"); return false }
+	f.defaults.canInstallSystem = func() (bool, error) { return true, nil }
 	f.defaults.run = func(a firstrun.Action) error { t.Errorf("unexpected Flatpak action %v", a); return nil }
 	f.Start()
 	loop.RunUntil(t, func() bool { return !f.appsLoading && (!f.systemOn() || f.defaults.catalogue != nil) })
@@ -152,7 +153,7 @@ func TestSnapshotDefaultApps(t *testing.T) {
 			k.system = append(k.system, fpApp("Calculator", "org.gnome.Calculator", "1", "flathub", false))
 			k.user = append(k.user,
 				fpApp("Already here", "org.example.Present", "1", "flathub", true),
-				fpApp("Calendar", "org.gnome.Calendar", "1", "flathub", true)) // core still needs the system scope
+				fpApp("Calendar", "org.gnome.Calendar", "1", "flathub", true)) // user scope also satisfies a core app
 			cfg := defaultAppsConfig(t, true, true, true)
 			cfg.ApplicationsPage["applications_installed_group"] = config.GroupConfig{Enabled: true}
 			x := defaultAppsStart(t, cfg, defaultCoreList, k, false)
@@ -197,12 +198,12 @@ func TestSnapshotDefaultApps(t *testing.T) {
 			if tt.HasText("Open Bazaar") {
 				t.Fatal("the absent center is still offered")
 			}
-			for _, name := range []string{"Bazaar", "Calendar", "Firefox", "Chromium"} {
+			for _, name := range []string{"Bazaar", "Firefox", "Chromium"} {
 				if !tt.HasText(name) {
 					t.Errorf("missing %q in %q", name, tt.Texts())
 				}
 			}
-			if tt.HasText("Calculator") || tt.HasText("Already here") || len(x.f.selectedDefaultActions()) != 0 || checks.Load() != 0 {
+			if tt.HasText("Calculator") || tt.HasText("Calendar") || tt.HasText("Already here") || len(x.f.selectedDefaultActions()) != 0 || checks.Load() != 0 {
 				t.Fatalf("installed app shown, selection set, or network used unprompted: %q", tt.Texts())
 			}
 			snapshot(t, tt, "default-apps-"+size.name+"-missing")
@@ -474,7 +475,7 @@ func TestDefaultAppsConfirmationFiltersRefreshedOffer(t *testing.T) {
 	}
 	tt := openDefaultSelection(t, x, "Bazaar", "Firefox")
 	texts := tt.Texts()
-	for label, name := range map[string]string{"For everyone": "Bazaar", "For you only": "Firefox"} {
+	for label, name := range map[string]string{"For everyone if allowed": "Bazaar", "For you only": "Firefox"} {
 		i := slices.Index(texts, label)
 		if i < 0 || i+1 >= len(texts) || texts[i+1] != name {
 			t.Errorf("confirmation missing %q: %q in %q", label, name, texts)
@@ -546,7 +547,7 @@ func TestDefaultAppsForgetInstalledSelectionAndFailure(t *testing.T) {
 	}
 }
 
-func TestDefaultAppsConfirmationWarnsOnlyForSystemInstall(t *testing.T) {
+func TestDefaultAppsConfirmationExplainsCoreFallback(t *testing.T) {
 	for _, tc := range []struct {
 		app  string
 		warn bool
@@ -554,8 +555,8 @@ func TestDefaultAppsConfirmationWarnsOnlyForSystemInstall(t *testing.T) {
 		t.Run(tc.app, func(t *testing.T) {
 			x := defaultAppsStart(t, defaultAppsConfig(t, true, true, true), defaultCoreList, &fpFake{present: true}, false)
 			tt := openDefaultSelection(t, x, tc.app)
-			if got := tt.HasText("administrator password"); got != tc.warn {
-				t.Errorf("administrator password warning = %t, want %t: %q", got, tc.warn, tt.Texts())
+			if got := tt.HasText("ChairLift installs them for your account only"); got != tc.warn {
+				t.Errorf("core fallback explanation = %t, want %t: %q", got, tc.warn, tt.Texts())
 			}
 		})
 	}
@@ -605,5 +606,46 @@ func TestDefaultInstallReason(t *testing.T) {
 				t.Errorf("reason = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestDefaultAppsCoreAlreadyInstalledForUser(t *testing.T) {
+	app := defaultCoreList[0]
+	k := &fpFake{present: true, user: []flatpak.Application{fpApp(app.Name, app.ID, "1", "flathub", true)}}
+	x := defaultAppsStart(t, defaultAppsConfig(t, true, true, false), []firstrun.App{app}, k, false)
+	if x.f.DefaultAppsAvailable() {
+		t.Fatal("the core app already installed for this account was offered again")
+	}
+}
+
+func TestDefaultAppsNoSystemPermissionInstallsOnceForUser(t *testing.T) {
+	app := defaultCoreList[0]
+	k := &fpFake{present: true}
+	cfg := defaultAppsConfig(t, true, true, false)
+	cfg.ApplicationsPage["applications_installed_group"] = config.GroupConfig{Enabled: true}
+	x := defaultAppsStart(t, cfg, []firstrun.App{app}, k, false)
+	x.f.defaults.online = func(context.Context) bool { return true }
+	var calls []string
+	x.f.defaults.canInstallSystem = func() (bool, error) {
+		calls = append(calls, "permission check")
+		return false, nil
+	}
+	x.f.defaults.run = func(a firstrun.Action) error {
+		if a.Kind == firstrun.ActionAddFlathub {
+			calls = append(calls, "user remote")
+		} else {
+			calls = append(calls, fpWhere(!a.System)+" "+a.App.ID)
+		}
+		return installedDefaultRunner(k, a)
+	}
+	tt := openDefaultSelection(t, x, app.Name)
+	defaultClick(t, tt, "Install selected apps")
+	x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() && !x.f.appsLoading })
+	tt.Frame()
+	if want := []string{"permission check", "user remote", "user " + app.ID}; !slices.Equal(calls, want) {
+		t.Errorf("calls = %v, want %v", calls, want)
+	}
+	if x.f.DefaultAppsAvailable() || !tt.HasText("Installed for you only") {
+		t.Errorf("scope not shown or offer not retired: %q", tt.Texts())
 	}
 }

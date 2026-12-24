@@ -96,6 +96,7 @@ remotes) printf 'flathub\nvendor\n' ;;
 info) printf 'name=Firefox\nversion=120.0\nbranch=stable\norigin=flathub\nruntime=org.freedesktop.Platform\n' ;;
 esac`
 	capture := installCapturingFlatpak(t, body)
+	fakePkcheck(t, "exit 0")
 
 	tests := []struct {
 		name string
@@ -193,6 +194,7 @@ func TestUninstallUnusedCoversEveryInstallation(t *testing.T) {
 	SetDryRun(false)
 	t.Cleanup(func() { SetDryRun(false) })
 	capture := installAppendingFlatpak(t, `echo cleaned`)
+	fakePkcheck(t, "exit 0")
 
 	output, err := UninstallUnused()
 	if err != nil {

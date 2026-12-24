@@ -642,9 +642,21 @@ iterates all four real state-changing command keys to prove dry-run returns
 before execution. This complements runner classification rather than chasing
 a percentage in isolation.
 
+### Non-interactive Flatpak permissions
+
+In Flatpak 1.16.6, `-y` disables interaction in the CLI transaction, so the
+system helper checks PolicyKit without allowing a password prompt. ChairLift
+keeps `-y`. It probes `org.freedesktop.Flatpak.app-install` before a core app
+install, `app-uninstall` before removing a system app, and `runtime-uninstall`
+before global cleanup, using `pkcheck` without `--allow-user-interaction`.
+These are read-only routing checks; Flatpak's helper still authorizes the
+actual system calls. A denied global cleanup runs no Flatpak command, so it
+cannot partially clean just the user's runtimes. User removal, Flatpak
+updates, and dry-run command previews do not need these probes.
+
 ### Unused-runtime cleanup covers every installation
 
-`UninstallUnused` runs `flatpak uninstall --unused -y` with no scope flag, on
+When authorized, `UninstallUnused` runs `flatpak uninstall --unused -y` with no scope flag, on
 purpose. flatpak parses `uninstall` with `FLATPAK_BUILTIN_FLAG_ALL_DIRS`
 (`app/flatpak-builtins-uninstall.c`): with no `--user`, `--system` or
 `--installation` flag, `flatpak-main.c` selects the user installation, the

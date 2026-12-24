@@ -233,7 +233,8 @@ func (f *Flatpak) loadApps() {
 			r.centerMissing = r.centerMissing && r.probeErr == nil
 			return r
 		}
-		if user {
+		// A user install satisfies a core app even if the user group is hidden.
+		if user || system {
 			if r.user, r.userErr = list(true); r.userErr != nil {
 				log.Printf("Error loading user flatpak applications: %v", r.userErr)
 			}
@@ -244,8 +245,8 @@ func (f *Flatpak) loadApps() {
 			}
 		}
 		id := strings.TrimSuffix(center, ".desktop")
-		r.centerMissing = r.centerMissing && r.userErr == nil && r.systemErr == nil &&
-			!hasFlatpak(r.user, id) && !hasFlatpak(r.system, id)
+		r.centerMissing = r.centerMissing && (!user || (r.userErr == nil && !hasFlatpak(r.user, id))) &&
+			r.systemErr == nil && !hasFlatpak(r.system, id)
 		return r
 	}, func(r fpAppsResult) { f.applyApps(generation, r) })
 }
@@ -403,7 +404,7 @@ func (f *Flatpak) confirmUninstall(e AppEntry) {
 		return
 	}
 	user := e.Kind == AppFlatpakUser
-	where, note := "the system installation, for everyone on this computer", "Removing an app for everyone may ask for administrator authentication."
+	where, note := "the system installation, for everyone on this computer", "An administrator has to remove system apps."
 	if user {
 		where, note = "your user installation", ""
 	}
@@ -459,7 +460,10 @@ func (f *Flatpak) finishUninstall(key, appID, name string, err error) {
 	dryRun := f.dryRun()
 	decision := actionstate.PackageUninstall(err == nil, dryRun)
 	if err != nil {
-		if !errors.Is(err, context.Canceled) {
+		switch {
+		case errors.Is(err, flatpak.ErrAdministratorRequired):
+			f.env.ToastError("An administrator has to remove system apps.")
+		case !errors.Is(err, context.Canceled):
 			f.env.ToastError(fmt.Sprintf("Uninstall failed: %v", err))
 		}
 		return

@@ -97,7 +97,9 @@ For general Flatpak discovery and installation, use the configured external
 manager. **Not installed** works independently of that manager: it offers
 missing image-published core apps when `flatpak_system_group` is enabled,
 and missing starter apps when both Flatpak groups and `first_run_apps_group`
-are enabled and the starter list loads. See the
+are enabled and the starter list loads. An app already installed in either
+scope is not offered. With `flatpak_user_group` enabled, a core app installs
+for this account only if system installation is not allowed. See the
 [default apps design](design/overview.md#default-apps-after-setup).
 
 `brew_bundles_group` supports:

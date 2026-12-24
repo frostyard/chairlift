@@ -486,6 +486,10 @@ func (m *Maintenance) toolDone(cl cleanup, tool string, dryRun bool, out string,
 	switch {
 	case errors.Is(err, context.Canceled):
 		m.setResult(cl.Key, cleanupCanceled, "")
+	case errors.Is(err, flatpak.ErrAdministratorRequired):
+		const message = "An administrator has to clean up unused system runtimes."
+		m.setResult(cl.Key, cleanupFailed, message)
+		m.env.ToastError(message)
 	case err != nil:
 		m.setResult(cl.Key, cleanupFailed, err.Error())
 		m.env.ToastError(fmt.Sprintf("%s cleanup failed: %v", tool, err))

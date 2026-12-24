@@ -394,7 +394,11 @@ func (p *appsPage) drawTable(rows []AppEntry) {
 					frostui.SquareAvatar(e.Name, 28)
 					ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
 						frostui.Body(e.Name).Style(s.FontWeight(600), s.TextColor(t.Text), s.SingleLine(true))
-						frostui.Caption(e.ID).Style(s.TextColor(t.TextMuted), s.SingleLine(true))
+						subtitle := e.ID
+						if e.Kind == AppFlatpakUser {
+							subtitle = i18n.T(i18n.MsgInstalledForYouOnly)
+						}
+						frostui.Caption(subtitle).Style(s.TextColor(t.TextMuted), s.SingleLine(true))
 					})
 				})
 			case 1:
