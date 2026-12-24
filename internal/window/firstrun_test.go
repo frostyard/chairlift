@@ -261,6 +261,43 @@ func setFirstRunDryRun(t *testing.T) {
 	t.Cleanup(func() { firstrun.SetDryRun(false) })
 }
 
+func TestFirstRunAnnouncesEachStep(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: true, apps: true, reporting: true})
+	wantAnnouncements(t, f.tt, "Welcome, Ada Lovelace\n"+i18n.T(i18n.MsgWelcomeDesc))
+	f.tt.UseScreenReader()
+	f.toConnectivity()
+	wantAnnouncements(t, f.tt,
+		i18n.T(i18n.MsgCheckingConnection)+"\n"+i18n.T(i18n.MsgCheckingDesc),
+		i18n.T(i18n.MsgConnectionAvailable)+"\n"+i18n.T(i18n.MsgConnectionDesc))
+	f.click(i18n.T(i18n.MsgNext))
+	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgColorScheme)+"\n"+i18n.T(i18n.MsgColorSchemeDesc))
+	f.click(i18n.T(i18n.MsgNext))
+	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgReportingTitle)+"\n"+i18n.T(i18n.MsgReportingDesc))
+	f.click(i18n.T(i18n.MsgBack))
+	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgColorScheme)+"\n"+i18n.T(i18n.MsgColorSchemeDesc))
+	f.fr.changed()
+	f.tt.Frame()
+	wantAnnouncements(t, f.tt)
+	f.click(i18n.T(i18n.MsgNext))
+	f.tt.Announcements()
+	f.click(i18n.T(i18n.MsgNext))
+	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgApplications)+"\n"+i18n.T(i18n.MsgApplicationsDesc)+"\n"+i18n.T(i18n.MsgSelectApps))
+	f.click(i18n.T(i18n.MsgNext))
+	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgProgress)+"\n"+i18n.T(i18n.MsgProgressDesc))
+	f.settle("the Done step", func() bool { return f.step() == firstrun.StepDone })
+	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgFinished)+"\n"+i18n.T(i18n.MsgFinishedDesc))
+}
+
+func TestFirstRunAnnouncesOfflineConnectivity(t *testing.T) {
+	f := newFRFixture(t, frOptions{apps: true})
+	// The result is ready before Start. Do not read an offscreen step.
+	f.tt.UseScreenReader()
+	f.settle("offline", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOffline })
+	wantAnnouncements(t, f.tt)
+	f.click(i18n.T(i18n.MsgStart))
+	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgNoInternet)+"\n"+i18n.T(i18n.MsgOfflineDesc))
+}
+
 func TestFirstRunWalksTheStepsForwardAndBack(t *testing.T) {
 	f := newFRFixture(t, frOptions{online: true, apps: true})
 	f.wantStep(firstrun.StepWelcome)

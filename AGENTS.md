@@ -417,6 +417,9 @@ An agent must not break these:
   dialog lists `navigation.Shortcuts` of the same visible inventory, and
   `TestEveryAdvertisedShortcutWorks` presses every one. Do not reintroduce a
   second page or shortcut inventory in `internal/window` or `internal/app`.
+  Announce page changes from the shell selection, not from individual navigation
+  triggers. The first-run wizard shares its visible step headings with its
+  spoken introductions; unrelated redraws must not repeat them.
 - **Homebrew update actions preserve known state.** Per-package upgrades and
   the top-level metadata update use `internal/views/actionstate` gates before
   spawning work. Failures and dry-run previews restore their controls without

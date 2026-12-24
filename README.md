@@ -63,6 +63,8 @@ ChairLift uses fixed helpers and PolicyKit policies for its own root actions. Sy
 
 ## Privacy
 
+Screen readers get the selected page title when navigating and the title and instructions of each first-run step.
+
 The Problems page reads problem records on this computer and sends nothing until you turn "Send problem reports" on. Then it asks before each report, or sends automatically within a daily limit: [docs/specs/problem-reporting.md](docs/specs/problem-reporting.md).
 
 ## Credits
