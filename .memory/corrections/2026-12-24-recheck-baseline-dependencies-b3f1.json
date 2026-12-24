@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "MyGo behavior baseline and shipped UI dependencies",
+  "correction": "Reframing a historical baseline as current documentation requires rechecking every current dependency claim. The operational notes were updated to GTK 4 but the Debian package paragraph still named GTK 3 and libepoxy. The GUI deb declares GTK 4 (4.14 or later), Pango with cairo and pkexec; the issue’s older image-library list is not a current requirement.",
+  "evidence": "Cross-review of b1cdd925; .goreleaser.yaml, frostyard-chairlift overrides.deb.dependencies.",
+  "promoted_to": "docs/documentation-consistency.md"
+}

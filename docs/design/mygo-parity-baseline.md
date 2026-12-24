@@ -158,14 +158,11 @@ cancel cannot stop: bootc/sysupdate staging, firmware, updex helper changes,
 Brewfile export, metadata update, and the Maintenance page's Homebrew and
 Flatpak cleanups). Only an unprivileged maintenance script stays stoppable.
 
-The Homebrew and Flatpak rows changed after this baseline was captured. At
-the base commit those jobs were stoppable in name only: their backends run
-the command from their own context, so Stop claimed to cancel a running
-brew or flatpak change it could not reach, and the window could close over
-it. They are now `Unstoppable`, so the window stays open and Stop drops only
-the jobs queued after them; their running result still applies
-(`internal/views/unstoppable_jobs_test.go`). Unlike the pkexec and firmware
-jobs, they keep the backends' 30-minute mutation timeout.
+The Homebrew and Flatpak backends run from their own context, so Stop cannot
+cancel a running change. Their jobs are `Unstoppable`: the window stays open,
+Stop drops only the jobs queued after them, and their running result still
+applies (`internal/views/unstoppable_jobs_test.go`). Unlike the pkexec and
+firmware jobs, they keep the backends' 30-minute mutation timeout.
 
 First-run wizard (`internal/firstrun/flow.go` `Flow.CanClose`, wired in
 `internal/app/app.go` `openFirstRun`):
@@ -194,9 +191,9 @@ Two mutually exclusive nFPM shapes come from one GoReleaser run
 
 Both ship `deb`, `rpm` and `apk`, and both depend on the system's pkexec
 provider (`pkexec` for deb, `/usr/bin/pkexec` for rpm, `polkit` for apk). Only
-the deb declares the UI libraries (`libgtk-3-0t64 | libgtk-3-0`,
-`libpangocairo-1.0-0`, `libepoxy0`); a cask, rpm or apk user installs them on
-the host.
+the `frostyard-chairlift` deb declares the UI libraries: `libgtk-4-1 (>= 4.14)`
+and `libpangocairo-1.0-0`. Users of the GUI through a cask, rpm or apk need
+GTK 4 (4.14 or later) and Pango with cairo on the host.
 
 Fixed installed paths (`Makefile` `install`, `.goreleaser.yaml` contents):
 
@@ -271,12 +268,11 @@ v0.8.1):
 
 Outstanding on #289 and still open:
 
-- The Orca pass over Overview, Updates and a confirmation dialog (MyGo bridges
-  its own widgets to ATK; libadwaita was native before).
+- The Orca pass over Overview, Updates and a confirmation dialog.
 - A KDE Plasma (Sundog) start.
-- The snosi-images runtime dependency check for the shipped images (GTK 3,
-  Pango with cairo, libepoxy, EGL/Mesa, ATK/AT-SPI), which the issue's
-  cross-owner note raises.
+- The runtime dependency check for the shipped images raised in the issue's
+  cross-owner note. For current builds, verify GTK 4 (4.14 or later) and
+  Pango with cairo rather than using the issue's older library list.
 - The Homebrew-cask, rpm and apk host-library note (M9) and the release-note
   edits for `v0.16.0` or the next release. The issue still tracks both: as its
   2026-11-17 report says, the drafts exist and no checklist box was ticked at

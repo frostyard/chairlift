@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/frostyard/chairlift/internal/bootc"
@@ -18,6 +20,22 @@ const (
 	execPathAnnotation  = "org.freedesktop.policykit.exec.path"
 	execArgv1Annotation = "org.freedesktop.policykit.exec.argv1"
 )
+
+// The privileged helper is headless, including when shipped without the GUI.
+func TestUpdexHelperImportsNoMyGo(t *testing.T) {
+	t.Setenv("GOOS", "linux")
+	t.Setenv("GOARCH", "amd64")
+	deps := goListDeps(t, "go", "./cmd/chairlift-updex-helper")
+	if !slices.Contains(deps, "github.com/frostyard/chairlift/cmd/chairlift-updex-helper") {
+		t.Fatal("go list -deps omitted chairlift-updex-helper")
+	}
+	const myGo = "github.com/egoist/mygo"
+	for _, dep := range deps {
+		if dep == myGo || strings.HasPrefix(dep, myGo+"/") {
+			t.Errorf("chairlift-updex-helper depends on %s", dep)
+		}
+	}
+}
 
 type policyDocument struct {
 	XMLName xml.Name       `xml:"policyconfig"`
