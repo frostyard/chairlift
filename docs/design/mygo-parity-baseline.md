@@ -34,13 +34,14 @@ cmd/chairlift-updex-helper ─────► privileged updex writes under Poli
 | Command center | `chairlift`, or `chairlift-wrapper` from the desktop entry | `org.frostyard.ChairLift` | 1360×880, minimum 1040×640 |
 | First-run wizard | `chairlift --first-run`, started by the gate | `org.frostyard.ChairLift.FirstRun` | 760×680, minimum 640×560 |
 
-Both IDs come from `internal/app/app.go` (`AppID`, `FirstRunAppID`, `Options.ID`).
-`cmd/chairlift/main.go` passes `os.Args[1:]` to `app.ParseArgs`, which records
-`--first-run`; `Options.ID()` then returns that mode's constant, and `App.Run`
-calls `frostui.SetAppID(o.ID(), "ChairLift")` and `mygo.App.SetName(o.ID())`
-before the single-instance lock and any window exists. `frostui.SetAppID` sets
-the Wayland app ID and the GLib program name together, and GDK derives the X11
-`WM_CLASS` from the program name — why the E2E test reads `WM_CLASS`.
+`internal/launchmode/options.go` defines both IDs and selects one in
+`Options.ID()` based on `--first-run`. `cmd/chairlift/main.go` passes
+`os.Args[1:]` to `app.ParseArgs`, which delegates to `launchmode.ParseArgs`.
+`app.Run` calls `frostui.SetAppID(o.ID(), "ChairLift")` and
+`mygo.App.SetName(o.ID())` before requesting the single-instance lock or
+opening a window. On Linux, `frostui.SetAppID` sets GLib's program name;
+GTK derives the Wayland app ID and X11 `WM_CLASS` from that name. The E2E
+test checks the `WM_CLASS` instance.
 
 ### The six pages and their visibility
 
@@ -221,8 +222,9 @@ trigger: snosi ships
 `Exec=/usr/bin/chairlift-first-run` (ADR-0014 decision 6), so nothing starts on
 its own on another distribution.
 
-PolicyKit boundaries. Every root mutation goes through pkexec at a fixed path
-(ADR-0001), and the helper re-validates its full argv:
+PolicyKit boundaries. ChairLift's own staging and updex root actions run
+through `pkexec` at the fixed paths below (ADR-0001). The updex helper
+re-validates its full argv:
 
 | Action | `exec.path` | `exec.argv1` | Who runs it |
 | --- | --- | --- | --- |
@@ -232,14 +234,17 @@ PolicyKit boundaries. Every root mutation goes through pkexec at a fixed path
 | `org.frostyard.ChairLift.bootc.stage` | `/usr/libexec/bootc-update-stage` | — | image script, not shipped here |
 | `org.frostyard.ChairLift.sysupdate.stage` | `/usr/libexec/snosi-sysupdate-stage` | — | image script, not shipped here |
 
-Firmware installs ship no policy and no helper: they run the unprivileged
-`fwupdmgr update --no-reboot-check` and fwupd's own PolicyKit actions authorize
-the daemon (ADR-0012). The first run is user-level only: no pkexec, no sudo, no
-PolicyKit change. Of the two windows, only the command center has actions that
-go through PolicyKit — bootc and sysupdate staging (`pkexec` on the image
-scripts), the updex helper, and `sudo: true` maintenance scripts — plus fwupd's
-own authorization for firmware, so only those need a running authentication
-agent in the desktop session.
+The command center can also run a configured `sudo: true` maintenance
+script through `pkexec` under its default policy, not one of ChairLift's
+fixed-path policies.
+
+Firmware installs and system Flatpak changes do not go through `pkexec`.
+The unprivileged `fwupdmgr update --no-reboot-check` uses fwupd's own
+PolicyKit actions (ADR-0012). System Flatpak installs, updates and uninstalls
+use Flatpak's own PolicyKit authorization, including core app installs in the
+Apps page and any system removals during unused-runtime cleanup. A desktop
+session needs a running PolicyKit authentication agent for prompts. The
+first-run wizard uses no `pkexec` or `sudo`; its Flatpak actions are per-user.
 
 ### What #289 covers and what stays open
 
