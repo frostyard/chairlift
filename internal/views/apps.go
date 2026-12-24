@@ -365,10 +365,11 @@ func (p *appsPage) loadState(entries []AppEntry, fp, br AppsStatus) {
 // to its rows: the page scrolls, so the table is only as tall as needed,
 // up to the room the window leaves it.
 const (
-	appsRowHeight      = 46
-	appsHeaderHeight   = 38
-	appsChromeHeight   = 270
-	appsMinTableHeight = 280
+	appsRowHeight       = 46
+	appsScopedRowHeight = 68 // room for a separate, wrapping scope caption
+	appsHeaderHeight    = 38
+	appsChromeHeight    = 270
+	appsMinTableHeight  = 280
 )
 
 // drawTable draws the rows (already filtered) in the sortable table; it
@@ -378,9 +379,13 @@ func (p *appsPage) drawTable(rows []AppEntry) {
 	t := c.Theme()
 	size := c.Size()
 	n := len(rows)
+	rowHeight := float32(appsRowHeight)
+	if slices.ContainsFunc(rows, func(e AppEntry) bool { return e.Kind == AppFlatpakUser }) {
+		rowHeight = appsScopedRowHeight
+	}
 	height := func() float32 {
 		room := max(size.Get().Height-appsChromeHeight, appsMinTableHeight)
-		return min(float32(appsHeaderHeight+appsRowHeight*n), room)
+		return min(appsHeaderHeight+rowHeight*float32(n), room)
 	}
 	sorted := func() []AppEntry { return appsSort(rows, p.sort.Get()) }
 	// The table chooses rows in the accent; under this theme the chosen
@@ -394,11 +399,10 @@ func (p *appsPage) drawTable(rows []AppEntry) {
 					frostui.SquareAvatar(e.Name, 28)
 					ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
 						frostui.Body(e.Name).Style(s.FontWeight(600), s.TextColor(t.Text), s.SingleLine(true))
-						subtitle := e.ID
+						frostui.Caption(e.ID).Style(s.TextColor(t.TextMuted), s.SingleLine(true))
 						if e.Kind == AppFlatpakUser {
-							subtitle += " · " + i18n.T(i18n.MsgInstalledForYouOnly)
+							frostui.Caption(i18n.T(i18n.MsgInstalledForYouOnly)).Style(s.TextColor(t.TextMuted), s.Wrap(true))
 						}
-						frostui.Caption(subtitle).Style(s.TextColor(t.TextMuted), s.SingleLine(true))
 					})
 				})
 			case 1:
@@ -412,7 +416,7 @@ func (p *appsPage) drawTable(rows []AppEntry) {
 			case 3:
 				ui.Row().Children(func() { appsStatusPill(t, e) })
 			}
-		}).RowHeight(appsRowHeight).Sort(p.sort).Select(p.chosen).Label("Installed apps")
+		}).RowHeight(rowHeight).Sort(p.sort).Select(p.chosen).Label("Installed apps")
 		table.Style(s.Grow(1))
 		table.Rows.KeepAccent()
 		table.Rows.TrackScroll(p.scroll)

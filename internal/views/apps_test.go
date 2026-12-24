@@ -619,7 +619,7 @@ func TestAppsTableKeepsItsScrollAcrossARefresh(t *testing.T) {
 	if !ok {
 		t.Fatalf("no mock-app-01 in %q", tt.Texts())
 	}
-	tt.Scroll(ui.Point{X: first.X + 20, Y: first.Y}, 0, 12*appsRowHeight)
+	tt.Scroll(ui.Point{X: first.X + 20, Y: first.Y}, 0, 12*appsScopedRowHeight)
 	tt.Frame()
 	if _, ok := tt.Find("mock-app-01"); ok {
 		t.Fatal("the table did not scroll")
@@ -640,5 +640,19 @@ func TestAppsTableKeepsItsScrollAcrossARefresh(t *testing.T) {
 	}
 	if _, ok := tt.Find("mock-app-01"); ok {
 		t.Error("the refresh put the table back at its top")
+	}
+}
+
+func TestAppsUserScopeHasOwnVisibleLineInNarrowTable(t *testing.T) {
+	const id = "org.example.ACalculatorWithAnUnusuallyLongID"
+	for _, width := range []float32{552, 690} { // the table, before the rest of the window chrome
+		p := newAppsPage(nil)
+		rows := []AppEntry{{Key: id, ID: id, Name: "Calculator", Kind: AppFlatpakUser}}
+		tt := ui.NewTester(func() { p.drawTable(rows) }, width, 240)
+		idBox, hasID := tt.Find(id)
+		scopeBox, hasScope := tt.Find("Installed for you only")
+		if !appsShows(tt, id) || !appsShows(tt, "Installed for you only") || !hasID || !hasScope || scopeBox.Y < idBox.Y+idBox.H || scopeBox.W < 100 || scopeBox.H < 11 {
+			t.Errorf("table width %v: app ID and scope must have separate visible lines: ID=%+v; scope=%+v; %q", width, idBox, scopeBox, tt.Texts())
+		}
 	}
 }

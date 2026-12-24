@@ -646,7 +646,7 @@ func TestDefaultAppsNoSystemPermissionInstallsOnceForUser(t *testing.T) {
 	if want := []string{"permission check", "user remote", "user " + app.ID}; !slices.Equal(calls, want) {
 		t.Errorf("calls = %v, want %v", calls, want)
 	}
-	if x.f.DefaultAppsAvailable() || !tt.HasText(app.ID+" · Installed for you only") {
+	if x.f.DefaultAppsAvailable() || !appsShows(tt, app.ID) || !appsShows(tt, "Installed for you only") {
 		t.Errorf("scope not shown or offer not retired: %q", tt.Texts())
 	}
 }
