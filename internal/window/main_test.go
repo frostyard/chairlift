@@ -153,6 +153,16 @@ func TestMainAnnouncesEveryPageOnceOnSelection(t *testing.T) {
 	}
 }
 
+func TestMainStartsWithFocusInOverview(t *testing.T) {
+	m, tt := newTestMain(t)
+	wantFocused(t, tt, ui.RoleGroup, "Overview content")
+	m.Env.Changed()
+	tt.Frame()
+	wantFocused(t, tt, ui.RoleGroup, "Overview content")
+	tt.Key(0, ui.KeyTab)
+	wantFocused(t, tt, ui.RoleButton, "Check now")
+}
+
 func TestMainMovesFocusIntoEveryPageOnShortcut(t *testing.T) {
 	m, tt := newTestMain(t)
 	m.Navigate(navigation.Problems)

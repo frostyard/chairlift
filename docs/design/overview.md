@@ -155,7 +155,8 @@ after the command runs. The cost: a remade page can lose an inner scroll
 offset or a hover (MyGo keeps the focus by position), and an update run
 remakes the Updates page about once a second. When the selected page changes,
 `Main.View` focuses the first control that the page offers, or its named
-content region if no entry control is available. Same-page revisions do not
+content region if no entry control is available. On startup it focuses the
+named Overview region so Enter cannot trigger an action by default. Same-page revisions do not
 reapply entry focus. Update check buttons, Features' Try again, the installed-app
 refresh and Reload problems stay focusable and expose busy state while rejecting
 repeat activation. A successful feature-list retry moves focus to the header

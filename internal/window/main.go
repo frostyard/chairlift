@@ -125,9 +125,9 @@ func (m *Main) View() {
 		}
 		return diskStatus{text: sysinfo.FormatBytes(d.Free) + " free", path: d.Path}
 	})
-	// Startup leaves the usual tab order alone; each later selection
-	// gets one focus transfer, not one for every page redraw.
-	shown := ui.Untrack(m.Shell.Selected)
+	// Startup focuses the region without putting an action under Enter.
+	// Each later selection gets one focus transfer, not one per redraw.
+	var shown string
 	m.Shell.View(frostui.Frame{
 		Nav:     m.nav,
 		Actions: m.actions,
@@ -141,7 +141,8 @@ func (m *Main) View() {
 		},
 		Content: func() {
 			ui.DynamicOn(m.Shell.Selected, func(id string) {
-				pending := id != shown
+				initial := shown == ""
+				pending := !initial && id != shown
 				shown = id
 				item, ok := navigation.Resolve(id, m.Items)
 				page := m.Store.Page(id)
@@ -150,6 +151,9 @@ func (m *Main) View() {
 				}
 				region := ui.Column().Style(s.Gap(18), s.Align(s.Stretch)).
 					Role(ui.RoleGroup).Label(item.Title + " content").TabStop(false)
+				if initial {
+					region.AutoFocus()
+				}
 				region.Children(func() {
 					ui.Dynamic(func() {
 						m.Env.Version()
