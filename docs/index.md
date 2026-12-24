@@ -79,7 +79,7 @@ configuration enables, not on runtime tool availability.
 | Tool | Used For |
 |------|----------|
 | Homebrew | Package management (formulae, casks, bundles) |
-| Flatpak | Installed-application listing, updates and uninstall; new installs are delegated to the configured software center |
+| Flatpak | List, update and uninstall installed apps. Install missing core and starter apps in **Apps → Not installed**; use the configured software center for other Flatpak apps. |
 | fwupd (`fwupdmgr`) | Firmware updates |
 | bootc + `/usr/libexec/bootc-update-stage` | Staged bootc system updates |
 | `/usr/lib/snosi/native-ab` marker + `/usr/libexec/snosi-sysupdate-stage` | Staged native A/B (systemd-sysupdate) system updates |

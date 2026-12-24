@@ -98,6 +98,7 @@ const (
 	MsgInstallDefaultSelection     = "Install selected apps"
 	MsgConfirmDefaultInstall       = "Install the selected apps?"
 	MsgDefaultInstallScope         = "ChairLift installs these apps from Flathub."
+	MsgDefaultInstallAdmin         = "You may need an administrator password to install apps for everyone."
 	MsgDefaultInstallUserRemote    = "ChairLift adds Flathub for your account if needed."
 	MsgDefaultDryRun               = "[DRY-RUN] Preview: no apps were installed"
 	MsgInstallingDefaultApps       = "Installing selected apps"
@@ -150,6 +151,7 @@ var Messages = []string{
 	MsgInstallDefaultSelection,
 	MsgConfirmDefaultInstall,
 	MsgDefaultInstallScope,
+	MsgDefaultInstallAdmin,
 	MsgDefaultInstallUserRemote,
 	MsgDefaultDryRun,
 	MsgInstallingDefaultApps,

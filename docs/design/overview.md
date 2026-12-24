@@ -44,6 +44,7 @@ internal/views/                 The six pages and the state they share, drawn th
         ├── internal/config/    YAML config loading, feature group enablement
         ├── internal/homebrew/  Homebrew CLI wrapper (JSON output parsing)
         ├── internal/flatpak/   Flatpak CLI wrapper (tabular output parsing)
+        ├── internal/desktopentry/ Desktop ID lookup through GIO, including entries hidden from menus
         ├── internal/fwupd/     fwupd CLI wrapper (JSON update list, unprivileged install)
         ├── internal/bootc/     bootc wrapper (status reads, fixed stage adapter)
         ├── internal/sysupdate/ native A/B detection, status, rollback, fixed stage adapter
@@ -60,7 +61,7 @@ internal/views/                 The six pages and the state they share, drawn th
 
 ### Dependency flow
 
-`cmd/chairlift → app → window → views → {config, homebrew, flatpak, fwupd, bootc, sysupdate, updex, problems, reporting, sysinfo, activity, cmdlog}`.
+`cmd/chairlift → app → window → views → {config, homebrew, flatpak, desktopentry, fwupd, bootc, sysupdate, updex, problems, reporting, sysinfo, activity, cmdlog}`.
 `app` also sets every backend's dry-run flag, opens `activity`, and installs the `cmdlog` sink that feeds the console.
 `window` and `views` draw through `github.com/frostyard/frostui` (frostyard's UI kit on MyGo: shell, palette, console, job queue, dialogs, cards), a module of its own that imports only MyGo, purego and the standard library,
 and both read the pure `navigation` package.
@@ -2332,15 +2333,18 @@ library or launch. The lookup works with both scope groups disabled.
   the tabs sit below the header so they fit at minimum width and larger text.
 - **Consent and execution:** **Install selected apps** asks through
   `Env.Dialogs`, listing the selected app names and who each group installs
-  for, and queues one `Unstoppable` Flatpak job after confirmation. Confirming
-  during a refresh queues nothing and tells the user to confirm again. A
-  completed refresh can only remove apps from the frozen confirmation.
+  for. If any app installs for everyone, the dialog warns that an
+  administrator password may be needed. Confirmation queues one
+  `Unstoppable` Flatpak job. Confirming during a refresh queues nothing and
+  tells the user to confirm again. A completed refresh can only remove apps
+  from the frozen confirmation.
   It checks Flathub reachability with the wizard's bounded TCP probe and
   rechecks all required inventories before any mutation; failure of either
   required read blocks the entire batch. Offline starts no install
-  and preserves the selection for an explicit **Try again**. Core actions
-  use `flatpak install -y --system --app flathub <id>`. Starter actions use
-  the wizard's `PlanActions` (user `remote-add --if-not-exists`, then each
+  and preserves the selection for an explicit **Try again**. A successful
+  installed-apps refresh clears the offline message and restores the regular
+  install button. Core actions use `flatpak install -y --system --app flathub <id>`.
+  Starter actions use the wizard's `PlanActions` (user `remote-add --if-not-exists`, then each
   app using `--user`), the same `FlatpakRunner` and `firstrun.Execute`.
   The queue and `Env.Post` deliver progress to the shared MyGo display
   (`internal/views/install_progress.go`). An app failure does not stop
@@ -2580,7 +2584,7 @@ the configuration page, not always the page of the window that shows it (see
 - `bootc` + `/usr/libexec/bootc-update-stage` (both optional; the image source and the hero's deployments are gated on `bootc.IsBootcBootedCached()`, i.e. `bootc status` reporting a non-null `booted` deployment — not on any sentinel file)
 - `/usr/lib/snosi/native-ab` marker + `/usr/libexec/snosi-sysupdate-stage` (both optional, shipped by native A/B OS images; gated on `sysupdate.IsNativeABCached()` and `sysupdate.StageScriptAvailable()`)
 - Updex features configured on the system (optional; read via Go library, writes via `chairlift-updex-helper`)
-- GIO (`libgio-2.0.so.0`, part of GLib, which GTK 4 itself requires) for the system monitor, the software center and a Flatpak app's Open: `frostui.LaunchDesktopApp` loads it with purego and launches the desktop entry in process, so no launcher program is needed
+- GIO (`libgio-2.0.so.0`, part of GLib, which GTK 4 itself requires) for the system monitor, the software center and a Flatpak app's Open: `frostui.LaunchDesktopApp` loads it with purego and launches the desktop entry in process, so no launcher program is needed. `internal/desktopentry.Lookup` also loads GIO on the Apps inventory worker to resolve the software center ID without launching it or filtering out `NoDisplay` entries.
 - Problems page: `/var/lib/snosi-health/problems.json` and `details.json` (optional, written by snosi-health), `coredumpctl` (optional), and `journalctl` (the user journal)
 - First run only: `gsettings` (the Style step), `flatpak` (the Apps step), and `gnome-control-center` (optional; the settings buttons show only when it is on `PATH`)
 
@@ -2590,7 +2594,7 @@ the configuration page, not always the page of the window that shows it (see
 | -------------------------------- | ------------------------------------------------------------------------------------------- |
 | `github.com/egoist/mygo`         | The window: MyGo 1.0's native UI (`mygo/ui`) on GTK 4, the headless `ui.Tester`; kept behind frostui and the views ([ADR-0017](../adr/0017-mygo-command-center-window.md)) |
 | `github.com/frostyard/frostui`   | The UI kit on MyGo: shell, palette, console, job queue, dialogs, cards, and the Frostyard themes the window draws in; `frostuitest` for the tests' UI thread ([frostui.md](./frostui.md)) |
-| `github.com/ebitengine/purego`   | Calling C without CGO: MyGo's library loading, `frostui.SetAppID`'s `g_set_prgname`, and `frostui.LaunchDesktopApp`'s GIO launch |
+| `github.com/ebitengine/purego`   | Calling C without CGO: MyGo's library loading, `frostui.SetAppID`'s `g_set_prgname`, `frostui.LaunchDesktopApp`'s GIO launch, and ChairLift's direct GIO binding in `internal/desktopentry` for desktop ID lookup |
 | `github.com/frostyard/updex/v2`  | Updex Go library for feature reads and helper binary (currently pinned to v2.4.2 in go.mod) |
 | `gopkg.in/yaml.v3`               | YAML config parsing                                                                         |
 | `golang.org/x/text`              | Title-casing OS release info keys                                                           |

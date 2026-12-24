@@ -468,14 +468,15 @@ func TestAppsPageBusyRowDisablesChanges(t *testing.T) {
 
 func TestAppsSoftwareCenterUsesKnownInventory(t *testing.T) {
 	tests := []struct {
-		name, id, label, desktopID                     string
-		desktopErr, flatpakErr, flatpakInstalled, want bool
+		name, id, label, desktopID                               string
+		desktopErr, probeErr, flatpakErr, flatpakInstalled, want bool
 	}{
 		{name: "missing Bazaar", label: "Open Bazaar"},
 		{name: "missing configured manager", id: "org.kde.discover.desktop", label: "Open Discover"},
 		{name: "native Discover", id: "org.kde.discover.desktop", label: "Open Discover", desktopID: "org.kde.discover.desktop", want: true},
 		{name: "installed Bazaar without visible entry", label: "Open Bazaar", flatpakInstalled: true, want: true},
 		{name: "unknown desktop inventory", label: "Open Bazaar", desktopErr: true, want: true},
+		{name: "failed Flatpak check", label: "Open Bazaar", probeErr: true, want: true},
 		{name: "unknown Flatpak inventory", label: "Open Bazaar", flatpakErr: true, want: true},
 	}
 	for _, tc := range tests {
@@ -501,6 +502,9 @@ func TestAppsSoftwareCenterUsesKnownInventory(t *testing.T) {
 			fx.fake.set(func(k *fpFake) {
 				k.system = slices.DeleteFunc(k.system, func(a flatpak.Application) bool { return a.ApplicationID == appsDefaultCenter })
 				k.user = slices.DeleteFunc(k.user, func(a flatpak.Application) bool { return a.ApplicationID == appsDefaultCenter })
+				if tc.probeErr {
+					k.probeErr = errors.New("cannot check whether Flatpak is present")
+				}
 				if tc.flatpakErr {
 					k.systemErr = errors.New("cannot read Flatpak inventory")
 				}

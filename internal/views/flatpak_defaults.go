@@ -200,6 +200,9 @@ func (f *Flatpak) askDefaultInstall() {
 		note = i18n.T(i18n.MsgDefaultDryRun)
 	}
 	body := i18n.T(i18n.MsgDefaultInstallScope)
+	if slices.ContainsFunc(confirmed, func(a firstrun.Action) bool { return a.Kind == firstrun.ActionInstall && a.System }) {
+		body += " " + i18n.T(i18n.MsgDefaultInstallAdmin)
+	}
 	if slices.ContainsFunc(confirmed, func(a firstrun.Action) bool { return a.Kind == firstrun.ActionAddFlathub }) {
 		body += " " + i18n.T(i18n.MsgDefaultInstallUserRemote)
 	}

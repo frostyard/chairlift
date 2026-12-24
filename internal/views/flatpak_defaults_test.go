@@ -545,3 +545,60 @@ func TestDefaultAppsForgetInstalledSelectionAndFailure(t *testing.T) {
 		t.Errorf("a deliberately removed app should have a fresh offer: %q", tt.Texts())
 	}
 }
+
+func TestDefaultAppsConfirmationWarnsOnlyForSystemInstall(t *testing.T) {
+	for _, tc := range []struct {
+		app  string
+		warn bool
+	}{{"Bazaar", true}, {"Firefox", false}} {
+		t.Run(tc.app, func(t *testing.T) {
+			x := defaultAppsStart(t, defaultAppsConfig(t, true, true, true), defaultCoreList, &fpFake{present: true}, false)
+			tt := openDefaultSelection(t, x, tc.app)
+			if got := tt.HasText("administrator password"); got != tc.warn {
+				t.Errorf("administrator password warning = %t, want %t: %q", got, tc.warn, tt.Texts())
+			}
+		})
+	}
+}
+
+func TestDefaultAppsSuccessfulRefreshClearsOffline(t *testing.T) {
+	k := &fpFake{present: true}
+	x := defaultAppsStart(t, defaultAppsConfig(t, true, true, true), defaultCoreList, k, false)
+	x.f.defaults.online = func(context.Context) bool { return false }
+	tt := openDefaultSelection(t, x, "Bazaar")
+	defaultClick(t, tt, "Install selected apps")
+	x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() })
+	tt.Frame()
+	if !tt.HasText("Could not reach Flathub") || !tt.HasText("Try again") {
+		t.Fatalf("no offline message or retry button: %q", tt.Texts())
+	}
+	k.set(func(k *fpFake) { k.systemErr = errors.New("cannot list apps") })
+	x.page.refresh()
+	x.loop.RunUntil(t, func() bool { return !x.f.appsLoading })
+	tt.Frame()
+	if !tt.HasText("Could not reach Flathub") {
+		t.Fatalf("failed refresh cleared the offline message: %q", tt.Texts())
+	}
+	k.set(func(k *fpFake) { k.systemErr = nil })
+	defaultClick(t, tt, "Check installed apps again")
+	x.loop.RunUntil(t, func() bool { return !x.f.appsLoading })
+	tt.Frame()
+	if tt.HasText("Could not reach Flathub") || tt.HasText("Try again") ||
+		!tt.HasText("Install selected apps") || len(x.f.selectedDefaultActions()) != 1 {
+		t.Errorf("successful refresh did not clear offline state while keeping selection: %q", tt.Texts())
+	}
+}
+
+func TestDefaultInstallReason(t *testing.T) {
+	long := strings.Repeat("é", 161)
+	for _, tc := range []struct{ name, input, want string }{
+		{"error line", "Flatpak command failed: Warning: example\nerror: Permission denied\nMore details", "Permission denied"},
+		{"length limit", long, strings.Repeat("é", 159) + "…"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := defaultInstallReason(errors.New(tc.input)); got != tc.want {
+				t.Errorf("reason = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
