@@ -55,9 +55,9 @@ func (p *updatesPage) View(entry EntryFocus) {
 		})
 		return
 	}
-	if p.env.Jobs.Busy() || updatesAnyItems(srcs) {
-		p.runCard(srcs)
-	}
+	// Keep the slot even when the run card is hidden: MyGo restores focus
+	// by position, and starting a stage must not shift the source cards.
+	ui.Show(p.env.Jobs.Busy() || updatesAnyItems(srcs), func() { p.runCard(srcs) })
 	for _, src := range srcs {
 		p.sourceCard(src)
 	}
