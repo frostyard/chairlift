@@ -12,32 +12,6 @@ scales the scroll deltas and adds coasting after the fingers lift
 The kit's parts, rules, tests and API changes are documented in the module:
 [its design document](https://github.com/frostyard/frostui/blob/main/docs/design/frostui.md).
 
-## Private Wails candidate
-
-`make build-wails-candidate` builds `cmd/chairlift-wails` with cgo,
-GTK 4 and WebKitGTK 6. The candidate links FrostUI suite v0.12.0 and
-Wails v3.1.0. Vite bundles the web package from the same FrostUI tag
-and the Go binary embeds that bundle. It reads the Go module version
-from build information and checks it against the bundled web version
-before starting the desktop host. The normal Go tests compare the Go pin with
-the web manifest and its resolved lockfile version. The Go/web pin test in
-`Tests` guards the pair, since the Dependabot `ignore` rule for the suite
-web package likely has no effect on this Git ref pin based on
-[Dependabot Core's version parsing](https://github.com/dependabot/dependabot-core/blob/main/common/lib/dependabot/config/ignore_condition.rb) [read].
-`make clean` removes the embedded web build output (`_web/dist`) and keeps the
-installed web dependencies.
-
-Run `make verify-candidate` to check the web and Go builds together on Linux
-amd64. GitHub's separate Candidate workflow runs this same gate on pull
-requests to main and pushes to main. The Tests workflow still gates the
-rolling MyGo snapshot.
-
-Each mode uses the existing app ID from `internal/launchmode`. The page
-shows its mode and both suite versions. The candidate makes no system
-changes and writes no first-run marker. The ordinary build and install
-still select MyGo, and the gate and privileged helper have no Wails
-dependency. See [the port plan](../plans/0001-wails-port.md#phase-2--prove-the-linux-host-and-its-boundaries-small-to-medium-steps).
-
 ## What ChairLift adds
 
 - **`Pipeline`'s name.** The module names a pipeline "Pipeline" for screen

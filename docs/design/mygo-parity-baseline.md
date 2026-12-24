@@ -1,10 +1,7 @@
-# MyGo parity baseline
+# MyGo behavior baseline
 
-Living document. This is the behavior the Wails v3 port must preserve, captured
-from the MyGo application at the base commit of
-[P1-S1](../plans/0001-wails-port.md). Rationale:
-[ADR-0017](../adr/0017-mygo-command-center-window.md),
-[ADR-0019](../adr/0019-switch-both-chairlift-windows-to-wails-together.md).
+Behavior and test evidence for the shipped MyGo application.
+Rationale: [ADR-0017](../adr/0017-mygo-command-center-window.md).
 Contracts: [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md)
 (the readiness log markers) and
 [ADR-0014](../adr/0014-first-run-mode.md) (the markers and the gate).
@@ -57,7 +54,7 @@ window always has a page. Shortcuts are assigned over the **visible** pages, so
 | --- | --- | --- | --- |
 | Overview | `system_page` | `system_info_group`, `bootc_status_group`, `health_group` | Always shows; `system_page` configures its cards |
 | Updates | `updates_page` | `bootc_updates_group`, `sysupdate_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group` | |
-| Apps | `applications_page` | `applications_installed_group`, `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group`, `brew_bundles_group` | The Not installed tab is not a group of its own: core offers need the system Flatpak group and the image's manifest, starter offers need `first_run_apps_group` and both Flatpak groups. It does not show the page by itself. The Wails port must reproduce it ([plan P3-S4](../plans/0001-wails-port.md)) |
+| Apps | `applications_page` | `applications_installed_group`, `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group`, `brew_bundles_group` | The Not installed tab is not a group of its own: core offers need the system Flatpak group and the image's manifest, starter offers need `first_run_apps_group` and both Flatpak groups. It does not show the page by itself. |
 | Features | `features_page` | `features_group` | |
 | Problems | `problems_page` | `problems_system_group`, `problems_apps_group`, `problems_reporting_group` | See [specs/problems-page.md](../specs/problems-page.md) |
 | Maintenance | `maintenance_page` | `maintenance_cleanup_group`, `maintenance_brew_group`, `maintenance_flatpak_group` | `maintenance_optimization_group` is deprecated: schema-only, renders nothing, keeps no page visible |
@@ -168,8 +165,7 @@ brew or flatpak change it could not reach, and the window could close over
 it. They are now `Unstoppable`, so the window stays open and Stop drops only
 the jobs queued after them; their running result still applies
 (`internal/views/unstoppable_jobs_test.go`). Unlike the pkexec and firmware
-jobs, they keep the backends' 30-minute mutation timeout. The port preserves
-this behavior, not the base commit's.
+jobs, they keep the backends' 30-minute mutation timeout.
 
 First-run wizard (`internal/firstrun/flow.go` `Flow.CanClose`, wired in
 `internal/app/app.go` `openFirstRun`):
@@ -292,17 +288,16 @@ no window manager and no screen reader.
 
 ### Recording a new desktop run
 
-Every new desktop observation — MyGo baseline or Wails candidate — records, on
-the same revision: the checked-out commit, package or source build, architecture,
-compositor and session, the renderer actually used (from the application's log
-line, not the intended one), the action, the result and the evidence (log
-excerpt, frame, `xwininfo`, screenshot). Fixture and Xvfb runs say so; they never
-count as a live desktop or Orca pass.
+For each desktop observation, record the checked-out commit, package or source
+build, architecture, compositor and session, the renderer actually used (from
+the application's log line, not the intended one), the action, the result and
+the evidence (log excerpt, frame, `xwininfo`, screenshot). Fixture and Xvfb runs
+say so; they never count as a live desktop or Orca pass.
 
 ## Operational notes
 
-All commands run from the repository root. They need GTK 3, Pango with cairo,
-libepoxy, Mesa (llvmpipe under Xvfb), `dbus-run-session`, `xvfb-run` and
+Run these commands from the repository root. The window tests need GTK 4
+(4.14 or later), Pango with cairo, `dbus-run-session`, `xvfb-run` and
 `xwininfo` (x11-utils); `make e2e` installs nothing and needs no privileges.
 
 | Command | What it proves |
@@ -379,12 +374,10 @@ ran on the documentation commit's tree, which changes no production code.
 - Rationale: [ADR-0006](../adr/0006-split-system-integration-package-with-mutual-conflicts.md),
   [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md),
   [ADR-0014](../adr/0014-first-run-mode.md),
-  [ADR-0017](../adr/0017-mygo-command-center-window.md),
-  [ADR-0019](../adr/0019-switch-both-chairlift-windows-to-wails-together.md)
+  [ADR-0017](../adr/0017-mygo-command-center-window.md)
 - Contracts: [specs/problems-page.md](../specs/problems-page.md),
   [ADR-0001](../adr/0001-fixed-path-pkexec-privilege-boundary.md) and
   [ADR-0002](../adr/0002-usr-prefix-is-the-only-supported-install-prefix.md)
 - Current architecture: [overview.md](overview.md),
   [package-managers.md](package-managers.md), [frostui.md](frostui.md)
-- Built in: [port plan — Phase 1, P1-S1](../plans/0001-wails-port.md)
 - Desktop evidence: [issue #289](https://github.com/frostyard/chairlift/issues/289)

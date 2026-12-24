@@ -34,7 +34,7 @@ import (
 	"github.com/frostyard/frostui"
 )
 
-// The desktop identities and launch switches are shared with the candidate.
+// The desktop identities and launch switches for both ChairLift modes.
 const (
 	AppID           = launchmode.AppID
 	FirstRunAppID   = launchmode.FirstRunAppID
