@@ -419,8 +419,10 @@ An agent must not break these:
   second page or shortcut inventory in `internal/window` or `internal/app`.
   Announce page changes from the shell selection, not from individual navigation
   triggers. Only shortcuts and palette commands transfer focus into a new
-  page; rail arrows keep it in the rail. Startup focuses the named Overview
-  region. A redraw that restores focus must not scroll. Keep check and reload
+  page; rail arrows keep it in the rail. Entry focus is a fallback and must
+  not override a control's own focus request (such as Search Homebrew).
+  Startup focuses the named Overview region. A redraw that restores focus
+  must not scroll. Keep check and reload
   buttons focusable and busy even when their busy state replaces other content;
   reject repeat activation rather than using MyGo `Disabled`, which removes
   focus. Return from a feature confirmation to the originating tile or list

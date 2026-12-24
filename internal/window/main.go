@@ -185,7 +185,11 @@ func (m *Main) View() {
 						if target == (ui.Element{}) {
 							target = region // No main control (e.g. while loading).
 						}
-						target.AutoFocus()
+						// Entry focus is a fallback. A page can focus a control
+						// now or request AutoFocus when the frame lays out.
+						if !ui.Untrack(region.FocusWithin) {
+							target.Focus()
+						}
 					})
 				})
 			})

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "internal/window/main.go",
+  "correction": "Page entry focus is a fallback, not an override. Deferring it with AutoFocus after the page is drawn can override a control that already asked for focus, as with Search Homebrew from the palette.",
+  "evidence": "Blocking review of 81fbbbd; TestPaletteSearchHomebrewFocusesItsField fails on that commit for click and keyboard.",
+  "promoted_to": "docs/design/overview.md"
+}

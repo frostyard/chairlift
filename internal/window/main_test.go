@@ -558,6 +558,41 @@ func TestPaletteEnterAfterTypingRunsTheTopResult(t *testing.T) {
 	}
 }
 
+func TestPaletteSearchHomebrewFocusesItsField(t *testing.T) {
+	const command = "Search Homebrew…"
+	for _, method := range []string{"click", "keyboard"} {
+		t.Run(method, func(t *testing.T) {
+			post := &testPost{}
+			env := views.NewEnv(&config.Config{ApplicationsPage: config.PageConfig{
+				"applications_installed_group": {Enabled: true},
+				"brew_search_group":            {Enabled: true},
+			}}, true, post.Post)
+			m := NewMain(env, views.NewStore(env))
+			tt := ui.NewTester(func() {
+				post.bind(ui.Current())
+				m.View()
+			}, 1360, 880)
+			if method == "click" {
+				paletteChoose(t, tt, command)
+			} else {
+				tt.Frame()
+				tt.Key(ui.Cmd, ui.KeyK)
+				tt.Type(command)
+				tt.Key(0, ui.KeyEnter)
+				tt.Frame()
+			}
+			if m.Shell.Selected() != navigation.Apps || !tt.HasText("Open Bazaar") {
+				t.Fatalf("expected the Apps page with its center button: %q", tt.Texts())
+			}
+			wantFocused(t, tt, ui.RoleTextField, "Search Homebrew")
+			tt.Type("ripgrep")
+			if got := wantFocused(t, tt, ui.RoleTextField, "Search Homebrew"); got.Value != "ripgrep" {
+				t.Fatalf("search field value = %q, want ripgrep", got.Value)
+			}
+		})
+	}
+}
+
 // A palette command's toast shows when the click that runs it settles,
 // with no frame more.
 func TestPaletteCommandToastShowsWhenItRuns(t *testing.T) {

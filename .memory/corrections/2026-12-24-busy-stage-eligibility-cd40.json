@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "internal/views/system.go",
+  "correction": "Busy state must not bypass Check and stage eligibility. If a system image is offered as an item, Extra must not add the check button or its explanation while that item stages.",
+  "evidence": "Blocking review of 81fbbbd; TestSystemOfferedImageDoesNotGainExtraDuringStage and TestSystemCheckAndStageKeepsKeyboardFocus.",
+  "promoted_to": "docs/design/overview.md"
+}

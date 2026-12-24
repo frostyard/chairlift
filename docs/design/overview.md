@@ -156,12 +156,15 @@ offset or a hover (MyGo keeps the focus by position), and an update run
 remakes the Updates page about once a second. On startup, `Main.View` focuses
 the named Overview region so Enter cannot trigger an action by default.
 Alt+number and palette commands that change pages focus the first control
-that the new page offers, or its named region. The rail keeps focus during
-arrow navigation. Focus restored during a Features redraw does not scroll.
-Check, retry and reload buttons stay focusable and expose busy state while
-rejecting repeat activation. Check and stage stays present during staging,
-Check installed apps again stays present while the app inventory loads,
-and Check Again stays present while the wizard retries connectivity. The
+that the new page offers, or its named region, unless a control takes focus
+itself. For example, Search Homebrew takes focus directly to its search
+field. The rail keeps focus during arrow navigation. Focus restored during
+a Features redraw does not scroll. Check, retry and reload buttons stay
+focusable and expose busy state while rejecting repeat activation. When
+Check and stage is offered, it stays focusable while busy; it is not added
+to the card when a system image is already offered. Check installed apps
+again stays present while the app inventory loads, and Check Again stays
+present while the wizard retries connectivity. The
 last two retry buttons need not remain once the failure is resolved. A
 successful feature-list retry moves focus to the header check if the retry
 button goes away. Both the feature tile and the list switch
@@ -2327,9 +2330,10 @@ also run in dry run, and they have no config keys (GNOME-only).
 
 Welcome uses the focused Start button's accessible description for the greeting
 and instructions, so that text remains available if a screen reader attaches
-after the first frame. Start moves focus to Back while connectivity is checked;
-Next is the following tab stop once enabled. Later steps announce the title and instructions from
-their visible heading. The wizard also announces connectivity text changes
+after the first frame. Activating Start opens Connectivity and puts focus on
+Back, whether the check is still running or has finished. Focus stays on Back
+when the result arrives; Tab reaches Next once it is enabled. Later steps
+announce the title and instructions from their visible heading. The wizard also announces connectivity text changes
 while that step is shown, without repeating the introduction on unrelated
 updates. During Progress, the wizard announces each action as it starts and
 names failed actions, without speaking raw errors or repeating toast text.
