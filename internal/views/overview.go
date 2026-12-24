@@ -408,19 +408,7 @@ func (p *overviewPage) view(l overviewLayout) {
 	if hero {
 		p.heroCard(info, tally, state, l.wideHero)
 	}
-	ui.DynamicOn(p.diskFigure, func(disk diskFigure) {
-		figs := p.figures(tally)
-		if disk.free != "" {
-			fig := frostui.Figure{Label: "Free space", Value: disk.free, Note: disk.note, Tone: disk.tone}
-			if p.visible(navigation.Maintenance) {
-				fig.OnClick = func() { env.Navigate(navigation.Maintenance) }
-			}
-			figs = append(figs, fig)
-		}
-		if len(figs) > 0 {
-			frostui.Figures(figs)
-		}
-	})
+	p.figuresStrip(tally)
 
 	hasDisk := func() bool { return p.s.Live.Disk().Total > 0 }
 	if env.Enabled("system_page", "health_group") {
@@ -708,7 +696,45 @@ func (p *overviewPage) figures(t updateTally) []frostui.Figure {
 	return figs
 }
 
-// diskFigure is keyed on what the strip shows, not raw statfs values.
+// figuresStrip keeps the kit's page figures mounted across disk samples. Only
+// the last cell needs reactive data; omit the strip if no figure can show.
+func (p *overviewPage) figuresStrip(tally updateTally) {
+	figs := p.figures(tally)
+	disk := ui.NewMemo(p.diskFigure)
+	hasDisk := func() bool { return disk.Get().free != "" }
+	if len(figs) == 0 {
+		ui.Show(hasDisk, func() { frostui.Figures(nil).Children(func() { p.diskFigureCell(disk) }) })
+		return
+	}
+	frostui.Figures(figs).Children(func() {
+		ui.Show(hasDisk, func() {
+			ui.Box().Style(s.Width(1), s.Background(s.Palette.Border))
+			p.diskFigureCell(disk)
+		})
+	})
+}
+
+// diskFigureCell matches the kit's Figure layout, with bindings for the value,
+// note, and accessible name. The pinned kit's Figure fields are plain strings.
+func (p *overviewPage) diskFigureCell(disk *ui.Memo[diskFigure]) {
+	const label = "Free space"
+	valueSize := textSize(23)
+	cell := ui.Column().Style(s.Grow(1), s.Basis(0), s.Padding(4, 20), s.Gap(4))
+	if p.visible(navigation.Maintenance) {
+		cell.Role(ui.RoleButton).Focusable().Style(s.Cursor(s.CursorPointer)).
+			Label(func() string { return label + ": " + disk.Get().free }).
+			OnClick(func() { p.s.Env.Navigate(navigation.Maintenance) })
+	}
+	cell.Children(func() {
+		frostui.Muted(label)
+		ui.Text(func() string { return disk.Get().free }).Style(s.FontSize(valueSize), s.FontWeight(s.Bold),
+			s.LetterSpacing(func() float32 { return -0.05 * valueSize() }), s.SingleLine(true))
+		ui.Text(func() string { return disk.Get().note }).Style(s.FontSize(textSize(12)),
+			s.TextColor(themeColor(func(t *ui.Theme) s.Color { return frostui.ToneColor(t, disk.Get().tone) })), s.SingleLine(true))
+	})
+}
+
+// diskFigure describes what the strip shows, not raw statfs values.
 type diskFigure struct {
 	free, note string
 	tone       frostui.Tone

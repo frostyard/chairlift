@@ -1030,3 +1030,63 @@ func TestOverviewSamplesKeepFocusedButton(t *testing.T) {
 		t.Error("free-space figure did not update")
 	}
 }
+
+func TestOverviewFiguresKeepFocusWhenDiskChanges(t *testing.T) {
+	ovIcons(t)
+	q := frostuitest.NewLoop()
+	env := NewEnv(sysConfig("updates_page/bootc_updates_group", "maintenance_page/maintenance_cleanup_group"), false, q.Post)
+	store := NewStore(env)
+	p := store.Page(navigation.Overview).(*overviewPage)
+	publish := store.Live.sampler().publish
+	tt := ui.NewTester(func() { p.figuresStrip(updateTally{}) }, 800, 160)
+	t.Cleanup(tt.Close)
+
+	focus := func(label string) {
+		t.Helper()
+		if err := tt.Focus(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stillFocused := func(label string) {
+		t.Helper()
+		a, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || !a.Focused {
+			t.Fatalf("%q lost accessible focus", label)
+		}
+	}
+	changeDisk := func(free uint64) {
+		t.Helper()
+		d := liveDisk
+		d.Free = free
+		publish(sysinfo.Sample{Disk: d})
+		if n := q.Flush(); n != 1 {
+			t.Fatalf("changed disk sample posted %d times, want 1", n)
+		}
+		tt.Frame()
+	}
+	unchangedElements := func(since int) {
+		t.Helper()
+		for _, r := range tt.Remakes()[since:] {
+			if r.Remade() {
+				t.Fatalf("a shown disk change replaced figure elements: %+v", r)
+			}
+		}
+	}
+
+	focus("Updates: 0")
+	changeDisk(288_000_000_000) // Add the disk cell to the existing strip.
+	stillFocused("Updates: 0")
+	since := len(tt.Remakes())
+	changeDisk(250_000_000_000)
+	stillFocused("Updates: 0")
+	unchangedElements(since) // A replacement can retain focus but change identity.
+
+	focus("Free space: 250 GB")
+	since = len(tt.Remakes())
+	changeDisk(200_000_000_000)
+	stillFocused("Free space: 200 GB")
+	unchangedElements(since)
+	if !tt.HasExactText("200 GB") {
+		t.Error("disk figure text did not update")
+	}
+}

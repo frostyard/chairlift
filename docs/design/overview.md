@@ -1609,6 +1609,10 @@ updates" from `Store.UpdateCount` (opens Updates, while Updates is visible),
 a problem needs attention), the free space of the home folder's file system,
 and the shell's own Console item. The uptime and free-space inputs also
 follow Live, through memos that only change when the displayed item changes.
+The pinned frostui `Frame.StatusEnd` accepts plain items and redraws the
+whole end group when displayed free space changes. This can replace a
+focused status button such as Open Updates, so a screen reader may announce
+it again. An unchanged displayed value does not redraw the group.
 
 ### Live figures (`internal/sysinfo`, `health_group`)
 
@@ -1643,10 +1647,14 @@ samples. Returning to Overview takes the buffer on the UI thread immediately,
 so its first frame has the newest minute of history without an extra post.
 Delivery advances `Live.Revision`, not `Env.Version`: only the chart,
 rounded legend values, free-space regions and time-dependent text follow the
-sample. The figures strip tracks the displayed disk figure, not raw bytes;
-the system monitor and disk card buttons sit outside their sampled regions.
+sample. The figures strip uses the kit's static page figures and appends a
+Free space cell with bindings for the displayed disk values and accessible
+name. A disk change leaves the figure controls mounted. The system monitor
+and disk card buttons sit outside their sampled regions.
 `TestOverviewSamplesKeepFocusedButton` checks the focused element's ID
 across samples, as well as the chart and free-space displays.
+`TestOverviewFiguresKeepFocusWhenDiskChanges` checks that shown disk changes
+update the strip without replacing the focused figure.
 `TestLivePostsOnlyForVisibleChanges` counts posts and checks that hidden
 sampling leaves UI-owned history untouched until delivery;
 `TestLiveCoalescesSamplesWhileAPostWaits` covers delayed posts and navigation.
