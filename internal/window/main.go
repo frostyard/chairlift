@@ -104,11 +104,13 @@ func (m *Main) View() {
 	// The rail, the palette and the pages' links select a page; only a
 	// visible one stays, and Live samples while the Overview shows.
 	ui.Watch(m.Shell.Selected, func(page, _ string) {
-		if _, ok := navigation.Resolve(page, m.Items); !ok {
+		item, ok := navigation.Resolve(page, m.Items)
+		if !ok {
 			m.Navigate(m.Items[0].Name)
 			return
 		}
 		m.Store.Live.SetVisible(page == navigation.Overview)
+		c.Announce(item.Title)
 	})
 	uptime := ui.NewMemo(func() string {
 		m.Env.Version()

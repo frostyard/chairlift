@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -127,6 +128,34 @@ func TestMainWindowShowsTheShell(t *testing.T) {
 		if err := png.Encode(f, tt.Image()); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestMainAnnouncesEveryPageOnceOnSelection(t *testing.T) {
+	m, tt := newTestMain(t)
+	tt.UseScreenReader()
+	// Start off Overview so Alt+1 also changes the page.
+	m.Navigate(navigation.Problems)
+	tt.Frame()
+	tt.Announcements()
+	for _, item := range m.Items {
+		mods, key, ok := keyOf(item.Keys)
+		if !ok {
+			t.Fatalf("%s has no shortcut", item.Title)
+		}
+		tt.Key(mods, key)
+		wantAnnouncements(t, tt, item.Title)
+		tt.Key(mods, key)
+		m.Env.Changed()
+		tt.Frame()
+		wantAnnouncements(t, tt)
+	}
+}
+
+func wantAnnouncements(t *testing.T, tt *ui.Tester, want ...string) {
+	t.Helper()
+	if got := tt.Announcements(); !slices.Equal(got, want) {
+		t.Errorf("announcements = %q, want %q", got, want)
 	}
 }
 

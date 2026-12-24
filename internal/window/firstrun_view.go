@@ -42,6 +42,10 @@ func (w *FirstRun) View() {
 	// and Next, and the persistent configuration error would block Next.
 	frostui.TopToasts(i18n.T(i18n.MsgClose))
 	w.start()
+	// Follow the introduction for each step after Welcome, including a
+	// connectivity result that arrives while that step is still shown.
+	// Unrelated revisions must not repeat the introduction.
+	ui.Watch(w.stepAnnouncement, func(text, _ string) { c.Announce(text) })
 
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(frostui.SpaceXL),
 		s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -78,6 +82,56 @@ func (w *FirstRun) currentStep() firstrun.Step {
 	return w.flow.Current()
 }
 
+// stepHeading is shared by the visible hero and the spoken introduction.
+func (w *FirstRun) stepHeading(step firstrun.Step) (title, description string) {
+	var desc string
+	switch step {
+	case firstrun.StepWelcome:
+		return i18n.Format(i18n.T(i18n.MsgHello), w.name), i18n.T(i18n.MsgWelcomeDesc)
+	case firstrun.StepConnectivity:
+		switch w.flow.Connectivity() {
+		case firstrun.ConnChecking:
+			title, desc = i18n.MsgCheckingConnection, i18n.MsgCheckingDesc
+		case firstrun.ConnOnline:
+			title, desc = i18n.MsgConnectionAvailable, i18n.MsgConnectionDesc
+		case firstrun.ConnOffline:
+			title, desc = i18n.MsgNoInternet, i18n.MsgOfflineDesc
+		}
+	case firstrun.StepStyle:
+		title, desc = i18n.MsgColorScheme, i18n.MsgColorSchemeDesc
+	case firstrun.StepReporting:
+		title, desc = i18n.MsgReportingTitle, i18n.MsgReportingDesc
+	case firstrun.StepApps:
+		title, desc = i18n.MsgApplications, i18n.MsgApplicationsDesc
+	case firstrun.StepProgress:
+		title, desc = i18n.MsgProgress, i18n.MsgProgressDesc
+	case firstrun.StepDone:
+		title, desc = i18n.MsgFinished, w.done.Description
+	}
+	return i18n.T(title), i18n.T(desc)
+}
+
+func (w *FirstRun) stepHero(step firstrun.Step, icon frostui.HeroIcon) {
+	title, desc := w.stepHeading(step)
+	frostui.Hero(icon, title, desc)
+}
+
+func (w *FirstRun) stepAnnouncement() string {
+	step := w.currentStep()
+	if step == firstrun.StepWelcome {
+		return "" // The focused Start button carries the introduction.
+	}
+	title, desc := w.stepHeading(step)
+	text := title + "\n" + desc
+	if step == firstrun.StepApps {
+		text += "\n" + i18n.T(i18n.MsgSelectApps)
+	}
+	if step == firstrun.StepDone && w.done.Note != "" {
+		text += "\n" + i18n.T(w.done.Note)
+	}
+	return text
+}
+
 // stepView draws the current step.
 func (w *FirstRun) stepView(step firstrun.Step) {
 	switch step {
@@ -86,17 +140,17 @@ func (w *FirstRun) stepView(step firstrun.Step) {
 	case firstrun.StepConnectivity:
 		w.follow(w.connectivityStep)
 	case firstrun.StepStyle:
-		frostui.Hero(frostui.HeroIcon{Name: "applications-graphics"}, i18n.T(i18n.MsgColorScheme), i18n.T(i18n.MsgColorSchemeDesc))
+		w.stepHero(firstrun.StepStyle, frostui.HeroIcon{Name: "applications-graphics"})
 		w.follow(w.styleStep)
 	case firstrun.StepReporting:
-		frostui.Hero(frostui.HeroIcon{Name: "send-to"}, i18n.T(i18n.MsgReportingTitle), i18n.T(i18n.MsgReportingDesc))
+		w.stepHero(firstrun.StepReporting, frostui.HeroIcon{Name: "send-to"})
 		w.follow(w.reportingStep)
 	case firstrun.StepApps:
-		frostui.Hero(frostui.HeroIcon{Name: "system-software-install"}, i18n.T(i18n.MsgApplications), i18n.T(i18n.MsgApplicationsDesc))
+		w.stepHero(firstrun.StepApps, frostui.HeroIcon{Name: "system-software-install"})
 		w.appsStep()
 	case firstrun.StepProgress:
 		w.follow(func() {
-			frostui.Hero(frostui.HeroIcon{Name: "folder-download", Busy: !w.flow.ProgressFinished()}, i18n.T(i18n.MsgProgress), i18n.T(i18n.MsgProgressDesc))
+			w.stepHero(firstrun.StepProgress, frostui.HeroIcon{Name: "folder-download", Busy: !w.flow.ProgressFinished()})
 		})
 		w.progressStep()
 	case firstrun.StepDone:
@@ -142,9 +196,13 @@ func (w *FirstRun) footer(step firstrun.Step) {
 // is installed, Accessibility.
 func (w *FirstRun) welcomeStep() {
 	ui.Column().Style(s.Grow(1), s.Gap(28), s.Justify(s.Center), s.Align(s.Stretch)).Children(func() {
-		frostui.Hero(frostui.HeroIcon{Logo: w.logo}, i18n.Format(i18n.T(i18n.MsgHello), w.name), i18n.T(i18n.MsgWelcomeDesc))
+		title, desc := w.stepHeading(firstrun.StepWelcome)
+		frostui.Hero(frostui.HeroIcon{Logo: w.logo}, title, desc)
 		ui.Column().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
-			frostui.PrimaryButton(i18n.T(i18n.MsgStart)).Style(s.MinWidth(200)).AutoFocus().OnClick(w.goNext)
+			// An announcement on the first frame can be lost before a
+			// screen reader attaches. Keep the introduction with focus.
+			frostui.PrimaryButton(i18n.T(i18n.MsgStart)).Style(s.MinWidth(200)).
+				Description(title + "\n" + desc).AutoFocus().OnClick(w.goNext)
 			if w.settings {
 				frostui.LabeledButton("preferences-desktop-accessibility", i18n.T(i18n.MsgAccessibility), false).Style(s.MinWidth(200)).
 					OnClick(func() { w.launchSettings(firstrun.PanelAccessibility) })
@@ -160,12 +218,12 @@ func (w *FirstRun) connectivityStep() {
 		offline := false
 		switch w.flow.Connectivity() {
 		case firstrun.ConnChecking:
-			frostui.Hero(frostui.HeroIcon{Busy: true}, i18n.T(i18n.MsgCheckingConnection), i18n.T(i18n.MsgCheckingDesc))
+			w.stepHero(firstrun.StepConnectivity, frostui.HeroIcon{Busy: true})
 		case firstrun.ConnOnline:
-			frostui.Hero(frostui.HeroIcon{Name: "network-transmit-receive", Tone: frostui.Success}, i18n.T(i18n.MsgConnectionAvailable), i18n.T(i18n.MsgConnectionDesc))
+			w.stepHero(firstrun.StepConnectivity, frostui.HeroIcon{Name: "network-transmit-receive", Tone: frostui.Success})
 		case firstrun.ConnOffline:
 			offline = true
-			frostui.Hero(frostui.HeroIcon{Name: "network-offline", Tone: frostui.Warning}, i18n.T(i18n.MsgNoInternet), i18n.T(i18n.MsgOfflineDesc))
+			w.stepHero(firstrun.StepConnectivity, frostui.HeroIcon{Name: "network-offline", Tone: frostui.Warning})
 		}
 		if !offline {
 			return
@@ -363,7 +421,7 @@ func (w *FirstRun) doneStep() {
 		icon = frostui.HeroIcon{Name: "dialog-warning", Tone: frostui.Warning}
 	}
 	ui.Column().Style(s.Grow(1), s.Gap(24), s.Justify(s.Center), s.Align(s.Stretch)).Children(func() {
-		frostui.Hero(icon, i18n.T(i18n.MsgFinished), i18n.T(done.Description))
+		w.stepHero(firstrun.StepDone, icon)
 		if done.Note != "" {
 			frostui.Muted(i18n.T(done.Note)).Style(s.TextAlign(s.Center))
 		}
