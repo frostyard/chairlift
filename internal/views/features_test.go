@@ -267,11 +267,14 @@ func TestFeaturesAnnounceManualChecksAndRetries(t *testing.T) {
 	tt.Frame()
 	wantViewAnnouncements(t, tt) // Startup isn't a manual check.
 
-	click := func(label string) {
+	activate := func(label string) {
 		t.Helper()
-		if err := tt.Click(label); err != nil {
+		if err := tt.Focus(label); err != nil {
 			t.Fatal(err)
 		}
+		tt.Key(0, ui.KeyEnter)
+		wantBusyButtonFocus(t, tt, label, true)
+		tt.Key(0, ui.KeyEnter) // Do not start another check while busy.
 	}
 	settle := func(want string) {
 		t.Helper()
@@ -280,18 +283,21 @@ func TestFeaturesAnnounceManualChecksAndRetries(t *testing.T) {
 		wantViewAnnouncements(t, tt, want)
 	}
 	const checking = "Checking features for updates…"
-	click("Try again")
+	activate("Try again")
 	wantViewAnnouncements(t, tt, checking)
 	settle("Could not list the features.")
+	wantBusyButtonFocus(t, tt, "Try again", false)
 	h.fake.set(func(fake *fakeUpdex) { fake.listErr = nil })
-	click("Try again")
+	activate("Try again")
 	wantViewAnnouncements(t, tt, checking)
 	settle("6 features available (1 update)")
+	wantBusyButtonFocus(t, tt, "Check for updates", false)
 
 	h.fake.set(func(fake *fakeUpdex) { fake.checkErr = errors.New("raw check output") })
-	click("Check for updates")
+	activate("Check for updates")
 	wantViewAnnouncements(t, tt, checking)
 	settle("6 features available — update check failed")
+	wantBusyButtonFocus(t, tt, "Check for updates", false)
 	h.fake.set(func(fake *fakeUpdex) { fake.checkErr = nil })
 	cmd := findCommand(h.page.Commands(), "features.check")
 	if cmd == nil || cmd.Disabled {
@@ -302,6 +308,44 @@ func TestFeaturesAnnounceManualChecksAndRetries(t *testing.T) {
 	tt.Frame()
 	wantViewAnnouncements(t, tt, checking)
 	settle("6 features available (1 update)")
+}
+
+func TestFeaturesOfferTheHeaderCheckOnEntryEvenWhenBusy(t *testing.T) {
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures()})
+	h.start(t)
+	for _, busy := range []bool{false, true} {
+		h.f.checking = busy
+		tt := ui.NewTester(func() {
+			var offered bool
+			h.page.View(func(el ui.Element) {
+				if !offered {
+					el.AutoFocus()
+					offered = true
+				}
+			})
+		}, 1360, 1000)
+		wantBusyButtonFocus(t, tt, "Check for updates", busy)
+		tt.Close()
+	}
+}
+
+func TestFeaturesKeepFocusOnRetryWithStaleListing(t *testing.T) {
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures()})
+	h.start(t)
+	h.fake.set(func(f *fakeUpdex) { f.listErr = errors.New("listing failed") })
+	h.f.load()
+	h.ui.RunUntil(t, func() bool { return !h.f.loading })
+	tt := ui.NewTester(h.view, 1360, 1000)
+	const retry = "Try again"
+	if err := tt.Focus(retry); err != nil {
+		t.Fatal(err)
+	}
+	h.fake.set(func(f *fakeUpdex) { f.listErr = nil })
+	tt.Key(0, ui.KeyEnter)
+	wantBusyButtonFocus(t, tt, retry, true)
+	h.ui.RunUntil(t, func() bool { return !h.f.loading && !h.f.checking })
+	tt.Frame()
+	wantBusyButtonFocus(t, tt, "Check for updates", false)
 }
 
 func TestFeaturesToggleAsksBeforeItRuns(t *testing.T) {
@@ -392,6 +436,74 @@ func TestFeatureSwitchRegainsKeyboardFocusAfterConfirmation(t *testing.T) {
 	wantSwitch(false)
 	if calls := h.fake.count("enable incus"); calls != 1 {
 		t.Errorf("enable ran %d times, want once", calls)
+	}
+}
+
+func TestFeatureTileRegainsKeyboardFocusAfterConfirmation(t *testing.T) {
+	for _, moveFocus := range []bool{false, true} {
+		name := "focus follows the removed tile to its list switch"
+		if moveFocus {
+			name = "the result does not steal focus after the user moves"
+		}
+		t.Run(name, func(t *testing.T) {
+			hold := make(chan struct{})
+			release := sync.OnceFunc(func() { close(hold) })
+			t.Cleanup(release)
+			const feature = "incus"
+			features := []updex.Feature{{Name: feature, Enabled: true}, {Name: "dev", Enabled: true}}
+			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: features, hold: hold})
+			h.start(t)
+			tt := ui.NewTester(h.view, 1360, 1000)
+			wantTile := func(busy bool) {
+				t.Helper()
+				switches := featureSwitches(tt, feature)
+				if len(switches) != 2 || !switches[0].Focused || switches[0].Busy != busy || switches[0].Disabled {
+					t.Fatalf("tile must be focused (busy %v): %+v", busy, switches)
+				}
+			}
+			for range 6 {
+				tt.Key(0, ui.KeyTab)
+				if sw, ok := tt.AccessByRole(ui.RoleSwitch, feature); ok && sw.Focused {
+					break
+				}
+			}
+			wantTile(false)
+			tt.Key(0, ui.KeyEnter)
+			if !h.env.Dialogs.Showing() {
+				t.Fatal("Enter did not open the tile confirmation")
+			}
+			tt.Key(0, ui.KeyEscape)
+			wantTile(false)
+			tt.Key(0, ui.KeyEnter)
+			if err := tt.Focus("Turn off"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyEnter)
+			wantTile(true)
+			tt.Key(0, ui.KeyEnter)
+			if h.env.Dialogs.Showing() {
+				t.Fatal("the busy tile reopened its confirmation")
+			}
+			if moveFocus {
+				if err := tt.Focus("Check for updates"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.fake.set(func(u *fakeUpdex) { u.features = []updex.Feature{{Name: feature}, {Name: "dev", Enabled: true}} })
+			release()
+			h.ui.settle(t)
+			tt.Frame()
+			switches := featureSwitches(tt, feature)
+			if len(switches) != 1 || switches[0].Focused == moveFocus || switches[0].Busy || switches[0].Checked {
+				t.Fatalf("wrong list switch after the tile was removed: %+v", switches)
+			}
+			if moveFocus {
+				wantBusyButtonFocus(t, tt, "Check for updates", false)
+			}
+			if calls := h.fake.count("disable incus"); calls != 1 {
+				t.Errorf("disable ran %d times, want once", calls)
+			}
+		})
 	}
 }
 

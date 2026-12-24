@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -600,6 +601,36 @@ func TestAppsSearchCommandOpensFindMore(t *testing.T) {
 	tt.Frame()
 	if !appsShows(tt, "the search") {
 		t.Errorf("the search command did not open Find more: %q", tt.Texts())
+	}
+}
+
+func TestAppsRefreshKeepsKeyboardFocus(t *testing.T) {
+	fx := newAppsFixture(t, appsConfig(false, ""), false)
+	f := fx.page.s.Flatpak
+	var mu sync.Mutex
+	calls := 0
+	list := f.listApps
+	f.listApps = func(user bool) ([]flatpak.Application, error) {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		return list(user)
+	}
+	const label = "Refresh installed apps"
+	tt := appsTester(fx.page, false)
+	if err := tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	wantBusyButtonFocus(t, tt, label, true)
+	tt.Key(0, ui.KeyEnter)
+	fx.loop.RunUntil(t, func() bool { return !f.appsLoading })
+	tt.Frame()
+	wantBusyButtonFocus(t, tt, label, false)
+	mu.Lock()
+	defer mu.Unlock()
+	if calls != 2 {
+		t.Errorf("inventory reads = %d, want one for each installation", calls)
 	}
 }
 

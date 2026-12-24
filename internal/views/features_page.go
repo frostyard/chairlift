@@ -109,9 +109,18 @@ func featureLine(name, subtitle string) (line, version string) {
 // and switch.
 type featuresView struct {
 	f *Features
-	// The modal's original focus target may have been rebuilt. Restore
-	// by feature name in the next view, only for an actual switch action.
-	returnToSwitch string
+	// A confirmation can outlive the element that opened it. Return to
+	// the same kind of control, for the same feature, in the new view.
+	returnTo    featureSwitchID
+	switchID    featureSwitchID
+	switchEl    ui.Element
+	retryEl     ui.Element
+	retryReturn bool
+}
+
+type featureSwitchID struct {
+	name string
+	tile bool
 }
 
 // NewFeaturesPage returns the Features page.
@@ -120,13 +129,33 @@ func NewFeaturesPage(s *Store) Page { return &featuresView{f: s.Features} }
 // View makes the page.
 func (p *featuresView) View(entry EntryFocus) {
 	f := p.f
-	focusName := p.returnToSwitch
-	p.returnToSwitch = ""
+	if entry != nil {
+		p.clearFocusReturn() // A newly entered page uses its entry target.
+	}
+	if p.returnTo.name == "" && ui.Untrack(p.switchEl.Focused) {
+		// MyGo restores by position, but a successful turn-off can
+		// remove the focused tile or shift the others. Follow its name.
+		p.returnTo = p.switchID
+	}
+	focus := p.returnTo
+	if focus.tile {
+		if row, ok := f.row(focus.name); ok && !row.On && !f.busy(focus.name) {
+			focus.tile = false
+		}
+	}
+	p.retryReturn = p.retryReturn || ui.Untrack(p.retryEl.Focused)
+	retryFinished := p.retryReturn && f.listErr == ""
+	p.retryEl = ui.Element{}
+	if p.returnTo.name != "" || p.retryReturn {
+		// Posts can rebuild several times before layout. Keep the
+		// request through those builds but not into the next frame.
+		ui.AfterFrame(p.clearFocusReturn)
+	}
 	subtitle := strings.ToUpper(featuresBlurb[:1]) + featuresBlurb[1:]
 	if f.available() && f.loaded {
 		subtitle = fmt.Sprintf("%d of %d on · %s", f.onCount(), len(f.features), featuresBlurb)
 	}
-	frostui.PageHeader("Features", subtitle, func() { p.actions(entry) })
+	frostui.PageHeader("Features", subtitle, func() { p.actions(entry, retryFinished) })
 
 	switch {
 	case !f.enabled():
@@ -134,33 +163,54 @@ func (p *featuresView) View(entry EntryFocus) {
 			frostui.Empty("application-x-addon", "Features are turned off", "The configuration turns off the features group.")
 		})
 	case f.probed && f.missing:
-		frostui.Card().Children(func() {
-			frostui.Empty("application-x-addon", "Feature Manager Not Available", "System features are not configured on this system")
-		})
+		p.empty("Feature Manager Not Available", "System features are not configured on this system", retryFinished)
 	case !f.loaded && f.listErr != "":
 		frostui.Card().Children(func() {
 			frostui.Problem("Error: " + f.listErr)
-			ui.Row().Children(func() {
-				retry := ui.Button("Try again").Disabled(f.loading).OnClick(p.then(p.checkUpdates))
-				if !f.loading {
-					entry.Offer(retry)
-				}
-			})
+			ui.Row().Children(func() { p.retry(entry) })
 		})
 	case !f.loaded:
 		frostui.Card().Children(func() {
 			frostui.Loading("Loading features…")
 		})
 	case len(f.features) == 0:
-		frostui.Card().Children(func() {
-			frostui.Empty("application-x-addon", "No features available", "This image offers no system extensions.")
-		})
+		p.empty("No features available", "This image offers no system extensions.", retryFinished)
 	default:
 		ui.Show(f.listErr != "", func() {
-			frostui.Banner(frostui.Danger, "dialog-warning", "Could not list the features again: "+f.listErr, "Try again", p.then(p.checkUpdates), nil)
+			ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+				frostui.Banner(frostui.Danger, "dialog-warning", "Could not list the features again: "+f.listErr, "", nil, nil).Style(s.Grow(1))
+				p.retry(entry)
+			})
 		})
-		p.tiles()
-		p.list(focusName)
+		p.tiles(focus)
+		p.list(focus)
+	}
+}
+
+func (p *featuresView) clearFocusReturn() {
+	p.returnTo = featureSwitchID{}
+	p.retryReturn = false
+}
+
+// empty can receive focus when a successful retry provides no header action.
+func (p *featuresView) empty(title, body string, focus bool) {
+	card := frostui.Card()
+	if focus {
+		card.Role(ui.RoleGroup).Label(title).TabStop(false).AutoFocus()
+	}
+	card.Children(func() { frostui.Empty("application-x-addon", title, body) })
+}
+
+// checkButton keeps both checks and retries in the tab order while busy.
+func (p *featuresView) checkButton(button ui.Element) ui.Element {
+	return BusyButton(button, func() bool { return p.f.loading || p.f.checking }, p.then(p.checkUpdates))
+}
+
+func (p *featuresView) retry(entry EntryFocus) {
+	retry := p.checkButton(ui.Button("Try again")).Ref(&p.retryEl)
+	entry.Offer(retry)
+	if p.retryReturn {
+		retry.AutoFocus()
 	}
 }
 
@@ -186,7 +236,7 @@ func (p *featuresView) checkUpdates() {
 }
 
 // actions are the header's buttons.
-func (p *featuresView) actions(entry EntryFocus) {
+func (p *featuresView) actions(entry EntryFocus, focus bool) {
 	f := p.f
 	if !f.available() || !f.loaded || len(f.features) == 0 {
 		return
@@ -196,9 +246,10 @@ func (p *featuresView) actions(entry EntryFocus) {
 	if checking {
 		label = "Checking…"
 	}
-	check := frostui.LabeledButton("view-refresh", label, false).Disabled(checking).OnClick(p.then(p.checkUpdates))
-	if !checking {
-		entry.Offer(check)
+	check := p.checkButton(frostui.LabeledButton("view-refresh", label, false).Label("Check for updates"))
+	entry.Offer(check)
+	if focus {
+		check.AutoFocus()
 	}
 	if len(f.updatable()) > 0 {
 		label := "Update features"
@@ -225,7 +276,7 @@ func (p *featuresView) tileRows() []featureRow {
 
 // tiles makes a toggle tile per feature that is on (see tileRows). A
 // click asks first; the tile shows the listing until the job ran.
-func (p *featuresView) tiles() {
+func (p *featuresView) tiles(focus featureSwitchID) {
 	f := p.f
 	rows := p.tileRows()
 	if len(rows) == 0 {
@@ -236,19 +287,36 @@ func (p *featuresView) tiles() {
 		frostui.TileGrid().Children(func() {
 			for _, row := range rows {
 				busy := f.busy(row.Name)
-				name, on := row.Name, !row.On
-				// The tile shows the name; its label says the description too,
-				// and the whole text shows as a tip while the tile cuts it, as
-				// a long version.
-				frostui.ToggleTile(featureIcon(row.Name), row.Name, p.tileSub(row, busy), row.On, busy, p.then(func() {
-					f.AskToggle(name, on)
-				})).Label(featureLabel(row)).TooltipTruncated().Key("tile:" + row.Name)
+				id, want := featureSwitchID{name: row.Name, tile: true}, !row.On
+				// The kit's busy tile keeps its switch role, shows a spinner,
+				// and rejects activation. Label it like the list switch.
+				tile := frostui.ToggleTile(featureIcon(row.Name), row.Name, p.tileSub(row, busy), row.On, busy, func() {
+					p.askSwitch(id, want)
+				}).Label(featureLabel(row)).TooltipTruncated().Key("tile:" + row.Name)
+				p.trackSwitch(tile, id, focus, busy)
 			}
 		})
 		if more := len(f.features) - len(rows); more > 0 {
 			frostui.Muted(fmt.Sprintf("%d more in the list below", more))
 		}
 	})
+}
+
+// Both switch presentations ask the same question and request focus back
+// only for the control that actually opened it (not a palette action).
+func (p *featuresView) askSwitch(id featureSwitchID, want bool) {
+	p.f.askToggle(id.name, want, func() { p.returnTo = id })
+}
+
+func (p *featuresView) trackSwitch(el ui.Element, id, focus featureSwitchID, busy bool) {
+	el.Busy(busy).OnFocus(func(focused bool) {
+		if focused {
+			p.switchID, p.switchEl = id, el
+		}
+	})
+	if id == focus {
+		el.AutoFocus()
+	}
 }
 
 // tileSub is the line under a tile's title, as "On · 28.5.1 · update
@@ -299,7 +367,7 @@ func (p *featuresView) version(row featureRow, status featurestatus.Status, ok b
 }
 
 // list makes the card with a row per feature.
-func (p *featuresView) list(focusName string) {
+func (p *featuresView) list(focus featureSwitchID) {
 	f := p.f
 	frostui.Card().Style(s.Gap(0), s.Padding(6, 18)).Children(func() {
 		ui.Row().Style(s.Padding(frostui.SpaceS, 0, frostui.SpaceM, 0)).Children(func() {
@@ -307,13 +375,13 @@ func (p *featuresView) list(focusName string) {
 		})
 		for _, row := range f.features {
 			frostui.RowDivider().Key("divider:" + row.Name)
-			p.listRow(row, focusName == row.Name).Key("row:" + row.Name)
+			p.listRow(row, focus).Key("row:" + row.Name)
 		}
 	})
 }
 
 // listRow makes one feature of the list.
-func (p *featuresView) listRow(row featureRow, restoreFocus bool) ui.Element {
+func (p *featuresView) listRow(row featureRow, focus featureSwitchID) ui.Element {
 	f := p.f
 	title := featureTitle(row)
 	busy := f.busy(row.Name)
@@ -366,12 +434,10 @@ func (p *featuresView) listRow(row featureRow, restoreFocus bool) ui.Element {
 			})
 			// Keep a focusable switch while the job runs. Its state
 			// still follows the listing, not the attempted change.
-			name, listed := row.Name, row.On
+			id, listed := featureSwitchID{name: row.Name}, row.On
 			on := ui.NewSignal(listed)
-			sw := ui.Switch(on, "").Label(featureLabel(row)).Busy(busy).Disabled(row.Masked)
-			if restoreFocus {
-				sw.AutoFocus()
-			}
+			sw := ui.Switch(on, "").Label(featureLabel(row)).Disabled(row.Masked)
+			p.trackSwitch(sw, id, focus, busy)
 			if busy {
 				ui.Spinner().Label("Working on " + title)
 			}
@@ -381,9 +447,7 @@ func (p *featuresView) listRow(row featureRow, restoreFocus bool) ui.Element {
 			sw.OnChange(func() {
 				want := on.Peek()
 				on.Set(listed)
-				if !f.busy(name) {
-					f.askToggle(name, want, func() { p.returnToSwitch = name })
-				}
+				p.askSwitch(id, want)
 			})
 		})
 	})

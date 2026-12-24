@@ -1,6 +1,8 @@
 package views
 
 import (
+	"testing"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -23,5 +25,12 @@ func pageView(env *Env, p Page) func() {
 			})
 		})
 		env.Dialogs.View()
+	}
+}
+
+func wantBusyButtonFocus(t *testing.T, tt *ui.Tester, label string, busy bool) {
+	t.Helper()
+	if got, ok := tt.AccessByRole(ui.RoleButton, label); !ok || !got.Focused || got.Disabled || got.Busy != busy {
+		t.Fatalf("%q must be focused (busy %v), found=%v: %+v", label, busy, ok, got)
 	}
 }

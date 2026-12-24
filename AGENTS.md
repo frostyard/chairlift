@@ -420,9 +420,11 @@ An agent must not break these:
   Announce page changes from the shell selection, not from individual navigation
   triggers. A page change focuses the first target offered by that page, or
   its named content region; a redraw must not treat the page as newly entered.
-  Use a guarded busy action for checks or reloads that keep focus while running:
-  MyGo `Disabled` removes keyboard focus. The first-run wizard shares its visible step headings with its
-  spoken introductions. Welcome uses the focused Start button's accessible
+  Keep update checks, feature-list retries, installed-app refreshes and problem
+  reloads focusable and busy, rejecting repeat activation. MyGo `Disabled`
+  removes keyboard focus. Remember both the feature name and which switch opened
+  a confirmation; return to its list switch if a focused tile disappears.
+  The first-run wizard shares its visible step headings with its spoken introductions. Welcome uses the focused Start button's accessible
   description so it is available when a screen reader attaches after the
   first frame; unrelated redraws must not repeat later introductions.
 - **Homebrew update actions preserve known state.** Per-package upgrades and

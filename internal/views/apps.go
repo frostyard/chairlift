@@ -264,7 +264,7 @@ func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
 		p.filter = appsShowAll
 	}
 	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
-		if len(filters) > 2 {
+		ui.Show(len(filters) > 2, func() {
 			selected := ui.NewSignal(max(slices.Index(filters, p.filter), 0))
 			ui.Segmented(selected, filters...).Label("Show")
 			ui.Watch(selected.Get, func(i, _ int) {
@@ -273,13 +273,14 @@ func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
 					p.changed()
 				}
 			})
-		}
+		})
 		ui.Spacer()
-		frostui.IconButton("view-refresh", "Refresh installed apps").Disabled(appsLoading(fp, br)).
-			OnClick(func() {
-				p.refresh()
-				p.changed()
-			})
+		BusyButton(frostui.IconButton("view-refresh", "Refresh installed apps"), func() bool {
+			return appsLoading(p.flatpakStatus(), p.brewStatus())
+		}, func() {
+			p.refresh()
+			p.changed()
+		})
 		ui.SearchField(p.query).Placeholder("Filter apps").Label("Filter apps").Style(s.Width(260))
 	})
 	// The rows follow the field; the field itself stays out of this part,
