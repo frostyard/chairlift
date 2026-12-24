@@ -134,7 +134,8 @@ binds the shortcuts, and calls `Shell.View` with a `frostui.Frame`:
   `Page.Badge()` (Updates: `Store.UpdateCount`; Features: features with an
   update; Problems: problems shown);
 - the top bar: the palette field, the Check for updates button
-  (`Store.CheckAll`, disabled while a source checks) and the main menu
+  (`Store.CheckAll`, dimmed and still focusable while busy, with repeat
+  activation blocked) and the main menu
   (Command palette, Keyboard shortcuts, Help, About ChairLift, Quit);
 - the rail footer: `frostui.JobCard` of the running job and the host card
   (host name, hardware model or OS);
@@ -159,8 +160,8 @@ Alt+number and palette commands that change pages focus the first control
 that the new page offers, or its named region, unless a control takes focus
 itself. For example, Search Homebrew takes focus directly to its search
 field. The rail keeps focus during arrow navigation. Focus restored during
-a Features redraw does not scroll. Check, retry and reload buttons stay
-focusable and expose busy state while rejecting repeat activation. When
+a Features redraw does not scroll. Check, retry and reload buttons dim
+and expose busy state while staying focusable and rejecting repeat activation. When
 Check and stage is offered, it stays focusable while busy; it is not added
 to the card when a system image is already offered. Check installed apps
 again stays present while the app inventory loads, and Check Again stays
