@@ -65,9 +65,9 @@ type FirstRun struct {
 	setAppearance func(firstrun.ColorScheme)
 
 	// started is true once the first frame started the connectivity
-	// check; checking is true while a check runs.
-	started, checking bool
-	checkingAgain     bool
+	// check; checking is true while a check runs. checkingAgain keeps
+	// the retry button present during a check started from Offline.
+	started, checking, checkingAgain bool
 
 	// chosen is the color scheme the Style step chose last, "" before the
 	// first choice (the step then shows the desktop's).
@@ -278,7 +278,7 @@ func (w *FirstRun) startConnectivityCheck() {
 			}
 		}
 		post(func() {
-			w.checking = false
+			w.checking, w.checkingAgain = false, false
 			if filtered != apps {
 				w.apps = filtered
 				w.selection = firstrun.NewSelection(filtered)

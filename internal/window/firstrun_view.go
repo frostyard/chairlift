@@ -235,7 +235,7 @@ func (w *FirstRun) connectivityStep() {
 			offline = true
 			w.stepHero(firstrun.StepConnectivity, frostui.HeroIcon{Name: "network-offline", Tone: frostui.Warning})
 		}
-		if !offline && !(w.checking && w.checkingAgain) {
+		if !offline && !w.checkingAgain {
 			return
 		}
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.Center)).Children(func() {
