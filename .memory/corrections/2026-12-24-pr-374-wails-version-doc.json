@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "Wails candidate dependency documentation",
+  "correction": "The Wails dependency bump left the current-state candidate documentation at v3.0.0, but the candidate links v3.1.0 as pinned in go.mod. Check and update current-state version claims from go.mod in the same pull request as a dependency bump.",
+  "evidence": "frostyard/chairlift#374; go.mod at 6ba6992; docs/design/frostui.md:15 at 5c47dae; the re-review of 5c47dae confirmed that the built candidate links Wails v3.1.0.",
+  "promoted_to": "docs/documentation-consistency.md"
+}

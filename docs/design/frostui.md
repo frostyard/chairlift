@@ -12,7 +12,7 @@ The kit's parts, rules, tests and API changes are documented in the module:
 
 `make build-wails-candidate` builds `cmd/chairlift-wails` with cgo,
 GTK 4 and WebKitGTK 6. The candidate links FrostUI suite v0.12.0 and
-Wails v3.0.0. Vite bundles the web package from the same FrostUI tag
+Wails v3.1.0. Vite bundles the web package from the same FrostUI tag
 and the Go binary embeds that bundle. It reads the Go module version
 from build information and checks it against the bundled web version
 before starting the desktop host. The normal Go tests compare the Go pin with
