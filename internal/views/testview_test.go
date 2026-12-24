@@ -18,7 +18,7 @@ func pageView(env *Env, p Page) func() {
 			ui.Column().Style(s.Gap(18), s.Align(s.Stretch)).Children(func() {
 				ui.Dynamic(func() {
 					env.Version()
-					p.View()
+					p.View(nil)
 				})
 			})
 		})

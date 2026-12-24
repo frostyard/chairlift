@@ -273,6 +273,17 @@ func TestFirstRunWelcomeReachesScreenReaderAfterFirstFrame(t *testing.T) {
 	wantAnnouncements(t, f.tt)
 }
 
+func TestFirstRunStartMovesKeyboardFocusIntoConnectivity(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: true})
+	f.tt.Key(0, ui.KeyEnter)
+	f.wantStep(firstrun.StepConnectivity)
+	wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgBack))
+	f.settle("the connectivity check", func() bool { return f.fr.flow.Connectivity() != firstrun.ConnChecking })
+	wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgBack))
+	f.tt.Key(0, ui.KeyTab)
+	wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgNext))
+}
+
 func TestFirstRunAnnouncesEachStepAfterWelcome(t *testing.T) {
 	f := newFRFixture(t, frOptions{online: true, apps: true, reporting: true})
 	f.tt.UseScreenReader()

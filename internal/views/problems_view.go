@@ -66,14 +66,16 @@ func (v *problemsView) Commands() []frostui.Command {
 }
 
 // View makes the page.
-func (v *problemsView) View() {
+func (v *problemsView) View(entry EntryFocus) {
 	p := v.p
 	now := p.env.Now()
 	shown := len(p.system) + len(p.apps)
 	subtitle := pageview.ProblemsSubtitle(shown, p.loaded, p.dataOn(), p.reportingOn, p.consentCopy())
 	frostui.PageHeader("Problems", subtitle, func() {
 		if p.dataOn() {
-			frostui.IconButton("view-refresh", "Reload problems").Disabled(p.loading || !p.started).OnClick(p.then(p.Reload))
+			reload := frostui.IconButton("view-refresh", "Reload problems")
+			BusyButton(reload, func() bool { p.env.Version(); return p.loading || !p.started }, p.then(p.Reload))
+			entry.Offer(reload)
 		}
 	})
 	ui.Row().Style(s.Gap(frostui.SpaceL), s.Align(s.Start), s.Wrap(true)).Children(func() {
@@ -97,7 +99,7 @@ func (v *problemsView) View() {
 				width = s.MaxWidth(560)
 			}
 			ui.Column().Key("reports").Style(s.Gap(frostui.SpaceL), s.Align(s.Stretch), width, s.When(!p.dataOn(), s.Grow(1))).Children(func() {
-				p.reportsCard(now)
+				p.reportsCard(now, entry)
 			})
 		}
 	})
@@ -252,7 +254,7 @@ func (p *Problems) problemBody(it problems.Item, text pageview.ProblemCard) {
 // reportsCard is the reporting card: the consent switch, the mode, the
 // limits, the send or weekly count action, the privacy link and the sent
 // reports.
-func (p *Problems) reportsCard(now time.Time) {
+func (p *Problems) reportsCard(now time.Time, entry EntryFocus) {
 	consent := p.consentCopy()
 	state := p.stateCopy()
 	description := pageview.ReportingDescription(consent)
@@ -265,9 +267,12 @@ func (p *Problems) reportsCard(now time.Time) {
 		// The switch and the mode show the saved consent; a change asks
 		// or saves, and the next rebuild shows what was saved.
 		on := ui.NewSignal(consent.Allows())
-		frostui.SwitchRow(pageview.ReportingSwitchTitle, "", on).Key("reporting-switch").Disabled(!p.reportingLoaded).OnChange(p.then(func() {
+		switchRow := frostui.SwitchRow(pageview.ReportingSwitchTitle, "", on).Key("reporting-switch").Disabled(!p.reportingLoaded).OnChange(p.then(func() {
 			p.onReportingSwitched(on.Peek())
 		}))
+		if p.reportingLoaded {
+			entry.Offer(switchRow)
+		}
 
 		mode := ui.NewSignal(modeIndex(consent.Mode))
 		ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {

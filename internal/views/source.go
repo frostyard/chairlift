@@ -100,8 +100,9 @@ type UpdateSource interface {
 // Page is one page of the rail. Every method runs on the UI thread.
 type Page interface {
 	// View makes the page's content; the shell scrolls it. The window
-	// makes it anew on each Env.Version.
-	View()
+	// makes it anew on each Env.Version. On navigation it supplies an
+	// EntryFocus callback to take the first offered target.
+	View(EntryFocus)
 	// Commands are the page's entries in the command palette.
 	Commands() []frostui.Command
 	// Badge is the count at the page's rail item, "" for none.

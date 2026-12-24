@@ -125,6 +125,9 @@ func (m *Main) View() {
 		}
 		return diskStatus{text: sysinfo.FormatBytes(d.Free) + " free", path: d.Path}
 	})
+	// Startup leaves the usual tab order alone; each later selection
+	// gets one focus transfer, not one for every page redraw.
+	shown := ui.Untrack(m.Shell.Selected)
 	m.Shell.View(frostui.Frame{
 		Nav:     m.nav,
 		Actions: m.actions,
@@ -138,11 +141,34 @@ func (m *Main) View() {
 		},
 		Content: func() {
 			ui.DynamicOn(m.Shell.Selected, func(id string) {
-				ui.Dynamic(func() {
-					m.Env.Version()
-					if page := m.Store.Page(id); page != nil {
-						page.View()
-					}
+				pending := id != shown
+				shown = id
+				item, ok := navigation.Resolve(id, m.Items)
+				page := m.Store.Page(id)
+				if !ok || page == nil {
+					return
+				}
+				region := ui.Column().Style(s.Gap(18), s.Align(s.Stretch)).
+					Role(ui.RoleGroup).Label(item.Title + " content").TabStop(false)
+				region.Children(func() {
+					ui.Dynamic(func() {
+						m.Env.Version()
+						if !pending {
+							page.View(nil)
+							return
+						}
+						pending = false
+						var target ui.Element
+						page.View(func(el ui.Element) {
+							if target == (ui.Element{}) {
+								target = el
+							}
+						})
+						if target == (ui.Element{}) {
+							target = region // No main control (e.g. while loading).
+						}
+						target.AutoFocus()
+					})
 				})
 			})
 		},
@@ -180,9 +206,8 @@ func (m *Main) nav() []frostui.NavSection {
 }
 
 func (m *Main) actions() {
-	frostui.IconButton("view-refresh", "Check for updates (Ctrl R)").
-		Disabled(func() bool { m.Env.Version(); return m.Store.Checking() }).
-		OnClick(m.checkAll)
+	views.BusyButton(frostui.IconButton("view-refresh", "Check for updates (Ctrl R)"),
+		func() bool { m.Env.Version(); return m.Store.Checking() }, m.checkAll)
 }
 
 // checkAll starts a check of every source and shows that they check.

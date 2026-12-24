@@ -109,19 +109,24 @@ func featureLine(name, subtitle string) (line, version string) {
 // and switch.
 type featuresView struct {
 	f *Features
+	// The modal's original focus target may have been rebuilt. Restore
+	// by feature name in the next view, only for an actual switch action.
+	returnToSwitch string
 }
 
 // NewFeaturesPage returns the Features page.
 func NewFeaturesPage(s *Store) Page { return &featuresView{f: s.Features} }
 
 // View makes the page.
-func (p *featuresView) View() {
+func (p *featuresView) View(entry EntryFocus) {
 	f := p.f
+	focusName := p.returnToSwitch
+	p.returnToSwitch = ""
 	subtitle := strings.ToUpper(featuresBlurb[:1]) + featuresBlurb[1:]
 	if f.available() && f.loaded {
 		subtitle = fmt.Sprintf("%d of %d on · %s", f.onCount(), len(f.features), featuresBlurb)
 	}
-	frostui.PageHeader("Features", subtitle, p.actions)
+	frostui.PageHeader("Features", subtitle, func() { p.actions(entry) })
 
 	switch {
 	case !f.enabled():
@@ -136,7 +141,10 @@ func (p *featuresView) View() {
 		frostui.Card().Children(func() {
 			frostui.Problem("Error: " + f.listErr)
 			ui.Row().Children(func() {
-				ui.Button("Try again").Disabled(f.loading).OnClick(p.then(p.checkUpdates))
+				retry := ui.Button("Try again").Disabled(f.loading).OnClick(p.then(p.checkUpdates))
+				if !f.loading {
+					entry.Offer(retry)
+				}
 			})
 		})
 	case !f.loaded:
@@ -148,11 +156,11 @@ func (p *featuresView) View() {
 			frostui.Empty("application-x-addon", "No features available", "This image offers no system extensions.")
 		})
 	default:
-		if f.listErr != "" {
+		ui.Show(f.listErr != "", func() {
 			frostui.Banner(frostui.Danger, "dialog-warning", "Could not list the features again: "+f.listErr, "Try again", p.then(p.checkUpdates), nil)
-		}
+		})
 		p.tiles()
-		p.list()
+		p.list(focusName)
 	}
 }
 
@@ -178,7 +186,7 @@ func (p *featuresView) checkUpdates() {
 }
 
 // actions are the header's buttons.
-func (p *featuresView) actions() {
+func (p *featuresView) actions(entry EntryFocus) {
 	f := p.f
 	if !f.available() || !f.loaded || len(f.features) == 0 {
 		return
@@ -188,7 +196,10 @@ func (p *featuresView) actions() {
 	if checking {
 		label = "Checking…"
 	}
-	frostui.LabeledButton("view-refresh", label, false).Disabled(checking).OnClick(p.then(p.checkUpdates))
+	check := frostui.LabeledButton("view-refresh", label, false).Disabled(checking).OnClick(p.then(p.checkUpdates))
+	if !checking {
+		entry.Offer(check)
+	}
 	if len(f.updatable()) > 0 {
 		label := "Update features"
 		if f.updating() {
@@ -288,7 +299,7 @@ func (p *featuresView) version(row featureRow, status featurestatus.Status, ok b
 }
 
 // list makes the card with a row per feature.
-func (p *featuresView) list() {
+func (p *featuresView) list(focusName string) {
 	f := p.f
 	frostui.Card().Style(s.Gap(0), s.Padding(6, 18)).Children(func() {
 		ui.Row().Style(s.Padding(frostui.SpaceS, 0, frostui.SpaceM, 0)).Children(func() {
@@ -296,13 +307,13 @@ func (p *featuresView) list() {
 		})
 		for _, row := range f.features {
 			frostui.RowDivider().Key("divider:" + row.Name)
-			p.listRow(row).Key("row:" + row.Name)
+			p.listRow(row, focusName == row.Name).Key("row:" + row.Name)
 		}
 	})
 }
 
 // listRow makes one feature of the list.
-func (p *featuresView) listRow(row featureRow) ui.Element {
+func (p *featuresView) listRow(row featureRow, restoreFocus bool) ui.Element {
 	f := p.f
 	title := featureTitle(row)
 	busy := f.busy(row.Name)
@@ -344,30 +355,35 @@ func (p *featuresView) listRow(row featureRow) ui.Element {
 		})
 		frostui.Mono(p.version(row, status, checked)).Style(s.TextColor(s.Palette.TextMuted), s.Width(110), s.SingleLine(true)).TooltipTruncated()
 		ui.Row().Style(s.Width(170), s.Gap(frostui.SpaceS), s.Justify(s.End), s.Align(s.Center)).Children(func() {
-			if checked && status.HasUpdate && row.On {
+			// A stable slot before the switch keeps positional focus when
+			// the update action appears or goes away in a reload.
+			ui.Show(checked && status.HasUpdate && row.On, func() {
 				if f.updating() {
 					ui.Button("Updating…").Disabled(true)
 				} else {
 					ui.Button("Update").Label("Update " + title).Tooltip("Updates every feature that is on").OnClick(p.then(f.UpdateAll))
 				}
+			})
+			// Keep a focusable switch while the job runs. Its state
+			// still follows the listing, not the attempted change.
+			name, listed := row.Name, row.On
+			on := ui.NewSignal(listed)
+			sw := ui.Switch(on, "").Label(featureLabel(row)).Busy(busy).Disabled(row.Masked)
+			if restoreFocus {
+				sw.AutoFocus()
 			}
 			if busy {
 				ui.Spinner().Label("Working on " + title)
-				return
 			}
-			// The switch shows the listing; a change asks first, and the
-			// switch goes back to the listing until the job ran.
-			name, listed := row.Name, row.On
-			on := ui.NewSignal(listed)
-			sw := ui.Switch(on, "").Label(featureLabel(row)).Disabled(row.Masked)
 			if row.Masked {
 				sw.Tooltip("Masked by the administrator")
 			}
 			sw.OnChange(func() {
 				want := on.Peek()
 				on.Set(listed)
-				f.AskToggle(name, want)
-				f.env.Changed()
+				if !f.busy(name) {
+					f.askToggle(name, want, func() { p.returnToSwitch = name })
+				}
 			})
 		})
 	})

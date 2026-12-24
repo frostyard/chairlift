@@ -397,6 +397,10 @@ func (f *Features) Refresh() {
 // the change when the user agrees. Nothing changes before: the switch and
 // the tile show the listing until the job ran.
 func (f *Features) AskToggle(name string, on bool) {
+	f.askToggle(name, on, nil)
+}
+
+func (f *Features) askToggle(name string, on bool, onClose func()) {
 	row, ok := f.row(name)
 	if !ok || row.Masked || row.On == on || f.busy(name) || f.asking[name] {
 		return
@@ -412,6 +416,12 @@ func (f *Features) AskToggle(name string, on bool) {
 	if f.env.DryRun {
 		note = "Dry run: ChairLift only logs the command it would run."
 	}
+	closed := func() {
+		delete(f.asking, name)
+		if onClose != nil {
+			onClose()
+		}
+	}
 	f.asking[name] = true
 	f.env.Dialogs.Ask(frostui.Confirm{
 		Title:       fmt.Sprintf("Turn %s %s?", verb, title),
@@ -420,12 +430,12 @@ func (f *Features) AskToggle(name string, on bool) {
 		Action:      "Turn " + verb,
 		Destructive: !on,
 		OnConfirm: func() {
-			delete(f.asking, name)
+			closed()
 			f.toggle(name, title, on)
 			f.env.Changed()
 		},
 		OnCancel: func() {
-			delete(f.asking, name)
+			closed()
 			f.env.Changed()
 		},
 	})

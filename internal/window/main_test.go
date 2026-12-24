@@ -153,6 +153,52 @@ func TestMainAnnouncesEveryPageOnceOnSelection(t *testing.T) {
 	}
 }
 
+func TestMainMovesFocusIntoEveryPageOnShortcut(t *testing.T) {
+	m, tt := newTestMain(t)
+	m.Navigate(navigation.Problems)
+	tt.Frame()
+	for _, item := range m.Items {
+		mods, key, ok := keyOf(item.Keys)
+		if !ok {
+			t.Fatalf("%s has no shortcut", item.Title)
+		}
+		role, name := ui.RoleGroup, item.Title+" content"
+		switch item.Name {
+		case navigation.Overview, navigation.Updates:
+			role, name = ui.RoleButton, "Check now"
+		case navigation.Apps:
+			role, name = ui.RoleButton, "Open Bazaar"
+		case navigation.Problems:
+			role, name = ui.RoleButton, "Reload problems"
+		}
+		tt.Key(mods, key)
+		wantFocused(t, tt, role, name)
+		// Refreshing or selecting the same page must not take focus away.
+		const topBar = "Check for updates (Ctrl R)"
+		if err := tt.Focus(topBar); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(mods, key)
+		m.Env.Changed()
+		tt.Frame()
+		wantFocused(t, tt, ui.RoleButton, topBar)
+	}
+}
+
+func wantFocused(t *testing.T, tt *ui.Tester, role ui.AccessRole, name string) ui.AccessInfo {
+	t.Helper()
+	if got, found := tt.AccessByRole(role, name); found && got.Focused {
+		return got
+	}
+	for _, got := range tt.AccessAll() {
+		if got.Focused {
+			t.Fatalf("focused %q (%v), want %q (%v)", got.Name, got.Role, name, role)
+		}
+	}
+	t.Fatalf("no accessible focus, want %q (%v)", name, role)
+	return ui.AccessInfo{}
+}
+
 func wantAnnouncements(t *testing.T, tt *ui.Tester, want ...string) {
 	t.Helper()
 	if got := tt.Announcements(); !slices.Equal(got, want) {
@@ -307,15 +353,16 @@ func (p *checkProbe) Refresh() {
 
 func TestMainAnnouncesUpdateChecksFromEveryAllSourceEntry(t *testing.T) {
 	for _, entry := range []struct {
-		name string
-		page string
-		run  func(*testing.T, *ui.Tester)
+		name   string
+		page   string
+		button string
+		run    func(*testing.T, *ui.Tester)
 	}{
-		{"Overview", navigation.Overview, func(t *testing.T, tt *ui.Tester) { clickMain(t, tt, "Check now") }},
-		{"Updates", navigation.Updates, func(t *testing.T, tt *ui.Tester) { clickMain(t, tt, "Check now") }},
-		{"header", navigation.Overview, func(t *testing.T, tt *ui.Tester) { clickMain(t, tt, "Check for updates (Ctrl R)") }},
-		{"shortcut", navigation.Apps, func(_ *testing.T, tt *ui.Tester) { tt.Key(ui.Cmd, ui.KeyR) }},
-		{"palette", navigation.Maintenance, func(t *testing.T, tt *ui.Tester) { paletteChoose(t, tt, "Check for updates") }},
+		{"Overview", navigation.Overview, "Check now", nil},
+		{"Updates", navigation.Updates, "Check now", nil},
+		{"header", navigation.Overview, "Check for updates (Ctrl R)", nil},
+		{"shortcut", navigation.Apps, "", func(_ *testing.T, tt *ui.Tester) { tt.Key(ui.Cmd, ui.KeyR) }},
+		{"palette", navigation.Maintenance, "", func(t *testing.T, tt *ui.Tester) { paletteChoose(t, tt, "Check for updates") }},
 	} {
 		t.Run(entry.name, func(t *testing.T) {
 			m, post := newTestMainPost(t)
@@ -328,7 +375,18 @@ func TestMainAnnouncesUpdateChecksFromEveryAllSourceEntry(t *testing.T) {
 				m.View() // No test-installed announcer: it must be the window's.
 			}, 1360, 880)
 			tt.UseScreenReader()
-			entry.run(t, tt)
+			if entry.button != "" {
+				if err := tt.Focus(entry.button); err != nil {
+					t.Fatal(err)
+				}
+				tt.Key(0, ui.KeyEnter)
+				if got := wantFocused(t, tt, ui.RoleButton, entry.button); !got.Busy {
+					t.Errorf("%q is not busy during the check", entry.button)
+				}
+				tt.Key(0, ui.KeyEnter) // Busy prevents duplicate activation.
+			} else {
+				entry.run(t, tt)
+			}
 			tt.Frame()
 			if probe.refreshed != 1 {
 				t.Fatalf("checks started = %d, want 1", probe.refreshed)
@@ -340,6 +398,11 @@ func TestMainAnnouncesUpdateChecksFromEveryAllSourceEntry(t *testing.T) {
 			})
 			tt.Frame()
 			wantAnnouncements(t, tt, "Everything is up to date · checked today at 13:30")
+			if entry.button != "" {
+				if got := wantFocused(t, tt, ui.RoleButton, entry.button); got.Busy {
+					t.Errorf("%q is still busy after the check", entry.button)
+				}
+			}
 		})
 	}
 }
@@ -359,7 +422,7 @@ func TestMainAnnouncesProblemReloadFromButtonAndPalette(t *testing.T) {
 		t.Helper()
 		for deadline := time.Now().Add(frostuitest.Timeout); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
 			tt.Frame()
-			if b, ok := tt.AccessByRole(ui.RoleButton, "Reload problems"); ok && !b.Disabled {
+			if b, ok := tt.AccessByRole(ui.RoleButton, "Reload problems"); ok && !b.Busy {
 				return
 			}
 		}

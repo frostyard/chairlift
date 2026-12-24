@@ -153,7 +153,14 @@ that changes plain state calls
 `Env.Changed()`, and `Main.Commands` wraps each palette command to call it
 after the command runs. The cost: a remade page can lose an inner scroll
 offset or a hover (MyGo keeps the focus by position), and an update run
-remakes the Updates page about once a second. A close refused while an
+remakes the Updates page about once a second. When the selected page changes,
+`Main.View` focuses the first control that the page offers, or its named
+content region if no entry control is available. Same-page revisions do not
+reapply entry focus. Check and reload buttons keep their place and expose
+busy state while rejecting repeat activation. A feature switch stays in
+its slot while the job runs; confirmation or cancellation requests focus
+back by feature name because the modal's original element may have been
+replaced by a page update. A close refused while an
 unstoppable job runs posts a toast (`ID: "close-refused"`). The console wakes
 the window itself through its post, with at most one post pending, so a
 command that prints thousands of lines does not post thousands of times.
@@ -2313,7 +2320,8 @@ also run in dry run, and they have no config keys (GNOME-only).
 
 Welcome uses the focused Start button's accessible description for the greeting
 and instructions, so that text remains available if a screen reader attaches
-after the first frame. Later steps announce the title and instructions from
+after the first frame. Start moves focus to Back while connectivity is checked;
+Next is the following tab stop once enabled. Later steps announce the title and instructions from
 their visible heading. The wizard also announces connectivity text changes
 while that step is shown, without repeating the introduction on unrelated
 updates. During Progress, the wizard announces each action as it starts and

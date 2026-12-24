@@ -549,7 +549,7 @@ func TestSnapshotApps(t *testing.T) {
 		tt := ui.NewTesterWith(func() {
 			shell.View(frostui.Frame{
 				Nav:     func() []frostui.NavSection { return nav },
-				Content: func() { ui.Dynamic(func() { fx.env.Version(); fx.page.View() }) },
+				Content: func() { ui.Dynamic(func() { fx.env.Version(); fx.page.View(nil) }) },
 			})
 		}, 1440, 920, ui.TesterOptions{Dark: dark})
 		if !tt.HasText("Update to 144.0.2") {

@@ -60,7 +60,12 @@ func (w *FirstRun) View() {
 					w.stepView(step)
 				})
 			})
-			w.follow(func() { w.footer(w.flow.Current()) })
+			lastStep := w.flow.Current()
+			w.follow(func() {
+				step := w.flow.Current()
+				w.footer(step, lastStep == firstrun.StepWelcome && step == firstrun.StepConnectivity)
+				lastStep = step
+			})
 		})
 	})
 }
@@ -176,7 +181,7 @@ func (w *FirstRun) stepDots() {
 // footer holds Back and Next. Welcome and Done have their own buttons in
 // the content (Start, Exit), as the GTK window had; Back shows when the
 // flow allows it, Next is disabled until the flow allows it.
-func (w *FirstRun) footer(step firstrun.Step) {
+func (w *FirstRun) footer(step firstrun.Step, fromStart bool) {
 	if step == firstrun.StepWelcome || step == firstrun.StepDone {
 		return
 	}
@@ -185,7 +190,11 @@ func (w *FirstRun) footer(step firstrun.Step) {
 		// place, and so the keyboard focus, when Back comes and goes.
 		ui.Box().Children(func() {
 			if w.flow.CanBack() {
-				ui.Button(i18n.T(i18n.MsgBack)).Key("back").OnClick(w.goBack)
+				back := ui.Button(i18n.T(i18n.MsgBack)).Key("back").OnClick(w.goBack)
+				if fromStart {
+					// Next cannot take focus while connectivity is checked.
+					back.AutoFocus()
+				}
 			}
 		})
 		ui.Spacer()

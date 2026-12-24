@@ -746,7 +746,7 @@ func TestSnapshotMaintenance(t *testing.T) {
 							{ID: "maintenance", Title: "Maintenance", Icon: "preferences-other"},
 						}}}
 					},
-					Content:  func() { ui.Dynamic(func() { f.env.Version(); f.page.View() }) },
+					Content:  func() { ui.Dynamic(func() { f.env.Version(); f.page.View(nil) }) },
 					Commands: func() []frostui.Command { f.env.Version(); return f.page.Commands() },
 					StatusEnd: func() []frostui.StatusItem {
 						return []frostui.StatusItem{{Icon: "drive-harddisk", Text: "288 GB free", Progress: -1}}

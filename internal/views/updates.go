@@ -44,10 +44,10 @@ func newUpdatesPage(env *Env, sources func() []UpdateSource) *updatesPage {
 }
 
 // View makes the page; the window makes it anew on each Env.Version.
-func (p *updatesPage) View() {
+func (p *updatesPage) View(entry EntryFocus) {
 	srcs := p.sources()
 	p.track(srcs)
-	frostui.PageHeader("Updates", p.subtitle(srcs), func() { p.actions(srcs) })
+	frostui.PageHeader("Updates", p.subtitle(srcs), func() { p.actions(entry, srcs) })
 	if len(srcs) == 0 {
 		frostui.Card().Children(func() {
 			frostui.Empty("software-update-available", "No update source applies here",
@@ -252,10 +252,13 @@ func updatesSubtitle(srcs []UpdateSource, now time.Time) string {
 	return strings.Join(parts, " · ")
 }
 
-func (p *updatesPage) actions(srcs []UpdateSource) {
-	checking := updatesChecking(srcs)
-	check := frostui.LabeledButton("view-refresh", "Check now", false).Disabled(checking).OnClick(p.checkNow)
-	if checking {
+func (p *updatesPage) actions(entry EntryFocus, srcs []UpdateSource) {
+	check := BusyButton(frostui.LabeledButton("view-refresh", "Check now", false), func() bool {
+		p.env.Version()
+		return updatesChecking(p.sources())
+	}, p.checkNow)
+	entry.Offer(check)
+	if updatesChecking(srcs) {
 		check.Tooltip("A check runs")
 	}
 	reason := p.everythingReason(srcs)

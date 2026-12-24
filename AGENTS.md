@@ -418,7 +418,10 @@ An agent must not break these:
   `TestEveryAdvertisedShortcutWorks` presses every one. Do not reintroduce a
   second page or shortcut inventory in `internal/window` or `internal/app`.
   Announce page changes from the shell selection, not from individual navigation
-  triggers. The first-run wizard shares its visible step headings with its
+  triggers. A page change focuses the first target offered by that page, or
+  its named content region; a redraw must not treat the page as newly entered.
+  Use a guarded busy action for checks or reloads that keep focus while running:
+  MyGo `Disabled` removes keyboard focus. The first-run wizard shares its visible step headings with its
   spoken introductions. Welcome uses the focused Start button's accessible
   description so it is available when a screen reader attaches after the
   first frame; unrelated redraws must not repeat later introductions.

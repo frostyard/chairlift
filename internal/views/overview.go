@@ -384,15 +384,15 @@ func sideCard(wide bool, share float32) ui.Element {
 
 // View draws the page. The window's width decides only the layout, so
 // the page is made anew when the layout changes, not at every width.
-func (p *overviewPage) View() {
+func (p *overviewPage) View(entry EntryFocus) {
 	size := ui.Current().Size()
 	ui.DynamicOn(func() overviewLayout {
 		width := overviewContentWidth(size.Get().Width)
 		return overviewLayout{wideHero: width >= overviewStackHero, wideCards: width >= overviewStackCards}
-	}, p.view)
+	}, func(layout overviewLayout) { p.view(layout, entry) })
 }
 
-func (p *overviewPage) view(l overviewLayout) {
+func (p *overviewPage) view(l overviewLayout, entry EntryFocus) {
 	env := p.s.Env
 	info := p.s.System.Info()
 	tally := tallyUpdates(p.sources())
@@ -402,11 +402,11 @@ func (p *overviewPage) view(l overviewLayout) {
 
 	var actions func()
 	if !hero {
-		actions = func() { p.actionButtons(state, tally) }
+		actions = func() { p.actionButtons(state, tally, entry) }
 	}
 	frostui.PageHeader("Overview", overviewSubtitle(info), actions)
 	if hero {
-		p.heroCard(info, tally, state, l.wideHero)
+		p.heroCard(info, tally, state, l.wideHero, entry)
 	}
 	p.figuresStrip(tally)
 
@@ -427,7 +427,7 @@ func (p *overviewPage) view(l overviewLayout) {
 	})
 }
 
-func (p *overviewPage) heroCard(info SystemInfo, tally updateTally, state heroState, wide bool) {
+func (p *overviewPage) heroCard(info SystemInfo, tally updateTally, state heroState, wide bool, entry EntryFocus) {
 	frostui.Card().Style(s.Padding(22), s.Gap(18)).Children(func() {
 		ui.Row().Style(s.Gap(18), s.Align(s.Center)).Children(func() {
 			// frostyard's deep-blue panel, the Frostyard theme's card face,
@@ -467,12 +467,12 @@ func (p *overviewPage) heroCard(info SystemInfo, tally updateTally, state heroSt
 				p.deploymentChain(info)
 			})
 			if wide {
-				p.heroStatus(info, tally, state, s.End)
+				p.heroStatus(info, tally, state, s.End, entry)
 			}
 		})
 		if !wide && state != heroNone {
 			frostui.RowDivider()
-			p.heroStatus(info, tally, state, s.Start)
+			p.heroStatus(info, tally, state, s.Start, entry)
 		}
 	})
 }
@@ -582,7 +582,7 @@ func deploymentChip(role, icon string, d Deployment, booted bool, empty string) 
 
 // heroStatus draws the hero's end, or its foot when stacked: the state's
 // headline and its actions, aligned to align.
-func (p *overviewPage) heroStatus(info SystemInfo, tally updateTally, state heroState, align s.Alignment) {
+func (p *overviewPage) heroStatus(info SystemInfo, tally updateTally, state heroState, align s.Alignment, entry EntryFocus) {
 	if state == heroNone {
 		return
 	}
@@ -612,29 +612,33 @@ func (p *overviewPage) heroStatus(info SystemInfo, tally updateTally, state hero
 		}
 		title, note := heroText(state, info, tally, env.Now())
 		ui.Text(title).Style(s.FontSize(textSize(22)), s.FontWeight(s.Bold), s.SingleLine(true))
-		if note != "" {
+		// Keep the action row in the same slot even when the note goes
+		// away during a check: Dynamic restores focus by position.
+		ui.Show(note != "", func() {
 			frostui.Muted(func() string {
 				p.s.Live.Revision()
 				_, note := heroText(state, info, tally, env.Now())
 				return note
 			}).Style(s.TextAlign(align))
-		}
+		})
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center), s.Padding(4, 0, 0, 0)).Children(func() {
-			p.actionButtons(state, tally)
+			p.actionButtons(state, tally, entry)
 		})
 	})
 }
 
 // actionButtons are the hero's actions for a state; the page header shows
 // them when the hero's group is off.
-func (p *overviewPage) actionButtons(state heroState, tally updateTally) {
+func (p *overviewPage) actionButtons(state heroState, tally updateTally, entry EntryFocus) {
 	if state == heroNone || state == heroWorking {
 		return
 	}
 	env := p.s.Env
 	if p.visible(navigation.Updates) {
-		frostui.LabeledButton("view-refresh", "Check now", false).Ref(&p.checkNow).Disabled(tally.checking).
-			Tooltip("Check every source for updates").OnClick(func() { p.s.CheckAll(); env.Changed() })
+		check := frostui.LabeledButton("view-refresh", "Check now", false).Ref(&p.checkNow).
+			Tooltip("Check every source for updates")
+		BusyButton(check, func() bool { return tally.checking }, func() { p.s.CheckAll(); env.Changed() })
+		entry.Offer(check)
 	}
 	review := "Review updates"
 	if tally.held == 0 {

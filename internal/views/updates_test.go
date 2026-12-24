@@ -413,12 +413,12 @@ func TestUpdatesCheckNow(t *testing.T) {
 	}
 	q.RunUntil(t, func() bool { return ff.listCount() == calls+1 })
 	q.RunUntil(t, func() bool { return !p.sources()[4].Status().Checking })
-	// While a source checks, Check now is off.
+	// While a source checks, Check now is busy.
 	fakes[2].status.Checking = true
 	env.Changed()
 	tt.Frame()
-	if b, ok := tt.AccessByRole(ui.RoleButton, "Check now"); !ok || !b.Disabled {
-		t.Errorf("Check now while checking = %+v, %v; want disabled", b, ok)
+	if b, ok := tt.AccessByRole(ui.RoleButton, "Check now"); !ok || !b.Busy {
+		t.Errorf("Check now while checking = %+v, %v; want busy", b, ok)
 	}
 	if !tt.HasText("Checking for updates…") {
 		t.Errorf("the checking source says nothing: %q", tt.Texts())

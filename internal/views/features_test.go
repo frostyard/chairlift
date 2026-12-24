@@ -349,6 +349,52 @@ func TestFeaturesToggleAsksBeforeItRuns(t *testing.T) {
 	}
 }
 
+func TestFeatureSwitchRegainsKeyboardFocusAfterConfirmation(t *testing.T) {
+	hold := make(chan struct{})
+	release := sync.OnceFunc(func() { close(hold) })
+	t.Cleanup(release)
+	// A single off feature makes its tile appear when work starts, so this
+	// also catches a shift in the list's identity during the rebuild.
+	features := []updex.Feature{{Name: "incus"}}
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: features, hold: hold})
+	h.start(t)
+	tt := ui.NewTester(h.view, 1360, 1000)
+	const name = "incus"
+	wantSwitch := func(busy bool) {
+		t.Helper()
+		switches := featureSwitches(tt, name)
+		if len(switches) == 0 || !switches[len(switches)-1].Focused || switches[len(switches)-1].Busy != busy {
+			t.Fatalf("list switch must be focused (busy %v): %+v", busy, switches)
+		}
+	}
+	for range 6 {
+		tt.Key(0, ui.KeyTab)
+		if sw, ok := tt.AccessByRole(ui.RoleSwitch, name); ok && sw.Focused {
+			break
+		}
+	}
+	wantSwitch(false)
+	tt.Key(0, ui.KeyEnter)
+	if !h.env.Dialogs.Showing() {
+		t.Fatal("Enter did not open the confirmation")
+	}
+	tt.Key(0, ui.KeyEscape)
+	wantSwitch(false)
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyEnter) // Confirm; the fake helper waits for the authentication result.
+	wantSwitch(true)
+	tt.SetWindowActive(false) // Simulate the authentication agent becoming active.
+	h.fake.set(func(u *fakeUpdex) { u.features = []updex.Feature{{Name: name, Enabled: true}} })
+	release()
+	h.ui.settle(t)
+	tt.SetWindowActive(true)
+	tt.Frame()
+	wantSwitch(false)
+	if calls := h.fake.count("enable incus"); calls != 1 {
+		t.Errorf("enable ran %d times, want once", calls)
+	}
+}
+
 func TestFeaturesTurnOffRunsDisable(t *testing.T) {
 	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
 	h.start(t)
@@ -392,7 +438,7 @@ func TestFeaturesToggleShowsBusyWhileItRuns(t *testing.T) {
 		t.Fatal("no job pending for incus")
 	}
 	// The off feature has a tile while its job runs ("Working…"), and its
-	// switch is a spinner.
+	// switch is marked busy beside a spinner.
 	if !tt.HasText("Working…") || !tt.HasText("Working on Incus") {
 		t.Errorf("no busy state: %q", tt.Texts())
 	}
