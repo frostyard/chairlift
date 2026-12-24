@@ -43,6 +43,10 @@ type overviewPage struct {
 	healthID, healthName string
 	healthResolved       bool
 	healthLoading        bool
+
+	// checkNow is the mounted button, if the current state offers it. Its
+	// element ID is also the basis for its accessibility object's identity.
+	checkNow ui.Element
 }
 
 // NewOverviewPage returns the Overview page.
@@ -404,21 +408,28 @@ func (p *overviewPage) view(l overviewLayout) {
 	if hero {
 		p.heroCard(info, tally, state, l.wideHero)
 	}
-	if figs := p.figures(tally); len(figs) > 0 {
-		frostui.Figures(figs)
-	}
+	ui.DynamicOn(p.diskFigure, func(disk diskFigure) {
+		figs := p.figures(tally)
+		if disk.free != "" {
+			fig := frostui.Figure{Label: "Free space", Value: disk.free, Note: disk.note, Tone: disk.tone}
+			if p.visible(navigation.Maintenance) {
+				fig.OnClick = func() { env.Navigate(navigation.Maintenance) }
+			}
+			figs = append(figs, fig)
+		}
+		if len(figs) > 0 {
+			frostui.Figures(figs)
+		}
+	})
 
-	health := env.Enabled("system_page", "health_group")
-	disk := p.s.Live.Latest().Disk
-	if health || disk.Total > 0 {
+	hasDisk := func() bool { return p.s.Live.Disk().Total > 0 }
+	if env.Enabled("system_page", "health_group") {
 		cardRow(wide, func() {
-			if health {
-				p.liveCard(wide)
-			}
-			if disk.Total > 0 {
-				p.diskCard(disk, wide)
-			}
+			p.liveCard(wide)
+			ui.Show(hasDisk, func() { p.diskCard(wide) })
 		})
+	} else {
+		ui.Show(hasDisk, func() { cardRow(wide, func() { p.diskCard(wide) }) })
 	}
 	cardRow(wide, func() {
 		if env.Enabled("system_page", "system_info_group") {
@@ -614,7 +625,11 @@ func (p *overviewPage) heroStatus(info SystemInfo, tally updateTally, state hero
 		title, note := heroText(state, info, tally, env.Now())
 		ui.Text(title).Style(s.FontSize(textSize(22)), s.FontWeight(s.Bold), s.SingleLine(true))
 		if note != "" {
-			frostui.Muted(note).Style(s.TextAlign(align))
+			frostui.Muted(func() string {
+				p.s.Live.Revision()
+				_, note := heroText(state, info, tally, env.Now())
+				return note
+			}).Style(s.TextAlign(align))
 		}
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center), s.Padding(4, 0, 0, 0)).Children(func() {
 			p.actionButtons(state, tally)
@@ -630,7 +645,7 @@ func (p *overviewPage) actionButtons(state heroState, tally updateTally) {
 	}
 	env := p.s.Env
 	if p.visible(navigation.Updates) {
-		frostui.LabeledButton("view-refresh", "Check now", false).Disabled(tally.checking).
+		frostui.LabeledButton("view-refresh", "Check now", false).Ref(&p.checkNow).Disabled(tally.checking).
 			Tooltip("Check every source for updates").OnClick(func() { p.s.CheckAll(); env.Changed() })
 	}
 	review := "Review updates"
@@ -650,8 +665,7 @@ func (p *overviewPage) actionButtons(state heroState, tally updateTally) {
 	}
 }
 
-// figures are the strip under the hero: one figure per visible page that
-// has one to give, and the free space.
+// figures are the page summaries in the strip under the hero.
 func (p *overviewPage) figures(t updateTally) []frostui.Figure {
 	env := p.s.Env
 	var figs []frostui.Figure
@@ -691,30 +705,31 @@ func (p *overviewPage) figures(t updateTally) []frostui.Figure {
 		figs = append(figs, frostui.Figure{Label: "Features on", Value: fmt.Sprintf("%d of %d", fs.On, fs.Total), Note: "system extensions",
 			OnClick: func() { env.Navigate(navigation.Features) }})
 	}
-	if d := p.s.Live.Latest().Disk; d.Total > 0 {
-		fig := frostui.Figure{Label: "Free space", Value: sysinfo.FormatBytes(d.Free), Note: "of " + sysinfo.FormatBytes(d.Total) + " on " + d.Path}
-		if d.UsedPercent() >= 90 {
-			fig.Tone = frostui.Warning
-		}
-		if p.visible(navigation.Maintenance) {
-			fig.OnClick = func() { env.Navigate(navigation.Maintenance) }
-		}
-		figs = append(figs, fig)
-	}
 	return figs
 }
 
-func lastValue(values []float64) float64 {
-	if len(values) == 0 {
-		return 0
+// diskFigure is keyed on what the strip shows, not raw statfs values.
+type diskFigure struct {
+	free, note string
+	tone       frostui.Tone
+}
+
+func (p *overviewPage) diskFigure() diskFigure {
+	d := p.s.Live.Disk()
+	if d.Total == 0 {
+		return diskFigure{}
 	}
-	return values[len(values)-1]
+	tone := frostui.Neutral
+	if d.UsedPercent() >= 90 {
+		tone = frostui.Warning
+	}
+	return diskFigure{sysinfo.FormatBytes(d.Free), "of " + sysinfo.FormatBytes(d.Total) + " on " + d.Path, tone}
 }
 
 // liveCard is the health group's card: processor and memory over the last
 // minute, and the button that opens the configured system monitor.
 func (p *overviewPage) liveCard(wide bool) {
-	cpu, mem := p.s.Live.CPU(), p.s.Live.Memory()
+	live := p.s.Live
 	id, app := p.healthApp()
 	sideCard(wide, 2).Children(func() {
 		frostui.CardHeader("Right now", "Processor and memory, last 60 seconds", func() {
@@ -725,15 +740,24 @@ func (p *overviewPage) liveCard(wide bool) {
 			}
 		})
 		ui.Row().Style(s.Gap(frostui.SpaceL), s.Align(s.Center)).Children(func() {
-			frostui.Legend(frostui.Accent, fmt.Sprintf("CPU %.0f%%", lastValue(cpu)))
-			frostui.Legend(frostui.Warning, fmt.Sprintf("Memory %.0f%%", lastValue(mem)))
+			ui.DynamicOn(func() string {
+				live.Revision()
+				return fmt.Sprintf("CPU %.0f%%", live.Latest().CPU)
+			}, func(label string) { frostui.Legend(frostui.Accent, label) })
+			ui.DynamicOn(func() string {
+				live.Revision()
+				return fmt.Sprintf("Memory %.0f%%", live.Latest().Memory.UsedPercent())
+			}, func(label string) { frostui.Legend(frostui.Warning, label) })
 		})
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Start)).Children(func() {
 			chartScale(liveChartHeight)
-			// Memory first, so the processor's line and area draw over it.
-			frostui.LiveChart("Processor and memory over the last minute", liveChartHeight,
-				frostui.Series{Name: "Memory", Values: mem, Tone: frostui.Warning},
-				frostui.Series{Name: "CPU", Values: cpu, Tone: frostui.Accent}).Style(s.Grow(1))
+			ui.Dynamic(func() {
+				live.Revision()
+				// Memory first, so the processor's line and area draw over it.
+				frostui.LiveChart("Processor and memory over the last minute", liveChartHeight,
+					frostui.Series{Name: "Memory", Values: live.Memory(), Tone: frostui.Warning},
+					frostui.Series{Name: "CPU", Values: live.CPU(), Tone: frostui.Accent}).Style(s.Grow(1))
+			})
 		})
 	})
 }
@@ -755,16 +779,8 @@ func chartScale(height float32) {
 }
 
 // diskCard shows the free space of the home directory's file system.
-func (p *overviewPage) diskCard(d sysinfo.Disk, wide bool) {
+func (p *overviewPage) diskCard(wide bool) {
 	env := p.s.Env
-	used := d.UsedPercent()
-	tone := frostui.Accent
-	switch {
-	case used >= 95:
-		tone = frostui.Danger
-	case used >= 80:
-		tone = frostui.Warning
-	}
 	sideCard(wide, 1).Children(func() {
 		var trailing func()
 		if p.visible(navigation.Maintenance) {
@@ -774,11 +790,21 @@ func (p *overviewPage) diskCard(d sysinfo.Disk, wide bool) {
 		}
 		frostui.CardHeader("Disk", "The file system of your home folder", trailing)
 		ui.Row().Style(s.Grow(1), s.Gap(frostui.SpaceL), s.Align(s.Center)).Children(func() {
-			frostui.Gauge(float64(d.Used()), float64(d.Total), fmt.Sprintf("%.0f%%", used), "in use", tone, 132)
-			ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
-				ui.Text(sysinfo.FormatBytes(d.Free)+" free").Style(s.FontSize(textSize(20)), s.FontWeight(s.Bold), s.SingleLine(true))
-				frostui.Muted(sysinfo.FormatBytes(d.Used()) + " used of " + sysinfo.FormatBytes(d.Total))
-				frostui.Mono(d.Path).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			ui.DynamicOn(p.s.Live.Disk, func(d sysinfo.Disk) {
+				used := d.UsedPercent()
+				tone := frostui.Accent
+				switch {
+				case used >= 95:
+					tone = frostui.Danger
+				case used >= 80:
+					tone = frostui.Warning
+				}
+				frostui.Gauge(float64(d.Used()), float64(d.Total), fmt.Sprintf("%.0f%%", used), "in use", tone, 132)
+				ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+					ui.Text(sysinfo.FormatBytes(d.Free)+" free").Style(s.FontSize(textSize(20)), s.FontWeight(s.Bold), s.SingleLine(true))
+					frostui.Muted(sysinfo.FormatBytes(d.Used()) + " used of " + sysinfo.FormatBytes(d.Total))
+					frostui.Mono(d.Path).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				})
 			})
 		})
 	})
@@ -807,7 +833,6 @@ func activityIcon(source string) string {
 func (p *overviewPage) activityCard(wide bool) {
 	env := p.s.Env
 	entries := env.Activity.Recent(5)
-	now := env.Now()
 	sideCard(wide, 1).Children(func() {
 		frostui.CardHeader("Recent activity", "What ChairLift changed on this computer", nil)
 		if len(entries) == 0 {
@@ -823,7 +848,10 @@ func (p *overviewPage) activityCard(wide bool) {
 						frostui.Muted(e.Detail)
 					}
 				})
-				frostui.Caption(activity.When(e.At, now)).Style(s.SingleLine(true))
+				frostui.Caption(func() string {
+					p.s.Live.Revision()
+					return activity.When(e.At, env.Now())
+				}).Style(s.SingleLine(true))
 			})
 		}
 	})
@@ -875,11 +903,18 @@ func (p *overviewPage) detailsCard(info SystemInfo, wide bool) {
 		ui.Row().Style(s.Gap(frostui.SpaceXL), s.Align(s.Start)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(frostui.SpaceS), s.Align(s.Stretch)).Children(func() {
 				frostui.Caption("This computer")
-				if rows := computerRows(info, p.s.System.ImageBuilt()); len(rows) > 0 {
-					frostui.KeyValues(rows, detailsStyle())
-				} else {
-					frostui.Muted("Not available")
-				}
+				ui.DynamicOn(func() string {
+					p.s.Live.Revision()
+					return p.s.System.Info().Uptime
+				}, func(uptime string) {
+					facts := info
+					facts.Uptime = uptime
+					if rows := computerRows(facts, p.s.System.ImageBuilt()); len(rows) > 0 {
+						frostui.KeyValues(rows, detailsStyle())
+					} else {
+						frostui.Muted("Not available")
+					}
+				})
 			})
 			ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(frostui.SpaceS), s.Align(s.Stretch)).Children(func() {
 				frostui.Caption("Operating system")

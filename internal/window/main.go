@@ -110,6 +110,18 @@ func (m *Main) View() {
 		}
 		m.Store.Live.SetVisible(page == navigation.Overview)
 	})
+	uptime := ui.NewMemo(func() string {
+		m.Env.Version()
+		m.Store.Live.Revision()
+		return m.Store.System.Info().Uptime
+	})
+	disk := ui.NewMemo(func() diskStatus {
+		d := m.Store.Live.Disk()
+		if d.Total == 0 {
+			return diskStatus{}
+		}
+		return diskStatus{text: sysinfo.FormatBytes(d.Free) + " free", path: d.Path}
+	})
 	m.Shell.View(frostui.Frame{
 		Nav:     m.nav,
 		Actions: m.actions,
@@ -132,8 +144,8 @@ func (m *Main) View() {
 			})
 		},
 		Commands:    m.Commands,
-		Status:      m.statusStart,
-		StatusEnd:   m.statusEnd,
+		Status:      func() []frostui.StatusItem { return m.statusStart(uptime.Get()) },
+		StatusEnd:   func() []frostui.StatusItem { return m.statusEnd(disk.Get()) },
 		ConsoleData: m.Env.Console,
 	})
 }
@@ -367,7 +379,7 @@ func (m *Main) hostCard() {
 	})
 }
 
-func (m *Main) statusStart() []frostui.StatusItem {
+func (m *Main) statusStart(uptime string) []frostui.StatusItem {
 	m.Env.Version()
 	info := m.Store.System.Info()
 	var items []frostui.StatusItem
@@ -381,8 +393,8 @@ func (m *Main) statusStart() []frostui.StatusItem {
 	if info.Channel != "" {
 		items = append(items, frostui.StatusItem{Icon: "media-playlist-shuffle", Text: info.Channel, Tooltip: "Update channel", Progress: -1})
 	}
-	if info.Uptime != "" {
-		items = append(items, frostui.StatusItem{Icon: "preferences-system-time", Text: info.Uptime, Progress: -1})
+	if uptime != "" {
+		items = append(items, frostui.StatusItem{Icon: "preferences-system-time", Text: uptime, Progress: -1})
 	}
 	if info.Staged.Present {
 		items = append(items, frostui.StatusItem{Icon: "system-reboot", Text: info.Staged.Version + " staged", Tone: frostui.Accent,
@@ -394,7 +406,9 @@ func (m *Main) statusStart() []frostui.StatusItem {
 	return items
 }
 
-func (m *Main) statusEnd() []frostui.StatusItem {
+type diskStatus struct{ text, path string }
+
+func (m *Main) statusEnd(disk diskStatus) []frostui.StatusItem {
 	m.Env.Version()
 	var items []frostui.StatusItem
 	if cur := m.Env.Jobs.Current(); cur != nil {
@@ -417,9 +431,9 @@ func (m *Main) statusEnd() []frostui.StatusItem {
 				OnClick: func() { m.Navigate(navigation.Problems) }, Tooltip: "Open Problems"})
 		}
 	}
-	if d := m.Store.Live.Latest().Disk; d.Total > 0 {
-		items = append(items, frostui.StatusItem{Icon: "drive-harddisk", Text: sysinfo.FormatBytes(d.Free) + " free", Progress: -1,
-			Tooltip: "Free space on " + d.Path})
+	if disk.text != "" {
+		items = append(items, frostui.StatusItem{Icon: "drive-harddisk", Text: disk.text, Progress: -1,
+			Tooltip: "Free space on " + disk.path})
 	}
 	return items
 }

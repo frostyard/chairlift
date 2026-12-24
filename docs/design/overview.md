@@ -147,7 +147,9 @@ reads it with the job queue's revision. The page area is
 `ui.DynamicOn(Shell.Selected, …)` around a `ui.Dynamic` that reads
 `Env.Version()` and calls the page's `View()`, so a page is remade when the
 state changes; the rail, the host card, the palette's commands and the status
-bar read `Env.Version()` too. A handler that changes plain state calls
+bar read `Env.Version()` too. Live samples follow a separate revision so
+an idle Overview does not replace its focused button every second. A handler
+that changes plain state calls
 `Env.Changed()`, and `Main.Commands` wraps each palette command to call it
 after the command runs. The cost: a remade page can lose an inner scroll
 offset or a hover (MyGo keeps the focus by position), and an update run
@@ -321,7 +323,8 @@ before every request. `Window.Update` rebuilds nothing: a view runs once,
 and what changes is remade by the `ui.Dynamic` regions that read
 `Env.Version()` (see the coarse rebuild in
 [The application and the window](#the-application-and-the-window-internalapp-internalwindow)). The
-console wakes the window itself, with at most one post pending.
+console wakes the window itself, with at most one post pending. Live also
+uses the underlying UI post directly, publishing its own sample revision.
 
 ### The serial job queue (`frostui.Jobs`)
 
@@ -1604,7 +1607,8 @@ running job with the batch's progress (a click opens the console), "N
 updates" from `Store.UpdateCount` (opens Updates, while Updates is visible),
 "N problems" from `Problems.Summary` (opens Problems, in the warning tone when
 a problem needs attention), the free space of the home folder's file system,
-and the shell's own Console item.
+and the shell's own Console item. The uptime and free-space inputs also
+follow Live, through memos that only change when the displayed item changes.
 
 ### Live figures (`internal/sysinfo`, `health_group`)
 
@@ -1637,6 +1641,12 @@ post; elsewhere, only a change to the disk's total or formatted free space
 requests one. At most one post is pending, and it drains the latest buffered
 samples. Returning to Overview takes the buffer on the UI thread immediately,
 so its first frame has the newest minute of history without an extra post.
+Delivery advances `Live.Revision`, not `Env.Version`: only the chart,
+rounded legend values, free-space regions and time-dependent text follow the
+sample. The figures strip tracks the displayed disk figure, not raw bytes;
+the system monitor and disk card buttons sit outside their sampled regions.
+`TestOverviewSamplesKeepFocusedButton` checks the focused element's ID
+across samples, as well as the chart and free-space displays.
 `TestLivePostsOnlyForVisibleChanges` counts posts and checks that hidden
 sampling leaves UI-owned history untouched until delivery;
 `TestLiveCoalescesSamplesWhileAPostWaits` covers delayed posts and navigation.
