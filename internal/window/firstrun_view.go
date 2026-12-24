@@ -34,6 +34,7 @@ func (w *FirstRun) View() {
 	frostui.Adapt()
 	w.toaster = func(t ui.Toast) { c.AddToast(t) }
 	w.openURL = c.OpenURLThen
+	w.announce = c.Announce
 	for _, toast := range w.toasts {
 		c.AddToast(toast)
 	}

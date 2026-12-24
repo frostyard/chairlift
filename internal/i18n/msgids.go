@@ -54,6 +54,7 @@ const (
 	MsgProgressDesc     = "This can take several minutes."
 	MsgInstalling       = "Installing"
 	MsgSettingUpFlathub = "Setting up Flathub"
+	MsgInstallFailed    = "Could not install {}."
 
 	// Done step.
 	MsgFinished     = "Finished!"
@@ -139,7 +140,7 @@ var Messages = []string{
 	MsgColorScheme, MsgColorSchemeDesc, MsgLight, MsgLightMode, MsgDark, MsgDarkMode,
 	MsgApplications, MsgApplicationsDesc, MsgSelectApps,
 	MsgBrowsers, MsgBrowsersDesc, MsgUtilities, MsgUtilitiesDesc, MsgOffice, MsgOfficeDesc,
-	MsgProgress, MsgProgressDesc, MsgInstalling, MsgSettingUpFlathub,
+	MsgProgress, MsgProgressDesc, MsgInstalling, MsgSettingUpFlathub, MsgInstallFailed,
 	MsgFinished, MsgFinishedDesc, MsgExit, MsgSetupFailed, MsgErrorLog, MsgDryRunFinished,
 	MsgCompletionFailed, MsgCompletionFailedDesc, MsgFinishedWithErrors,
 	MsgStarterSkippedOffline, MsgStarterIncomplete, MsgStarterIncompleteNote,

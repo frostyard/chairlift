@@ -1523,7 +1523,9 @@ status (checking, its error, its note, when it was last checked), its
 `Extra`, "Update all" for its default jobs, and a row per item with the
 versions and its button or what its job did. The page keeps the last batch
 of jobs, so a row its run updated still says "Updated" after the source
-dropped the item, until the next batch or Check now.
+dropped the item, until the next batch or Check now. A user-requested check
+announces its start and the same header line once the sources finish, even
+if the user has switched pages. Startup loads do not announce a result.
 
 ### The console (`internal/cmdlog`)
 
@@ -2311,7 +2313,9 @@ and instructions, so that text remains available if a screen reader attaches
 after the first frame. Later steps announce the title and instructions from
 their visible heading. The wizard also announces connectivity text changes
 while that step is shown, without repeating the introduction on unrelated
-updates. Done announces its summary, not the error log.
+updates. During Progress, the wizard announces each action as it starts and
+names failed actions, without speaking raw errors or repeating toast text.
+Done announces its summary, not the error log.
 
 ### Application list
 

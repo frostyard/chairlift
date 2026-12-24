@@ -94,6 +94,7 @@ func (m *Main) CanClose() bool {
 func (m *Main) View() {
 	c := ui.Current()
 	m.Env.SetToaster(func(t ui.Toast) { c.AddToast(t) })
+	m.Env.SetAnnouncer(c.Announce)
 	frostui.TopToasts("Close")
 	if m.Env.ConfigErr != nil {
 		// The configuration error stays until the file is fixed and

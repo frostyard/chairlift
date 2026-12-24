@@ -425,6 +425,85 @@ func TestUpdatesCheckNow(t *testing.T) {
 	}
 }
 
+// checkingSource starts a check synchronously; the test posts its result
+// later, just as the real sources do.
+type checkingSource struct{ *updFake }
+
+func (s checkingSource) Refresh() {
+	s.updFake.Refresh()
+	s.status.Checking = true
+}
+
+func TestUpdatesCheckAnnouncesStartAndFinishedHeader(t *testing.T) {
+	for _, failed := range []bool{false, true} {
+		name := "success"
+		if failed {
+			name = "failure"
+		}
+		t.Run(name, func(t *testing.T) {
+			updIcons(t)
+			env, q := updEnv(t, false)
+			env.Now = func() time.Time { return time.Date(2026, 12, 24, 13, 30, 0, 0, time.Local) }
+			a := checkingSource{&updFake{id: SourceFeatures, title: "Features"}}
+			b := checkingSource{&updFake{id: SourceFlatpak, title: "Flatpak"}}
+			p := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{a, b} })
+			view := pageView(env, p)
+			visible := ui.NewSignal(true)
+			tt := ui.NewTester(func() {
+				env.SetAnnouncer(ui.Current().Announce)
+				ui.Show(visible, view)
+			}, 1128, 800)
+			tt.UseScreenReader()
+			// Startup and unrelated redraws are not a requested check.
+			env.Changed()
+			tt.Frame()
+			wantViewAnnouncements(t, tt)
+			if err := tt.Click("Check now"); err != nil {
+				t.Fatal(err)
+			}
+			wantViewAnnouncements(t, tt, "Checking for updates…")
+			finish := func(s checkingSource) {
+				env.Post(func() {
+					s.status.Checking = false
+					if failed {
+						s.status.Err = "a backend error that should not be read aloud"
+					} else {
+						s.status.CheckedAt = env.Now()
+					}
+				})
+				q.RunUntil(t, func() bool { return !s.status.Checking })
+				tt.Frame()
+			}
+			finish(a)
+			wantViewAnnouncements(t, tt)
+			// Leaving Updates before the last result must not silence it.
+			visible.Set(false)
+			tt.Frame()
+			finish(b)
+			want := "Everything is up to date · checked today at 13:30"
+			if failed {
+				want = "Could not check for updates · Check now tries again"
+			}
+			wantViewAnnouncements(t, tt, want)
+			visible.Set(true)
+			tt.Frame()
+			if !tt.HasText(want) {
+				t.Fatalf("finished header does not show %q: %q", want, tt.Texts())
+			}
+			env.Changed()
+			tt.Frame()
+			wantViewAnnouncements(t, tt)
+		})
+	}
+}
+
+func wantViewAnnouncements(t *testing.T, tt *ui.Tester, want ...string) {
+	t.Helper()
+	if got := tt.Announcements(); !slices.Equal(got, want) {
+		t.Errorf("announcements = %q, want %q", got, want)
+	}
+}
+
 func TestUpdatesBadge(t *testing.T) {
 	env, _, p, _, fakes, _, _ := updSetup(t)
 	// 1 + 2 + 3 + 5 + 3 firmware devices, held ones included.

@@ -198,6 +198,11 @@ this run), and **Dismiss**.
 The palette also offers "Turn problem reports on/off" while the reporting
 group is on and, in Auto mode, "Send pending reports".
 
+Reload announces its start and, after publishing, the count of shown problems
+(after dismissals). Opening a problem reads its “What it means” explanation,
+not recorded values or log text. Startup and redraws do not repeat these
+announcements.
+
 ### Reporting card
 
 The card shows reporting off until the first load read the consent file on a

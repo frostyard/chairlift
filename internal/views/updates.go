@@ -166,6 +166,10 @@ func (p *updatesPage) sourcePending(src UpdateSource) bool {
 }
 
 func (p *updatesPage) subtitle(srcs []UpdateSource) string {
+	return updatesSubtitle(srcs, p.env.Now())
+}
+
+func updatesSubtitle(srcs []UpdateSource, now time.Time) string {
 	ready, held := 0, 0
 	checking, image := false, false
 	var newest time.Time
@@ -200,7 +204,7 @@ func (p *updatesPage) subtitle(srcs []UpdateSource) string {
 	case len(srcs) == 0:
 		return "No update source applies to this computer"
 	case ready+held == 0 && checking && newest.IsZero():
-		return "Checking for updates…"
+		return updatesCheckingText
 	case ready+held == 0 && !checking && len(failed) == len(srcs):
 		// Every check failed (offline, say): nothing is known.
 		return "Could not check for updates · Check now tries again"
@@ -235,7 +239,7 @@ func (p *updatesPage) subtitle(srcs []UpdateSource) string {
 		parts = append(parts, "checking now")
 	} else {
 		if !newest.IsZero() {
-			parts = append(parts, strings.TrimPrefix(pageview.LastChecked(newest, p.env.Now(), time.Local), "Last "))
+			parts = append(parts, strings.TrimPrefix(pageview.LastChecked(newest, now, time.Local), "Last "))
 		}
 		if ready+held == 0 && len(unchecked) > 0 {
 			parts = append(parts, "Check now to look")
@@ -295,10 +299,40 @@ func (p *updatesPage) checkNow() {
 	if !p.env.Jobs.Busy() {
 		p.run = nil
 	}
-	for _, src := range p.sources() {
+	p.env.checkUpdates(p.sources)
+	p.env.Changed()
+}
+
+const updatesCheckingText = "Checking for updates…"
+
+// checkUpdates starts the same check from the page, Overview and the shell.
+func (e *Env) checkUpdates(sources func() []UpdateSource) {
+	srcs := sources()
+	if len(srcs) > 0 {
+		e.say(updatesCheckingText)
+	}
+	// Arm the result after every source has entered Refresh, in case one
+	// changes state synchronously. Later Env.Post calls check it again.
+	e.checkingUpdates = nil
+	for _, src := range srcs {
 		src.Refresh()
 	}
-	p.env.Changed()
+	e.checkingUpdates = sources
+	e.announceUpdateResult()
+}
+
+// announceUpdateResult reads the header line once after the last source
+// publishes. This is window-wide so leaving Updates does not lose the result.
+func (e *Env) announceUpdateResult() {
+	if e.checkingUpdates == nil {
+		return
+	}
+	srcs := e.checkingUpdates()
+	if updatesChecking(srcs) {
+		return
+	}
+	e.checkingUpdates = nil
+	e.say(updatesSubtitle(srcs, e.Now()))
 }
 
 // updateEverything queues every source's default jobs in source order, as

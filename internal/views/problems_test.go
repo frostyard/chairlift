@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -543,6 +544,56 @@ func TestProblemsCopyDetails(t *testing.T) {
 	}
 	if toasts := h.toasts(); len(toasts) != 1 || toasts[0] != "Copied the details of "+title {
 		t.Errorf("toasts = %q", toasts)
+	}
+}
+
+func TestProblemsAnnounceManualReloadAndOpen(t *testing.T) {
+	h := newProblemsHarness(t, true, "problems_system_group", "problems_apps_group")
+	view := pageView(h.env, h.page)
+	h.tt = ui.NewTester(func() {
+		h.env.SetAnnouncer(ui.Current().Announce)
+		view()
+	}, 1360, 2600)
+	h.tt.UseScreenReader()
+	h.start()
+	wantViewAnnouncements(t, h.tt)
+
+	h.click("Reload problems")
+	wantViewAnnouncements(t, h.tt, "Reloading problems…")
+	h.waitFor("the reload", func() bool { return !h.p.loading })
+	wantViewAnnouncements(t, h.tt, "Problems reloaded. 23 problems shown.")
+
+	it := h.p.system[0]
+	title := pageview.ProblemCardText(it, problemsTestNow, time.UTC).Title
+	h.click(title)
+	wantViewAnnouncements(t, h.tt, pageview.ProblemDetails(it)[0].Subtitle)
+	h.env.Changed()
+	h.tt.Frame()
+	wantViewAnnouncements(t, h.tt) // A previously opened card was redrawn.
+	h.click(title)
+	wantViewAnnouncements(t, h.tt) // Closing has no announcement.
+	h.click(title)
+	wantViewAnnouncements(t, h.tt, pageview.ProblemDetails(it)[0].Subtitle)
+}
+
+func TestProblemsAnnouncePartialReloadWithoutReadingErrors(t *testing.T) {
+	h := newProblemsHarness(t, true, "problems_system_group", "problems_apps_group")
+	var said []string
+	h.env.SetAnnouncer(func(text string) { said = append(said, text) })
+	h.start()
+	app := h.p.apps[0]
+	h.p.loadSnap = func(context.Context, problems.Options) problems.Snapshot {
+		return problems.Snapshot{
+			System:     problems.SystemFile{Outcome: problems.SourceUnreadable},
+			AppItems:   []problems.Item{app},
+			JournalErr: errors.New("raw journal error must not be spoken"),
+		}
+	}
+	h.p.Reload()
+	h.waitFor("the reload", func() bool { return !h.p.loading })
+	want := []string{"Reloading problems…", "Problems reloaded. System checks could not be read. Some app problems could not be read. 1 problem shown."}
+	if !slices.Equal(said, want) {
+		t.Errorf("announcements = %q, want %q", said, want)
 	}
 }
 
