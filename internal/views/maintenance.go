@@ -164,7 +164,7 @@ func NewMaintenance(env *Env, s *Store) *Maintenance {
 			if s == nil || s.Live == nil {
 				return sysinfo.Disk{}
 			}
-			return s.Live.Latest().Disk
+			return s.Live.Disk()
 		},
 		info: func() SystemInfo {
 			if s == nil || s.System == nil {

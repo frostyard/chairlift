@@ -44,6 +44,9 @@ type Env struct {
 	// what fn did. It is safe from any goroutine.
 	Post func(fn func())
 
+	// postUI is the underlying post without Changed, for Live's own signals.
+	postUI func(fn func())
+
 	Jobs     *frostui.Jobs
 	Console  *frostui.Console
 	Dialogs  *frostui.Dialogs
@@ -66,7 +69,7 @@ type Env struct {
 // the UI thread (MyGo's Window.Update); Env.Post adds a Changed after it.
 // The window sets the navigation callback.
 func NewEnv(cfg *config.Config, dryRun bool, post func(func())) *Env {
-	e := &Env{Config: cfg, DryRun: dryRun, Now: time.Now, Dialogs: &frostui.Dialogs{}, rev: ui.NewSignal[uint64](0)}
+	e := &Env{Config: cfg, DryRun: dryRun, Now: time.Now, Dialogs: &frostui.Dialogs{}, postUI: post, rev: ui.NewSignal[uint64](0)}
 	e.Post = func(fn func()) {
 		post(func() {
 			fn()

@@ -5,6 +5,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/frostyard/chairlift/internal/sysinfo"
 )
 
@@ -33,6 +35,7 @@ type Live struct {
 	cpu     []float64
 	mem     []float64
 	buffer  liveBuffer
+	rev     *ui.Signal[uint64]
 }
 
 // NewLive returns the sampler; it starts with Start.
@@ -45,6 +48,7 @@ func NewLive(env *Env) *Live {
 	return &Live{
 		buffer: liveBuffer{visible: true},
 		env:    env,
+		rev:    ui.NewSignal[uint64](0),
 		next:   sampler.Next,
 		disk:   func() (sysinfo.Disk, error) { return sampler.Statfs(sampler.DiskPath) },
 	}
@@ -69,7 +73,7 @@ type liveSampler struct {
 }
 
 func (l *Live) sampler() liveSampler {
-	buffer, post, apply := &l.buffer, l.env.Post, l.flush
+	buffer, post, apply := &l.buffer, l.env.postUI, l.flush
 	history := l.history
 	return liveSampler{next: l.next, disk: l.disk, publish: func(s sysinfo.Sample) {
 		if buffer.add(s, history) {
@@ -157,9 +161,7 @@ func (l *Live) SetVisible(visible bool) {
 		samples, l.buffer.samples = l.buffer.samples, nil
 	}
 	l.buffer.mu.Unlock()
-	for _, s := range samples {
-		l.apply(s)
-	}
+	l.applySamples(samples)
 }
 
 // flush is posted at most once at a time; it drains the newest samples on
@@ -170,8 +172,18 @@ func (l *Live) flush() {
 	l.buffer.samples = nil
 	l.buffer.posted = false
 	l.buffer.mu.Unlock()
+	l.applySamples(samples)
+}
+
+// applySamples publishes one revision for the whole batch, after its data is
+// ready. It must not invalidate Env.Version: the sampler doesn't change page
+// state, and remaking the page replaces even the focused accessibility node.
+func (l *Live) applySamples(samples []sysinfo.Sample) {
 	for _, s := range samples {
 		l.apply(s)
+	}
+	if len(samples) > 0 {
+		l.rev.Set(l.rev.Peek() + 1)
 	}
 }
 
@@ -193,9 +205,20 @@ func appendWindow(values []float64, v float64) []float64 {
 	return values
 }
 
+// Revision tracks delivery of samples on the UI thread. Read it only in a
+// binding or region that consumes live data, not in the enclosing page.
+func (l *Live) Revision() uint64 { return l.rev.Get() }
+
 // Latest is the newest sample. Without the health group only its Disk is
 // filled.
 func (l *Live) Latest() sysinfo.Sample { return l.latest }
+
+// Disk reads the latest disk and follows sample delivery. Use a memo or a
+// DynamicOn key if only changes to the displayed disk data matter.
+func (l *Live) Disk() sysinfo.Disk {
+	l.Revision()
+	return l.latest.Disk
+}
 
 // History reports whether the processor and memory history is kept: the
 // health group is on.

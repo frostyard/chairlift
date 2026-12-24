@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "chairlift Overview and frostui status bar",
+  "correction": "Taking live samples off Env.Version does not protect controls inside a smaller Dynamic that still rebuilds a whole collection. Keep the Overview figure controls outside disk-driven remakes, and document that the pinned frostui status bar replaces its end group on shown free-space changes.",
+  "evidence": "Review of 3b3d83e: changing free space from 50.0 to 49.9 to 49.8 GB while Updates: 0 or Open Updates was focused changed its accessibility ID.",
+  "promoted_to": "internal/views/overview_test.go and docs/design/overview.md"
+}
