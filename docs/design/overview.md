@@ -1599,7 +1599,9 @@ lines in a ring buffer and is safe from any goroutine; it wakes the window
 itself through its post, with at most one post pending. The pane opens under the page (Ctrl J, the
 status bar's Console item, the palette, a click on the running job in the
 status bar), filters by level (Debug is hidden by default) and by text,
-follows the newest line, copies the lines shown, and clears.
+follows the newest line, copies the lines shown, and clears. `Main.View`
+announces "Console opened" or "Console closed" when the shell's open state
+changes. It does not move focus or announce the console's output.
 
 ### The command palette
 

@@ -109,6 +109,20 @@ func (m *Main) View() {
 	c := ui.Current()
 	m.Env.SetToaster(func(t ui.Toast) { c.AddToast(t) })
 	m.Env.SetAnnouncer(c.Announce)
+	// The shell owns the shortcut and its buttons. Watch their shared
+	// state so every route announces once without changing focus.
+	consoleOpen := ui.Untrack(m.Shell.Console.IsOpen)
+	ui.Watch(m.Shell.Console.IsOpen, func(open, _ bool) {
+		if open == consoleOpen {
+			return // The initial state is not an open or close action.
+		}
+		consoleOpen = open
+		if open {
+			c.Announce("Console opened")
+		} else {
+			c.Announce("Console closed")
+		}
+	})
 	frostui.TopToasts("Close")
 	if m.Env.ConfigErr != nil {
 		// The configuration error stays until the file is fixed and

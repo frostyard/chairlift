@@ -10,6 +10,43 @@ import (
 	"github.com/frostyard/frostui"
 )
 
+func TestConsoleAnnouncesOpenAndCloseWithoutTakingFocus(t *testing.T) {
+	m, tt := newTestMain(t)
+	tt.UseScreenReader()
+	const check = "Check for updates (Ctrl R)"
+	if err := tt.Focus(check); err != nil {
+		t.Fatal(err)
+	}
+	wantAnnouncements(t, tt)
+	m.Env.Console.Add(frostui.LevelInfo, "", "an ordinary console line")
+	for _, want := range []string{"Console opened", "Console closed"} {
+		tt.Key(ui.Cmd, ui.KeyJ)
+		if m.Shell.Console.IsOpen() != (want == "Console opened") {
+			t.Fatalf("Ctrl J did not toggle the console for %q", want)
+		}
+		wantAnnouncements(t, tt, want)
+		wantFocused(t, tt, ui.RoleButton, check)
+	}
+
+	const toggle = "Console (Ctrl J)"
+	if err := tt.Focus(toggle); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	wantAnnouncements(t, tt, "Console opened")
+	wantFocused(t, tt, ui.RoleButton, toggle)
+	m.Env.Console.Add(frostui.LevelInfo, "", "another ordinary console line")
+	m.Env.Changed()
+	tt.Frame()
+	wantAnnouncements(t, tt)
+
+	clickMain(t, tt, "Close the console")
+	wantAnnouncements(t, tt, "Console closed")
+	if m.Shell.Console.IsOpen() {
+		t.Fatal("the Close button did not close the console")
+	}
+}
+
 // consoleLineShown reports whether the console line reading text shows in
 // the main window.
 func consoleLineShown(tt *ui.Tester, text string) bool {
