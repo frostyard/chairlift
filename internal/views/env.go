@@ -60,6 +60,10 @@ type Env struct {
 	toasts   []ui.Toast
 	toaster  func(ui.Toast)
 	navigate func(page string)
+	announce func(string)
+	// updateChecks tracks only user-requested checks, not startup or
+	// background refreshes.
+	updateChecks []updateCheck
 	// rev moves on each Changed: the pages, the rail and the status bar
 	// read it (Version) to show the state anew.
 	rev *ui.Signal[uint64]
@@ -85,7 +89,19 @@ func NewEnv(cfg *config.Config, dryRun bool, post func(func())) *Env {
 // anew. Env.Post calls it after each function it runs; a click handler or
 // a dialog's OnConfirm that changes state calls it too. It runs on the UI
 // thread.
-func (e *Env) Changed() { e.rev.Set(e.rev.Peek() + 1) }
+func (e *Env) Changed() {
+	e.announceUpdateResults()
+	e.rev.Set(e.rev.Peek() + 1)
+}
+
+// SetAnnouncer routes non-toast announcements to the window's Context.
+func (e *Env) SetAnnouncer(announce func(string)) { e.announce = announce }
+
+func (e *Env) say(text string) {
+	if e.announce != nil {
+		e.announce(text)
+	}
+}
 
 // Version is what the pages show anew on: each Changed and each move of
 // the jobs. Reading it in a Dynamic, a Watch or a func the shell calls

@@ -2,11 +2,13 @@ package views
 
 import (
 	"context"
-	"github.com/egoist/mygo/ui"
+	"fmt"
 	"log"
 	"os"
 	"sync"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/problems"
 	"github.com/frostyard/chairlift/internal/reporting"
@@ -187,6 +189,7 @@ func (p *Problems) Reload() {
 	if !p.started || p.loading || !p.dataOn() {
 		return
 	}
+	p.env.say("Reloading problems…")
 	p.loadProblems(false)
 }
 
@@ -322,12 +325,37 @@ func (p *Problems) loadProblems(first bool) {
 			appsCount = len(apps)
 		}
 		log.Println(problems.BuiltMarker(systemCount, appsCount, source))
+		if !first {
+			p.announceReload(snap)
+		}
 
 		consent := p.consentCopy()
 		if reportingOn && consent.Allows() && consent.Mode == reporting.ModeAuto && p.reportingEndpointErr == nil {
 			p.runAutomaticReports(false)
 		}
 	})
+}
+
+// announceReload uses the published count (after dismissals) and does not
+// speak raw source errors or any local problem details.
+func (p *Problems) announceReload(snap problems.Snapshot) {
+	result := "Problems reloaded."
+	if p.systemOn {
+		switch snap.System.Outcome {
+		case problems.SourceUnreadable, problems.SourceMalformed:
+			result += " " + pageview.ProblemsUnreadable + "."
+		case problems.SourceMissing:
+			result += " " + pageview.ProblemsNotAvailable + "."
+		}
+	}
+	if p.appsOn && (snap.CoredumpErr != nil || snap.JournalErr != nil) {
+		result += " Some app problems could not be read."
+	}
+	if count := p.Summary().Count; count == 1 {
+		p.env.say(result + " 1 problem shown.")
+	} else {
+		p.env.say(fmt.Sprintf("%s %d problems shown.", result, count))
+	}
 }
 
 // systemStatus and appsStatus are the sections' status (ADR-0015 outcomes).

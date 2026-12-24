@@ -174,11 +174,15 @@ func dismissedText(hidden int) string {
 	}
 }
 
+// ProblemExplanation is the short "What it means" text, shown in the
+// open card and spoken when it opens. It omits recorded and local values.
+func ProblemExplanation(it problems.Item) string { return problems.Hint(it) }
+
 // ProblemDetails returns the rows inside a problem's expander: what it
 // means (the hint), the recorded values, and the local details when there
 // are any.
 func ProblemDetails(it problems.Item) []Row {
-	rows := []Row{{Title: "What it means", Subtitle: problems.Hint(it)}}
+	rows := []Row{{Title: "What it means", Subtitle: ProblemExplanation(it)}}
 	var values []string
 	for _, f := range it.Fields {
 		if f.Valid {

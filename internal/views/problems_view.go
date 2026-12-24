@@ -199,6 +199,7 @@ func (p *Problems) problemCard(key problemKey, it problems.Item, now time.Time) 
 		OnToggle: func(o bool) {
 			if o {
 				p.open[id] = true
+				p.env.say(pageview.ProblemExplanation(it))
 			} else {
 				delete(p.open, id)
 			}

@@ -254,6 +254,56 @@ func TestFeaturesListThenCheck(t *testing.T) {
 	}
 }
 
+func TestFeaturesAnnounceManualChecksAndRetries(t *testing.T) {
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{
+		features: snowFeatures(), checks: snowChecks(), listErr: errors.New("raw list output"),
+	})
+	tt := ui.NewTester(func() {
+		h.env.SetAnnouncer(ui.Current().Announce)
+		h.view()
+	}, 1360, 2000)
+	tt.UseScreenReader()
+	h.start(t)
+	tt.Frame()
+	wantViewAnnouncements(t, tt) // Startup isn't a manual check.
+
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settle := func(want string) {
+		t.Helper()
+		h.ui.RunUntil(t, func() bool { return !h.f.loading && !h.f.checking })
+		tt.Frame()
+		wantViewAnnouncements(t, tt, want)
+	}
+	const checking = "Checking features for updates…"
+	click("Try again")
+	wantViewAnnouncements(t, tt, checking)
+	settle("Could not list the features.")
+	h.fake.set(func(fake *fakeUpdex) { fake.listErr = nil })
+	click("Try again")
+	wantViewAnnouncements(t, tt, checking)
+	settle("6 features available (1 update)")
+
+	h.fake.set(func(fake *fakeUpdex) { fake.checkErr = errors.New("raw check output") })
+	click("Check for updates")
+	wantViewAnnouncements(t, tt, checking)
+	settle("6 features available — update check failed")
+	h.fake.set(func(fake *fakeUpdex) { fake.checkErr = nil })
+	cmd := findCommand(h.page.Commands(), "features.check")
+	if cmd == nil || cmd.Disabled {
+		t.Fatal("Features check palette command is not available")
+	}
+	cmd.Run()
+	h.env.Changed()
+	tt.Frame()
+	wantViewAnnouncements(t, tt, checking)
+	settle("6 features available (1 update)")
+}
+
 func TestFeaturesToggleAsksBeforeItRuns(t *testing.T) {
 	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
 	h.start(t)

@@ -293,10 +293,36 @@ func TestFirstRunAnnouncesEachStepAfterWelcome(t *testing.T) {
 	f.tt.Announcements()
 	f.click(i18n.T(i18n.MsgNext))
 	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgApplications)+"\n"+i18n.T(i18n.MsgApplicationsDesc)+"\n"+i18n.T(i18n.MsgSelectApps))
+	for _, category := range f.fr.apps.Categories {
+		f.fr.selection.SetCategory(category.Key, false)
+	}
 	f.click(i18n.T(i18n.MsgNext))
 	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgProgress)+"\n"+i18n.T(i18n.MsgProgressDesc))
 	f.settle("the Done step", func() bool { return f.step() == firstrun.StepDone })
 	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgFinished)+"\n"+i18n.T(i18n.MsgFinishedDesc))
+}
+
+func TestFirstRunAnnouncesInstallProgressAndFailure(t *testing.T) {
+	f := newFRFixture(t, frOptions{
+		online: true, apps: true,
+		fail: map[string]error{
+			"":                    errors.New("raw remote error must not be spoken"),
+			"org.mozilla.firefox": errors.New("raw install log must not be spoken"),
+		},
+	})
+	f.tt.UseScreenReader()
+	f.toConnectivity()
+	f.click(i18n.T(i18n.MsgNext))
+	f.click(i18n.T(i18n.MsgNext))
+	f.wantStep(firstrun.StepApps)
+	f.tt.Announcements()
+
+	f.toDone()
+	wantAnnouncements(t, f.tt,
+		"Progress\n"+i18n.T(i18n.MsgProgressDesc),
+		"Setting up Flathub", "Setup failed: Setting up Flathub", "Installing Firefox", "Could not install Firefox.",
+		"Installing Flatseal", "Installing Extension Manager", "Installing LibreOffice",
+		"Finished!\n"+i18n.T(i18n.MsgStarterIncomplete)+"\n"+i18n.T(i18n.MsgStarterIncompleteNote))
 }
 
 func TestFirstRunAnnouncesOfflineConnectivity(t *testing.T) {

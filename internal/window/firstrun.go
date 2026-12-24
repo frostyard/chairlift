@@ -42,8 +42,9 @@ type FirstRun struct {
 	rev *ui.Signal[uint64]
 	// toaster and openURL are the window's AddToast and OpenURLThen, set
 	// by View; toasts holds what arrives before it ran.
-	toaster func(ui.Toast)
-	openURL func(string, func(error))
+	toaster  func(ui.Toast)
+	openURL  func(string, func(error))
+	announce func(string)
 
 	cfgErr    *config.LoadError
 	toasts    []ui.Toast
@@ -378,6 +379,21 @@ func (w *FirstRun) showActionState(event firstrun.Event) {
 		return
 	}
 	w.states[event.Index] = event.State
+	if w.announce == nil {
+		return
+	}
+	action := w.actions[event.Index]
+	switch event.State {
+	case firstrun.ActionRunning:
+		w.announce(action.Title())
+	case firstrun.ActionFailed:
+		// The error itself belongs in the log, not the announcement.
+		if action.Kind == firstrun.ActionInstall {
+			w.announce(i18n.Format(i18n.T(i18n.MsgInstallFailed), action.App.Name))
+		} else {
+			w.announce(i18n.T(i18n.MsgSetupFailed) + action.Title())
+		}
+	}
 }
 
 // finishProgress ends the Progress step, so the window may close again,

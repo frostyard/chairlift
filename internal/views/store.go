@@ -122,11 +122,7 @@ func (s *Store) UpdateEverything() {
 }
 
 // CheckAll starts a check of every source.
-func (s *Store) CheckAll() {
-	for _, src := range s.Sources() {
-		src.Refresh()
-	}
-}
+func (s *Store) CheckAll() { s.Env.checkUpdates(s.Sources) }
 
 // Checking reports whether any source checks now.
 func (s *Store) Checking() bool {
