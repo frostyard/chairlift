@@ -561,31 +561,36 @@ func TestDefaultAppsConfirmationWarnsOnlyForSystemInstall(t *testing.T) {
 	}
 }
 
-func TestDefaultAppsSuccessfulRefreshClearsOffline(t *testing.T) {
-	k := &fpFake{present: true}
-	x := defaultAppsStart(t, defaultAppsConfig(t, true, true, true), defaultCoreList, k, false)
-	x.f.defaults.online = func(context.Context) bool { return false }
+func TestDefaultAppsLateRefreshKeepsOffline(t *testing.T) {
+	x := defaultAppsStart(t, defaultAppsConfig(t, false, true, false), defaultCoreList, &fpFake{present: true}, false)
+	connection, refresh := make(chan struct{}), make(chan struct{})
+	finishConnection := sync.OnceFunc(func() { close(connection) })
+	finishRefresh := sync.OnceFunc(func() { close(refresh) })
+	defer finishConnection()
+	defer finishRefresh()
+	x.f.defaults.online = func(context.Context) bool { <-connection; return false }
+	var listing atomic.Bool
+	list := x.f.listApps
+	x.f.listApps = func(user bool) ([]flatpak.Application, error) {
+		listing.Store(true)
+		<-refresh
+		return list(user)
+	}
 	tt := openDefaultSelection(t, x, "Bazaar")
 	defaultClick(t, tt, "Install selected apps")
+	x.f.RefreshApps()
+	x.loop.RunUntil(t, listing.Load)
+	finishConnection()
 	x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() })
 	tt.Frame()
 	if !tt.HasText("Could not reach Flathub") || !tt.HasText("Try again") {
-		t.Fatalf("no offline message or retry button: %q", tt.Texts())
+		t.Fatalf("offline result did not show its message and retry button: %q", tt.Texts())
 	}
-	k.set(func(k *fpFake) { k.systemErr = errors.New("cannot list apps") })
-	x.page.refresh()
+	finishRefresh()
 	x.loop.RunUntil(t, func() bool { return !x.f.appsLoading })
 	tt.Frame()
-	if !tt.HasText("Could not reach Flathub") {
-		t.Fatalf("failed refresh cleared the offline message: %q", tt.Texts())
-	}
-	k.set(func(k *fpFake) { k.systemErr = nil })
-	defaultClick(t, tt, "Check installed apps again")
-	x.loop.RunUntil(t, func() bool { return !x.f.appsLoading })
-	tt.Frame()
-	if tt.HasText("Could not reach Flathub") || tt.HasText("Try again") ||
-		!tt.HasText("Install selected apps") || len(x.f.selectedDefaultActions()) != 1 {
-		t.Errorf("successful refresh did not clear offline state while keeping selection: %q", tt.Texts())
+	if !tt.HasText("Could not reach Flathub") || !tt.HasText("Try again") {
+		t.Errorf("late refresh hid the offline message or retry button: %q", tt.Texts())
 	}
 }
 

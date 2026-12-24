@@ -280,9 +280,6 @@ func (f *Flatpak) applyApps(generation uint64, r fpAppsResult) {
 		f.systemApps = r.system
 	}
 	f.userErr, f.systemErr = r.userErr, r.systemErr
-	if r.userErr == nil && r.systemErr == nil {
-		f.defaults.offline = false
-	}
 	f.forgetInstalledDefaults()
 }
 

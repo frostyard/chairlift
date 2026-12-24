@@ -2301,7 +2301,7 @@ no checkboxes start selected, no timer or first-run marker controls it,
 and there is no badge or warning outside Apps for uninstalled defaults.
 The Installed tab remains the default and the software center is independent.
 The configured center's button and palette action stay visible while its
-availability is unknown. An installed-apps refresh hides them only once the
+availability is unknown. An installed-apps refresh hides them only when
 `internal/desktopentry.Lookup` cannot resolve that ID through the same GIO
 lookup used to launch it (including `NoDisplay` entries), and the enabled
 Flatpak inventories have no match or error. Lookup uses the already pinned
@@ -2341,9 +2341,9 @@ library or launch. The lookup works with both scope groups disabled.
   It checks Flathub reachability with the wizard's bounded TCP probe and
   rechecks all required inventories before any mutation; failure of either
   required read blocks the entire batch. Offline starts no install
-  and preserves the selection for an explicit **Try again**. A successful
-  installed-apps refresh clears the offline message and restores the regular
-  install button. Core actions use `flatpak install -y --system --app flathub <id>`.
+  and preserves the selection for an explicit **Try again**. The offline
+  message stays until the next install attempt, even if the installed apps
+  refresh. Core actions use `flatpak install -y --system --app flathub <id>`.
   Starter actions use the wizard's `PlanActions` (user `remote-add --if-not-exists`, then each
   app using `--user`), the same `FlatpakRunner` and `firstrun.Execute`.
   The queue and `Env.Post` deliver progress to the shared MyGo display
