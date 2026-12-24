@@ -647,16 +647,17 @@ a percentage in isolation.
 In Flatpak 1.16.6, `-y` disables interaction in the CLI transaction, so the
 system helper checks PolicyKit without allowing a password prompt. ChairLift
 keeps `-y`. It probes `org.freedesktop.Flatpak.app-install` before a core app
-install, `app-uninstall` before removing a system app, and `runtime-uninstall`
-before global cleanup, using `pkcheck` without `--allow-user-interaction`.
-These are read-only routing checks; Flatpak's helper still authorizes the
-actual system calls. A denied global cleanup runs no Flatpak command, so it
-cannot partially clean just the user's runtimes. User removal, Flatpak
-updates, and dry-run command previews do not need these probes.
+install using `pkcheck` without `--allow-user-interaction`.
+This is a read-only routing check; Flatpak's helper still authorizes the
+actual system calls. A system app removal or global cleanup reports that an
+administrator is needed only if Flatpak refuses a system uninstall. After
+such a cleanup refusal, ChairLift runs the cleanup in the user installation
+alone to finish any user work not yet done. User removal, Flatpak updates,
+and dry-run command previews do not need the install permission check.
 
 ### Unused-runtime cleanup covers every installation
 
-When authorized, `UninstallUnused` runs `flatpak uninstall --unused -y` with no scope flag, on
+`UninstallUnused` starts with `flatpak uninstall --unused -y` with no scope flag, on
 purpose. flatpak parses `uninstall` with `FLATPAK_BUILTIN_FLAG_ALL_DIRS`
 (`app/flatpak-builtins-uninstall.c`): with no `--user`, `--system` or
 `--installation` flag, `flatpak-main.c` selects the user installation, the
@@ -667,7 +668,7 @@ This holds in flatpak 1.10, 1.14 and 1.16. Do not add a scope flag: running
 (`.memory/corrections/2026-11-05-legacy-0008.json`). `flatpak_test.go`
 (`TestUninstallUnusedCoversEveryInstallation` and the "remove unused" row of
 `TestCommandWrappersUseExpectedArguments`) asserts exactly one invocation with
-no scope flag.
+no scope flag on success.
 
 ### Update queries exclude runtimes
 

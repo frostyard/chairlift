@@ -12,11 +12,7 @@ import (
 	"github.com/frostyard/chairlift/internal/cmdlog"
 )
 
-const (
-	appInstall       = "org.freedesktop.Flatpak.app-install"
-	appUninstall     = "org.freedesktop.Flatpak.app-uninstall"
-	runtimeUninstall = "org.freedesktop.Flatpak.runtime-uninstall"
-)
+const appInstall = "org.freedesktop.Flatpak.app-install"
 
 // ErrAdministratorRequired means a system change was not authorized without
 // interaction. The caller can explain this without showing Flatpak's error.
@@ -29,20 +25,6 @@ func SystemInstallAllowed() (bool, error) {
 		return true, nil // Flatpak bypasses its helper for root.
 	}
 	return checkPermission(appInstall)
-}
-
-func requireRemovalPermission(action string) error {
-	if dryRun || os.Getuid() == 0 {
-		return nil
-	}
-	allowed, err := checkPermission(action)
-	if err != nil {
-		return err
-	}
-	if !allowed {
-		return ErrAdministratorRequired
-	}
-	return nil
 }
 
 func checkPermission(action string) (bool, error) {
@@ -83,8 +65,8 @@ func checkPermission(action string) (bool, error) {
 }
 
 func removalError(err error) error {
-	// Flatpak's system helper returns this untranslated D-Bus error if,
-	// for example, authorization changed after our check.
+	// Only an actual refusal from Flatpak's system helper gets this
+	// classification. The helper's D-Bus error text is untranslated.
 	if err != nil && strings.Contains(err.Error(), "Flatpak system operation Uninstall not allowed for user") {
 		return ErrAdministratorRequired
 	}

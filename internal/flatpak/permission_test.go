@@ -1,10 +1,8 @@
 package flatpak
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -33,28 +31,5 @@ case "$4" in *,*,*) exit `+tc.status+`;; *) exit 126;; esac`)
 				t.Errorf("checkPermission = %v, %v", allowed, err)
 			}
 		})
-	}
-}
-
-func TestFlatpakDeniedRemovalsDoNotMutate(t *testing.T) {
-	if os.Getuid() == 0 {
-		t.Skip("root bypasses the Flatpak system helper")
-	}
-	capture := installCapturingFlatpak(t, "exit 0")
-	fakePkcheck(t, `case "$2" in *.app-uninstall|*.runtime-uninstall) exit 2;; *) exit 126;; esac`)
-	if err := Uninstall("org.example.App", false); !errors.Is(err, ErrAdministratorRequired) {
-		t.Errorf("system uninstall = %v", err)
-	}
-	if _, err := UninstallUnused(); !errors.Is(err, ErrAdministratorRequired) {
-		t.Errorf("global cleanup = %v", err)
-	}
-	if _, err := os.Stat(capture); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("denied operation invoked flatpak, stat: %v", err)
-	}
-	if err := Uninstall("org.example.App", true); err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.Join(capturedFlatpakArgs(t, capture), " "); got != "uninstall -y --user org.example.App" {
-		t.Errorf("user uninstall: %s", got)
 	}
 }

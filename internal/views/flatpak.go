@@ -404,14 +404,13 @@ func (f *Flatpak) confirmUninstall(e AppEntry) {
 		return
 	}
 	user := e.Kind == AppFlatpakUser
-	where, note := "the system installation, for everyone on this computer", "An administrator has to remove system apps."
+	where := "the system installation, for everyone on this computer"
 	if user {
-		where, note = "your user installation", ""
+		where = "your user installation"
 	}
 	f.env.Dialogs.Ask(frostui.Confirm{
 		Title:       fmt.Sprintf("Uninstall %s?", e.Name),
 		Body:        fmt.Sprintf("Flatpak will remove %s from %s. Its data in ~/.var/app stays.", e.ID, where),
-		Note:        note,
 		Details:     fpConfirmDetails(e),
 		Action:      "Uninstall",
 		Destructive: true,

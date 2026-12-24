@@ -649,3 +649,34 @@ func TestDefaultAppsNoSystemPermissionInstallsOnceForUser(t *testing.T) {
 		t.Errorf("scope not shown or offer not retired: %q", tt.Texts())
 	}
 }
+
+func TestDefaultAppsNoSystemPermissionDoesNotWriteDisabledUserScope(t *testing.T) {
+	app := defaultCoreList[0]
+	x := defaultAppsStart(t, defaultAppsConfig(t, false, true, false), []firstrun.App{app}, &fpFake{present: true}, false)
+	x.f.defaults.online = func(context.Context) bool { return true }
+	x.f.defaults.canInstallSystem = func() (bool, error) { return false, nil }
+	// The fixture runner fails the test if called for any mutation.
+	tt := openDefaultSelection(t, x, app.Name)
+	defaultClick(t, tt, "Install selected apps")
+	x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() && !x.f.appsLoading })
+	if h := x.env.Jobs.History(); len(h) != 1 || !errors.Is(h[0].Err, flatpak.ErrAdministratorRequired) {
+		t.Errorf("job history = %+v", h)
+	}
+}
+
+func TestDefaultAppsRecheckSkipsLateUserCoreInstall(t *testing.T) {
+	app := defaultCoreList[0]
+	k := &fpFake{present: true}
+	x := defaultAppsStart(t, defaultAppsConfig(t, true, true, false), []firstrun.App{app}, k, false)
+	x.f.defaults.online = func(context.Context) bool { return true }
+	x.f.defaults.canInstallSystem = func() (bool, error) { t.Error("already installed app reached permission probe"); return true, nil }
+	// Confirm while the visible inventory is still stale. A live recheck,
+	// not the dialog's offer filter, must skip the now-installed app.
+	tt := openDefaultSelection(t, x, app.Name)
+	k.set(func(k *fpFake) { k.user = append(k.user, fpApp(app.Name, app.ID, "1", "flathub", true)) })
+	defaultClick(t, tt, "Install selected apps")
+	x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() && !x.f.appsLoading })
+	if x.f.DefaultAppsAvailable() || len(x.env.Activity.Recent(5)) != 0 {
+		t.Error("late user install did not retire the offer, or was credited to this job")
+	}
+}

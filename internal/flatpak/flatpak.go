@@ -532,11 +532,6 @@ func AddRemote(name, url string, user bool) error {
 
 // Uninstall removes a Flatpak application
 func Uninstall(appID string, user bool) error {
-	if !user {
-		if err := requireRemovalPermission(appUninstall); err != nil {
-			return err
-		}
-	}
 	_, err := runFlatpakCommand("uninstall", "-y", installationFlag(user), appID)
 	if !user {
 		return removalError(err)
@@ -878,11 +873,16 @@ func isInstalledOCIUpdate(ctx context.Context, user bool, row updateRow) (bool, 
 // installation, the default system installation and every extra system
 // installation. A --user or --system flag would narrow that.
 func UninstallUnused() (string, error) {
-	// Check before running the global command, so a denial does not leave
-	// a partial cleanup in the user's installation.
-	if err := requireRemovalPermission(runtimeUninstall); err != nil {
-		return "", err
-	}
 	out, err := runFlatpakCommand("uninstall", "--unused", "-y")
-	return out, removalError(err)
+	if !errors.Is(removalError(err), ErrAdministratorRequired) {
+		return out, err
+	}
+	// Flatpak visits installations in no guaranteed order and stops on the
+	// first refusal. Finish user cleanup even if we never reached it. If
+	// Flatpak already cleaned that scope, this invocation is a no-op.
+	out, userErr := runFlatpakCommand("uninstall", "--unused", "-y", "--user")
+	if userErr != nil {
+		return out, fmt.Errorf("an administrator has to clean up unused system runtimes; could not clean up your runtimes: %w", userErr)
+	}
+	return out, ErrAdministratorRequired
 }
