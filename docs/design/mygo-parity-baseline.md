@@ -1,10 +1,7 @@
-# MyGo parity baseline
+# MyGo behavior baseline
 
-Living document. This is the behavior the Wails v3 port must preserve, captured
-from the MyGo application at the base commit of
-[P1-S1](../plans/0001-wails-port.md). Rationale:
-[ADR-0017](../adr/0017-mygo-command-center-window.md),
-[ADR-0019](../adr/0019-switch-both-chairlift-windows-to-wails-together.md).
+Behavior and test evidence for the shipped MyGo application.
+Rationale: [ADR-0017](../adr/0017-mygo-command-center-window.md).
 Contracts: [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md)
 (the readiness log markers) and
 [ADR-0014](../adr/0014-first-run-mode.md) (the markers and the gate).
@@ -37,13 +34,14 @@ cmd/chairlift-updex-helper ─────► privileged updex writes under Poli
 | Command center | `chairlift`, or `chairlift-wrapper` from the desktop entry | `org.frostyard.ChairLift` | 1360×880, minimum 1040×640 |
 | First-run wizard | `chairlift --first-run`, started by the gate | `org.frostyard.ChairLift.FirstRun` | 760×680, minimum 640×560 |
 
-Both IDs come from `internal/app/app.go` (`AppID`, `FirstRunAppID`, `Options.ID`).
-`cmd/chairlift/main.go` passes `os.Args[1:]` to `app.ParseArgs`, which records
-`--first-run`; `Options.ID()` then returns that mode's constant, and `App.Run`
-calls `frostui.SetAppID(o.ID(), "ChairLift")` and `mygo.App.SetName(o.ID())`
-before the single-instance lock and any window exists. `frostui.SetAppID` sets
-the Wayland app ID and the GLib program name together, and GDK derives the X11
-`WM_CLASS` from the program name — why the E2E test reads `WM_CLASS`.
+`internal/launchmode/options.go` defines both IDs and selects one in
+`Options.ID()` based on `--first-run`. `cmd/chairlift/main.go` passes
+`os.Args[1:]` to `app.ParseArgs`, which delegates to `launchmode.ParseArgs`.
+`app.Run` calls `frostui.SetAppID(o.ID(), "ChairLift")` and
+`mygo.App.SetName(o.ID())` before requesting the single-instance lock or
+opening a window. On Linux, `frostui.SetAppID` sets GLib's program name;
+GTK derives the Wayland app ID and X11 `WM_CLASS` from that name. The E2E
+test checks the `WM_CLASS` instance.
 
 ### The six pages and their visibility
 
@@ -57,7 +55,7 @@ window always has a page. Shortcuts are assigned over the **visible** pages, so
 | --- | --- | --- | --- |
 | Overview | `system_page` | `system_info_group`, `bootc_status_group`, `health_group` | Always shows; `system_page` configures its cards |
 | Updates | `updates_page` | `bootc_updates_group`, `sysupdate_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group` | |
-| Apps | `applications_page` | `applications_installed_group`, `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group`, `brew_bundles_group` | The Not installed tab is not a group of its own: core offers need the system Flatpak group and the image's manifest, starter offers need `first_run_apps_group` and both Flatpak groups. It does not show the page by itself. The Wails port must reproduce it ([plan P3-S4](../plans/0001-wails-port.md)) |
+| Apps | `applications_page` | `applications_installed_group`, `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group`, `brew_bundles_group` | The Not installed tab is not a group of its own: core offers need the system Flatpak group and the image's manifest, starter offers need `first_run_apps_group` and both Flatpak groups. It does not show the page by itself. |
 | Features | `features_page` | `features_group` | |
 | Problems | `problems_page` | `problems_system_group`, `problems_apps_group`, `problems_reporting_group` | See [specs/problems-page.md](../specs/problems-page.md) |
 | Maintenance | `maintenance_page` | `maintenance_cleanup_group`, `maintenance_brew_group`, `maintenance_flatpak_group` | `maintenance_optimization_group` is deprecated: schema-only, renders nothing, keeps no page visible |
@@ -161,15 +159,11 @@ cancel cannot stop: bootc/sysupdate staging, firmware, updex helper changes,
 Brewfile export, metadata update, and the Maintenance page's Homebrew and
 Flatpak cleanups). Only an unprivileged maintenance script stays stoppable.
 
-The Homebrew and Flatpak rows changed after this baseline was captured. At
-the base commit those jobs were stoppable in name only: their backends run
-the command from their own context, so Stop claimed to cancel a running
-brew or flatpak change it could not reach, and the window could close over
-it. They are now `Unstoppable`, so the window stays open and Stop drops only
-the jobs queued after them; their running result still applies
-(`internal/views/unstoppable_jobs_test.go`). Unlike the pkexec and firmware
-jobs, they keep the backends' 30-minute mutation timeout. The port preserves
-this behavior, not the base commit's.
+The Homebrew and Flatpak backends run from their own context, so Stop cannot
+cancel a running change. Their jobs are `Unstoppable`: the window stays open,
+Stop drops only the jobs queued after them, and their running result still
+applies (`internal/views/unstoppable_jobs_test.go`). Unlike the pkexec and
+firmware jobs, they keep the backends' 30-minute mutation timeout.
 
 First-run wizard (`internal/firstrun/flow.go` `Flow.CanClose`, wired in
 `internal/app/app.go` `openFirstRun`):
@@ -198,9 +192,9 @@ Two mutually exclusive nFPM shapes come from one GoReleaser run
 
 Both ship `deb`, `rpm` and `apk`, and both depend on the system's pkexec
 provider (`pkexec` for deb, `/usr/bin/pkexec` for rpm, `polkit` for apk). Only
-the deb declares the UI libraries (`libgtk-3-0t64 | libgtk-3-0`,
-`libpangocairo-1.0-0`, `libepoxy0`); a cask, rpm or apk user installs them on
-the host.
+the `frostyard-chairlift` deb declares the UI libraries: `libgtk-4-1 (>= 4.14)`
+and `libpangocairo-1.0-0`. Users of the GUI through a cask, rpm or apk need
+GTK 4 (4.14 or later) and Pango with cairo on the host.
 
 Fixed installed paths (`Makefile` `install`, `.goreleaser.yaml` contents):
 
@@ -228,8 +222,9 @@ trigger: snosi ships
 `Exec=/usr/bin/chairlift-first-run` (ADR-0014 decision 6), so nothing starts on
 its own on another distribution.
 
-PolicyKit boundaries. Every root mutation goes through pkexec at a fixed path
-(ADR-0001), and the helper re-validates its full argv:
+PolicyKit boundaries. ChairLift's own staging and updex root actions run
+through `pkexec` at the fixed paths below (ADR-0001). The updex helper
+re-validates its full argv:
 
 | Action | `exec.path` | `exec.argv1` | Who runs it |
 | --- | --- | --- | --- |
@@ -239,14 +234,17 @@ PolicyKit boundaries. Every root mutation goes through pkexec at a fixed path
 | `org.frostyard.ChairLift.bootc.stage` | `/usr/libexec/bootc-update-stage` | — | image script, not shipped here |
 | `org.frostyard.ChairLift.sysupdate.stage` | `/usr/libexec/snosi-sysupdate-stage` | — | image script, not shipped here |
 
-Firmware installs ship no policy and no helper: they run the unprivileged
-`fwupdmgr update --no-reboot-check` and fwupd's own PolicyKit actions authorize
-the daemon (ADR-0012). The first run is user-level only: no pkexec, no sudo, no
-PolicyKit change. Of the two windows, only the command center has actions that
-go through PolicyKit — bootc and sysupdate staging (`pkexec` on the image
-scripts), the updex helper, and `sudo: true` maintenance scripts — plus fwupd's
-own authorization for firmware, so only those need a running authentication
-agent in the desktop session.
+The command center can also run a configured `sudo: true` maintenance
+script through `pkexec` under its default policy, not one of ChairLift's
+fixed-path policies.
+
+Firmware installs and system Flatpak changes do not go through `pkexec`.
+The unprivileged `fwupdmgr update --no-reboot-check` uses fwupd's own
+PolicyKit actions (ADR-0012). System Flatpak installs, updates and uninstalls
+use Flatpak's own PolicyKit authorization, including core app installs in the
+Apps page and any system removals during unused-runtime cleanup. A desktop
+session needs a running PolicyKit authentication agent for prompts. The
+first-run wizard uses no `pkexec` or `sudo`; its Flatpak actions are per-user.
 
 ### What #289 covers and what stays open
 
@@ -275,12 +273,11 @@ v0.8.1):
 
 Outstanding on #289 and still open:
 
-- The Orca pass over Overview, Updates and a confirmation dialog (MyGo bridges
-  its own widgets to ATK; libadwaita was native before).
+- The Orca pass over Overview, Updates and a confirmation dialog.
 - A KDE Plasma (Sundog) start.
-- The snosi-images runtime dependency check for the shipped images (GTK 3,
-  Pango with cairo, libepoxy, EGL/Mesa, ATK/AT-SPI), which the issue's
-  cross-owner note raises.
+- The runtime dependency check for the shipped images raised in the issue's
+  cross-owner note. For current builds, verify GTK 4 (4.14 or later) and
+  Pango with cairo rather than using the issue's older library list.
 - The Homebrew-cask, rpm and apk host-library note (M9) and the release-note
   edits for `v0.16.0` or the next release. The issue still tracks both: as its
   2026-11-17 report says, the drafts exist and no checklist box was ticked at
@@ -292,17 +289,16 @@ no window manager and no screen reader.
 
 ### Recording a new desktop run
 
-Every new desktop observation — MyGo baseline or Wails candidate — records, on
-the same revision: the checked-out commit, package or source build, architecture,
-compositor and session, the renderer actually used (from the application's log
-line, not the intended one), the action, the result and the evidence (log
-excerpt, frame, `xwininfo`, screenshot). Fixture and Xvfb runs say so; they never
-count as a live desktop or Orca pass.
+For each desktop observation, record the checked-out commit, package or source
+build, architecture, compositor and session, the renderer actually used (from
+the application's log line, not the intended one), the action, the result and
+the evidence (log excerpt, frame, `xwininfo`, screenshot). Fixture and Xvfb runs
+say so; they never count as a live desktop or Orca pass.
 
 ## Operational notes
 
-All commands run from the repository root. They need GTK 3, Pango with cairo,
-libepoxy, Mesa (llvmpipe under Xvfb), `dbus-run-session`, `xvfb-run` and
+Run these commands from the repository root. The window tests need GTK 4
+(4.14 or later), Pango with cairo, `dbus-run-session`, `xvfb-run` and
 `xwininfo` (x11-utils); `make e2e` installs nothing and needs no privileges.
 
 | Command | What it proves |
@@ -379,12 +375,10 @@ ran on the documentation commit's tree, which changes no production code.
 - Rationale: [ADR-0006](../adr/0006-split-system-integration-package-with-mutual-conflicts.md),
   [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md),
   [ADR-0014](../adr/0014-first-run-mode.md),
-  [ADR-0017](../adr/0017-mygo-command-center-window.md),
-  [ADR-0019](../adr/0019-switch-both-chairlift-windows-to-wails-together.md)
+  [ADR-0017](../adr/0017-mygo-command-center-window.md)
 - Contracts: [specs/problems-page.md](../specs/problems-page.md),
   [ADR-0001](../adr/0001-fixed-path-pkexec-privilege-boundary.md) and
   [ADR-0002](../adr/0002-usr-prefix-is-the-only-supported-install-prefix.md)
 - Current architecture: [overview.md](overview.md),
   [package-managers.md](package-managers.md), [frostui.md](frostui.md)
-- Built in: [port plan — Phase 1, P1-S1](../plans/0001-wails-port.md)
 - Desktop evidence: [issue #289](https://github.com/frostyard/chairlift/issues/289)

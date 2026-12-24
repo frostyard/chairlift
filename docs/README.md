@@ -108,7 +108,7 @@ are listed in [org-adrs.md](org-adrs.md).
   machinery stays, reads an injectable `fs.FS`, and new catalogs must be
   contributed under MIT (amends ADR-0014's translations)
 
-- [adr/0019-switch-both-chairlift-windows-to-wails-together.md](adr/0019-switch-both-chairlift-windows-to-wails-together.md) — proposed joint Wails cutover and rollback
+- [adr/0019-switch-both-chairlift-windows-to-wails-together.md](adr/0019-switch-both-chairlift-windows-to-wails-together.md) — rejected Wails port; both windows stay on MyGo
 
 ### Design
 
@@ -129,7 +129,7 @@ are listed in [org-adrs.md](org-adrs.md).
   defects and reviews (formerly the lesson files in `docs/agents/skills/`);
   code comments link its anchors
 - [design/mygo-parity-baseline.md](design/mygo-parity-baseline.md) — the
-  MyGo behavior the Wails port must preserve: both window IDs, the six pages
+  shipped MyGo behavior: both window IDs, the six pages
   and their visibility, the first-run steps, marker and dry-run rules, the
   default close outcomes, both package shapes and the PolicyKit boundaries,
   plus the fixture commands that replay them and what issue #289 leaves open
@@ -149,7 +149,7 @@ are listed in [org-adrs.md](org-adrs.md).
 
 ### Plans
 
-- [plans/0001-wails-port.md](plans/0001-wails-port.md) — port both ChairLift windows to Wails v3 on Linux.
+- [plans/0001-wails-port.md](plans/0001-wails-port.md) — closed without a cutover.
 
 A new plan starts from [plans/TEMPLATE.md](plans/TEMPLATE.md).
 The finished plans of past automated runs were deleted with

@@ -2,7 +2,6 @@ package installcheck
 
 import (
 	"bufio"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -205,8 +204,8 @@ func TestMiseLockGoMatchesGoMod(t *testing.T) {
 	}
 }
 
-// TestMiseLockKeepsOtherPins checks that the lock still pins golangci-lint,
-// Node and pnpm at the mise.toml versions, so the Go check is not satisfied by a
+// TestMiseLockKeepsOtherPins checks that the lock still pins golangci-lint
+// and Node at the mise.toml versions, so the Go check is not satisfied by a
 // lock regenerated without them.
 func TestMiseLockKeepsOtherPins(t *testing.T) {
 	root := RepoRoot()
@@ -222,7 +221,7 @@ func TestMiseLockKeepsOtherPins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"golangci-lint", "node", "pnpm"} {
+	for _, name := range []string{"golangci-lint", "node"} {
 		m := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(name) + `\s*=\s*"([^"]+)"`).FindSubmatch(toml)
 		if m == nil {
 			t.Errorf("mise.toml pins no %s", name)
@@ -235,34 +234,6 @@ func TestMiseLockKeepsOtherPins(t *testing.T) {
 	}
 	if regexp.MustCompile(`(?m)^go\s*=`).Match(toml) {
 		t.Error("mise.toml pins go; go.mod's go line is the only Go pin")
-	}
-}
-
-// The package manager that writes the candidate web lockfile must be the
-// one mise installs for Candidate.
-func TestCandidatePackageManagerMatchesMise(t *testing.T) {
-	root := RepoRoot()
-	toml, err := os.ReadFile(filepath.Join(root, "mise.toml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	pin := regexp.MustCompile(`(?m)^pnpm\s*=\s*"([^"]+)"`).FindSubmatch(toml)
-	if pin == nil {
-		t.Fatal("mise.toml pins no pnpm")
-	}
-	data, err := os.ReadFile(filepath.Join(root, "cmd", "chairlift-wails", "_web", "package.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var manifest struct {
-		PackageManager string `json:"packageManager"`
-	}
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		t.Fatal(err)
-	}
-	got, _, _ := strings.Cut(manifest.PackageManager, "+")
-	if want := "pnpm@" + string(pin[1]); got != want {
-		t.Errorf("candidate packageManager = %q, want %q", got, want)
 	}
 }
 

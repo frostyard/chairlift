@@ -21,16 +21,6 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   github.com/egoist/mygo.production=1`): no inspector, no automation plugin.
   `make build-automation` builds `build/chairlift-automation`, which
   `mygo-automation` can drive and capture (`MYGO_AUTOMATION=<socket>`).
-- `make build-wails-candidate` builds the private Linux binary
-  `build/chairlift-wails-candidate` with `wails_candidate,production`, GTK 4,
-  WebKitGTK 6 and pnpm. Run it with `--first-run` for the second app ID.
-  It embeds FrostUI suite v0.12.0 and reports the Go and web versions.
-  The headless gates and MyGo install do not build this target.
-- `make verify-candidate` — the separate Candidate workflow's Linux/amd64
-  gate. It uses the frozen web lockfile, type-checks, tests and builds the
-  web bundle, then vets, tests and builds the Go candidate with cgo and the
-  candidate tags. It needs pnpm and the GTK 4 and WebKitGTK 6 development
-  packages, so it stays outside `make verify` and `make ci`.
 - `make test` — `go test ./...`. Views are tested headless with MyGo's
   `ui.NewTester`, which needs Pango and cairo (no GTK, no display); set
   `CHAIRLIFT_SNAPSHOT_DIR` to write PNGs of the pages from the snapshot
@@ -38,15 +28,15 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
 - `make fmt` — `gofmt -s -w .`.
 - `make lint` — `golangci-lint run`, after `make lint-version-check` proves
   the installed golangci-lint is the `mise.toml` pin.
-- `mise install` provisions the pinned golangci-lint, Node and pnpm
+- `mise install` provisions the pinned golangci-lint and Node
   (`mise.toml` and `mise.lock`; core ADR-0043). The Tests workflow selects
-  golangci-lint and Node as needed. Candidate selects Node and pnpm.
+  them as needed.
   Go comes from go.mod's `go` line, the only Go pin, and CI's setup-go reads
   it there. After a Go bump run `mise lock`:
   `internal/installcheck.TestMiseLockGoMatchesGoMod` (in `make verify`) fails
   when `mise.lock`'s Go version or any platform's artifact URL is not go.mod's
-  version, and `TestMiseLockKeepsOtherPins` checks the Node, golangci-lint
-  and pnpm entries against `mise.toml`.
+  version, and `TestMiseLockKeepsOtherPins` checks the Node and golangci-lint
+  entries against `mise.toml`.
 - `make verify` — the credential-free gate that leaves `git status` unchanged
   (core ADR-0044, [ADR-0016](docs/adr/0016-adopt-the-repository-baseline.md)):
   `go mod tidy -diff`, `go vet`, the gofmt check, the pinned lint, the
@@ -154,15 +144,6 @@ control is hand-written Go, YAML, and data assets.
   `$(svu next)` with an annotated tag and pushes it to `origin`. [svu](https://github.com/caarlos0/svu) derives the next version
   from the commit messages since the last tag (Conventional Commits). `v0: true`
   keeps the major version at 0.
-- **A suite pin bump inside a plan.** A plan step that moves the FrostUI
-  pin while a port is under way depends on every step that introduced or
-  uses the old pin, so no branch on the old pin is in flight. It updates
-  `go.mod`, `go.sum`, `package.json` and the pnpm lockfile in one change
-  on current `main`. A suite tag is a full release, so the step replays
-  the landed acceptance checks that exercise the suite (page policy,
-  jobs, close and quit, signals, the shell) on the new pin, not only CI
-  and the fixture that motivated it
-  (`.memory/corrections/2026-12-08-pr-354-pin-bump-waits-for-its-users.json`).
 - **Who tags.** Brian. Agents never run `make bump`, create or push a tag, or
   cut a release.
 - **What a tag does.** A tag push runs `.github/workflows/release.yml`:
