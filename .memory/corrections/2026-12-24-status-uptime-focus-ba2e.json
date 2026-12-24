@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "chairlift frostui status bar",
+  "correction": "The pinned status start group has the same replacement limit as the end group. An uptime text change replaces the start group, including the staged image button. Test both reactive status inputs in Main.View, not only in a shell assembled for an Overview test.",
+  "evidence": "Review of 3b900bf: Restart to use it retained its accessible ID across one-second samples, then changed IDs when uptime changed after 61 seconds.",
+  "promoted_to": "docs/design/overview.md and internal/views/status_window_test.go"
+}

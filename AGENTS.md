@@ -309,8 +309,10 @@ An agent must not break these:
   Live posts through the underlying UI post, not `Env.Post`: its own
   revision updates the chart and disk without remaking the Overview's
   action buttons or figure buttons. The pinned frostui status bar rebuilds
-  its whole end group when the displayed free-space item changes, so a
-  focused status button there may be announced again.
+  its whole end group when displayed free space changes and its whole start
+  group when displayed uptime changes (about once a minute while sampling).
+  A focused status button such as Open Updates or Restart to use it may
+  then be announced again.
 - **Changes run in the serial job queue.** In the command center, every
   mutation a page starts (install, update, stage, enable, clean, trust, flash)
   is a `frostui.Job` on `Env.Jobs`: one runs at a time, `Run` on a goroutine,

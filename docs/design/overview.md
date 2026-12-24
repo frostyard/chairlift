@@ -1609,10 +1609,14 @@ updates" from `Store.UpdateCount` (opens Updates, while Updates is visible),
 a problem needs attention), the free space of the home folder's file system,
 and the shell's own Console item. The uptime and free-space inputs also
 follow Live, through memos that only change when the displayed item changes.
-The pinned frostui `Frame.StatusEnd` accepts plain items and redraws the
-whole end group when displayed free space changes. This can replace a
-focused status button such as Open Updates, so a screen reader may announce
-it again. An unchanged displayed value does not redraw the group.
+The pinned frostui `Frame.Status` and `Frame.StatusEnd` accept plain items.
+A change to displayed uptime (about once a minute while sampling) rebuilds
+the whole start group, including the staged image's Restart to use it
+button. A change to displayed free space rebuilds the whole end group,
+including Open Updates. Replacing a focused status button may make a screen
+reader announce it again. A sample never rebuilds either group whose
+shown inputs stay the same. `TestLiveSamplesRefreshOnlyTheChangedStatusGroup`
+exercises both groups in `Main.View`.
 
 ### Live figures (`internal/sysinfo`, `health_group`)
 
