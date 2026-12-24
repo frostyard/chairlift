@@ -24,6 +24,11 @@ installation layout changes:
   deleted `docs/superpowers/` and the finished plans). Current-state
   claims belong in `README.md`, `CONFIG.md`, `docs/index.md`,
   `docs/reference.md`, `docs/design/` (formerly `yeti/`), and `docs/specs/`.
+- When turning a historical document into current documentation, recheck
+  every claim presented as current against today's source and configuration.
+  Check package library names, minimum versions, and dependencies for each
+  package format against `.goreleaser.yaml`. Label old test results with the
+  revision or release they describe; do not present them as current evidence.
 - Run `make ci`, then grep current-state documentation for the obsolete term,
   key, version, or path that prompted the change.
 - Search the changed file and its sibling docs for sentences that state the
