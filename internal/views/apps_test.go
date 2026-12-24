@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -486,14 +485,18 @@ func TestAppsSoftwareCenterUsesKnownInventory(t *testing.T) {
 			if !appsShows(tt, tc.label) {
 				t.Fatalf("%s not shown before inventory is known", tc.label)
 			}
-			fx.env.DesktopApps = func() ([]mygo.InstalledApp, error) {
+			fx.page.s.Flatpak.lookupCenter = func(id string) (bool, error) {
 				if tc.desktopErr {
-					return nil, errors.New("cannot read desktop entries")
+					return false, errors.New("cannot resolve desktop entry")
 				}
-				if tc.desktopID != "" {
-					return []mygo.InstalledApp{{ID: tc.desktopID}}, nil
+				want := tc.id
+				if want == "" {
+					want = appsDefaultCenter
 				}
-				return nil, nil
+				if id != want {
+					t.Errorf("lookup of %q, want configured center %q", id, tc.id)
+				}
+				return tc.desktopID != "", nil
 			}
 			fx.fake.set(func(k *fpFake) {
 				k.system = slices.DeleteFunc(k.system, func(a flatpak.Application) bool { return a.ApplicationID == appsDefaultCenter })

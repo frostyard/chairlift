@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "internal/views/flatpak_defaults.go",
+  "correction": "Replacing single starter installs with a batch did not preserve Recent activity. A nil action result can also mean the app was skipped after the inventory recheck; only a live install command that actually ran and succeeded belongs in Recent activity.",
+  "evidence": "Cross-review of 4ad22a7 and TestDefaultAppsRecordAndAnnounceOnlyRealInstalls; removing the activity write or recording nil recheck skips breaks the test.",
+  "promoted_to": "docs/design/overview.md#default-apps-after-setup"
+}

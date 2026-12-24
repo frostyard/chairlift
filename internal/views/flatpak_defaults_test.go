@@ -6,15 +6,17 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/frostyard/chairlift/internal/activity"
 	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/firstrun"
+	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/frostui"
 	"github.com/frostyard/frostui/frostuitest"
 )
@@ -51,6 +53,11 @@ func defaultAppsStart(t *testing.T, cfg *config.Config, core []firstrun.App, k *
 	t.Helper()
 	loop := frostuitest.NewLoop()
 	env := NewEnv(cfg, dry, loop.Post)
+	var err error
+	env.Activity, err = activity.Open("", dry)
+	if err != nil {
+		t.Fatal(err)
+	}
 	store := NewStore(env)
 	f := store.Flatpak
 	k.wire(f, dry)
@@ -149,7 +156,7 @@ func TestSnapshotDefaultApps(t *testing.T) {
 			cfg := defaultAppsConfig(t, true, true, true)
 			cfg.ApplicationsPage["applications_installed_group"] = config.GroupConfig{Enabled: true}
 			x := defaultAppsStart(t, cfg, defaultCoreList, k, false)
-			x.env.DesktopApps = func() ([]mygo.InstalledApp, error) { return nil, nil }
+			x.f.lookupCenter = func(string) (bool, error) { return false, nil }
 			x.f.RefreshApps()
 			x.loop.RunUntil(t, func() bool { return !x.f.appsLoading })
 			x.page.bundles = func() bool { return true }
@@ -202,6 +209,7 @@ func TestSnapshotDefaultApps(t *testing.T) {
 			defaultClick(t, tt, "Bazaar")
 			defaultClick(t, tt, "Firefox")
 			defaultClick(t, tt, "Install selected apps")
+			snapshot(t, tt, "default-apps-"+size.name+"-confirmation")
 			defaultClick(t, tt, "Cancel")
 			if x.env.Jobs.Busy() || checks.Load() != 0 {
 				t.Fatal("cancel queued work")
@@ -230,8 +238,13 @@ func TestSnapshotDefaultApps(t *testing.T) {
 			if !slices.Equal(want, calls) {
 				t.Errorf("calls = %v, want %v", calls, want)
 			}
-			if !tt.HasText("Could not install Bazaar. Try again later.") || tt.HasText("Firefox") || len(x.f.selectedDefaultActions()) != 1 {
+			if !tt.HasText("Could not install Bazaar: synthetic install failure") || tt.HasText("Firefox") || len(x.f.selectedDefaultActions()) != 1 {
 				t.Fatalf("partial failure: %q", tt.Texts())
+			}
+			if toasts := x.env.TakeToasts(); !slices.ContainsFunc(toasts, func(toast ui.Toast) bool {
+				return toast.Type == "error" && toast.Timeout < 0
+			}) {
+				t.Errorf("no persistent failure toast: %+v", toasts)
 			}
 			snapshot(t, tt, "default-apps-"+size.name+"-one-failed")
 		})
@@ -276,6 +289,9 @@ func TestDefaultAppsDryRunKeepsSelection(t *testing.T) {
 	if !tt.HasText("Bazaar") || len(x.f.selectedDefaultActions()) != 1 {
 		t.Fatalf("dry run changed selection or rows: %q", tt.Texts())
 	}
+	if entries := x.env.Activity.Recent(5); len(entries) != 0 {
+		t.Fatalf("activity after preview: %v", entries)
+	}
 	if toasts := x.env.TakeToasts(); len(toasts) != 1 || toasts[0].Title != "[DRY-RUN] Preview: no apps were installed" {
 		t.Errorf("dry-run toasts = %v", toasts)
 	}
@@ -306,5 +322,226 @@ func TestDefaultAppsDroppedJobNeverStarts(t *testing.T) {
 	tt.Frame()
 	if len(x.f.selectedDefaultActions()) != 1 || !tt.HasText("Bazaar") || tt.HasText("Could not install Bazaar") {
 		t.Fatalf("dropping the job did not restore the offer: %q", tt.Texts())
+	}
+}
+
+func openDefaultSelection(t *testing.T, x *defaultAppsFixture, names ...string) *ui.Tester {
+	t.Helper()
+	tt := ui.NewTesterWith(pageView(x.env, x.page), 800, 720, ui.TesterOptions{})
+	defaultClick(t, tt, "Not installed")
+	for _, name := range names {
+		defaultClick(t, tt, name)
+	}
+	defaultClick(t, tt, "Install selected apps")
+	return tt
+}
+
+// installedDefaultRunner updates the fake inventory the next reload reads.
+func installedDefaultRunner(k *fpFake, a firstrun.Action) error {
+	if a.Kind == firstrun.ActionInstall {
+		k.set(func(k *fpFake) {
+			app := fpApp(a.App.Name, a.App.ID, "1", "flathub", !a.System)
+			if a.System {
+				k.system = append(k.system, app)
+			} else {
+				k.user = append(k.user, app)
+			}
+		})
+	}
+	return nil
+}
+
+func TestDefaultAppsRecordAndAnnounceOnlyRealInstalls(t *testing.T) {
+	k := &fpFake{present: true}
+	x := defaultAppsStart(t, defaultAppsConfig(t, false, true, false), defaultCoreList, k, false)
+	x.f.defaults.online = func(context.Context) bool { return true }
+	x.f.defaults.run = func(a firstrun.Action) error { return installedDefaultRunner(k, a) }
+	tt := openDefaultSelection(t, x, "Bazaar", "Calculator", "Calendar")
+	// Bazaar was installed externally after the last UI refresh: the
+	// in-job recheck skips it, but the other two really install.
+	k.set(func(k *fpFake) {
+		k.system = append(k.system, fpApp("Bazaar", defaultCoreList[0].ID, "1", "flathub", false))
+	})
+	defaultClick(t, tt, "Install selected apps")
+	x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() && !x.f.appsLoading })
+	tt.Frame()
+	if x.f.DefaultAppsAvailable() || x.page.tab != appsTabInstalled {
+		t.Fatalf("offer not retired: %q", tt.Texts())
+	}
+	entries := x.env.Activity.Recent(10)
+	if len(entries) != 2 || entries[0].Title != "Installed Calendar" || entries[0].Detail != defaultCoreList[2].ID ||
+		entries[1].Title != "Installed Calculator" || entries[1].Detail != defaultCoreList[1].ID ||
+		entries[0].Source != string(SourceFlatpak) || entries[1].Source != string(SourceFlatpak) {
+		t.Errorf("activity should record both real installs, not the skipped Bazaar: %+v", entries)
+	}
+	if toasts := x.env.TakeToasts(); len(toasts) != 1 || toasts[0].Type != "success" || toasts[0].Title != "Installed 2 apps" {
+		t.Errorf("success should outlive the offer: %+v", toasts)
+	}
+}
+
+func TestDefaultAppsFailedRecheckBlocksTheWholeSelection(t *testing.T) {
+	for _, scope := range []string{"system", "user"} {
+		t.Run(scope, func(t *testing.T) {
+			k := &fpFake{present: true}
+			x := defaultAppsStart(t, defaultAppsConfig(t, true, true, true), defaultCoreList, k, false)
+			x.f.defaults.online = func(context.Context) bool { return true }
+			var attempts atomic.Int32
+			x.f.defaults.run = func(firstrun.Action) error { attempts.Add(1); return nil }
+			tt := openDefaultSelection(t, x, "Bazaar", "Firefox")
+			failed := errors.New(scope + " recheck failed")
+			k.set(func(k *fpFake) {
+				if scope == "system" {
+					k.systemErr = failed
+				} else {
+					k.userErr = failed
+				}
+			})
+			defaultClick(t, tt, "Install selected apps")
+			x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() && !x.f.appsLoading })
+			tt.Frame()
+			history := x.env.Jobs.History()
+			if attempts.Load() != 0 || len(history) != 1 || !errors.Is(history[0].Err, failed) || len(x.env.Activity.Recent(10)) != 0 {
+				t.Errorf("recheck failure allowed work: attempts=%d history=%+v, activity=%+v", attempts.Load(), history, x.env.Activity.Recent(10))
+			}
+			if !tt.HasText("No apps were installed.") || !tt.HasText(scope+" recheck failed") {
+				t.Errorf("recheck failure not explained: %q", tt.Texts())
+			}
+		})
+	}
+}
+
+func TestDefaultAppsOfferDuplicateOnlyAsCore(t *testing.T) {
+	k := &fpFake{present: true}
+	core := []firstrun.App{{Name: "Firefox", ID: "org.mozilla.firefox"}}
+	x := defaultAppsStart(t, defaultAppsConfig(t, true, true, true), core, k, false)
+	tt := ui.NewTesterWith(pageView(x.env, x.page), 800, 700, ui.TesterOptions{})
+	defaultClick(t, tt, "Not installed")
+	var copies int
+	for _, text := range tt.Texts() {
+		if text == "Firefox" {
+			copies++
+		}
+	}
+	defaultClick(t, tt, "Firefox")
+	actions := x.f.selectedDefaultActions()
+	if copies != 1 || len(actions) != 1 || actions[0].Kind != firstrun.ActionInstall || actions[0].App.ID != core[0].ID || !actions[0].System {
+		t.Fatalf("expected one system-only offer for a duplicate ID, saw %d rows and actions %+v", copies, actions)
+	}
+}
+
+func TestDefaultAppsUserFlathubFailureStopsStarterInstalls(t *testing.T) {
+	k := &fpFake{present: true}
+	x := defaultAppsStart(t, defaultAppsConfig(t, true, true, true), defaultCoreList, k, false)
+	x.f.defaults.online = func(context.Context) bool { return true }
+	var calls []string
+	remoteErr := errors.New("remote permission denied")
+	x.f.defaults.run = func(a firstrun.Action) error {
+		if a.Kind == firstrun.ActionAddFlathub {
+			calls = append(calls, "user remote")
+			return remoteErr
+		}
+		calls = append(calls, a.App.ID)
+		return installedDefaultRunner(k, a)
+	}
+	tt := openDefaultSelection(t, x, "Bazaar", "Firefox", "Chromium")
+	defaultClick(t, tt, "Install selected apps")
+	x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() && !x.f.appsLoading })
+	tt.Frame()
+	if !slices.Equal(calls, []string{defaultCoreList[0].ID, "user remote"}) {
+		t.Fatalf("Flathub setup failure attempted a starter install: %v", calls)
+	}
+	if !tt.HasText("Could not set up Flathub for your account: remote permission denied") ||
+		!tt.HasText("Could not install Firefox: Flathub is not set up") || len(x.f.selectedDefaultActions()) != 3 {
+		t.Fatalf("remote error and retry: %q", tt.Texts())
+	}
+	remoteErr = nil
+	defaultClick(t, tt, "Install selected apps")
+	defaultClick(t, tt, "Install selected apps")
+	x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() && !x.f.appsLoading })
+	if !slices.Equal(calls, []string{defaultCoreList[0].ID, "user remote", "user remote", "org.mozilla.firefox", "org.chromium.Chromium"}) {
+		t.Errorf("retry did not install remaining starter apps: %v", calls)
+	}
+}
+
+func TestDefaultAppsConfirmationFiltersRefreshedOffer(t *testing.T) {
+	k := &fpFake{present: true}
+	x := defaultAppsStart(t, defaultAppsConfig(t, true, true, true), defaultCoreList, k, false)
+	x.f.defaults.online = func(context.Context) bool { return true }
+	var calls []firstrun.Action
+	x.f.defaults.run = func(a firstrun.Action) error {
+		calls = append(calls, a)
+		return installedDefaultRunner(k, a)
+	}
+	tt := openDefaultSelection(t, x, "Bazaar", "Firefox")
+	texts := tt.Texts()
+	for label, name := range map[string]string{"For everyone": "Bazaar", "For you only": "Firefox"} {
+		i := slices.Index(texts, label)
+		if i < 0 || i+1 >= len(texts) || texts[i+1] != name {
+			t.Errorf("confirmation missing %q: %q in %q", label, name, texts)
+		}
+	}
+	k.set(func(k *fpFake) {
+		k.user = append(k.user, fpApp("Firefox", "org.mozilla.firefox", "1", "flathub", true))
+	})
+	x.f.RefreshApps()
+	x.loop.RunUntil(t, func() bool { return !x.f.appsLoading })
+	tt.Frame()
+	// It left the offer during the ask, then was removed externally again.
+	// The later job recheck alone wouldn't see that it left the offer.
+	k.set(func(k *fpFake) { k.user = nil })
+	defaultClick(t, tt, "Install selected apps")
+	x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() && !x.f.appsLoading })
+	if len(calls) != 1 || calls[0].App.ID != defaultCoreList[0].ID || !calls[0].System {
+		t.Errorf("confirmation didn't filter the changed offer: %v", calls)
+	}
+}
+
+func TestDefaultAppsConfirmationDuringRefreshExplainsRetry(t *testing.T) {
+	k := &fpFake{present: true}
+	x := defaultAppsStart(t, defaultAppsConfig(t, true, true, true), defaultCoreList, k, false)
+	tt := openDefaultSelection(t, x, "Bazaar")
+	list := x.f.listApps
+	hold := make(chan struct{})
+	var once sync.Once
+	release := func() { once.Do(func() { close(hold) }) }
+	t.Cleanup(release)
+	x.f.listApps = func(user bool) ([]flatpak.Application, error) {
+		<-hold
+		return list(user)
+	}
+	x.f.RefreshApps()
+	tt.Frame()
+	defaultClick(t, tt, "Install selected apps")
+	if x.env.Jobs.Busy() || x.env.Dialogs.Showing() {
+		t.Fatal("confirmation shouldn't queue jobs while inventory is being checked")
+	}
+	if toasts := x.env.TakeToasts(); len(toasts) != 1 || !strings.Contains(toasts[0].Title, "confirm your selection again") {
+		t.Errorf("no explanation for interrupted confirmation: %+v", toasts)
+	}
+	release()
+	x.loop.RunUntil(t, func() bool { return !x.f.appsLoading })
+	if len(x.f.selectedDefaultActions()) != 1 {
+		t.Error("blocked confirmation lost the selection")
+	}
+}
+
+func TestDefaultAppsForgetInstalledSelectionAndFailure(t *testing.T) {
+	k := &fpFake{present: true}
+	x := defaultAppsStart(t, defaultAppsConfig(t, true, true, true), defaultCoreList, k, false)
+	tt := ui.NewTesterWith(pageView(x.env, x.page), 800, 700, ui.TesterOptions{})
+	defaultClick(t, tt, "Not installed")
+	defaultClick(t, tt, "Firefox")
+	x.f.defaults.failed["org.mozilla.firefox"] = "old failure"
+	k.set(func(k *fpFake) {
+		k.user = append(k.user, fpApp("Firefox", "org.mozilla.firefox", "1", "flathub", true))
+	})
+	x.f.RefreshApps()
+	x.loop.RunUntil(t, func() bool { return !x.f.appsLoading })
+	k.set(func(k *fpFake) { k.user = nil })
+	x.f.RefreshApps()
+	x.loop.RunUntil(t, func() bool { return !x.f.appsLoading })
+	tt.Frame()
+	if !tt.HasText("Firefox") || tt.HasText("old failure") || len(x.f.selectedDefaultActions()) != 0 {
+		t.Errorf("a deliberately removed app should have a fresh offer: %q", tt.Texts())
 	}
 }

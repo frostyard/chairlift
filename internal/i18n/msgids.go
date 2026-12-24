@@ -89,27 +89,41 @@ const (
 	MsgReportingSaveFailed = "Could not save the problem reporting setting"
 
 	// Apps page: missing core and starter apps.
-	MsgNotInstalled              = "Not installed"
-	MsgDefaultAppsOffer          = "Choose any of these default apps to install from Flathub."
-	MsgCoreApps                  = "Core apps"
-	MsgCoreAppsScope             = "Install for everyone on this computer."
-	MsgStarterApps               = "Starter apps"
-	MsgStarterAppsScope          = "Install for your account only."
-	MsgInstallDefaultSelection   = "Install selected apps"
-	MsgConfirmDefaultInstall     = "Install the selected apps?"
-	MsgDefaultInstallScope       = "Core apps install for everyone on this computer. Starter apps install for your account only. ChairLift adds Flathub for your account if needed."
-	MsgDefaultDryRun             = "[DRY-RUN] Preview: no apps were installed"
-	MsgInstallingDefaultApps     = "Installing selected apps"
-	MsgCheckingDefaultConnection = "Checking the connection to Flathub…"
-	MsgWaitingDefaultInstall     = "Waiting for other tasks to finish…"
-	MsgPreparingDefaultInstall   = "Preparing to install…"
-	MsgCheckingDefaultApps       = "Checking installed apps…"
-	MsgDefaultInventoryFailed    = "Could not check which default apps are installed."
-	MsgCheckDefaultAppsAgain     = "Check installed apps again"
-	MsgDefaultAppsOffline        = "Could not reach Flathub. Check your internet connection and try again."
-	MsgTryDefaultInstallAgain    = "Try again"
-	MsgDefaultInstallProblem     = "Could not finish setting up the installation. Try again later."
-	MsgDefaultAppFailed          = "Could not install {}. Try again later."
+	MsgNotInstalled                = "Not installed"
+	MsgDefaultAppsOffer            = "Choose any of these default apps to install from Flathub."
+	MsgCoreApps                    = "Core apps"
+	MsgCoreAppsScope               = "Install for everyone on this computer."
+	MsgStarterApps                 = "Starter apps"
+	MsgStarterAppsScope            = "Install for your account only."
+	MsgInstallDefaultSelection     = "Install selected apps"
+	MsgConfirmDefaultInstall       = "Install the selected apps?"
+	MsgDefaultInstallScope         = "ChairLift installs these apps from Flathub."
+	MsgDefaultInstallUserRemote    = "ChairLift adds Flathub for your account if needed."
+	MsgDefaultDryRun               = "[DRY-RUN] Preview: no apps were installed"
+	MsgInstallingDefaultApps       = "Installing selected apps"
+	MsgCheckingDefaultConnection   = "Checking the connection to Flathub…"
+	MsgWaitingDefaultInstall       = "Waiting for other tasks to finish…"
+	MsgPreparingDefaultInstall     = "Preparing to install…"
+	MsgCheckingDefaultApps         = "Checking installed apps…"
+	MsgDefaultInventoryFailed      = "Could not check which default apps are installed."
+	MsgCheckDefaultAppsAgain       = "Check installed apps again"
+	MsgDefaultAppsOffline          = "Could not reach Flathub. Check your internet connection and try again."
+	MsgTryDefaultInstallAgain      = "Try again"
+	MsgDefaultInstallProblem       = "No apps were installed. {}. Check the installed apps and try again."
+	MsgDefaultAppFailed            = "Could not install {}: {}"
+	MsgDefaultTryLater             = "Try again later."
+	MsgDefaultForEveryone          = "For everyone"
+	MsgDefaultForYou               = "For you only"
+	MsgDefaultRefreshBeforeInstall = "ChairLift is checking installed apps. When it finishes, confirm your selection again."
+	MsgDefaultOfferChanged         = "The offer has changed. Check which apps are still available to install."
+	MsgDefaultSystemCheckFailed    = "Could not check the system installation"
+	MsgDefaultUserCheckFailed      = "Could not check your installation"
+	MsgDefaultUserFlathubFailed    = "Flathub is not set up for your account. Try again later."
+	MsgDefaultFlathubSetupFailed   = "Could not set up Flathub for your account: {}"
+	MsgDefaultAppInstalled         = "Installed {}"
+	MsgDefaultAppsInstalled        = "Installed {} apps"
+	MsgDefaultAlreadyInstalled     = "The selected apps are already installed."
+	MsgDefaultInstallIncomplete    = "Some apps could not be installed. Review the offer and try again."
 )
 
 // Messages lists every translatable msgid.
@@ -136,6 +150,7 @@ var Messages = []string{
 	MsgInstallDefaultSelection,
 	MsgConfirmDefaultInstall,
 	MsgDefaultInstallScope,
+	MsgDefaultInstallUserRemote,
 	MsgDefaultDryRun,
 	MsgInstallingDefaultApps,
 	MsgCheckingDefaultConnection,
@@ -148,4 +163,17 @@ var Messages = []string{
 	MsgTryDefaultInstallAgain,
 	MsgDefaultInstallProblem,
 	MsgDefaultAppFailed,
+	MsgDefaultTryLater,
+	MsgDefaultForEveryone,
+	MsgDefaultForYou,
+	MsgDefaultRefreshBeforeInstall,
+	MsgDefaultOfferChanged,
+	MsgDefaultSystemCheckFailed,
+	MsgDefaultUserCheckFailed,
+	MsgDefaultUserFlathubFailed,
+	MsgDefaultFlathubSetupFailed,
+	MsgDefaultAppInstalled,
+	MsgDefaultAppsInstalled,
+	MsgDefaultAlreadyInstalled,
+	MsgDefaultInstallIncomplete,
 }

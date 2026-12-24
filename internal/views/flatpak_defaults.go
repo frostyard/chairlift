@@ -7,6 +7,9 @@ import (
 	"log"
 	"os"
 	"slices"
+	"strconv"
+	"strings"
+	"unicode"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -35,10 +38,10 @@ type defaultApps struct {
 
 	catalogue []defaultApp
 	selected  map[string]bool
-	failed    map[string]bool
+	failed    map[string]string
 	asking    bool
 	offline   bool
-	problem   bool
+	problem   string
 	actions   []firstrun.Action
 	states    []firstrun.ActionState
 }
@@ -51,7 +54,7 @@ func newDefaultApps() defaultApps {
 		},
 		run:      firstrun.FlatpakRunner,
 		selected: map[string]bool{},
-		failed:   map[string]bool{},
+		failed:   map[string]string{},
 	}
 }
 
@@ -160,6 +163,29 @@ func (f *Flatpak) selectedDefaultActions() []firstrun.Action {
 	return append(core, firstrun.PlanActions(starter)...)
 }
 
+// Give the user the names and scopes in the frozen offer, grouped to keep
+// the confirmation compact even for a full image catalogue.
+func defaultInstallDetails(actions []firstrun.Action) []frostui.KeyValue {
+	var core, starter []string
+	for _, a := range actions {
+		if a.Kind == firstrun.ActionInstall {
+			if a.System {
+				core = append(core, a.App.Name)
+			} else {
+				starter = append(starter, a.App.Name)
+			}
+		}
+	}
+	var details []frostui.KeyValue
+	if len(core) != 0 {
+		details = append(details, frostui.KeyValue{Key: i18n.T(i18n.MsgDefaultForEveryone), Value: strings.Join(core, ", ")})
+	}
+	if len(starter) != 0 {
+		details = append(details, frostui.KeyValue{Key: i18n.T(i18n.MsgDefaultForYou), Value: strings.Join(starter, ", ")})
+	}
+	return details
+}
+
 func (f *Flatpak) askDefaultInstall() {
 	if f.appsLoading || f.defaults.asking || f.defaultJobPending() {
 		return
@@ -173,20 +199,30 @@ func (f *Flatpak) askDefaultInstall() {
 	if f.dryRun() {
 		note = i18n.T(i18n.MsgDefaultDryRun)
 	}
+	body := i18n.T(i18n.MsgDefaultInstallScope)
+	if slices.ContainsFunc(confirmed, func(a firstrun.Action) bool { return a.Kind == firstrun.ActionAddFlathub }) {
+		body += " " + i18n.T(i18n.MsgDefaultInstallUserRemote)
+	}
 	f.env.Dialogs.Ask(frostui.Confirm{
-		Title:  i18n.T(i18n.MsgConfirmDefaultInstall),
-		Body:   i18n.T(i18n.MsgDefaultInstallScope),
-		Note:   note,
-		Action: i18n.T(i18n.MsgInstallDefaultSelection),
+		Title:   i18n.T(i18n.MsgConfirmDefaultInstall),
+		Body:    body,
+		Note:    note,
+		Details: defaultInstallDetails(confirmed),
+		Action:  i18n.T(i18n.MsgInstallDefaultSelection),
 		OnConfirm: func() {
 			f.defaults.asking = false
 			// A refresh may remove apps from the offer, but never add an
 			// action to what was offered for confirmation.
-			if !f.appsLoading && !f.defaultJobPending() {
+			switch {
+			case f.appsLoading:
+				f.env.Toast(i18n.T(i18n.MsgDefaultRefreshBeforeInstall))
+			case !f.defaultJobPending():
 				current := f.selectedDefaultActions()
 				actions := slices.DeleteFunc(confirmed, func(a firstrun.Action) bool { return !slices.Contains(current, a) })
 				if len(actions) != 0 {
 					f.enqueueDefaultInstall(actions)
+				} else {
+					f.env.Toast(i18n.T(i18n.MsgDefaultOfferChanged))
 				}
 			}
 			f.env.Changed()
@@ -199,11 +235,12 @@ func (f *Flatpak) askDefaultInstall() {
 }
 
 func (f *Flatpak) enqueueDefaultInstall(actions []firstrun.Action) {
-	f.defaults.offline, f.defaults.problem = false, false
+	f.defaults.offline, f.defaults.problem = false, ""
 	f.defaults.actions = actions
 	f.defaults.states = make([]firstrun.ActionState, len(actions))
 	online, list, run, dryRun, post := f.defaults.online, f.listApps, f.defaults.run, f.dryRun(), f.env.Post
-	var report firstrun.Report // the queue publishes it to Done after Run
+	var report firstrun.Report // the queue publishes these to Done after Run
+	var installed []firstrun.App
 	f.env.Jobs.Enqueue(&frostui.Job{
 		Source: string(SourceFlatpak), Key: defaultAppsJobKey, Title: i18n.T(i18n.MsgInstallingDefaultApps), Unstoppable: true,
 		Run: func(ctx context.Context, p *frostui.Progress) error {
@@ -211,7 +248,18 @@ func (f *Flatpak) enqueueDefaultInstall(actions []firstrun.Action) {
 			if !dryRun && !online(ctx) {
 				return errFlathubOffline
 			}
-			runner := recheckDefaultApps(actions, list, run)
+			runner, err := recheckDefaultApps(actions, list, func(a firstrun.Action) error {
+				if err := run(a); err != nil {
+					return err
+				}
+				if a.Kind == firstrun.ActionInstall && !dryRun {
+					installed = append(installed, a.App)
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
 			var completed int
 			report = firstrun.Execute(actions, runner, func(e firstrun.Event) {
 				if e.State != firstrun.ActionRunning {
@@ -228,47 +276,81 @@ func (f *Flatpak) enqueueDefaultInstall(actions []firstrun.Action) {
 			}
 			return errors.Join(errs...)
 		},
-		Done: func(err error) { f.finishDefaultInstall(actions, report, dryRun, err) },
+		Done: func(err error) { f.finishDefaultInstall(actions, report, installed, dryRun, err) },
 	})
 }
 
-// Re-read the needed inventories once, after the job reaches the front of
-// the queue. A failed user inventory doesn't block core installs, and an
-// already installed starter app doesn't trigger a user remote change.
-func recheckDefaultApps(actions []firstrun.Action, list func(bool) ([]flatpak.Application, error), run firstrun.Runner) firstrun.Runner {
+// Re-read all needed inventories before any mutation. If either required
+// recheck fails, the user must check again instead of installing a partial
+// selection on unverified inventory. Core-only batches don't read user apps.
+func recheckDefaultApps(actions []firstrun.Action, list func(bool) ([]flatpak.Application, error), run firstrun.Runner) (firstrun.Runner, error) {
 	system, systemErr := list(false)
+	if systemErr != nil {
+		return nil, fmt.Errorf("%s: %w", i18n.T(i18n.MsgDefaultSystemCheckFailed), systemErr)
+	}
 	needsUser := slices.ContainsFunc(actions, func(a firstrun.Action) bool { return a.Kind == firstrun.ActionAddFlathub })
 	var user []flatpak.Application
-	var userErr error
-	if needsUser && systemErr == nil {
+	if needsUser {
+		var userErr error
 		user, userErr = list(true)
+		if userErr != nil {
+			return nil, fmt.Errorf("%s: %w", i18n.T(i18n.MsgDefaultUserCheckFailed), userErr)
+		}
 	}
 	missing := func(a firstrun.Action) bool {
 		return !hasFlatpak(system, a.App.ID) && (a.System || !hasFlatpak(user, a.App.ID))
 	}
+	var remoteErr error
 	return func(a firstrun.Action) error {
 		if a.Kind == firstrun.ActionAddFlathub {
-			if systemErr == nil && userErr == nil && slices.ContainsFunc(actions, func(other firstrun.Action) bool {
+			// If every starter app arrived since confirmation, don't
+			// change the remote just to skip the corresponding installs.
+			if slices.ContainsFunc(actions, func(other firstrun.Action) bool {
 				return other.Kind == firstrun.ActionInstall && !other.System && missing(other)
 			}) {
-				return run(a)
+				remoteErr = run(a)
 			}
-			return nil
-		}
-		if systemErr != nil {
-			return fmt.Errorf("could not check the system installation: %w", systemErr)
-		}
-		if !a.System && userErr != nil {
-			return fmt.Errorf("could not check the user installation: %w", userErr)
+			return remoteErr
 		}
 		if !missing(a) {
 			return nil
 		}
+		if !a.System && remoteErr != nil {
+			return errors.New(i18n.T(i18n.MsgDefaultUserFlathubFailed))
+		}
 		return run(a)
-	}
+	}, nil
 }
 
-func (f *Flatpak) finishDefaultInstall(actions []firstrun.Action, report firstrun.Report, dryRun bool, err error) {
+// Keep local diagnostics readable: use a single, bounded line of plain text,
+// preferring Flatpak's error over unrelated warnings printed before it.
+func defaultInstallReason(err error) string {
+	text := strings.TrimPrefix(err.Error(), "Flatpak command failed: ")
+	line := ""
+	for part := range strings.SplitSeq(text, "\n") {
+		part = strings.TrimSpace(part)
+		if why, ok := strings.CutPrefix(part, "error: "); ok {
+			line = why
+			break
+		}
+		if line == "" {
+			line = part
+		}
+	}
+	line = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf) {
+			return ' '
+		}
+		return r
+	}, line)
+	chars := []rune(line)
+	if len(chars) > 160 {
+		return string(chars[:159]) + "…"
+	}
+	return strings.TrimSpace(line)
+}
+
+func (f *Flatpak) finishDefaultInstall(actions []firstrun.Action, report firstrun.Report, installed []firstrun.App, dryRun bool, err error) {
 	f.defaults.actions, f.defaults.states = nil, nil
 	if err == context.Canceled {
 		return
@@ -277,23 +359,48 @@ func (f *Flatpak) finishDefaultInstall(actions []firstrun.Action, report firstru
 		f.defaults.offline = true
 		return
 	}
-	f.defaults.problem = err != nil && len(report.Errors) == 0
+	if err != nil && len(report.Errors) == 0 {
+		f.defaults.problem = i18n.Format(i18n.T(i18n.MsgDefaultInstallProblem), defaultInstallReason(err))
+	}
 	for i, actionErr := range report.Errors {
 		a := actions[i]
 		if a.Kind == firstrun.ActionAddFlathub {
-			f.defaults.problem = f.defaults.problem || actionErr != nil
+			if actionErr != nil {
+				f.defaults.problem = i18n.Format(i18n.T(i18n.MsgDefaultFlathubSetupFailed), defaultInstallReason(actionErr))
+			}
 			continue
 		}
-		f.defaults.failed[a.App.ID] = actionErr != nil
-		if actionErr == nil && !dryRun {
+		if actionErr != nil {
+			f.defaults.failed[a.App.ID] = defaultInstallReason(actionErr)
+		} else if !dryRun {
+			delete(f.defaults.failed, a.App.ID)
 			delete(f.defaults.selected, a.App.ID)
 		}
 	}
 	if dryRun {
 		f.env.Toast(i18n.T(i18n.MsgDefaultDryRun))
-	} else {
-		f.loadApps()
+		return
 	}
+	installedTitle := func(app firstrun.App) string {
+		return i18n.Format(i18n.T(i18n.MsgDefaultAppInstalled), app.Name)
+	}
+	for _, app := range installed {
+		f.env.Record(string(SourceFlatpak), installedTitle(app), app.ID)
+	}
+	switch len(installed) {
+	case 0:
+		if err == nil {
+			f.env.Toast(i18n.T(i18n.MsgDefaultAlreadyInstalled))
+		}
+	case 1:
+		f.env.ToastSuccess(installedTitle(installed[0]))
+	default:
+		f.env.ToastSuccess(i18n.Format(i18n.T(i18n.MsgDefaultAppsInstalled), strconv.Itoa(len(installed))))
+	}
+	if err != nil {
+		f.env.ToastError(i18n.T(i18n.MsgDefaultInstallIncomplete))
+	}
+	f.loadApps()
 }
 
 // DrawDefaultApps shows the offer and its in-page progress only in Apps.
@@ -325,8 +432,8 @@ func (f *Flatpak) DrawDefaultApps() {
 	if f.defaults.offline {
 		frostui.Body(i18n.T(i18n.MsgDefaultAppsOffline)).Style(s.Wrap(true))
 	}
-	if f.defaults.problem {
-		frostui.Problem(i18n.T(i18n.MsgDefaultInstallProblem))
+	if f.defaults.problem != "" {
+		frostui.Problem(f.defaults.problem)
 	}
 	if len(missing) == 0 {
 		return
@@ -360,8 +467,11 @@ func (f *Flatpak) drawMissingDefaults(missing []defaultApp, system bool, title, 
 					f.defaults.selected[a.ID] = check.Peek()
 					f.env.Changed()
 				})
-				if f.defaults.failed[a.ID] {
-					frostui.Problem(i18n.Format(i18n.T(i18n.MsgDefaultAppFailed), a.Name))
+				if why, failed := f.defaults.failed[a.ID]; failed {
+					if why == "" {
+						why = i18n.T(i18n.MsgDefaultTryLater)
+					}
+					frostui.Problem(i18n.Format(i18n.T(i18n.MsgDefaultAppFailed), a.Name, why))
 				}
 			})
 		}

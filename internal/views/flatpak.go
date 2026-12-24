@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/frostyard/chairlift/internal/desktopentry"
 	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/actionstate"
@@ -44,13 +45,14 @@ type Flatpak struct {
 	// The backend, replaceable in tests. present, the lists, the changes
 	// and launch run on goroutines (launch through Env.launchApp: GIO's
 	// lookup may block); dryRun is read on the UI thread.
-	probe       func() (flatpak.ProbeStatus, uint64, error)
-	listApps    func(user bool) ([]flatpak.Application, error)
-	listUpdates func(user bool) ([]flatpak.UpdateInfo, error)
-	update      func(appID string, user bool) error
-	uninstall   func(appID string, user bool) error
-	launch      func(appID string) error
-	dryRun      func() bool
+	probe        func() (flatpak.ProbeStatus, uint64, error)
+	listApps     func(user bool) ([]flatpak.Application, error)
+	listUpdates  func(user bool) ([]flatpak.UpdateInfo, error)
+	update       func(appID string, user bool) error
+	uninstall    func(appID string, user bool) error
+	launch       func(appID string) error
+	lookupCenter func(appID string) (bool, error)
+	dryRun       func() bool
 
 	// defaults is the Apps page's Not installed tab.
 	defaults defaultApps
@@ -109,15 +111,16 @@ const (
 // NewFlatpak returns the Flatpak state, wired to internal/flatpak.
 func NewFlatpak(env *Env) *Flatpak {
 	return &Flatpak{
-		env:         env,
-		probe:       flatpak.ProbeOrdered,
-		listApps:    fpListApps,
-		listUpdates: flatpak.ListUpdates,
-		update:      flatpak.Update,
-		uninstall:   flatpak.Uninstall,
-		launch:      launchDesktopApp,
-		dryRun:      flatpak.IsDryRun,
-		defaults:    newDefaultApps(),
+		env:          env,
+		probe:        flatpak.ProbeOrdered,
+		listApps:     fpListApps,
+		listUpdates:  flatpak.ListUpdates,
+		update:       flatpak.Update,
+		uninstall:    flatpak.Uninstall,
+		launch:       launchDesktopApp,
+		lookupCenter: desktopentry.Lookup,
+		dryRun:       flatpak.IsDryRun,
+		defaults:     newDefaultApps(),
 	}
 }
 
@@ -209,8 +212,8 @@ func (f *Flatpak) RefreshApps() {
 // were asked for.
 func (f *Flatpak) loadApps() {
 	user, system := f.userOn(), f.systemOn()
-	center, desktopApps := configuredAppsCenter(f.env), f.env.DesktopApps
-	if !user && !system && (center == "" || desktopApps == nil) {
+	center, lookup := configuredAppsCenter(f.env), f.lookupCenter
+	if !user && !system && (center == "" || lookup == nil) {
 		return
 	}
 	generation := f.appsRefresh.Begin()
@@ -218,16 +221,9 @@ func (f *Flatpak) loadApps() {
 	probe, list := f.probe, f.listApps
 	Go(f.env, func() fpAppsResult {
 		var r fpAppsResult
-		if center != "" && desktopApps != nil {
-			apps, err := desktopApps()
-			r.centerMissing = err == nil
-			desktopID := strings.TrimSuffix(center, ".desktop") + ".desktop"
-			for _, app := range apps {
-				if app.ID == desktopID {
-					r.centerMissing = false
-					break
-				}
-			}
+		if center != "" && lookup != nil {
+			found, err := lookup(center)
+			r.centerMissing = err == nil && !found
 		}
 		if !user && !system {
 			return r

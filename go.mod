@@ -3,6 +3,7 @@ module github.com/frostyard/chairlift
 go 1.27.5
 
 require (
+	github.com/ebitengine/purego v0.11.3
 	github.com/egoist/mygo v1.0.0-beta.13
 	github.com/frostyard/frostui v0.12.0
 	github.com/frostyard/frostui/suite v0.12.0
@@ -18,7 +19,6 @@ require (
 	github.com/adrg/xdg v0.5.3 // indirect
 	github.com/cloudflare/circl v1.6.5 // indirect
 	github.com/coder/websocket v1.8.14 // indirect
-	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/erofs/go-erofs v0.3.2 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect

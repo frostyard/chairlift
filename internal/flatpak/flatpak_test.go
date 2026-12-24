@@ -124,9 +124,7 @@ esac`
 			},
 			want: []string{"list", "--system", "--app", "--columns=name,application,version,branch,origin,ref"},
 		},
-		{name: "install user", run: func() error { return Install("org.example.App", true) }, want: []string{"install", "-y", "--user", "org.example.App"}},
 		{name: "install app from remote for the user", run: func() error { return InstallApp("flathub", "org.example.App", true) }, want: []string{"install", "-y", "--user", "--app", "flathub", "org.example.App"}},
-		{name: "install system", run: func() error { return Install("org.example.App", false) }, want: []string{"install", "-y", "--system", "org.example.App"}},
 		{
 			name: "add user remote",
 			run:  func() error { return AddRemote(FlathubRemoteName, FlathubRepoURL, true) },

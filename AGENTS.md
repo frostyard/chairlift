@@ -266,8 +266,11 @@ An agent must not break these:
   installs and remote setup remain per-user. The tab adds no helper,
   policy, system remote or marker changes; it reuses the wizard's runner,
   action progress and `internal/i18n`. The separate software center action
-  hides only when its absence is known from the desktop inventory and the
-  enabled Flatpak inventories (see
+  hides only when its desktop ID cannot be resolved by GIO and the enabled
+  Flatpak inventories show no match or error. Keep `NoDisplay` desktop
+  entries launchable. Recheck required inventories before any mutation;
+  failed user Flathub setup blocks starter installs here. Only successful
+  live install commands write Recent activity, not app recheck skips (see
   [design](docs/design/overview.md#default-apps-after-setup)).
 - **OS staging execution has one owner.** `internal/stageexec` is the pure-Go
   leaf package that owns the progress event contract, merged stdout/stderr

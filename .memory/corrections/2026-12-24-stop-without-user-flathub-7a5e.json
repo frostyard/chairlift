@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "Not installed user remote setup",
+  "correction": "Reusing the wizard's action loop did not preserve the old Starter apps tab's failed-remote behavior. The Apps batch must report a user Flathub setup failure and stop starter mutations, without undoing completed core installs. The wizard retains its own continuation behavior.",
+  "evidence": "Cross-review of 4ad22a7 and TestDefaultAppsUserFlathubFailureStopsStarterInstalls; removing the stop or the setup diagnostic breaks the test.",
+  "promoted_to": "docs/design/overview.md#default-apps-after-setup"
+}

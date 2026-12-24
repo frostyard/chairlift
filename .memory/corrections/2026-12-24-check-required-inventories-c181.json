@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "Not installed job preflight",
+  "correction": "A ready offer and a job recheck are separate safeguards. Failure of any required job inventory must abort the confirmed batch before any mutation, including the core part of a mixed batch if the user inventory fails.",
+  "evidence": "Cross-review of 4ad22a7 and TestDefaultAppsFailedRecheckBlocksTheWholeSelection; disabling either recheck guard makes its case fail.",
+  "promoted_to": "docs/design/overview.md#default-apps-after-setup"
+}

@@ -2301,9 +2301,11 @@ and there is no badge or warning outside Apps for uninstalled defaults.
 The Installed tab remains the default and the software center is independent.
 The configured center's button and palette action stay visible while its
 availability is unknown. An installed-apps refresh hides them only once the
-menu-visible desktop inventory has loaded without that ID and the enabled
-Flatpak inventories have no match or error. The desktop lookup also works
-when both Flatpak scope groups are disabled, so native managers can be found.
+`internal/desktopentry.Lookup` cannot resolve that ID through the same GIO
+lookup used to launch it (including `NoDisplay` entries), and the enabled
+Flatpak inventories have no match or error. Lookup uses the already pinned
+purego binding and loads GIO only on the inventory worker; there is no new
+library or launch. The lookup works with both scope groups disabled.
 
 - **Core:** `firstrun.LoadCoreApps` reads `IMAGE_ID` from `/usr/lib/os-release`
   and only that image's `/usr/share/frostyard/<IMAGE_ID>.core-flatpaks.json`.
@@ -2329,19 +2331,27 @@ when both Flatpak scope groups are disabled, so native managers can be found.
   once no defaults are missing and no inventory needs a retry. With the tab,
   the tabs sit below the header so they fit at minimum width and larger text.
 - **Consent and execution:** **Install selected apps** asks through
-  `Env.Dialogs` and queues one `Unstoppable` Flatpak job on confirmation.
+  `Env.Dialogs`, listing the selected app names and who each group installs
+  for, and queues one `Unstoppable` Flatpak job after confirmation. Confirming
+  during a refresh queues nothing and tells the user to confirm again. A
+  completed refresh can only remove apps from the frozen confirmation.
   It checks Flathub reachability with the wizard's bounded TCP probe and
-  rechecks applicable inventories before mutation. Offline starts no install
+  rechecks all required inventories before any mutation; failure of either
+  required read blocks the entire batch. Offline starts no install
   and preserves the selection for an explicit **Try again**. Core actions
   use `flatpak install -y --system --app flathub <id>`. Starter actions use
   the wizard's `PlanActions` (user `remote-add --if-not-exists`, then each
   app using `--user`), the same `FlatpakRunner` and `firstrun.Execute`.
   The queue and `Env.Post` deliver progress to the shared MyGo display
   (`internal/views/install_progress.go`). An app failure does not stop
-  later actions. Failed offers are named in place with advice to try again;
-  command diagnostics still go to the console.
-  A live run reloads installed apps; a dry run skips the dial, previews the
-  commands, and leaves selections and installed inventory unchanged.
+  later actions, but failed user Flathub setup blocks all remaining starter
+  installs (unlike the wizard, which still executes its planned actions).
+  Failed offers are named in place with a short reason; full command
+  diagnostics still go to the console. Completion toasts survive the tab
+  disappearing, and Recent activity records only live app commands that
+  actually ran and succeeded, never apps skipped by the recheck. A live run
+  reloads installed apps. A dry run skips the dial, previews commands, and
+  leaves selections and installed inventory unchanged.
 
 The private Wails candidate is unchanged; this behavior is part of the
 [parity target](./mygo-parity-baseline.md) for port step P3-S4.

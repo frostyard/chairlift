@@ -602,7 +602,6 @@ Wraps the `flatpak` CLI. Parses tabular (tab-delimited, falling back to whitespa
 | `ListUserApplications()` | `flatpak list --user --app --columns=name,application,version,branch,origin,ref` | 30s | Tabular parsed |
 | `ListSystemApplications()` | `flatpak list --system --app --columns=name,application,version,branch,origin,ref` | 30s | Tabular parsed |
 | `ListUpdates(user)` | `flatpak remotes [--user\|--system] --columns=name,options`, then `flatpak remote-ls --updates --app --columns=name,application,version,branch,origin,commit [--user\|--system] <remote>` per enabled remote, `flatpak info [--user\|--system] <app>//<branch>` with `LC_ALL=C` once per listed update of an OCI remote, and `flatpak list [--user\|--system] --app --columns=origin` only when a remote failed | 30s per query | Separate calls for user/system; `--app` excludes runtimes; see [Update queries run per remote](#update-queries-run-per-remote) and [OCI remotes list the installed image as an update](#oci-remotes-list-the-installed-image-as-an-update) |
-| `Install(appID, user)` | `flatpak install -y [--user\|--system] <appID>` | 30m | State-changing |
 | `InstallApp(remote, appID, user)` | `flatpak install -y [--user\|--system] --app <remote> <appID>` | 30m | State-changing; both the first run and the Not installed tab name `flathub` and match only apps |
 | `Uninstall(appID, user)` | `flatpak uninstall -y [--user\|--system] <appID>` | 30m | State-changing |
 | `Update(appID, user)` | `flatpak update -y [--user\|--system] [<appID>]` | 30m | State-changing; empty appID updates all |

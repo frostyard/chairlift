@@ -74,6 +74,7 @@ type fpFake struct {
 }
 
 func (k *fpFake) wire(f *Flatpak, dryRun bool) {
+	f.lookupCenter = nil // no desktop libraries or host settings in the fake
 	f.defaults.loadCore = func() ([]firstrun.App, error) { return nil, nil }
 	f.probe = func() (flatpak.ProbeStatus, uint64, error) {
 		k.mu.Lock()
