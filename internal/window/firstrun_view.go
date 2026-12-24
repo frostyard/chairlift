@@ -42,10 +42,10 @@ func (w *FirstRun) View() {
 	// and Next, and the persistent configuration error would block Next.
 	frostui.TopToasts(i18n.T(i18n.MsgClose))
 	w.start()
-	// Follow only the text the user needs on entry, including the outcome
-	// if the connection check ends while its step is still shown. Other
-	// revisions (switches, progress, etc.) must not repeat the introduction.
-	ui.Watch(w.stepIntroduction, func(text, _ string) { c.Announce(text) })
+	// Follow the introduction for each step after Welcome, including a
+	// connectivity result that arrives while that step is still shown.
+	// Unrelated revisions must not repeat the introduction.
+	ui.Watch(w.stepAnnouncement, func(text, _ string) { c.Announce(text) })
 
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(frostui.SpaceXL),
 		s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -116,8 +116,11 @@ func (w *FirstRun) stepHero(step firstrun.Step, icon frostui.HeroIcon) {
 	frostui.Hero(icon, title, desc)
 }
 
-func (w *FirstRun) stepIntroduction() string {
+func (w *FirstRun) stepAnnouncement() string {
 	step := w.currentStep()
+	if step == firstrun.StepWelcome {
+		return "" // The focused Start button carries the introduction.
+	}
 	title, desc := w.stepHeading(step)
 	text := title + "\n" + desc
 	if step == firstrun.StepApps {
@@ -193,9 +196,13 @@ func (w *FirstRun) footer(step firstrun.Step) {
 // is installed, Accessibility.
 func (w *FirstRun) welcomeStep() {
 	ui.Column().Style(s.Grow(1), s.Gap(28), s.Justify(s.Center), s.Align(s.Stretch)).Children(func() {
-		w.stepHero(firstrun.StepWelcome, frostui.HeroIcon{Logo: w.logo})
+		title, desc := w.stepHeading(firstrun.StepWelcome)
+		frostui.Hero(frostui.HeroIcon{Logo: w.logo}, title, desc)
 		ui.Column().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
-			frostui.PrimaryButton(i18n.T(i18n.MsgStart)).Style(s.MinWidth(200)).AutoFocus().OnClick(w.goNext)
+			// An announcement on the first frame can be lost before a
+			// screen reader attaches. Keep the introduction with focus.
+			frostui.PrimaryButton(i18n.T(i18n.MsgStart)).Style(s.MinWidth(200)).
+				Description(title + "\n" + desc).AutoFocus().OnClick(w.goNext)
 			if w.settings {
 				frostui.LabeledButton("preferences-desktop-accessibility", i18n.T(i18n.MsgAccessibility), false).Style(s.MinWidth(200)).
 					OnClick(func() { w.launchSettings(firstrun.PanelAccessibility) })

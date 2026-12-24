@@ -261,9 +261,20 @@ func setFirstRunDryRun(t *testing.T) {
 	t.Cleanup(func() { firstrun.SetDryRun(false) })
 }
 
-func TestFirstRunAnnouncesEachStep(t *testing.T) {
+func TestFirstRunWelcomeReachesScreenReaderAfterFirstFrame(t *testing.T) {
+	f := newFRFixture(t, frOptions{})
+	f.tt.UseScreenReader()
+	f.tt.Frame()
+	want := "Welcome, Ada Lovelace\n" + i18n.T(i18n.MsgWelcomeDesc)
+	start, ok := f.tt.AccessByRole(ui.RoleButton, i18n.T(i18n.MsgStart))
+	if !ok || !start.Focused || start.Description != want {
+		t.Errorf("focused Start introduction after screen reader attaches: found=%v focused=%v description=%q, want %q", ok, start.Focused, start.Description, want)
+	}
+	wantAnnouncements(t, f.tt)
+}
+
+func TestFirstRunAnnouncesEachStepAfterWelcome(t *testing.T) {
 	f := newFRFixture(t, frOptions{online: true, apps: true, reporting: true})
-	wantAnnouncements(t, f.tt, "Welcome, Ada Lovelace\n"+i18n.T(i18n.MsgWelcomeDesc))
 	f.tt.UseScreenReader()
 	f.toConnectivity()
 	wantAnnouncements(t, f.tt,

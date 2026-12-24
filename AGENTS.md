@@ -419,7 +419,9 @@ An agent must not break these:
   second page or shortcut inventory in `internal/window` or `internal/app`.
   Announce page changes from the shell selection, not from individual navigation
   triggers. The first-run wizard shares its visible step headings with its
-  spoken introductions; unrelated redraws must not repeat them.
+  spoken introductions. Welcome uses the focused Start button's accessible
+  description so it is available when a screen reader attaches after the
+  first frame; unrelated redraws must not repeat later introductions.
 - **Homebrew update actions preserve known state.** Per-package upgrades and
   the top-level metadata update use `internal/views/actionstate` gates before
   spawning work. Failures and dry-run previews restore their controls without

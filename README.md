@@ -21,6 +21,7 @@ ChairLift is a desktop app for people who run [Snow Linux](https://github.com/fr
 - **Features, Problems and Maintenance.** System extensions through updex, the problems recorded on this computer, and cleanups.
 - **Command palette, console and status bar.** Ctrl K finds and runs an action, Ctrl J shows the console, and the status bar shows the running job.
 - **Dark and light.** ChairLift draws Frostyard's dark theme when the desktop is dark and its light theme otherwise, and follows the desktop's text size and high-contrast setting.
+- **Screen readers.** ChairLift announces the selected page title when navigating. In the first-run wizard, the focused Start button carries the welcome text; later steps announce their titles and instructions.
 
 Every card sits behind a configuration group, so other distributions can turn off what they do not ship: [CONFIG.md](CONFIG.md).
 
@@ -62,8 +63,6 @@ ChairLift is written in Go on [MyGo](https://mygo.egoist.dev), which draws its o
 ChairLift uses fixed helpers and PolicyKit policies for its own root actions. System Flatpak changes use Flatpak’s existing authorization. The configuration is read from `/etc/chairlift/config.yml`, then `/usr/share/chairlift/config.yml`, then `config.yml` beside the executable or in the current working directory (a development fallback). See [docs/design/overview.md](docs/design/overview.md).
 
 ## Privacy
-
-Screen readers get the selected page title when navigating and the title and instructions of each first-run step.
 
 The Problems page reads problem records on this computer and sends nothing until you turn "Send problem reports" on. Then it asks before each report, or sends automatically within a daily limit: [docs/specs/problem-reporting.md](docs/specs/problem-reporting.md).
 

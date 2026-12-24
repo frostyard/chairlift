@@ -2306,8 +2306,10 @@ The settings buttons show only when `gnome-control-center` is on `PATH`
 (`firstrun.SettingsAvailable`); they are launches, not state changes, so they
 also run in dry run, and they have no config keys (GNOME-only).
 
-The wizard announces the displayed step's title and instructions using the
-same copy as the visible heading. It also reads a change in connectivity text
+Welcome uses the focused Start button's accessible description for the greeting
+and instructions, so that text remains available if a screen reader attaches
+after the first frame. Later steps announce the title and instructions from
+their visible heading. The wizard also announces connectivity text changes
 while that step is shown, without repeating the introduction on unrelated
 updates. Done announces its summary, not the error log.
 
