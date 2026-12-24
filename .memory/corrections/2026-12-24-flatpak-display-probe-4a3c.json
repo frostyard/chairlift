@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "Apps Flatpak routing and display",
+  "correction": "User install scope is additional context, not a replacement for the app ID. A failed probe is not a denial and keeps the original system path. The fallback remote failure needs a single row message, not a Flatpak command diagnostic appended to it.",
+  "evidence": "Blocking review of 715b5191538f95afaec2564cd648bdeccbf04671 found the replaced ID, stale docs, unprotected routing and the duplicated Flathub error on a failed fallback.",
+  "promoted_to": "internal/views/flatpak_defaults_test.go"
+}

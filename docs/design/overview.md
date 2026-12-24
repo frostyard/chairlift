@@ -2347,8 +2347,8 @@ library or launch. The lookup works with both scope groups disabled.
   the job runs the original `flatpak install -y --system --app flathub <id>`.
   A denial routes to the existing `--user` path without trying a system
   download first. Flatpak can use a compatible runtime from a system
-  installation. A failed permission probe or failed system install is
-  reported, not retried in a second scope. Starter actions use the wizard's
+  installation. A failed probe keeps the original system install path;
+  a failed system install is reported, not retried in a second scope. Starter actions use the wizard's
   `PlanActions`; both user paths share user `remote-add --if-not-exists` once
   per batch, and use the same `FlatpakRunner` and `firstrun.Execute`. The
   Installed table labels user Flatpaks “Installed for you only”.

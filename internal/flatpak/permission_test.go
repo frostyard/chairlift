@@ -15,7 +15,10 @@ func fakePkcheck(t *testing.T, body string) {
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 }
 
-func TestFlatpakPermissionExitCodes(t *testing.T) {
+func TestFlatpakSystemInstallPermission(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root bypasses the Flatpak system helper")
+	}
 	for _, tc := range []struct {
 		status          string
 		allowed, failed bool
@@ -26,7 +29,7 @@ func TestFlatpakPermissionExitCodes(t *testing.T) {
 			fakePkcheck(t, `
 [ "$#" = 4 ] && [ "$1" = --action-id ] && [ "$2" = org.freedesktop.Flatpak.app-install ] && [ "$3" = --process ] || exit 126
 case "$4" in *,*,*) exit `+tc.status+`;; *) exit 126;; esac`)
-			allowed, err := checkPermission(appInstall)
+			allowed, err := SystemInstallAllowed()
 			if allowed != tc.allowed || (err != nil) != tc.failed {
 				t.Errorf("checkPermission = %v, %v", allowed, err)
 			}

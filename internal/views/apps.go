@@ -396,7 +396,7 @@ func (p *appsPage) drawTable(rows []AppEntry) {
 						frostui.Body(e.Name).Style(s.FontWeight(600), s.TextColor(t.Text), s.SingleLine(true))
 						subtitle := e.ID
 						if e.Kind == AppFlatpakUser {
-							subtitle = i18n.T(i18n.MsgInstalledForYouOnly)
+							subtitle += " · " + i18n.T(i18n.MsgInstalledForYouOnly)
 						}
 						frostui.Caption(subtitle).Style(s.TextColor(t.TextMuted), s.SingleLine(true))
 					})

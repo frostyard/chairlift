@@ -122,7 +122,7 @@ const (
 	MsgDefaultOfferChanged         = "The offer has changed. Check which apps are still available to install."
 	MsgDefaultSystemCheckFailed    = "Could not check the system installation"
 	MsgDefaultUserCheckFailed      = "Could not check your installation"
-	MsgDefaultUserFlathubFailed    = "Flathub is not set up for your account. Try again later."
+	MsgDefaultUserFlathubFailed    = "Flathub could not be set up for your account."
 	MsgDefaultFlathubSetupFailed   = "Could not set up Flathub for your account: {}"
 	MsgDefaultAppInstalled         = "Installed {}"
 	MsgDefaultAppsInstalled        = "Installed {} apps"

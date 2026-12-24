@@ -112,8 +112,9 @@ tool applies, and "Update everything" runs every source except firmware.
     directories remain distinct and show their full paths.
 
 The **Not installed** tab needs no software center. With `flatpak_system_group`
-on, it can offer missing core apps from the image's on-disk list. It can
-also offer missing starter apps when `flatpak_user_group` and
+on, it can offer missing core apps from the image's on-disk list. Core apps
+install for everyone if allowed, otherwise for this account only when
+`flatpak_user_group` is on. The tab can also offer missing starter apps when `flatpak_user_group` and
 `first_run_apps_group` are both on and `apps_path` loads. The tab never
 installs apps automatically and does not add a navigation page.
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -452,7 +453,7 @@ func TestDefaultAppsUserFlathubFailureStopsStarterInstalls(t *testing.T) {
 		t.Fatalf("Flathub setup failure attempted a starter install: %v", calls)
 	}
 	if !tt.HasText("Could not set up Flathub for your account: remote permission denied") ||
-		!tt.HasText("Could not install Firefox: Flathub is not set up") || len(x.f.selectedDefaultActions()) != 3 {
+		!tt.HasText("Could not install Firefox: Flathub could not be set up") || len(x.f.selectedDefaultActions()) != 3 {
 		t.Fatalf("remote error and retry: %q", tt.Texts())
 	}
 	remoteErr = nil
@@ -645,7 +646,7 @@ func TestDefaultAppsNoSystemPermissionInstallsOnceForUser(t *testing.T) {
 	if want := []string{"permission check", "user remote", "user " + app.ID}; !slices.Equal(calls, want) {
 		t.Errorf("calls = %v, want %v", calls, want)
 	}
-	if x.f.DefaultAppsAvailable() || !tt.HasText("Installed for you only") {
+	if x.f.DefaultAppsAvailable() || !tt.HasText(app.ID+" · Installed for you only") {
 		t.Errorf("scope not shown or offer not retired: %q", tt.Texts())
 	}
 }
@@ -678,5 +679,55 @@ func TestDefaultAppsRecheckSkipsLateUserCoreInstall(t *testing.T) {
 	x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() && !x.f.appsLoading })
 	if x.f.DefaultAppsAvailable() || len(x.env.Activity.Recent(5)) != 0 {
 		t.Error("late user install did not retire the offer, or was credited to this job")
+	}
+}
+
+func TestDefaultAppsUsesSystemPermissionProbe(t *testing.T) {
+	got := reflect.ValueOf(newDefaultApps().canInstallSystem).Pointer()
+	if got != reflect.ValueOf(flatpak.SystemInstallAllowed).Pointer() {
+		t.Fatal("default Apps runner is not wired to the Flatpak system install permission check")
+	}
+}
+
+func TestDefaultAppsUnavailablePermissionProbeKeepsSystemInstall(t *testing.T) {
+	app := defaultCoreList[0]
+	k := &fpFake{present: true}
+	x := defaultAppsStart(t, defaultAppsConfig(t, true, true, false), []firstrun.App{app}, k, false)
+	x.f.defaults.online = func(context.Context) bool { return true }
+	x.f.defaults.canInstallSystem = func() (bool, error) { return false, errors.New("could not contact PolicyKit") }
+	var calls []firstrun.Action
+	x.f.defaults.run = func(a firstrun.Action) error {
+		calls = append(calls, a)
+		return installedDefaultRunner(k, a)
+	}
+	tt := openDefaultSelection(t, x, app.Name)
+	defaultClick(t, tt, "Install selected apps")
+	x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() && !x.f.appsLoading })
+	if want := []firstrun.Action{{Kind: firstrun.ActionInstall, App: app, System: true}}; !slices.Equal(calls, want) {
+		t.Errorf("calls = %+v, want %+v", calls, want)
+	}
+}
+
+func TestDefaultAppsFallbackFlathubFailureExplainedWithoutInstalling(t *testing.T) {
+	app := defaultCoreList[0]
+	k := &fpFake{present: true}
+	x := defaultAppsStart(t, defaultAppsConfig(t, true, true, false), []firstrun.App{app}, k, false)
+	x.f.defaults.online = func(context.Context) bool { return true }
+	x.f.defaults.canInstallSystem = func() (bool, error) { return false, nil }
+	var calls []firstrun.Action
+	x.f.defaults.run = func(a firstrun.Action) error {
+		calls = append(calls, a)
+		return errors.New("Flatpak command failed: error: Unable to resolve the Flathub host")
+	}
+	tt := openDefaultSelection(t, x, app.Name)
+	defaultClick(t, tt, "Install selected apps")
+	x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() && !x.f.appsLoading })
+	tt.Frame()
+	if want := []firstrun.Action{{Kind: firstrun.ActionAddFlathub}}; !slices.Equal(calls, want) {
+		t.Errorf("calls = %+v, want only remote setup", calls)
+	}
+	const want = "Could not install Bazaar: Flathub could not be set up for your account."
+	if why := x.f.defaults.failed[app.ID]; why != "Flathub could not be set up for your account." || !tt.HasText(want) {
+		t.Errorf("row message = %q; rendered %q", why, tt.Texts())
 	}
 }

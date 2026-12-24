@@ -310,15 +310,16 @@ func scopeDefaultInstall(run firstrun.Runner, canInstallSystem func() (bool, err
 		}
 		if a.System && !dryRun {
 			allowed, err := check()
-			if err != nil {
-				return err
-			}
-			if !allowed {
+			// Only a definite denial selects user scope. An unavailable
+			// check keeps the original system command and authorization.
+			if err == nil && !allowed {
 				if !userFallback {
 					return flatpak.ErrAdministratorRequired
 				}
 				if err := addRemote(); err != nil {
-					return fmt.Errorf("%s: %w", i18n.T(i18n.MsgDefaultUserFlathubFailed), err)
+					// The Flatpak trace already contains the command's
+					// diagnostic; keep one clear explanation on the row.
+					return errors.New(i18n.T(i18n.MsgDefaultUserFlathubFailed))
 				}
 				a.System = false
 			}
