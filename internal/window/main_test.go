@@ -3,6 +3,7 @@ package window
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -288,6 +289,101 @@ func paletteChoose(t *testing.T, tt *ui.Tester, title string) {
 	tt.Type(title)
 	if err := tt.Click(title); err != nil {
 		t.Fatalf("%v in %q", err, tt.Texts())
+	}
+}
+
+// checkProbe holds a fake update check open until the test posts its result.
+type checkProbe struct {
+	pageProbe
+	status    views.SourceStatus
+	refreshed int
+}
+
+func (p *checkProbe) Status() views.SourceStatus { return p.status }
+func (p *checkProbe) Refresh() {
+	p.refreshed++
+	p.status.Checking = true
+}
+
+func TestMainAnnouncesUpdateChecksFromEveryAllSourceEntry(t *testing.T) {
+	for _, entry := range []struct {
+		name string
+		page string
+		run  func(*testing.T, *ui.Tester)
+	}{
+		{"Overview", navigation.Overview, func(t *testing.T, tt *ui.Tester) { clickMain(t, tt, "Check now") }},
+		{"Updates", navigation.Updates, func(t *testing.T, tt *ui.Tester) { clickMain(t, tt, "Check now") }},
+		{"header", navigation.Overview, func(t *testing.T, tt *ui.Tester) { clickMain(t, tt, "Check for updates (Ctrl R)") }},
+		{"shortcut", navigation.Apps, func(_ *testing.T, tt *ui.Tester) { tt.Key(ui.Cmd, ui.KeyR) }},
+		{"palette", navigation.Maintenance, func(t *testing.T, tt *ui.Tester) { paletteChoose(t, tt, "Check for updates") }},
+	} {
+		t.Run(entry.name, func(t *testing.T) {
+			m, post := newTestMainPost(t)
+			probe := &checkProbe{status: views.SourceStatus{Available: true}}
+			m.Store.SourcesOverride = func() []views.UpdateSource { return []views.UpdateSource{probe} }
+			m.Env.Now = func() time.Time { return time.Date(2026, 12, 24, 13, 30, 0, 0, time.Local) }
+			m.Navigate(entry.page)
+			tt := ui.NewTester(func() {
+				post.bind(ui.Current())
+				m.View() // No test-installed announcer: it must be the window's.
+			}, 1360, 880)
+			tt.UseScreenReader()
+			entry.run(t, tt)
+			tt.Frame()
+			if probe.refreshed != 1 {
+				t.Fatalf("checks started = %d, want 1", probe.refreshed)
+			}
+			wantAnnouncements(t, tt, "Checking for updates…")
+			m.Env.Post(func() {
+				probe.status.Checking = false
+				probe.status.CheckedAt = m.Env.Now()
+			})
+			tt.Frame()
+			wantAnnouncements(t, tt, "Everything is up to date · checked today at 13:30")
+		})
+	}
+}
+
+func TestMainAnnouncesProblemReloadFromButtonAndPalette(t *testing.T) {
+	fixtures, err := filepath.Abs("../../test/e2e/testdata/problems")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CHAIRLIFT_PROBLEMS_FIXTURES", fixtures)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m, tt := newTestMain(t)
+	m.Navigate(navigation.Problems)
+	m.Store.Problems.Start()
+	waitForReload := func() {
+		t.Helper()
+		for deadline := time.Now().Add(frostuitest.Timeout); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+			tt.Frame()
+			if b, ok := tt.AccessByRole(ui.RoleButton, "Reload problems"); ok && !b.Disabled {
+				return
+			}
+		}
+		t.Fatal("Reload problems did not become available")
+	}
+	waitForReload()
+	count := m.Store.Problems.Summary().Count
+	if count == 0 {
+		t.Fatal("fixture load showed no problems")
+	}
+	result := fmt.Sprintf("Problems reloaded. %d problems shown.", count)
+	tt.UseScreenReader()
+	clickMain(t, tt, "Reload problems")
+	waitForReload()
+	wantAnnouncements(t, tt, "Reloading problems…", result)
+	paletteChoose(t, tt, "Reload problems")
+	waitForReload()
+	wantAnnouncements(t, tt, "Reloading problems…", result)
+}
+
+func clickMain(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	if err := tt.Click(label); err != nil {
+		t.Fatalf("click %q: %v", label, err)
 	}
 }
 

@@ -497,6 +497,36 @@ func TestUpdatesCheckAnnouncesStartAndFinishedHeader(t *testing.T) {
 	}
 }
 
+func TestUpdateCheckScopesBothAnnounceWhenTheyOverlap(t *testing.T) {
+	env, _ := updEnv(t, false)
+	env.Now = func() time.Time { return time.Date(2026, 12, 24, 13, 30, 0, 0, time.Local) }
+	var said []string
+	env.SetAnnouncer(func(text string) { said = append(said, text) })
+	features := checkingSource{&updFake{id: SourceFeatures, title: "Features"}}
+	flatpak := checkingSource{&updFake{id: SourceFlatpak, title: "Flatpak"}}
+	env.checkUpdates(func() []UpdateSource { return []UpdateSource{features, flatpak} })
+	// Features finishes first. The user retries it while Flatpak still
+	// checks; the retry must not replace the pending all-source result.
+	features.status.Checking = false
+	env.Changed()
+	env.startUpdateCheck(updateCheck{
+		id:      SourceFeatures,
+		start:   "Checking features for updates…",
+		sources: func() []UpdateSource { return []UpdateSource{features} },
+		result:  func([]UpdateSource) string { return "6 features available — all up to date" },
+	})
+	features.status = SourceStatus{CheckedAt: env.Now()}
+	env.Changed()
+	flatpak.status = SourceStatus{CheckedAt: env.Now()}
+	env.Changed()
+	env.Changed()
+	want := []string{"Checking for updates…", "Checking features for updates…",
+		"6 features available — all up to date", "Everything is up to date · checked today at 13:30"}
+	if !slices.Equal(said, want) {
+		t.Errorf("announcements = %q, want %q", said, want)
+	}
+}
+
 func wantViewAnnouncements(t *testing.T, tt *ui.Tester, want ...string) {
 	t.Helper()
 	if got := tt.Announcements(); !slices.Equal(got, want) {

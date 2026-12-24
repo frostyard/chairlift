@@ -136,7 +136,7 @@ func (p *featuresView) View() {
 		frostui.Card().Children(func() {
 			frostui.Problem("Error: " + f.listErr)
 			ui.Row().Children(func() {
-				ui.Button("Try again").Disabled(f.loading).OnClick(p.then(f.Refresh))
+				ui.Button("Try again").Disabled(f.loading).OnClick(p.then(p.checkUpdates))
 			})
 		})
 	case !f.loaded:
@@ -149,11 +149,32 @@ func (p *featuresView) View() {
 		})
 	default:
 		if f.listErr != "" {
-			frostui.Banner(frostui.Danger, "dialog-warning", "Could not list the features again: "+f.listErr, "Try again", p.then(f.Refresh), nil)
+			frostui.Banner(frostui.Danger, "dialog-warning", "Could not list the features again: "+f.listErr, "Try again", p.then(p.checkUpdates), nil)
 		}
 		p.tiles()
 		p.list()
 	}
+}
+
+// checkUpdates uses the same announcement tracker as the all-source check.
+// Keep the source even when a failed listing prevents it appearing in Updates.
+func (p *featuresView) checkUpdates() {
+	f := p.f
+	f.env.startUpdateCheck(updateCheck{
+		id:      SourceFeatures,
+		start:   "Checking features for updates…",
+		sources: func() []UpdateSource { return []UpdateSource{f.Source()} },
+		result: func([]UpdateSource) string {
+			switch {
+			case f.listErr != "":
+				return "Could not list the features."
+			case !f.available():
+				return "Feature Manager Not Available"
+			default:
+				return f.groupDescription()
+			}
+		},
+	})
 }
 
 // actions are the header's buttons.
@@ -167,7 +188,7 @@ func (p *featuresView) actions() {
 	if checking {
 		label = "Checking…"
 	}
-	frostui.LabeledButton("view-refresh", label, false).Disabled(checking).OnClick(p.then(f.Refresh))
+	frostui.LabeledButton("view-refresh", label, false).Disabled(checking).OnClick(p.then(p.checkUpdates))
 	if len(f.updatable()) > 0 {
 		label := "Update features"
 		if f.updating() {
@@ -360,7 +381,7 @@ func (p *featuresView) Commands() []frostui.Command {
 		return nil
 	}
 	cmds := make([]frostui.Command, 0, len(f.features)+2)
-	check := frostui.Command{ID: "features.check", Title: "Check features for updates", Group: "Features", Icon: "view-refresh", Hint: "updex sysext", Run: f.Refresh}
+	check := frostui.Command{ID: "features.check", Title: "Check features for updates", Group: "Features", Icon: "view-refresh", Hint: "updex sysext", Run: p.checkUpdates}
 	if f.loading || f.checking {
 		check.Disabled, check.Reason = true, "Checking"
 	}

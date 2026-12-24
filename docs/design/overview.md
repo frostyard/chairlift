@@ -1523,9 +1523,12 @@ status (checking, its error, its note, when it was last checked), its
 `Extra`, "Update all" for its default jobs, and a row per item with the
 versions and its button or what its job did. The page keeps the last batch
 of jobs, so a row its run updated still says "Updated" after the source
-dropped the item, until the next batch or Check now. A user-requested check
-announces its start and the same header line once the sources finish, even
-if the user has switched pages. Startup loads do not announce a result.
+dropped the item, until the next batch or Check now. The shared manual-check
+tracker announces the start and finished Updates header for a check of all
+sources. The Features page's check and retry controls and its palette command
+use the same tracker for Features alone, reading its result instead. The
+window reads the result even after a page switch; startup and background
+refreshes do not register announcements.
 
 ### The console (`internal/cmdlog`)
 

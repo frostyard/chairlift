@@ -61,9 +61,9 @@ type Env struct {
 	toaster  func(ui.Toast)
 	navigate func(page string)
 	announce func(string)
-	// checkingUpdates tracks only a user-requested check. Startup and
-	// background refreshes do not start an announcement.
-	checkingUpdates func() []UpdateSource
+	// updateChecks tracks only user-requested checks, not startup or
+	// background refreshes.
+	updateChecks []updateCheck
 	// rev moves on each Changed: the pages, the rail and the status bar
 	// read it (Version) to show the state anew.
 	rev *ui.Signal[uint64]
@@ -90,7 +90,7 @@ func NewEnv(cfg *config.Config, dryRun bool, post func(func())) *Env {
 // a dialog's OnConfirm that changes state calls it too. It runs on the UI
 // thread.
 func (e *Env) Changed() {
-	e.announceUpdateResult()
+	e.announceUpdateResults()
 	e.rev.Set(e.rev.Peek() + 1)
 }
 

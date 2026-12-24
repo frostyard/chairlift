@@ -21,7 +21,7 @@ ChairLift is a desktop app for people who run [Snow Linux](https://github.com/fr
 - **Features, Problems and Maintenance.** System extensions through updex, the problems recorded on this computer, and cleanups.
 - **Command palette, console and status bar.** Ctrl K finds and runs an action, Ctrl J shows the console, and the status bar shows the running job.
 - **Dark and light.** ChairLift draws Frostyard's dark theme when the desktop is dark and its light theme otherwise, and follows the desktop's text size and high-contrast setting.
-- **Screen readers.** ChairLift announces the selected page title when navigating. In the first-run wizard, the focused Start button carries the welcome text; later steps announce their titles and instructions. ChairLift also announces update checks, problem reload counts and expanded explanations, and first-run install progress and failures.
+- **Screen readers.** ChairLift announces the selected page title when navigating. In the first-run wizard, the focused Start button carries the welcome text; later steps announce their titles and instructions. ChairLift also announces manual update checks (including Features-only checks), problem reload counts and expanded explanations, and first-run install progress and failures.
 
 Every card sits behind a configuration group, so other distributions can turn off what they do not ship: [CONFIG.md](CONFIG.md).
 

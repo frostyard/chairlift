@@ -2,6 +2,7 @@ package views
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -305,34 +306,52 @@ func (p *updatesPage) checkNow() {
 
 const updatesCheckingText = "Checking for updates…"
 
-// checkUpdates starts the same check from the page, Overview and the shell.
+// checkUpdates starts the all-source check from the page, Overview and shell.
 func (e *Env) checkUpdates(sources func() []UpdateSource) {
-	srcs := sources()
+	e.startUpdateCheck(updateCheck{
+		start:   updatesCheckingText,
+		sources: sources,
+		result:  func(srcs []UpdateSource) string { return updatesSubtitle(srcs, e.Now()) },
+	})
+}
+
+// updateCheck describes a manual check and its spoken result. The zero
+// source ID means all sources; a scoped check has its own completion.
+type updateCheck struct {
+	id      SourceID
+	start   string
+	sources func() []UpdateSource
+	result  func([]UpdateSource) string
+}
+
+// startUpdateCheck is the shared entry for all manual update checks, both
+// the all-source check and the Features-only check or retry.
+func (e *Env) startUpdateCheck(check updateCheck) {
+	srcs := check.sources()
 	if len(srcs) > 0 {
-		e.say(updatesCheckingText)
+		e.say(check.start)
 	}
 	// Arm the result after every source has entered Refresh, in case one
-	// changes state synchronously. Later Env.Post calls check it again.
-	e.checkingUpdates = nil
+	// changes state synchronously. Keep any checks with a different scope.
+	e.updateChecks = slices.DeleteFunc(e.updateChecks, func(pending updateCheck) bool { return pending.id == check.id })
 	for _, src := range srcs {
 		src.Refresh()
 	}
-	e.checkingUpdates = sources
-	e.announceUpdateResult()
+	e.updateChecks = append(e.updateChecks, check)
+	e.announceUpdateResults()
 }
 
-// announceUpdateResult reads the header line once after the last source
-// publishes. This is window-wide so leaving Updates does not lose the result.
-func (e *Env) announceUpdateResult() {
-	if e.checkingUpdates == nil {
-		return
-	}
-	srcs := e.checkingUpdates()
-	if updatesChecking(srcs) {
-		return
-	}
-	e.checkingUpdates = nil
-	e.say(updatesSubtitle(srcs, e.Now()))
+// announceUpdateResults speaks the corresponding result line once the
+// sources publish. Leaving the page that started a check does not lose it.
+func (e *Env) announceUpdateResults() {
+	e.updateChecks = slices.DeleteFunc(e.updateChecks, func(check updateCheck) bool {
+		srcs := check.sources()
+		if updatesChecking(srcs) {
+			return false
+		}
+		e.say(check.result(srcs))
+		return true
+	})
 }
 
 // updateEverything queues every source's default jobs in source order, as
