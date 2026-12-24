@@ -1,6 +1,7 @@
 package views
 
 import (
+	"errors"
 	"fmt"
 	"image/color"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/config"
+	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/frostui"
 	"github.com/frostyard/frostui/frostuitest"
@@ -461,6 +463,67 @@ func TestAppsPageBusyRowDisablesChanges(t *testing.T) {
 	_ = tt.Click("Open")
 	if !slices.Equal(fx.acts, []string{"flatpak flatpak:system:org.a.B open"}) {
 		t.Errorf("acts = %q", fx.acts)
+	}
+}
+
+func TestAppsSoftwareCenterUsesKnownInventory(t *testing.T) {
+	tests := []struct {
+		name, id, label, desktopID                               string
+		desktopErr, probeErr, flatpakErr, flatpakInstalled, want bool
+	}{
+		{name: "missing Bazaar", label: "Open Bazaar"},
+		{name: "missing configured manager", id: "org.kde.discover.desktop", label: "Open Discover"},
+		{name: "native Discover", id: "org.kde.discover.desktop", label: "Open Discover", desktopID: "org.kde.discover.desktop", want: true},
+		{name: "installed Bazaar without visible entry", label: "Open Bazaar", flatpakInstalled: true, want: true},
+		{name: "unknown desktop inventory", label: "Open Bazaar", desktopErr: true, want: true},
+		{name: "failed Flatpak check", label: "Open Bazaar", probeErr: true, want: true},
+		{name: "unknown Flatpak inventory", label: "Open Bazaar", flatpakErr: true, want: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newAppsFixture(t, appsConfig(true, tc.id), false)
+			tt := appsTester(fx.page, false)
+			if !appsShows(tt, tc.label) {
+				t.Fatalf("%s not shown before inventory is known", tc.label)
+			}
+			fx.page.s.Flatpak.lookupCenter = func(id string) (bool, error) {
+				if tc.desktopErr {
+					return false, errors.New("cannot resolve desktop entry")
+				}
+				want := tc.id
+				if want == "" {
+					want = appsDefaultCenter
+				}
+				if id != want {
+					t.Errorf("lookup of %q, want configured center %q", id, tc.id)
+				}
+				return tc.desktopID != "", nil
+			}
+			fx.fake.set(func(k *fpFake) {
+				k.system = slices.DeleteFunc(k.system, func(a flatpak.Application) bool { return a.ApplicationID == appsDefaultCenter })
+				k.user = slices.DeleteFunc(k.user, func(a flatpak.Application) bool { return a.ApplicationID == appsDefaultCenter })
+				if tc.probeErr {
+					k.probeErr = errors.New("cannot check whether Flatpak is present")
+				}
+				if tc.flatpakErr {
+					k.systemErr = errors.New("cannot read Flatpak inventory")
+				}
+				if tc.flatpakInstalled {
+					k.user = append(k.user, fpApp("Bazaar", appsDefaultCenter, "1", "flathub", true))
+				}
+			})
+			f := fx.page.s.Flatpak
+			f.RefreshApps()
+			fx.loop.RunUntil(t, func() bool { return !f.appsLoading })
+			tt.Frame()
+			if got := appsShows(tt, tc.label); got != tc.want {
+				t.Fatalf("launcher shown = %t, want %t", got, tc.want)
+			}
+			commands := fx.page.Commands()
+			if got := slices.ContainsFunc(commands, func(c frostui.Command) bool { return c.ID == "apps-open-center" }); got != tc.want {
+				t.Errorf("palette entry shown = %t, want %t", got, tc.want)
+			}
+		})
 	}
 }
 

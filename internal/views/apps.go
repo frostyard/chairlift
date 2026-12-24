@@ -11,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/frostyard/chairlift/internal/i18n"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/frostui"
 )
@@ -20,7 +21,7 @@ const (
 	appsTabInstalled = "installed"
 	appsTabBundles   = "bundles"
 	appsTabSearch    = "search"
-	appsTabStarter   = "starter"
+	appsTabDefaults  = "defaults"
 )
 
 // The kind filter's choices, in its order.
@@ -56,10 +57,10 @@ type appsPage struct {
 	actFlatpak, actBrew       func(key string, action AppAction)
 	bundles, search           func() bool
 	drawBundles, drawSearch   func()
-	// starter reports whether the Starter apps tab applies; drawStarter
+	// defaults reports whether the Not installed tab applies; drawDefaults
 	// draws it.
-	starter     func() bool
-	drawStarter func()
+	defaults     func() bool
+	drawDefaults func()
 	// searchRequest reports, once, that the palette's "Search Homebrew…"
 	// ran: the page opens its Find more tab.
 	searchRequest func() bool
@@ -95,8 +96,8 @@ func newAppsPage(st *Store) *appsPage {
 		search:        func() bool { return st.Brew.SearchAvailable() },
 		drawBundles:   func() { st.Brew.DrawBundles() },
 		drawSearch:    func() { st.Brew.DrawSearch() },
-		starter:       func() bool { return st.Flatpak.StarterAvailable() },
-		drawStarter:   func() { st.Flatpak.DrawStarter() },
+		defaults:      func() bool { return st.Flatpak.DefaultAppsAvailable() },
+		drawDefaults:  func() { st.Flatpak.DrawDefaultApps() },
 		searchRequest: func() bool { return st.Brew.TakeSearchRequest() },
 		tab:           appsTabInstalled,
 		filter:        appsShowAll,
@@ -125,8 +126,8 @@ func (p *appsPage) changed() {
 type appsTab struct{ id, title, icon string }
 
 // tabs are the tabs that apply: Installed while Flatpak or Homebrew lists
-// anything, Bundles and Find more as Homebrew offers them, and Starter apps
-// when the first-run catalogue is offered after setup (Flatpak.StarterAvailable).
+// anything, Bundles and Find more as Homebrew offers them, and Not installed
+// when the image offers missing default apps (Flatpak.DefaultAppsAvailable).
 func (p *appsPage) tabs(fp, br AppsStatus) []appsTab {
 	var tabs []appsTab
 	if fp.Available || br.Available {
@@ -138,24 +139,33 @@ func (p *appsPage) tabs(fp, br AppsStatus) []appsTab {
 	if p.search() {
 		tabs = append(tabs, appsTab{appsTabSearch, "Find more", "edit-find"})
 	}
-	if p.starter() {
-		tabs = append(tabs, appsTab{appsTabStarter, "Starter apps", "starred"})
+	if p.defaults() {
+		tabs = append(tabs, appsTab{appsTabDefaults, i18n.T(i18n.MsgNotInstalled), "starred"})
 	}
 	return tabs
 }
 
-// center is the configured software center (applications_installed_group),
-// ok false when the group is off.
-func (p *appsPage) center() (appID, name string, ok bool) {
-	env := p.s.Env
+// configuredAppsCenter names the software center, or returns "" when its
+// group is off. It may be a native package or a Flatpak.
+func configuredAppsCenter(env *Env) string {
 	if !env.Enabled("applications_page", "applications_installed_group") {
+		return ""
+	}
+	if g := env.Group("applications_page", "applications_installed_group"); g != nil && g.AppID != "" {
+		return g.AppID
+	}
+	return appsDefaultCenter
+}
+
+// center powers the button, help text and palette command together. An
+// unknown inventory must not hide a launcher that may be available.
+func (p *appsPage) center() (appID, name string, ok bool) {
+	appID = configuredAppsCenter(p.s.Env)
+	f := p.s.Flatpak
+	if appID == "" || f.centerMissing {
 		return "", "", false
 	}
-	appID = appsDefaultCenter
-	if g := env.Group("applications_page", "applications_installed_group"); g != nil && g.AppID != "" {
-		appID = g.AppID
-	}
-	return appID, appsCenterName(appID), true
+	return appID, appsCenterName(strings.TrimSuffix(appID, ".desktop")), true
 }
 
 // entries are the rows of every available kind.
@@ -187,13 +197,13 @@ func (p *appsPage) View() {
 				Tooltip("Open the application manager to install and manage applications").
 				OnClick(func() { p.s.Flatpak.LaunchApp(appID) })
 		}
-		// The tabs share the header row until Starter apps makes five
+		// The tabs share the header row until Not installed makes five
 		// controls: at the minimum width and large text they would not fit.
-		if !p.starter() {
+		if !p.defaults() {
 			p.tabBar(tabs)
 		}
 	})
-	if p.starter() {
+	if p.defaults() {
 		p.tabBar(tabs)
 	}
 	if len(tabs) == 0 {
@@ -205,8 +215,8 @@ func (p *appsPage) View() {
 		p.drawBundles()
 	case appsTabSearch:
 		p.drawSearch()
-	case appsTabStarter:
-		p.drawStarter()
+	case appsTabDefaults:
+		p.drawDefaults()
 	default:
 		p.installed(entries, fp, br)
 	}
@@ -487,7 +497,7 @@ func (p *appsPage) act(e AppEntry, a AppAction) {
 }
 
 func (p *appsPage) refresh() {
-	if p.flatpakStatus().Available {
+	if p.flatpakStatus().Available || configuredAppsCenter(p.s.Env) != "" {
 		p.s.Flatpak.RefreshApps()
 	}
 	if p.brewStatus().Available {

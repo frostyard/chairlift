@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "MyGo Apps page, pre-change baseline",
+  "correction": "Earlier first-hour findings said setup was ChairLift's only Flatpak install path and the Apps page only opened Bazaar. Main had already added a confirmed, per-user Starter apps tab; the missing feature was core coverage and a batch offer for missing defaults.",
+  "evidence": "frostyard/chairlift 6bc7406: internal/views/apps.go and internal/views/flatpak_starter.go; starter tab introduced by #401 at 33ca7e2.",
+  "promoted_to": "docs/design/overview.md#default-apps-after-setup"
+}

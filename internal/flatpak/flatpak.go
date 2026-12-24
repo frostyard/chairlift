@@ -505,12 +505,6 @@ func tableRow(line string, width int) (fields []string, tabbed, ok bool) {
 	return fields, tabbed, true
 }
 
-// Install installs a Flatpak application
-func Install(appID string, user bool) error {
-	_, err := runFlatpakCommand("install", "-y", installationFlag(user), appID)
-	return err
-}
-
 // InstallApp installs one application from the named remote of the user or
 // system installation: `flatpak install -y --user --app REMOTE APPID`. Naming
 // the remote stops flatpak from searching every configured remote, and --app

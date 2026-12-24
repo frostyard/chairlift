@@ -13,7 +13,7 @@ const (
 	// ActionAddFlathub runs `flatpak remote-add --user --if-not-exists
 	// flathub https://dl.flathub.org/repo/flathub.flatpakrepo`.
 	ActionAddFlathub ActionKind = iota
-	// ActionInstall runs `flatpak install -y --user <id>`.
+	// ActionInstall installs an application from Flathub.
 	ActionInstall
 )
 
@@ -22,6 +22,9 @@ type Action struct {
 	Kind ActionKind
 	// App is the application of an ActionInstall.
 	App App
+	// System selects the system installation for a core app. The wizard
+	// only makes user actions.
+	System bool
 }
 
 // Title is the action's row title: "Setting up Flathub", or "Installing"
@@ -75,7 +78,7 @@ func FlatpakRunner(a Action) error {
 	if a.Kind == ActionAddFlathub {
 		return flatpak.AddRemote(flatpak.FlathubRemoteName, flatpak.FlathubRepoURL, true)
 	}
-	return flatpak.Install(a.App.ID, true)
+	return flatpak.InstallApp(flatpak.FlathubRemoteName, a.App.ID, !a.System)
 }
 
 // Report holds the error of each action by index; nil means it succeeded.

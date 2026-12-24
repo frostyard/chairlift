@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "docs/index.md package manager table",
+  "correction": "Updating the Apps page description was not enough: the same document still said the software center handled every new Flatpak install. ChairLift installs offered defaults directly and leaves general Flatpak discovery to the configured software center.",
+  "evidence": "Cross-review of 6646713, docs/index.md:29 and docs/index.md:82.",
+  "promoted_to": "docs/index.md"
+}

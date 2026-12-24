@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "Not installed offline feedback",
+  "correction": "A successful app inventory refresh does not supersede an offline install result. A refresh can begin before the failure and finish after it, hiding the only user-facing explanation if it clears offline state. Leave the message and retry button in place until the next install attempt.",
+  "evidence": "Cross-review of 8e4233b and TestDefaultAppsLateRefreshKeepsOffline, which fails with the clearing code and passes after its removal.",
+  "promoted_to": "docs/design/overview.md#default-apps-after-setup"
+}

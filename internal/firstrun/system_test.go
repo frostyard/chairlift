@@ -112,7 +112,8 @@ func TestFlatpakRunnerArguments(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	for _, action := range PlanActions([]App{firefox}) {
+	actions := append(PlanActions([]App{firefox}), Action{Kind: ActionInstall, App: App{ID: "org.example.Core"}, System: true})
+	for _, action := range actions {
 		if err := FlatpakRunner(action); err != nil {
 			t.Fatal(err)
 		}
@@ -121,7 +122,7 @@ func TestFlatpakRunnerArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo\ninstall -y --user org.mozilla.firefox\n"
+	want := "remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo\ninstall -y --user --app flathub org.mozilla.firefox\ninstall -y --system --app flathub org.example.Core\n"
 	if string(data) != want {
 		t.Fatalf("flatpak calls = %q, want %q", data, want)
 	}

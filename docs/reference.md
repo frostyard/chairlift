@@ -93,8 +93,12 @@ follows `features_page`'s `features_group`.
 
 - `app_id` — Flatpak application ID to launch (default: `io.github.kolunmi.Bazaar`)
 
-ChairLift does not directly discover or install new Flatpak applications.
-Those operations belong to the configured external manager.
+For general Flatpak discovery and installation, use the configured external
+manager. **Not installed** works independently of that manager: it offers
+missing image-published core apps when `flatpak_system_group` is enabled,
+and missing starter apps when both Flatpak groups and `first_run_apps_group`
+are enabled and the starter list loads. See the
+[default apps design](design/overview.md#default-apps-after-setup).
 
 `brew_bundles_group` supports:
 

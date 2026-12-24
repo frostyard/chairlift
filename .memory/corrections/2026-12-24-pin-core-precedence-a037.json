@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "Not installed catalogue tests",
+  "correction": "Separate core and starter fixtures did not exercise the documented precedence rule. A shared app ID needs one offer, in the system scope, with no starter action or user remote setup for that ID.",
+  "evidence": "Cross-review of 4ad22a7 and TestDefaultAppsOfferDuplicateOnlyAsCore; letting both entries through fails the test.",
+  "promoted_to": "internal/views/flatpak_defaults_test.go"
+}

@@ -94,9 +94,8 @@ tool applies, and "Update everything" runs every source except firmware.
 ### Applications Page (`applications_page`): the Apps page
 
 - `applications_installed_group`: The Apps page's button that opens the
-  external software center for discovering and installing new
-  applications; ChairLift itself lists, updates, opens and uninstalls
-  installed Flatpaks but does not directly install them
+  external software center for discovering and installing other applications;
+  hidden when the configured app is known to be missing
   - `app_id`: Application ID for the software center (default: `io.github.kolunmi.Bazaar`)
 - `flatpak_user_group`: User-installed Flatpak applications in the Installed table
 - `flatpak_system_group`: System-wide Flatpak applications in the Installed table
@@ -111,6 +110,12 @@ tool applies, and "Update everything" runs every source except firmware.
     while bundles from readable paths remain available. Repeating the same
     path does not duplicate a row; same-named Brewfiles in different
     directories remain distinct and show their full paths.
+
+The **Not installed** tab needs no software center. With `flatpak_system_group`
+on, it can offer missing core apps from the image's on-disk list. It can
+also offer missing starter apps when `flatpak_user_group` and
+`first_run_apps_group` are both on and `apps_path` loads. The tab never
+installs apps automatically and does not add a navigation page.
 
 ### Maintenance Page (`maintenance_page`): the Maintenance page
 

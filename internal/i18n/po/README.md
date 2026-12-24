@@ -1,13 +1,13 @@
-# First-run translations
+# First-run and default apps translations
 
 This directory holds the gettext `.po` catalogs that translate ChairLift's
-first-run strings (`internal/i18n/msgids.go`). `internal/i18n` embeds the
+first-run and default apps strings (`internal/i18n/msgids.go`). `internal/i18n` embeds the
 directory with `go:embed` and reads each catalog with its own pure-Go parser:
 there is no `msgfmt` step and no generated file.
 
 ## Current state
 
-No translation is shipped. The first run shows its English strings in every
+No translation is shipped. The first run and the default apps offer show their English strings in every
 locale. The catalogs ChairLift once carried were the work of SNOW First
 Setup's translators, under First Setup's license, GPL-3.0; ChairLift is
 MIT-licensed, so they were removed ([ADR-0018](../../../docs/adr/0018-relicense-mit-and-drop-inherited-translations.md)).
@@ -25,7 +25,7 @@ added at any time.
    `text/plain; charset=UTF-8`, then add one `msgid`/`msgstr` entry per
    string you translate. Each `msgid` is a constant of `Messages` in
    `internal/i18n/msgids.go`, copied byte for byte; keep a `{}` placeholder
-   (in `MsgHello`) in the translation.
+   (for example in `MsgHello`) in the translation.
 3. The parser supports comment lines, multi-line strings and C escapes. It
    skips entries with an empty `msgstr` and entries flagged `#, fuzzy`.
    `msgctxt` and plural forms are syntax errors.
@@ -34,7 +34,7 @@ added at any time.
    parse, holds no translation, or holds a msgid that is not in `Messages`.
 
 A string the catalog does not translate shows the English msgid. A new or
-changed first-run string starts untranslated in every catalog: add its msgid
+changed translatable string starts untranslated in every catalog: add its msgid
 to `Messages` and update the catalogs that should translate it.
 
 ## License of contributions
