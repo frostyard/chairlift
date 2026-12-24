@@ -5,6 +5,10 @@ on MyGo ([ADR-0017](../adr/0017-mygo-command-center-window.md)). The kit began
 in this repository as `internal/frostui` and moved out; ChairLift requires the
 module (version in `go.mod`) and keeps no copy.
 
+MyGo handles touchpad scrolling on Wayland. Its v1.0.0-beta.15 release
+scales the scroll deltas and adds coasting after the fingers lift
+([mygo#4259](https://github.com/egoist/mygo/pull/4259)).
+
 The kit's parts, rules, tests and API changes are documented in the module:
 [its design document](https://github.com/frostyard/frostui/blob/main/docs/design/frostui.md).
 
