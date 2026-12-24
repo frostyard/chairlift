@@ -246,7 +246,10 @@ An agent must not break these:
   before download selects the existing user install path on denial when the
   user Flatpak group is enabled. Either scope satisfies a core app. Flatpak
   still authorizes all system changes. Starter installs and remote setup
-  remain per-user. The tab adds no helper,
+  remain per-user. In both the wizard and Not installed, either Thunderbird
+  ID satisfies the Thunderbird offer without replacing it. The wizard
+  verifies both scopes before offering Thunderbird but leaves other entries
+  alone. The tab adds no helper,
   policy, system remote or marker changes; it reuses the wizard's runner,
   action progress and `internal/i18n`. The separate software center action
   hides only when its desktop ID cannot be resolved by GIO and the enabled

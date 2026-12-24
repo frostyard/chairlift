@@ -2256,7 +2256,13 @@ Done and every transition:
 - **Apps** — visible only when the list loaded, `first_run_apps_group` is
   enabled, and the check said online (`Flow.Visible`). One card per
   category with its switch, and under a category that is on, one switch per
-  app; no icons and no network fetch.
+  app; no icons and no network fetch. Before publishing an online result,
+  the connectivity worker checks local Flatpak inventories when the list
+  contains either Thunderbird ID. A user or system install under either ID
+  hides the Thunderbird offer. A failed or timed-out read hides just that
+  offer too, rather than risking a duplicate. If no entries remain, the
+  Apps step is skipped. The check has a shared five-second deadline and
+  does not replace or migrate anything.
 - **Progress** — Back is not possible; Next waits until every action ended.
   `firstrun.PlanActions` gives no action when no app is selected, else
   `flatpak remote-add --user --if-not-exists flathub
@@ -2299,6 +2305,9 @@ The Apps page's **Not installed** tab (`internal/views/flatpak_defaults.go`)
 replaces the former Starter apps tab. It is an offer, not reconciliation:
 no checkboxes start selected, no timer or first-run marker controls it,
 and there is no badge or warning outside Apps for uninstalled defaults.
+`firstrun.DefaultAppInstalled` counts `org.mozilla.Thunderbird` and
+`org.mozilla.thunderbird_esr` as the same offer on refresh and before
+installation. It does not change the actual Flatpak IDs.
 The Installed tab remains the default and the software center is independent.
 The configured center's button and palette action stay visible while its
 availability is unknown. An installed-apps refresh hides them only when

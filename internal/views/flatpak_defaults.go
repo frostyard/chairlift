@@ -102,8 +102,8 @@ func hasFlatpak(apps []flatpak.Application, id string) bool {
 // A known positive inventory result is enough, even if the other scope
 // could not be read.
 func (f *Flatpak) defaultInstalled(a defaultApp) bool {
-	return (f.systemKnown && hasFlatpak(f.systemApps, a.ID)) ||
-		(f.userKnown && hasFlatpak(f.userApps, a.ID))
+	return (f.systemKnown && firstrun.DefaultAppInstalled(f.systemApps, a.ID)) ||
+		(f.userKnown && firstrun.DefaultAppInstalled(f.userApps, a.ID))
 }
 
 // Don't reselect an app that a later inventory first finds installed and
@@ -340,7 +340,7 @@ func recheckDefaultApps(actions []firstrun.Action, list func(bool) ([]flatpak.Ap
 		return nil, fmt.Errorf("%s: %w", i18n.T(i18n.MsgDefaultUserCheckFailed), userErr)
 	}
 	missing := func(a firstrun.Action) bool {
-		return !hasFlatpak(system, a.App.ID) && !hasFlatpak(user, a.App.ID)
+		return !firstrun.DefaultAppInstalled(system, a.App.ID) && !firstrun.DefaultAppInstalled(user, a.App.ID)
 	}
 	var remoteErr error
 	return func(a firstrun.Action) error {

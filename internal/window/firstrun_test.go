@@ -20,6 +20,7 @@ import (
 
 	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/firstrun"
+	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/i18n"
 	"github.com/frostyard/chairlift/internal/reporting"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
@@ -38,6 +39,8 @@ const firstRunApps = `{
 type frOptions struct {
 	online    bool
 	apps      bool
+	appsJSON  string
+	listApps  func(context.Context, bool) ([]flatpak.Application, error)
 	settings  bool
 	reporting bool
 	consent   reporting.Consent
@@ -101,8 +104,12 @@ func newFRFixture(t *testing.T, o frOptions) *frFixture {
 	}
 	f.paths = paths
 	var apps *firstrun.AppList
-	if o.apps {
-		apps, err = firstrun.ParseApps([]byte(firstRunApps))
+	if o.apps || o.appsJSON != "" {
+		data := o.appsJSON
+		if data == "" {
+			data = firstRunApps
+		}
+		apps, err = firstrun.ParseApps([]byte(data))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,6 +122,7 @@ func newFRFixture(t *testing.T, o frOptions) *frFixture {
 	f.fr = newFirstRun(func(fn func()) { f.queue <- fn }, firstRunDeps{
 		cfgErr:      o.cfgErr,
 		apps:        apps,
+		listApps:    o.listApps,
 		paths:       paths,
 		pathsErr:    o.pathsErr,
 		name:        "Ada Lovelace",
@@ -357,6 +365,81 @@ func TestFirstRunOfflineSkipsAppsAndRunsNoAction(t *testing.T) {
 	f.settle("the Done step", func() bool { return f.step() == firstrun.StepDone })
 	if ran := f.ranActions(); len(ran) != 0 {
 		t.Errorf("offline run ran %v", ran)
+	}
+}
+
+func TestFirstRunThunderbirdOffer(t *testing.T) {
+	const oldID = "org.mozilla.Thunderbird"
+	const newID = "org.mozilla.thunderbird_esr"
+	for _, tc := range []struct {
+		name, listed, installed          string
+		user, listFails, otherApp, offer bool
+	}{
+		{name: "legacy user install", listed: newID, installed: oldID, user: true, otherApp: true},
+		{name: "legacy system install", listed: newID, installed: oldID},
+		{name: "current system install", listed: newID, installed: newID},
+		{name: "current user install with old image list", listed: oldID, installed: newID, user: true},
+		{name: "fresh install", listed: newID, offer: true, otherApp: true},
+		{name: "unverified scope", listed: newID, listFails: true, otherApp: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			appsJSON := `{"office":[{"name":"Thunderbird","id":"` + tc.listed + `"}`
+			if tc.otherApp {
+				appsJSON += `,{"name":"LibreOffice","id":"org.libreoffice.LibreOffice"}`
+			}
+			appsJSON += `]}`
+			f := newFRFixture(t, frOptions{
+				online: true, appsJSON: appsJSON,
+				listApps: func(ctx context.Context, user bool) ([]flatpak.Application, error) {
+					if _, ok := ctx.Deadline(); !ok {
+						t.Error("inventory read has no deadline")
+					}
+					if tc.listFails && !user {
+						return nil, errors.New("system inventory failed")
+					}
+					if tc.installed != "" && user == tc.user {
+						return []flatpak.Application{{ApplicationID: tc.installed}}, nil
+					}
+					// The Thunderbird exception must not hide other entries.
+					return []flatpak.Application{{ApplicationID: "org.libreoffice.LibreOffice"}}, nil
+				},
+			})
+			f.toConnectivity()
+			f.click(i18n.T(i18n.MsgNext))
+			f.wantStep(firstrun.StepStyle)
+			f.click(i18n.T(i18n.MsgNext))
+			if tc.offer || tc.otherApp {
+				f.wantStep(firstrun.StepApps)
+				if got := f.tt.HasText("Thunderbird"); got != tc.offer {
+					t.Errorf("Thunderbird offer = %t, want %t", got, tc.offer)
+				}
+				if tc.otherApp {
+					f.wantText("LibreOffice")
+				}
+				f.click(i18n.T(i18n.MsgNext))
+			}
+			f.wantStep(firstrun.StepProgress)
+			f.settle("Progress completion", f.fr.flow.ProgressFinished)
+			var ids []string
+			for _, a := range f.ranActions() {
+				if a.Kind == firstrun.ActionInstall {
+					if a.System {
+						t.Error("wizard selected a system install")
+					}
+					ids = append(ids, a.App.ID)
+				}
+			}
+			var want []string
+			if tc.offer {
+				want = append(want, tc.listed)
+			}
+			if tc.otherApp {
+				want = append(want, "org.libreoffice.LibreOffice")
+			}
+			if !slices.Equal(ids, want) {
+				t.Errorf("installed IDs = %v, want %v", ids, want)
+			}
+		})
 	}
 }
 
