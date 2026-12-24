@@ -129,8 +129,18 @@ func TestDefaultAppsInventoryFailureCanBeRetried(t *testing.T) {
 		if tt.HasText("Firefox") || tt.HasText("Install selected apps") || !tt.HasText("Could not check which default apps are installed.") {
 			t.Fatalf("unverified inventory: %q", tt.Texts())
 		}
+		const retry = "Check installed apps again"
+		if err := tt.Focus(retry); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyEnter)
+		wantBusyButtonFocus(t, tt, retry, true)
+		x.loop.RunUntil(t, func() bool { return !x.f.appsLoading })
+		tt.Frame()
+		wantBusyButtonFocus(t, tt, retry, false)
+
 		k.set(func(k *fpFake) { k.probeErr, k.systemErr = nil, nil })
-		defaultClick(t, tt, "Check installed apps again")
+		tt.Key(0, ui.KeyEnter)
 		x.loop.RunUntil(t, func() bool { return !x.f.appsLoading })
 		tt.Frame()
 		if !tt.HasText("Firefox") {

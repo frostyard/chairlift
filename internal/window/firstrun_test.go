@@ -426,8 +426,21 @@ func TestFirstRunOfflineOffersRetryAndSettings(t *testing.T) {
 		t.Errorf("launched %v, want the wifi panel", f.launched)
 	}
 
+	retry := i18n.T(i18n.MsgCheckAgain)
+	if err := f.tt.Focus(retry); err != nil {
+		t.Fatal(err)
+	}
+	f.tt.Key(0, ui.KeyEnter)
+	if got := wantFocused(t, f.tt, ui.RoleButton, retry); !got.Busy || got.Disabled {
+		t.Fatal("Check Again should remain a busy, focusable button")
+	}
+	f.settle("offline retry", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOffline })
+	if got := wantFocused(t, f.tt, ui.RoleButton, retry); got.Busy {
+		t.Fatal("Check Again is still busy after the retry returned")
+	}
+
 	f.online.Store(true)
-	f.click(i18n.T(i18n.MsgCheckAgain))
+	f.tt.Key(0, ui.KeyEnter)
 	if f.fr.flow.Connectivity() != firstrun.ConnChecking || !f.nextDisabled() {
 		t.Error("Check Again does not start a check that holds Next")
 	}

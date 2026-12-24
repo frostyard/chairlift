@@ -3,6 +3,7 @@ package views
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -346,6 +347,54 @@ func TestFeaturesKeepFocusOnRetryWithStaleListing(t *testing.T) {
 	h.ui.RunUntil(t, func() bool { return !h.f.loading && !h.f.checking })
 	tt.Frame()
 	wantBusyButtonFocus(t, tt, "Check for updates", false)
+}
+
+func TestFeaturesKeepFocusWithoutScrollingOnRedraw(t *testing.T) {
+	for _, retry := range []bool{false, true} {
+		name, role, label := "tile", ui.RoleSwitch, "demo-00"
+		if retry {
+			name, role, label = "retry", ui.RoleButton, "Try again"
+		}
+		t.Run(name, func(t *testing.T) {
+			var features []updex.Feature
+			for i := range 40 {
+				features = append(features, updex.Feature{Name: fmt.Sprintf("demo-%02d", i), Enabled: i == 0})
+			}
+			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: features})
+			h.start(t)
+			if retry {
+				// A failed re-list keeps the old rows under its retry banner.
+				h.fake.set(func(f *fakeUpdex) { f.listErr = errors.New("listing failed") })
+				h.f.load()
+				h.ui.RunUntil(t, func() bool { return !h.f.loading })
+			}
+			tt := ui.NewTester(h.view, 1360, 700)
+			before, ok := tt.AccessByRole(role, label)
+			if !ok {
+				t.Fatalf("%q not found", label)
+			}
+			if retry {
+				if err := tt.Focus(label); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				// Focus the tile via mouse, dismissing its confirmation.
+				tt.ClickAt(before.Bounds.Center())
+				tt.Key(0, ui.KeyEscape)
+			}
+			tt.Scroll(ui.Point{X: 800, Y: 400}, 0, 660)
+			before, ok = tt.AccessByRole(role, label)
+			if !ok || !before.Offscreen || !before.Focused {
+				t.Fatalf("expected focus to remain on the scrolled-away %q: %+v", label, before)
+			}
+			h.env.Changed()
+			tt.Frame()
+			after, ok := tt.AccessByRole(role, label)
+			if !ok || !after.Focused || !after.Offscreen || after.UnclippedBounds != before.UnclippedBounds {
+				t.Fatalf("redraw moved focus or scroll for %q: before %+v, after %+v", label, before, after)
+			}
+		})
+	}
 }
 
 func TestFeaturesToggleAsksBeforeItRuns(t *testing.T) {

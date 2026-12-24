@@ -235,12 +235,13 @@ func (w *FirstRun) connectivityStep() {
 			offline = true
 			w.stepHero(firstrun.StepConnectivity, frostui.HeroIcon{Name: "network-offline", Tone: frostui.Warning})
 		}
-		if !offline {
+		if !offline && !(w.checking && w.checkingAgain) {
 			return
 		}
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.Center)).Children(func() {
-			frostui.LabeledButton("view-refresh", i18n.T(i18n.MsgCheckAgain), false).OnClick(w.startConnectivityCheck)
-			if w.settings {
+			retry := frostui.LabeledButton("view-refresh", i18n.T(i18n.MsgCheckAgain), false)
+			views.BusyButton(retry, func() bool { return w.checking }, w.startConnectivityCheck)
+			if w.settings && offline {
 				frostui.LabeledButton("network-wireless", i18n.T(i18n.MsgOpenSettings), false).
 					OnClick(func() { w.launchSettings(firstrun.PanelWifi) })
 			}

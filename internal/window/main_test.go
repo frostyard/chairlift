@@ -163,6 +163,23 @@ func TestMainStartsWithFocusInOverview(t *testing.T) {
 	wantFocused(t, tt, ui.RoleButton, "Check now")
 }
 
+func TestMainRailArrowsKeepFocusInTheRail(t *testing.T) {
+	m, tt := newTestMain(t)
+	first, ok := tt.AccessByRole(ui.RoleTreeItem, m.Items[0].Title)
+	if !ok {
+		t.Fatal("no Overview item in the rail")
+	}
+	tt.ClickAt(first.Bounds.Center())
+	wantFocused(t, tt, ui.RoleTreeItem, m.Items[0].Title)
+	for _, item := range m.Items[1:] {
+		tt.Key(0, ui.KeyDown)
+		if got := m.Shell.Selected(); got != item.Name {
+			t.Fatalf("Down selected %q, want %q", got, item.Name)
+		}
+		wantFocused(t, tt, ui.RoleTreeItem, item.Title)
+	}
+}
+
 func TestMainMovesFocusIntoEveryPageOnShortcut(t *testing.T) {
 	m, tt := newTestMain(t)
 	m.Navigate(navigation.Problems)
@@ -508,6 +525,7 @@ func TestPaletteCommandShowsItsPageWhenItRuns(t *testing.T) {
 	if probe.made == 0 {
 		t.Errorf("the Updates page was not made in the frame that ran the command: %q", tt.Texts())
 	}
+	wantFocused(t, tt, ui.RoleButton, "Check now")
 	if n := post.count() - before; n != 0 {
 		t.Errorf("going to a page posted %d times through the window's post, want none", n)
 	}

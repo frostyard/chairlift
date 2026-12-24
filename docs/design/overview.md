@@ -153,14 +153,18 @@ that changes plain state calls
 `Env.Changed()`, and `Main.Commands` wraps each palette command to call it
 after the command runs. The cost: a remade page can lose an inner scroll
 offset or a hover (MyGo keeps the focus by position), and an update run
-remakes the Updates page about once a second. When the selected page changes,
-`Main.View` focuses the first control that the page offers, or its named
-content region if no entry control is available. On startup it focuses the
-named Overview region so Enter cannot trigger an action by default. Same-page revisions do not
-reapply entry focus. Update check buttons, Features' Try again, the installed-app
-refresh and Reload problems stay focusable and expose busy state while rejecting
-repeat activation. A successful feature-list retry moves focus to the header
-check if the retry button goes away. Both the feature tile and the list switch
+remakes the Updates page about once a second. On startup, `Main.View` focuses
+the named Overview region so Enter cannot trigger an action by default.
+Alt+number and palette commands that change pages focus the first control
+that the new page offers, or its named region. The rail keeps focus during
+arrow navigation. Focus restored during a Features redraw does not scroll.
+Check, retry and reload buttons stay focusable and expose busy state while
+rejecting repeat activation. Check and stage stays present during staging,
+Check installed apps again stays present while the app inventory loads,
+and Check Again stays present while the wizard retries connectivity. The
+last two retry buttons need not remain once the failure is resolved. A
+successful feature-list retry moves focus to the header check if the retry
+button goes away. Both the feature tile and the list switch
 request focus back on confirmation or cancellation by feature name and control
 kind. The busy tile retains focus while a job runs; if it then disappears while
 focused, focus follows the feature to its list switch. A close refused while an
@@ -1865,14 +1869,14 @@ The shortcuts are:
 - `Ctrl+Q` → quit
 
 `frostui.Shell.View` binds Ctrl K and Ctrl J itself; `Main.bindShortcuts`
-binds every other shortcut of the list with MyGo's `OnWindowShortcut`
-(`keyOf` maps navigation's key names to MyGo's; `Ctrl` is MyGo's `Cmd`
-modifier) and dispatches it in `Main.runAction`; the main menu shows the same
-keys. The rail, the palette's "Go to" commands, the pages' links
-(`Env.Navigate`) and the shortcuts all go through `Main.Navigate`, which
-applies `navigation.Resolve` against the visible inventory and ignores an
-omitted or unknown page; `Main.View` falls back to the first visible page if
-the selection is not visible.
+binds every other shortcut of the list with MyGo's `ui.Shortcut` (`keyOf`
+maps navigation's key names to MyGo's; `Ctrl` is MyGo's `Cmd` modifier) and
+dispatches it in `Main.runAction`; the main menu shows the same keys. The
+rail selects in the shell and keeps its own arrow-key focus. Palette
+commands, page links (`Env.Navigate`) and shortcuts go through
+`Main.Navigate`, which applies `navigation.Resolve` against the visible
+inventory and ignores an omitted or unknown page. `Main.View` falls back
+to the first visible page if the selection is not visible.
 
 Tests: `internal/navigation`'s tests cover the canonical order, `Resolve`,
 the Overview that always shows, each group keeping its page, compacted

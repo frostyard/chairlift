@@ -348,6 +348,29 @@ func TestSystemStagedImageHasNoItem(t *testing.T) {
 	}
 }
 
+func TestSystemCheckAndStageKeepsKeyboardFocus(t *testing.T) {
+	env, q := sysEnv(t, sysConfig(sysAllGroups...), true)
+	f := newSysFake()
+	f.bootcHost, f.bootcScript, f.dryRun = true, true, true
+	f.status = sysBootcStatus("2026.11.05", "2026.11.08", "2026.10.29")
+	s := sysStart(t, env, q, f)
+	src := s.Source()
+	tt := ui.NewTester(func() { ui.Dynamic(func() { env.Version(); src.Extra() }) }, 900, 200)
+	const label = "Check and stage"
+	if err := tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	wantBusyButtonFocus(t, tt, label, true)
+	tt.Key(0, ui.KeyEnter)
+	q.until(t, "the stage to finish", func() bool { return !env.Jobs.Busy() })
+	tt.Frame()
+	wantBusyButtonFocus(t, tt, label, false)
+	if _, got := f.counts(); got != 1 {
+		t.Fatalf("stage calls = %d, want 1", got)
+	}
+}
+
 func TestSystemStageJobStagesAndRecords(t *testing.T) {
 	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
 	f := newSysFake()

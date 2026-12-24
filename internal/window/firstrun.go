@@ -66,8 +66,8 @@ type FirstRun struct {
 
 	// started is true once the first frame started the connectivity
 	// check; checking is true while a check runs.
-	started  bool
-	checking bool
+	started, checking bool
+	checkingAgain     bool
 
 	// chosen is the color scheme the Style step chose last, "" before the
 	// first choice (the step then shows the desktop's).
@@ -263,6 +263,7 @@ func (w *FirstRun) startConnectivityCheck() {
 		return
 	}
 	w.checking = true
+	w.checkingAgain = w.flow.Connectivity() == firstrun.ConnOffline
 	w.flow.SetConnectivity(firstrun.ConnChecking)
 	w.changed()
 	dial, list, apps, post := w.dial, w.listApps, w.apps, w.post

@@ -196,7 +196,7 @@ func (p *featuresView) clearFocusReturn() {
 func (p *featuresView) empty(title, body string, focus bool) {
 	card := frostui.Card()
 	if focus {
-		card.Role(ui.RoleGroup).Label(title).TabStop(false).AutoFocus()
+		card.Role(ui.RoleGroup).Label(title).TabStop(false).AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
 	card.Children(func() { frostui.Empty("application-x-addon", title, body) })
 }
@@ -210,7 +210,7 @@ func (p *featuresView) retry(entry EntryFocus) {
 	retry := p.checkButton(ui.Button("Try again")).Ref(&p.retryEl)
 	entry.Offer(retry)
 	if p.retryReturn {
-		retry.AutoFocus()
+		retry.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
 }
 
@@ -249,7 +249,7 @@ func (p *featuresView) actions(entry EntryFocus, focus bool) {
 	check := p.checkButton(frostui.LabeledButton("view-refresh", label, false).Label("Check for updates"))
 	entry.Offer(check)
 	if focus {
-		check.AutoFocus()
+		check.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
 	if len(f.updatable()) > 0 {
 		label := "Update features"
@@ -315,7 +315,7 @@ func (p *featuresView) trackSwitch(el ui.Element, id, focus featureSwitchID, bus
 		}
 	})
 	if id == focus {
-		el.AutoFocus()
+		el.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
 }
 
