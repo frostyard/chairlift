@@ -297,6 +297,10 @@ An agent must not break these:
   action buttons or figure buttons. The pinned frostui status bar rebuilds
   its whole end group when displayed free space changes and its whole start
   group when displayed uptime changes (about once a minute while sampling).
+  Only the status bar holds its free-space text while a job runs; it shows
+  the latest sample when the job ends, including on failure or cancellation
+  and when another job starts at once. The sampler and low-space indicators
+  keep using live readings.
   A focused status button such as Open Updates or Restart to use it may
   then be announced again.
 - **Changes run in the serial job queue.** In the command center, every

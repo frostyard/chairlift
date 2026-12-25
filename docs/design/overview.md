@@ -1632,6 +1632,12 @@ updates" from `Store.UpdateCount` (opens Updates, while Updates is visible),
 a problem needs attention), the free space of the home folder's file system,
 and the shell's own Console item. The uptime and free-space inputs also
 follow Live, through memos that only change when the displayed item changes.
+The disk memo also follows `Jobs.Current`: it holds the previous status item
+while a job runs so disk activity alone does not remake the status bar and
+prompt another screen reader announcement. At completion, including failure
+or cancellation, it shows the latest sample without waiting for another one,
+even if the next job has started. Overview and Maintenance still follow live
+disk readings, including the Overview's low-space indicators.
 The pinned frostui `Frame.Status` and `Frame.StatusEnd` accept plain items.
 A change to displayed uptime (about once a minute while sampling) rebuilds
 the whole start group, including the staged image's Restart to use it
@@ -1640,6 +1646,9 @@ including Open Updates. Replacing a focused status button may make a screen
 reader announce it again. A sample never rebuilds either group whose
 shown inputs stay the same. `TestLiveSamplesRefreshOnlyTheChangedStatusGroup`
 exercises both groups in `Main.View`.
+`TestStatusFreeSpaceRefreshesWhenJobEnds` checks the held status item and the
+live Overview reading with a running job, and the immediate refresh on
+success, failure, cancellation, and a direct handoff to the next job.
 
 ### Live figures (`internal/sysinfo`, `health_group`)
 
@@ -1689,7 +1698,8 @@ sampling leaves UI-owned history untouched until delivery;
 With the health group off, the sampler reads only free space every 5 seconds
 and posts only when the shown value changes, whatever page is selected.
 The status bar, Overview's Free space figure and disk card, and Maintenance
-use that free space whatever the configuration.
+use those readings whatever the configuration. Only the status bar's shown
+free space waits for a running job to end.
 
 ### Recent activity (`internal/activity`)
 
