@@ -118,12 +118,22 @@ func (m *Main) View() {
 		m.Store.Live.Revision()
 		return m.Store.System.Info().Uptime
 	})
+	var shownDisk diskStatus
+	var lastJob *frostui.Job
 	disk := ui.NewMemo(func() diskStatus {
 		d := m.Store.Live.Disk()
-		if d.Total == 0 {
-			return diskStatus{}
+		job := m.Env.Jobs.Current()
+		// Hold only the displayed item. A different running job means the
+		// previous one ended even if the queue never went visibly idle.
+		hold := job != nil && (lastJob == nil || job == lastJob)
+		lastJob = job
+		if !hold {
+			shownDisk = diskStatus{}
+			if d.Total != 0 {
+				shownDisk = diskStatus{text: sysinfo.FormatBytes(d.Free) + " free", path: d.Path}
+			}
 		}
-		return diskStatus{text: sysinfo.FormatBytes(d.Free) + " free", path: d.Path}
+		return shownDisk
 	})
 	m.Shell.View(frostui.Frame{
 		Nav:     m.nav,

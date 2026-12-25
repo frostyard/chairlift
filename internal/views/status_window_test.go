@@ -1,6 +1,8 @@
 package views_test
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +12,7 @@ import (
 	"github.com/frostyard/chairlift/internal/sysinfo"
 	"github.com/frostyard/chairlift/internal/views"
 	"github.com/frostyard/chairlift/internal/window"
+	"github.com/frostyard/frostui"
 	"github.com/frostyard/frostui/frostuitest"
 )
 
@@ -39,28 +42,16 @@ func TestLiveSamplesRefreshOnlyTheChangedStatusGroup(t *testing.T) {
 		// cannot prove identity. Check how many groups were replaced: none
 		// on idle samples, exactly the group whose plain item text changed
 		// on the later samples. Page/chart remakes are outside shell.go.
-		var remade []ui.Remake
-		for _, r := range tt.Remakes()[since:] {
-			if r.Remade() && strings.Contains(r.At, "/shell.go:") {
-				remade = append(remade, r)
-			}
-		}
+		remade := shellRemakes(tt, since)
 		if len(remade) != changedGroups {
 			t.Fatalf("got %d shell remakes, want %d status group remakes: %+v", len(remade), changedGroups, remade)
 		}
 	}
 	statusText := func(want string) {
 		t.Helper()
-		bar, ok := tt.AccessByRole(ui.RoleStatus, "")
-		if !ok {
-			t.Fatal("missing status bar")
+		if !statusHasText(tt, want) {
+			t.Fatalf("status bar does not show %q", want)
 		}
-		for _, a := range tt.AccessAll() {
-			if a.Name == want && a.Bounds.Intersect(bar.Bounds).H > 0 {
-				return
-			}
-		}
-		t.Fatalf("status bar does not show %q", want)
 	}
 	focus := func(label string) {
 		t.Helper()
@@ -96,4 +87,115 @@ func TestLiveSamplesRefreshOnlyTheChangedStatusGroup(t *testing.T) {
 	stillFocused(updates)
 	sample(time.Second, 250_000_000_000, 0)
 	stillFocused(updates)
+}
+
+func shellRemakes(tt *ui.Tester, since int) []ui.Remake {
+	var remade []ui.Remake
+	for _, r := range tt.Remakes()[since:] {
+		if r.Remade() && strings.Contains(r.At, "/shell.go:") {
+			remade = append(remade, r)
+		}
+	}
+	return remade
+}
+
+func statusHasText(tt *ui.Tester, text string) bool {
+	// The rail's running job also has RoleStatus. The Console control's
+	// accessible name identifies the bar whose full text Orca reads.
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleStatus && strings.Contains(a.Name, "Show or hide the console (Ctrl J)") {
+			return strings.Contains(a.Name, text)
+		}
+	}
+	return false
+}
+
+func TestStatusFreeSpaceRefreshesWhenJobEnds(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		want   frostui.JobState
+		err    error
+		queued bool
+	}{
+		{name: "success", want: frostui.JobDone},
+		{name: "failure", want: frostui.JobFailed, err: errors.New("install failed")},
+		{name: "cancellation", want: frostui.JobCanceled},
+		{name: "next job starts immediately", want: frostui.JobDone, queued: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := frostuitest.NewLoop()
+			store, publish := views.StatusWindowFixture(t, q.Post, func() time.Time { return time.Time{} })
+			m := window.NewMain(store.Env, store)
+			sample := func(free uint64) {
+				publish(sysinfo.Sample{Disk: sysinfo.Disk{Path: "/home", Free: free, Total: 500_000_000_000}})
+				q.Flush()
+			}
+			const before, during, latest = "250 GB free", "40 GB free", "20 GB free"
+			sample(250_000_000_000)
+			tt := ui.NewTester(m.View, 1360, 880)
+			t.Cleanup(tt.Close)
+			if !statusHasText(tt, before) {
+				t.Fatalf("status bar does not initially show %q", before)
+			}
+
+			jobs := store.Env.Jobs
+			t.Cleanup(jobs.CancelAll)
+			release := make(chan struct{})
+			job := &frostui.Job{Title: "Installing an app", Run: func(ctx context.Context, _ *frostui.Progress) error {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-release:
+					return tc.err
+				}
+			}}
+			jobs.Enqueue(job)
+			var next *frostui.Job
+			if tc.queued {
+				next = &frostui.Job{Title: "Installing another app", Run: func(ctx context.Context, _ *frostui.Progress) error {
+					<-ctx.Done()
+					return ctx.Err()
+				}}
+				jobs.Enqueue(next)
+			}
+			tt.Frame()
+			for _, reading := range []struct {
+				free uint64
+				text string
+			}{{40_000_000_000, during}, {20_000_000_000, latest}} {
+				since := len(tt.Remakes())
+				sample(reading.free)
+				tt.Frame()
+				if !statusHasText(tt, before) || statusHasText(tt, reading.text) {
+					t.Errorf("while running, status bar should still show %q instead of %q", before, reading.text)
+				}
+				if !tt.HasExactText(reading.text) {
+					t.Errorf("Overview did not show the live reading %q", reading.text)
+				}
+				if remade := shellRemakes(tt, since); len(remade) != 0 {
+					t.Errorf("a disk sample remade the shell during the job: %+v", remade)
+				}
+			}
+
+			if tc.want == frostui.JobCanceled {
+				jobs.CancelAll()
+			} else {
+				close(release)
+			}
+			q.RunUntil(t, func() bool { return job.State.Ended() })
+			if job.State != tc.want || jobs.Current() != next {
+				t.Fatalf("job state = %v (want %v), current job = %v (want %v)", job.State, tc.want, jobs.Current(), next)
+			}
+			// No new sample is needed after completion, even if the queue
+			// started a new job before the window had a chance to redraw.
+			tt.Frame()
+			if !statusHasText(tt, latest) || statusHasText(tt, before) {
+				t.Errorf("status bar did not switch from %q to %q on completion", before, latest)
+			}
+			if next != nil {
+				jobs.CancelAll()
+				q.RunUntil(t, func() bool { return next.State.Ended() })
+			}
+		})
+	}
 }
