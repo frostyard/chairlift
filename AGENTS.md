@@ -435,6 +435,8 @@ An agent must not break these:
   Welcome uses the focused Start button's accessible
   description so it is available when a screen reader attaches after the
   first frame; unrelated redraws must not repeat later introductions.
+  Announce console opens and closes from the shell's shared open state,
+  without moving focus or reading lines.
 - **Homebrew update actions preserve known state.** Per-package upgrades and
   the top-level metadata update use `internal/views/actionstate` gates before
   spawning work. Failures and dry-run previews restore their controls without
