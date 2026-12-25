@@ -19,7 +19,7 @@ type maintenancePage struct{ st *Store }
 // NewMaintenancePage returns the Maintenance page.
 func NewMaintenancePage(s *Store) Page { return &maintenancePage{st: s} }
 
-func (p *maintenancePage) View() {
+func (p *maintenancePage) View(entry EntryFocus) {
 	m := p.st.Maint
 	disk := m.disk()
 	sub := "Clean up what the system no longer needs"
@@ -35,6 +35,8 @@ func (p *maintenancePage) View() {
 		b := frostui.LabeledButton("user-trash", "Clean everything", true).Disabled(len(idle) == 0).OnClick(p.then(m.AskEverything))
 		if len(idle) == 0 {
 			b.Tooltip("Every cleanup is running or waiting")
+		} else {
+			entry.Offer(b)
 		}
 	})
 	info := m.info()

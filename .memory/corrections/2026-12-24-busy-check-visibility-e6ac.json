@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "internal/views and internal/window",
+  "correction": "A busy button that stays enabled still loses focus if it is removed from the view. Keep Check and stage and the inventory and connectivity retry buttons present while their checks run.",
+  "evidence": "Blocking review of 7ca7b1f; TestSystemCheckAndStageKeepsKeyboardFocus, TestDefaultAppsInventoryFailureCanBeRetried and TestFirstRunOfflineOffersRetryAndSettings.",
+  "promoted_to": "docs/design/overview.md"
+}

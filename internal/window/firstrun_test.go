@@ -273,6 +273,17 @@ func TestFirstRunWelcomeReachesScreenReaderAfterFirstFrame(t *testing.T) {
 	wantAnnouncements(t, f.tt)
 }
 
+func TestFirstRunStartMovesKeyboardFocusIntoConnectivity(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: true})
+	f.tt.Key(0, ui.KeyEnter)
+	f.wantStep(firstrun.StepConnectivity)
+	wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgBack))
+	f.settle("the connectivity check", func() bool { return f.fr.flow.Connectivity() != firstrun.ConnChecking })
+	wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgBack))
+	f.tt.Key(0, ui.KeyTab)
+	wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgNext))
+}
+
 func TestFirstRunAnnouncesEachStepAfterWelcome(t *testing.T) {
 	f := newFRFixture(t, frOptions{online: true, apps: true, reporting: true})
 	f.tt.UseScreenReader()
@@ -415,8 +426,21 @@ func TestFirstRunOfflineOffersRetryAndSettings(t *testing.T) {
 		t.Errorf("launched %v, want the wifi panel", f.launched)
 	}
 
+	retry := i18n.T(i18n.MsgCheckAgain)
+	if err := f.tt.Focus(retry); err != nil {
+		t.Fatal(err)
+	}
+	f.tt.Key(0, ui.KeyEnter)
+	if got := wantFocused(t, f.tt, ui.RoleButton, retry); !got.Busy || got.Disabled {
+		t.Fatal("Check Again should remain a busy, focusable button")
+	}
+	f.settle("offline retry", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOffline })
+	if got := wantFocused(t, f.tt, ui.RoleButton, retry); got.Busy {
+		t.Fatal("Check Again is still busy after the retry returned")
+	}
+
 	f.online.Store(true)
-	f.click(i18n.T(i18n.MsgCheckAgain))
+	f.tt.Key(0, ui.KeyEnter)
 	if f.fr.flow.Connectivity() != firstrun.ConnChecking || !f.nextDisabled() {
 		t.Error("Check Again does not start a check that holds Next")
 	}

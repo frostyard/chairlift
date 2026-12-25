@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "internal/views/updates.go",
+  "correction": "Keeping Check and stage mounted in the source card is not sufficient to retain focus. Inserting the Update run card before it shifts MyGo positional focus; keep a stable slot for the run card even when it is hidden.",
+  "evidence": "TestSystemCheckAndStageKeepsKeyboardFocus on the whole Updates page fails at 11accac when Update run appears after Enter.",
+  "promoted_to": "internal/views/system_test.go"
+}

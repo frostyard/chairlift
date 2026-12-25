@@ -558,10 +558,20 @@ func TestProblemsAnnounceManualReloadAndOpen(t *testing.T) {
 	h.start()
 	wantViewAnnouncements(t, h.tt)
 
-	h.click("Reload problems")
+	if err := h.tt.Focus("Reload problems"); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	if b, ok := h.tt.AccessByRole(ui.RoleButton, "Reload problems"); !ok || !b.Focused || !b.Busy {
+		t.Fatalf("Reload focus and busy state while loading: %+v", b)
+	}
+	h.tt.Key(0, ui.KeyEnter)
 	wantViewAnnouncements(t, h.tt, "Reloading problems…")
 	h.waitFor("the reload", func() bool { return !h.p.loading })
 	wantViewAnnouncements(t, h.tt, "Problems reloaded. 23 problems shown.")
+	if b, ok := h.tt.AccessByRole(ui.RoleButton, "Reload problems"); !ok || !b.Focused || b.Busy {
+		t.Fatalf("Reload focus and busy state after loading: %+v", b)
+	}
 
 	it := h.p.system[0]
 	title := pageview.ProblemCardText(it, problemsTestNow, time.UTC).Title
@@ -1000,7 +1010,7 @@ func TestSnapshotProblems(t *testing.T) {
 						{ID: "problems", Title: "Problems", Icon: "dialog-warning", Badge: badge, BadgeTone: tone},
 					}}}
 				},
-				Content:  func() { ui.Dynamic(func() { h.env.Version(); h.page.View() }) },
+				Content:  func() { ui.Dynamic(func() { h.env.Version(); h.page.View(nil) }) },
 				Commands: func() []frostui.Command { h.env.Version(); return h.page.Commands() },
 				StatusEnd: func() []frostui.StatusItem {
 					return []frostui.StatusItem{{Icon: "dialog-warning", Text: "23 problems", Tone: frostui.Warning, Progress: -1}}

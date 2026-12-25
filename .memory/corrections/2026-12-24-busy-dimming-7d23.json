@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "internal/views/focus.go",
+  "correction": "Busy semantics and an activation guard do not give a button the disabled appearance it had before. Dim busy check and reload buttons without using MyGo Disabled, which would remove keyboard focus.",
+  "evidence": "TestBusyButtonDimsWithoutLosingFocus compares the busy rendering to MyGo Disabled and verifies focus and repeat activation.",
+  "promoted_to": "docs/design/overview.md"
+}

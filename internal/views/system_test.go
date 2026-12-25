@@ -348,6 +348,65 @@ func TestSystemStagedImageHasNoItem(t *testing.T) {
 	}
 }
 
+func TestSystemCheckAndStageKeepsKeyboardFocus(t *testing.T) {
+	env, q := sysEnv(t, sysConfig(sysAllGroups...), true)
+	f := newSysFake()
+	f.bootcHost, f.bootcScript, f.dryRun = true, true, true
+	f.status = sysBootcStatus("2026.11.05", "2026.11.08", "2026.10.29")
+	src := sysStart(t, env, q, f).Source()
+	page := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{src} })
+	tt := ui.NewTester(pageView(env, page), 1128, 800)
+	const label = "Check and stage"
+	if tt.HasExactText("Update run") {
+		t.Fatal("Update run should not show before a check or an offered item")
+	}
+	if err := tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasExactText("Update run") {
+		t.Fatal("Update run should show while the check is pending")
+	}
+	wantBusyButtonFocus(t, tt, label, true)
+	tt.Key(0, ui.KeyEnter)
+	q.until(t, "the stage to finish", func() bool { return !env.Jobs.Busy() })
+	tt.Frame()
+	if tt.HasExactText("Update run") {
+		t.Fatal("Update run should disappear when the check finishes without an offered item")
+	}
+	wantBusyButtonFocus(t, tt, label, false)
+	if _, got := f.counts(); got != 1 {
+		t.Fatalf("stage calls = %d, want 1", got)
+	}
+}
+
+func TestSystemOfferedImageDoesNotGainExtraDuringStage(t *testing.T) {
+	env, q := sysEnv(t, sysConfig(sysAllGroups...), true)
+	f := newSysFake()
+	f.bootcHost, f.bootcScript, f.dryRun = true, true, true
+	f.status = sysBootcStatus("2026.11.05", "", "2026.10.29")
+	src := sysStart(t, env, q, f).Source()
+	items := src.Items()
+	if len(items) != 1 || items[0].Held {
+		t.Fatalf("expected an offered image: %+v", items)
+	}
+	tt := ui.NewTester(func() { ui.Dynamic(func() { env.Version(); src.Extra() }) }, 900, 200)
+	wantEmpty := func() {
+		t.Helper()
+		tt.Frame()
+		if got := tt.Texts(); len(got) != 0 {
+			t.Fatalf("unexpected Extra for the offered image: %q", got)
+		}
+	}
+	wantEmpty()
+	src.Update(items[0].Key)
+	if !env.Jobs.Pending(string(SourceImage), items[0].Key) {
+		t.Fatal("image is not pending")
+	}
+	defer q.until(t, "the stage to finish", func() bool { return !env.Jobs.Busy() })
+	wantEmpty()
+}
+
 func TestSystemStageJobStagesAndRecords(t *testing.T) {
 	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
 	f := newSysFake()

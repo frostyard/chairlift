@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "internal/window",
+  "correction": "Automatic page-entry focus on every selection broke repeated arrow navigation in the rail. Only shortcut and palette navigation request page-entry focus; rail selection retains the rail focus.",
+  "evidence": "Blocking review of 7ca7b1f; TestMainRailArrowsKeepFocusInTheRail.",
+  "promoted_to": "docs/design/overview.md"
+}

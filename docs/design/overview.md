@@ -134,7 +134,8 @@ binds the shortcuts, and calls `Shell.View` with a `frostui.Frame`:
   `Page.Badge()` (Updates: `Store.UpdateCount`; Features: features with an
   update; Problems: problems shown);
 - the top bar: the palette field, the Check for updates button
-  (`Store.CheckAll`, disabled while a source checks) and the main menu
+  (`Store.CheckAll`, dimmed and still focusable while busy, with repeat
+  activation blocked) and the main menu
   (Command palette, Keyboard shortcuts, Help, About ChairLift, Quit);
 - the rail footer: `frostui.JobCard` of the running job and the host card
   (host name, hardware model or OS);
@@ -153,7 +154,24 @@ that changes plain state calls
 `Env.Changed()`, and `Main.Commands` wraps each palette command to call it
 after the command runs. The cost: a remade page can lose an inner scroll
 offset or a hover (MyGo keeps the focus by position), and an update run
-remakes the Updates page about once a second. A close refused while an
+remakes the Updates page about once a second. On startup, `Main.View` focuses
+the named Overview region so Enter cannot trigger an action by default.
+Alt+number and palette commands that change pages focus the first control
+that the new page offers, or its named region, unless a control takes focus
+itself. For example, Search Homebrew takes focus directly to its search
+field. The rail keeps focus during arrow navigation. Focus restored during
+a Features redraw does not scroll. Check, retry and reload buttons dim
+and expose busy state while staying focusable and rejecting repeat activation. When
+Check and stage is offered, it stays focusable while busy; it is not added
+to the card when a system image is already offered. Check installed apps
+again stays present while the app inventory loads, and Check Again stays
+present while the wizard retries connectivity. The
+last two retry buttons need not remain once the failure is resolved. A
+successful feature-list retry moves focus to the header check if the retry
+button goes away. Both the feature tile and the list switch
+request focus back on confirmation or cancellation by feature name and control
+kind. The busy tile retains focus while a job runs; if it then disappears while
+focused, focus follows the feature to its list switch. A close refused while an
 unstoppable job runs posts a toast (`ID: "close-refused"`). The console wakes
 the window itself through its post, with at most one post pending, so a
 command that prints thousands of lines does not post thousands of times.
@@ -1855,14 +1873,14 @@ The shortcuts are:
 - `Ctrl+Q` → quit
 
 `frostui.Shell.View` binds Ctrl K and Ctrl J itself; `Main.bindShortcuts`
-binds every other shortcut of the list with MyGo's `OnWindowShortcut`
-(`keyOf` maps navigation's key names to MyGo's; `Ctrl` is MyGo's `Cmd`
-modifier) and dispatches it in `Main.runAction`; the main menu shows the same
-keys. The rail, the palette's "Go to" commands, the pages' links
-(`Env.Navigate`) and the shortcuts all go through `Main.Navigate`, which
-applies `navigation.Resolve` against the visible inventory and ignores an
-omitted or unknown page; `Main.View` falls back to the first visible page if
-the selection is not visible.
+binds every other shortcut of the list with MyGo's `ui.Shortcut` (`keyOf`
+maps navigation's key names to MyGo's; `Ctrl` is MyGo's `Cmd` modifier) and
+dispatches it in `Main.runAction`; the main menu shows the same keys. The
+rail selects in the shell and keeps its own arrow-key focus. Palette
+commands, page links (`Env.Navigate`) and shortcuts go through
+`Main.Navigate`, which applies `navigation.Resolve` against the visible
+inventory and ignores an omitted or unknown page. `Main.View` falls back
+to the first visible page if the selection is not visible.
 
 Tests: `internal/navigation`'s tests cover the canonical order, `Resolve`,
 the Overview that always shows, each group keeping its page, compacted
@@ -2313,8 +2331,10 @@ also run in dry run, and they have no config keys (GNOME-only).
 
 Welcome uses the focused Start button's accessible description for the greeting
 and instructions, so that text remains available if a screen reader attaches
-after the first frame. Later steps announce the title and instructions from
-their visible heading. The wizard also announces connectivity text changes
+after the first frame. Activating Start opens Connectivity and puts focus on
+Back, whether the check is still running or has finished. Focus stays on Back
+when the result arrives; Tab reaches Next once it is enabled. Later steps
+announce the title and instructions from their visible heading. The wizard also announces connectivity text changes
 while that step is shown, without repeating the introduction on unrelated
 updates. During Progress, the wizard announces each action as it starts and
 names failed actions, without speaking raw errors or repeating toast text.

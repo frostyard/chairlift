@@ -309,8 +309,8 @@ func TestOverviewCheckNowRefreshes(t *testing.T) {
 		t.Error("Check now did not refresh the image source")
 	}
 	tt.Frame()
-	if info, ok := tt.AccessByRole(ui.RoleButton, "Check now"); !ok || !info.Disabled {
-		t.Errorf("Check now is not off while checking: %+v", info)
+	if info, ok := tt.AccessByRole(ui.RoleButton, "Check now"); !ok || !info.Busy {
+		t.Errorf("Check now is not busy while checking: %+v", info)
 	}
 }
 
@@ -725,7 +725,7 @@ func ovShell(store *Store, page Page) func() {
 		}
 		sh.View(frostui.Frame{
 			Nav:     nav,
-			Content: func() { ui.Dynamic(func() { env.Version(); page.View() }) },
+			Content: func() { ui.Dynamic(func() { env.Version(); page.View(nil) }) },
 			RailFooter: func() {
 				frostui.JobCard(env.Jobs)
 				ui.Dynamic(func() {

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "internal/views/features_page.go",
+  "correction": "A redraw that returns focus to a Features control must preserve the current scroll position. AutoFocus without PreventScroll can pull the viewport back to an offscreen switch or retry button.",
+  "evidence": "Blocking review of 7ca7b1f; TestFeaturesKeepFocusWithoutScrollingOnRedraw.",
+  "promoted_to": "docs/design/overview.md"
+}

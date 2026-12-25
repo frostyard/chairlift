@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "internal/views",
+  "correction": "The initial focus fix did not cover all advertised checks and reloads. Features check and retry and the installed-app refresh must also stay focusable when busy and reject repeat activation; a successful feature-list retry can replace its button and needs an explicit successor.",
+  "evidence": "Blocking review of a0ab253; TestFeaturesAnnounceManualChecksAndRetries, TestFeaturesKeepFocusOnRetryWithStaleListing and TestAppsRefreshKeepsKeyboardFocus.",
+  "promoted_to": "docs/design/overview.md"
+}

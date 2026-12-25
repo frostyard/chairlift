@@ -40,6 +40,10 @@ type Main struct {
 	Quit func()
 
 	help []pageview.HelpResource
+
+	// Only shortcut and palette commands request page entry focus.
+	commandNavigation bool
+	focusPage         string
 }
 
 // NewMain builds the main window's state from the configuration in env.
@@ -59,13 +63,23 @@ func NewMain(env *views.Env, store *views.Store) *Main {
 	return m
 }
 
-// Navigate shows page when it is visible; the rail, the palette and the
-// pages' links all come here.
+// Navigate shows page when it is visible. The shell handles the rail's
+// selection directly; shortcuts, palette commands and page links come here.
 func (m *Main) Navigate(page string) {
 	if item, ok := navigation.Resolve(page, m.Items); ok {
+		if m.commandNavigation && m.Shell.Selected() != item.Name {
+			m.focusPage = item.Name
+		}
 		m.Shell.Select(item.Name)
 		m.Store.Live.SetVisible(item.Name == navigation.Overview)
 	}
+}
+
+func (m *Main) navigationCommand(run func()) {
+	wasCommand := m.commandNavigation
+	m.commandNavigation = true
+	defer func() { m.commandNavigation = wasCommand }()
+	run()
 }
 
 // CanClose reports whether closing the window now is safe: false while a
@@ -125,6 +139,9 @@ func (m *Main) View() {
 		}
 		return diskStatus{text: sysinfo.FormatBytes(d.Free) + " free", path: d.Path}
 	})
+	// Startup focuses the region without putting an action under Enter.
+	// Later, only command navigation transfers focus into the page.
+	initial := true
 	m.Shell.View(frostui.Frame{
 		Nav:     m.nav,
 		Actions: m.actions,
@@ -138,11 +155,42 @@ func (m *Main) View() {
 		},
 		Content: func() {
 			ui.DynamicOn(m.Shell.Selected, func(id string) {
-				ui.Dynamic(func() {
-					m.Env.Version()
-					if page := m.Store.Page(id); page != nil {
-						page.View()
-					}
+				pending := m.focusPage == id
+				m.focusPage = ""
+				item, ok := navigation.Resolve(id, m.Items)
+				page := m.Store.Page(id)
+				if !ok || page == nil {
+					return
+				}
+				region := ui.Column().Style(s.Gap(18), s.Align(s.Stretch)).
+					Role(ui.RoleGroup).Label(item.Title + " content").TabStop(false)
+				if initial {
+					initial = false
+					region.AutoFocus()
+				}
+				region.Children(func() {
+					ui.Dynamic(func() {
+						m.Env.Version()
+						if !pending {
+							page.View(nil)
+							return
+						}
+						pending = false
+						var target ui.Element
+						page.View(func(el ui.Element) {
+							if target == (ui.Element{}) {
+								target = el
+							}
+						})
+						if target == (ui.Element{}) {
+							target = region // No main control (e.g. while loading).
+						}
+						// Entry focus is a fallback. A page can focus a control
+						// now or request AutoFocus when the frame lays out.
+						if !ui.Untrack(region.FocusWithin) {
+							target.Focus()
+						}
+					})
 				})
 			})
 		},
@@ -180,9 +228,8 @@ func (m *Main) nav() []frostui.NavSection {
 }
 
 func (m *Main) actions() {
-	frostui.IconButton("view-refresh", "Check for updates (Ctrl R)").
-		Disabled(func() bool { m.Env.Version(); return m.Store.Checking() }).
-		OnClick(m.checkAll)
+	views.BusyButton(frostui.IconButton("view-refresh", "Check for updates (Ctrl R)"),
+		func() bool { m.Env.Version(); return m.Store.Checking() }, m.checkAll)
 }
 
 // checkAll starts a check of every source and shows that they check.
@@ -217,7 +264,7 @@ func (m *Main) bindShortcuts() {
 			continue
 		}
 		action := s.Action
-		ui.Shortcut(mods, key, func() { m.runAction(action) })
+		ui.Shortcut(mods, key, func() { m.navigationCommand(func() { m.runAction(action) }) })
 	}
 }
 
@@ -306,7 +353,7 @@ func (m *Main) Commands() []frostui.Command {
 	for i := range cmds {
 		if run := cmds[i].Run; run != nil {
 			cmds[i].Run = func() {
-				run()
+				m.navigationCommand(run)
 				m.Env.Changed()
 			}
 		}

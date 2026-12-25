@@ -181,7 +181,7 @@ func (p *appsPage) entries(fp, br AppsStatus) []AppEntry {
 }
 
 // View draws the page.
-func (p *appsPage) View() {
+func (p *appsPage) View(entry EntryFocus) {
 	fp, br := p.flatpakStatus(), p.brewStatus()
 	entries := p.entries(fp, br)
 	tabs := p.tabs(fp, br)
@@ -193,18 +193,19 @@ func (p *appsPage) View() {
 	}
 	frostui.PageHeader("Apps", appsSubtitle(entries, fp, br), func() {
 		if appID, name, ok := p.center(); ok {
-			frostui.LabeledButton("system-software-install", "Open "+name, false).
+			center := frostui.LabeledButton("system-software-install", "Open "+name, false).
 				Tooltip("Open the application manager to install and manage applications").
 				OnClick(func() { p.s.Flatpak.LaunchApp(appID) })
+			entry.Offer(center)
 		}
 		// The tabs share the header row until Not installed makes five
 		// controls: at the minimum width and large text they would not fit.
 		if !p.defaults() {
-			p.tabBar(tabs)
+			p.tabBar(entry, tabs)
 		}
 	})
 	if p.defaults() {
-		p.tabBar(tabs)
+		p.tabBar(entry, tabs)
 	}
 	if len(tabs) == 0 {
 		p.nothing()
@@ -236,7 +237,7 @@ func (p *appsPage) nothing() {
 
 // tabBar draws the tabs as pills, when there is more than one. The pills
 // choose an index of this rebuild's tabs; the page keeps the tab's ID.
-func (p *appsPage) tabBar(tabs []appsTab) {
+func (p *appsPage) tabBar(entry EntryFocus, tabs []appsTab) {
 	if len(tabs) < 2 {
 		return
 	}
@@ -246,7 +247,7 @@ func (p *appsPage) tabBar(tabs []appsTab) {
 		pills[i] = frostui.Tab{Title: tab.title, Icon: tab.icon}
 	}
 	selected := ui.NewSignal(idx)
-	frostui.PillTabs(selected, pills)
+	entry.Offer(frostui.PillTabs(selected, pills).Label("App views").TabStop(false))
 	ui.Watch(selected.Get, func(i, _ int) {
 		if id := tabs[min(max(i, 0), len(tabs)-1)].id; id != p.tab {
 			p.tab = id
@@ -263,7 +264,7 @@ func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
 		p.filter = appsShowAll
 	}
 	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
-		if len(filters) > 2 {
+		ui.Show(len(filters) > 2, func() {
 			selected := ui.NewSignal(max(slices.Index(filters, p.filter), 0))
 			ui.Segmented(selected, filters...).Label("Show")
 			ui.Watch(selected.Get, func(i, _ int) {
@@ -272,13 +273,14 @@ func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
 					p.changed()
 				}
 			})
-		}
+		})
 		ui.Spacer()
-		frostui.IconButton("view-refresh", "Refresh installed apps").Disabled(appsLoading(fp, br)).
-			OnClick(func() {
-				p.refresh()
-				p.changed()
-			})
+		BusyButton(frostui.IconButton("view-refresh", "Refresh installed apps"), func() bool {
+			return appsLoading(p.flatpakStatus(), p.brewStatus())
+		}, func() {
+			p.refresh()
+			p.changed()
+		})
 		ui.SearchField(p.query).Placeholder("Filter apps").Label("Filter apps").Style(s.Width(260))
 	})
 	// The rows follow the field; the field itself stays out of this part,

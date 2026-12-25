@@ -466,7 +466,10 @@ func (f *Flatpak) DrawDefaultApps() {
 		frostui.Loading(i18n.T(i18n.MsgCheckingDefaultApps))
 	} else if unknown {
 		frostui.Muted(i18n.T(i18n.MsgDefaultInventoryFailed)).Style(s.Wrap(true))
-		ui.Button(i18n.T(i18n.MsgCheckDefaultAppsAgain)).Style(s.AlignSelf(s.Start)).OnClick(func() {
+	}
+	if unknown {
+		retry := ui.Button(i18n.T(i18n.MsgCheckDefaultAppsAgain)).Style(s.AlignSelf(s.Start))
+		BusyButton(retry, func() bool { return f.appsLoading }, func() {
 			f.RefreshApps()
 			f.env.Changed()
 		})

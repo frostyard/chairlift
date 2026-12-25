@@ -863,11 +863,12 @@ func (src *imageSource) Extra() {
 			frostui.Body(pageview.SysupdateRollbackSubtitle(sys.deps.rollbackVersion)).Style(s.Grow(1))
 		})
 	}
-	if sys.imageOffered() || sys.env.Jobs.Pending(string(SourceImage), imageItemKey) {
+	if sys.imageOffered() {
 		return
 	}
+	busy := func() bool { return sys.env.Jobs.Pending(string(SourceImage), imageItemKey) }
 	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
 		frostui.Muted("The update check runs as administrator and stages a newer image when there is one.").Style(s.Grow(1))
-		frostui.LabeledButton("view-refresh", "Check and stage", false).OnClick(func() { src.Update(imageItemKey) })
+		BusyButton(frostui.LabeledButton("view-refresh", "Check and stage", false), busy, func() { src.Update(imageItemKey) })
 	})
 }

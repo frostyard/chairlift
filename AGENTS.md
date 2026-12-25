@@ -408,8 +408,8 @@ An agent must not break these:
   package. It also decides page visibility from static group configuration:
   omit a page when all of its groups are disabled, always keep the Overview,
   and compact Alt+number over visible pages. Help is a dialog (F1), not a
-  page, and `help_page` configures its links. The rail, the palette's "Go
-  to" commands, the pages' links (`Env.Navigate`) and the shortcuts all go
+  page, and `help_page` configures its links. The rail selects directly in
+  the shell. Palette commands, page links (`Env.Navigate`) and shortcuts go
   through `Main.Navigate`, which applies `navigation.Resolve`. The palette
   posts a chosen command to run once it closes (`Palette.RunPending`); the
   command navigates at once, with no post of its own, so its page shows in
@@ -418,8 +418,17 @@ An agent must not break these:
   `TestEveryAdvertisedShortcutWorks` presses every one. Do not reintroduce a
   second page or shortcut inventory in `internal/window` or `internal/app`.
   Announce page changes from the shell selection, not from individual navigation
-  triggers. The first-run wizard shares its visible step headings with its
-  spoken introductions. Welcome uses the focused Start button's accessible
+  triggers. Only shortcuts and palette commands transfer focus into a new
+  page; rail arrows keep it in the rail. Entry focus is a fallback and must
+  not override a control's own focus request (such as Search Homebrew).
+  Startup focuses the named Overview region. A redraw that restores focus
+  must not scroll. Keep check and reload
+  buttons focusable and busy even when their busy state replaces other content;
+  reject repeat activation rather than using MyGo `Disabled`, which removes
+  focus. Return from a feature confirmation to the originating tile or list
+  switch; use the list switch if a focused tile disappears. The first-run
+  wizard shares its visible step headings with its spoken introductions.
+  Welcome uses the focused Start button's accessible
   description so it is available when a screen reader attaches after the
   first frame; unrelated redraws must not repeat later introductions.
 - **Homebrew update actions preserve known state.** Per-package upgrades and

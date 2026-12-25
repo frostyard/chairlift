@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "internal/views/features_page.go",
+  "correction": "Restoring focus to the list switch alone left a feature tile without focus after its dialog. Remember the originating kind and name for both switches, and use the list switch when a focused tile goes away after turn-off.",
+  "evidence": "Blocking review of a0ab253; TestFeatureTileRegainsKeyboardFocusAfterConfirmation and TestFeatureSwitchRegainsKeyboardFocusAfterConfirmation.",
+  "promoted_to": "docs/design/overview.md"
+}

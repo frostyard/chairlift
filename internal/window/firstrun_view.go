@@ -60,7 +60,12 @@ func (w *FirstRun) View() {
 					w.stepView(step)
 				})
 			})
-			w.follow(func() { w.footer(w.flow.Current()) })
+			lastStep := w.flow.Current()
+			w.follow(func() {
+				step := w.flow.Current()
+				w.footer(step, lastStep == firstrun.StepWelcome && step == firstrun.StepConnectivity)
+				lastStep = step
+			})
 		})
 	})
 }
@@ -176,7 +181,7 @@ func (w *FirstRun) stepDots() {
 // footer holds Back and Next. Welcome and Done have their own buttons in
 // the content (Start, Exit), as the GTK window had; Back shows when the
 // flow allows it, Next is disabled until the flow allows it.
-func (w *FirstRun) footer(step firstrun.Step) {
+func (w *FirstRun) footer(step firstrun.Step, fromStart bool) {
 	if step == firstrun.StepWelcome || step == firstrun.StepDone {
 		return
 	}
@@ -185,7 +190,11 @@ func (w *FirstRun) footer(step firstrun.Step) {
 		// place, and so the keyboard focus, when Back comes and goes.
 		ui.Box().Children(func() {
 			if w.flow.CanBack() {
-				ui.Button(i18n.T(i18n.MsgBack)).Key("back").OnClick(w.goBack)
+				back := ui.Button(i18n.T(i18n.MsgBack)).Key("back").OnClick(w.goBack)
+				if fromStart {
+					// Next cannot take focus while connectivity is checked.
+					back.AutoFocus()
+				}
 			}
 		})
 		ui.Spacer()
@@ -226,12 +235,13 @@ func (w *FirstRun) connectivityStep() {
 			offline = true
 			w.stepHero(firstrun.StepConnectivity, frostui.HeroIcon{Name: "network-offline", Tone: frostui.Warning})
 		}
-		if !offline {
+		if !offline && !w.checkingAgain {
 			return
 		}
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.Center)).Children(func() {
-			frostui.LabeledButton("view-refresh", i18n.T(i18n.MsgCheckAgain), false).OnClick(w.startConnectivityCheck)
-			if w.settings {
+			retry := frostui.LabeledButton("view-refresh", i18n.T(i18n.MsgCheckAgain), false)
+			views.BusyButton(retry, func() bool { return w.checking }, w.startConnectivityCheck)
+			if w.settings && offline {
 				frostui.LabeledButton("network-wireless", i18n.T(i18n.MsgOpenSettings), false).
 					OnClick(func() { w.launchSettings(firstrun.PanelWifi) })
 			}
