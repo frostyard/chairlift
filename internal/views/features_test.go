@@ -914,6 +914,7 @@ func TestFeaturesUpdateWithoutAResult(t *testing.T) {
 		{"canceled", &updex.NotPermittedError{}, "info: Canceled: Updating features.", frostui.JobCanceled},
 		{"service missing", &updex.NotStartedError{Reason: "the updex update service is not available"}, "error: Nothing was updated: ", frostui.JobFailed},
 		{"connection lost", &updex.OutcomeUnknownError{Err: errors.New("EOF")}, "error: ChairLift lost the connection", frostui.JobFailed},
+		{"answer unreadable", &updex.OutcomeUnknownError{Unreadable: true, Err: errors.New("features is not a list")}, "error: ChairLift could not read the answer of the update service and does not know whether the update finished.", frostui.JobFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "internal/updex, internal/views/actionmsg",
+  "correction": "A success reply with unreadable results was believed to mean that the update finished, so the message said \"Feature update finished, but ChairLift could not read the results\". A reply that ChairLift cannot read proves nothing about the update. It is now an OutcomeUnknownError like a lost connection: ChairLift says that it does not know whether the update finished, checks the features again, and starts no second update.",
+  "evidence": "parseReply at head 37a74a8; TestUpdateFeaturesReadsEveryReply in internal/updex/service_test.go and TestFeaturesUpdateWithoutAResult in internal/views/features_test.go",
+  "promoted_to": "docs/design/package-managers.md"
+}

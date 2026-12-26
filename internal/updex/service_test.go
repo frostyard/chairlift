@@ -74,7 +74,6 @@ func outcome(err error) string {
 	var (
 		plain        *Error
 		activation   *ActivationIncompleteError
-		unreadable   *ResultsUnreadableError
 		notPermitted *NotPermittedError
 		notStarted   *NotStartedError
 		unknown      *OutcomeUnknownError
@@ -86,14 +85,14 @@ func outcome(err error) string {
 		return "failed"
 	case errors.As(err, &activation):
 		return "activation incomplete"
-	case errors.As(err, &unreadable):
-		return "results unreadable"
 	case errors.As(err, &notPermitted):
 		return "not permitted"
 	case errors.As(err, &notStarted):
 		return "not started"
+	case errors.As(err, &unknown) && unknown.Unreadable:
+		return "unreadable"
 	case errors.As(err, &unknown):
-		return "unknown"
+		return "connection lost"
 	}
 	return "other: " + err.Error()
 }
@@ -141,15 +140,15 @@ func TestUpdateFeaturesReadsEveryReply(t *testing.T) {
 		{name: "no agent", reply: reply(`{"error":"io.systemd.InteractiveAuthenticationRequired","parameters":{}}`), outcome: "not started", text: "no password window"},
 		{name: "method unknown", reply: reply(`{"error":"org.varlink.service.MethodNotFound","parameters":{"method":"x"}}`), outcome: "not started", text: "refused the request"},
 		{name: "error of a newer updex", reply: reply(`{"error":"org.frostyard.Updex.Later","parameters":{}}`), outcome: "failed", text: "org.frostyard.Updex.Later"},
-		{name: "success without features", reply: reply(`{"parameters":{}}`), outcome: "results unreadable"},
-		{name: "success without parameters", reply: reply(`{}`), outcome: "results unreadable"},
-		{name: "success with wrong features", reply: reply(`{"parameters":{"features":[{"feature":1}]}}`), outcome: "results unreadable"},
-		{name: "reply that is not JSON", reply: reply(`{"parameters":`), outcome: "unknown"},
-		{name: "connection lost", reply: func(net.Conn) {}, outcome: "unknown", text: "lost the connection"},
+		{name: "success without features", reply: reply(`{"parameters":{}}`), outcome: "unreadable"},
+		{name: "success without parameters", reply: reply(`{}`), outcome: "unreadable", text: "cannot read the answer"},
+		{name: "success with wrong features", reply: reply(`{"parameters":{"features":[{"feature":1}]}}`), outcome: "unreadable"},
+		{name: "reply that is not JSON", reply: reply(`{"parameters":`), outcome: "unreadable", text: "cannot read the answer"},
+		{name: "connection lost", reply: func(net.Conn) {}, outcome: "connection lost", text: "lost the connection"},
 		{
 			name:    "connection lost inside a success",
 			reply:   func(conn net.Conn) { _, _ = io.WriteString(conn, `{"parameters":{"features":[]}}`) },
-			outcome: "unknown",
+			outcome: "connection lost",
 		},
 	}
 	for _, tt := range tests {
@@ -313,7 +312,7 @@ func TestUpdateFeaturesChecksEveryPlaceOfTheResults(t *testing.T) {
 		if readable && err != nil {
 			t.Errorf("%s: %v, want readable results", place, err)
 		}
-		if !readable && (got != nil || outcome(err) != "results unreadable") {
+		if !readable && (got != nil || outcome(err) != "unreadable") {
 			t.Errorf("%s: %+v, %v; want unreadable results", place, got, err)
 		}
 		// The service's own error stays, without half-read results.
@@ -388,27 +387,27 @@ func TestUpdateFeaturesReadsEmptyVersions(t *testing.T) {
 func TestUpdateFeaturesRefusesAReplyThatIsNotFinal(t *testing.T) {
 	const parameters = `"parameters":{"features":[],"message":"boom"}`
 	for name, tc := range map[string]struct{ reply, outcome string }{
-		"continues":                {`{"continues":true,` + parameters + `}`, "unknown"},
-		"continues with an error":  {`{"continues":true,"error":"org.frostyard.Updex.UpdateFailed",` + parameters + `}`, "unknown"},
-		"continues with a refusal": {`{"continues":true,"error":"org.varlink.service.PermissionDenied"}`, "unknown"},
-		"continues null":           {`{"continues":null,` + parameters + `}`, "unknown"},
-		"continues of wrong type":  {`{"continues":"no",` + parameters + `}`, "unknown"},
-		"null":                     {`null`, "unknown"},
-		"list":                     {`[]`, "unknown"},
-		"error null":               {`{"error":null,` + parameters + `}`, "unknown"},
-		"error empty":              {`{"error":"",` + parameters + `}`, "unknown"},
-		"error of wrong type":      {`{"error":1,` + parameters + `}`, "unknown"},
-		"parameters null":          {`{"parameters":null}`, "unknown"},
-		"parameters a list":        {`{"parameters":[]}`, "unknown"},
-		"continues twice":          {`{"continues":true,"continues":false,` + parameters + `}`, "unknown"},
-		"nested field twice":       {`{"parameters":{"features":[{"feature":"dev","results":null,"results":[]}]}}`, "unknown"},
+		"continues":                {`{"continues":true,` + parameters + `}`, "unreadable"},
+		"continues with an error":  {`{"continues":true,"error":"org.frostyard.Updex.UpdateFailed",` + parameters + `}`, "unreadable"},
+		"continues with a refusal": {`{"continues":true,"error":"org.varlink.service.PermissionDenied"}`, "unreadable"},
+		"continues null":           {`{"continues":null,` + parameters + `}`, "unreadable"},
+		"continues of wrong type":  {`{"continues":"no",` + parameters + `}`, "unreadable"},
+		"null":                     {`null`, "unreadable"},
+		"list":                     {`[]`, "unreadable"},
+		"error null":               {`{"error":null,` + parameters + `}`, "unreadable"},
+		"error empty":              {`{"error":"",` + parameters + `}`, "unreadable"},
+		"error of wrong type":      {`{"error":1,` + parameters + `}`, "unreadable"},
+		"parameters null":          {`{"parameters":null}`, "unreadable"},
+		"parameters a list":        {`{"parameters":[]}`, "unreadable"},
+		"continues twice":          {`{"continues":true,"continues":false,` + parameters + `}`, "unreadable"},
+		"nested field twice":       {`{"parameters":{"features":[{"feature":"dev","results":null,"results":[]}]}}`, "unreadable"},
 		"same field in two places": {`{"parameters":{"features":[{"feature":"a","results":[]},{"feature":"b","results":[]}]}}`, "success"},
 		"final":                    {`{"continues":false,` + parameters + `}`, "success"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			service := startFakeService(t, reply(tc.reply))
 			got, err := updateFeatures(context.Background(), dialSocket(service.path))
-			if outcome(err) != tc.outcome || (tc.outcome == "unknown" && got != nil) {
+			if outcome(err) != tc.outcome || (tc.outcome == "unreadable" && got != nil) {
 				t.Errorf("= %+v, %v; want %s", got, err, tc.outcome)
 			}
 			if calls := service.calls(); len(calls) != 1 {
@@ -480,7 +479,7 @@ func TestUpdateFeaturesContextEndsDuringTheCall(t *testing.T) {
 		_, _ = conn.Read(make([]byte, 1)) // until the client leaves
 	})
 	_, err := updateFeatures(ctx, dialSocket(service.path))
-	if outcome(err) != "unknown" || errors.Is(err, context.Canceled) {
+	if outcome(err) != "connection lost" || errors.Is(err, context.Canceled) {
 		t.Errorf("error = %v, want an unknown outcome that does not read as canceled", err)
 	}
 }

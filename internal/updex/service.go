@@ -70,9 +70,15 @@ func (*NotPermittedError) Unwrap() error { return context.Canceled }
 // its caller. Never run the update again on its own after this error.
 type OutcomeUnknownError struct {
 	Err error
+	// Unreadable is set when an answer came but could not be read, and not
+	// when the connection was lost.
+	Unreadable bool
 }
 
 func (e *OutcomeUnknownError) Error() string {
+	if e.Unreadable {
+		return fmt.Sprintf("cannot read the answer of the update service: %v", e.Err)
+	}
 	return fmt.Sprintf("lost the connection to the update service: %v", e.Err)
 }
 
@@ -82,11 +88,11 @@ func (e *OutcomeUnknownError) Error() string {
 // (see SummarizeUpdate).
 //
 // The service asks for the administrator password itself. The call has no
-// deadline of its own. Results can come with an *ActivationIncompleteError (the extensions merged, a reboot finishes
-// the activation) or an *Error (the update failed). The other errors carry
-// none: *NotPermittedError, *NotStartedError, *OutcomeUnknownError and
-// *ResultsUnreadableError. Under dry-run nothing is called, and the results
-// and the error are both nil.
+// deadline of its own. Results can come with an *ActivationIncompleteError
+// (the extensions merged, a reboot finishes the activation) or an *Error (the
+// update failed). The other errors carry none: *NotPermittedError,
+// *NotStartedError and *OutcomeUnknownError. Under dry-run nothing is called,
+// and the results and the error are both nil.
 func UpdateFeatures(ctx context.Context) ([]FeatureUpdate, error) {
 	return updateFeatures(ctx, dialSocket(serviceSocket))
 }
@@ -148,7 +154,7 @@ func callUpdate(ctx context.Context, dial dialFunc) ([]FeatureUpdate, error) {
 func parseReply(message []byte) ([]FeatureUpdate, error) {
 	errorName, parameters, err := parseEnvelope(message)
 	if err != nil {
-		return nil, &OutcomeUnknownError{Err: fmt.Errorf("unreadable reply: %w", err)}
+		return nil, &OutcomeUnknownError{Err: err, Unreadable: true}
 	}
 
 	switch errorName {
@@ -183,7 +189,7 @@ func parseReply(message []byte) ([]FeatureUpdate, error) {
 	case errorName == errUpdateFailed:
 		return features, &Error{Message: reason}
 	case parseErr != nil:
-		unreadable := &ResultsUnreadableError{Message: fmt.Sprintf("cannot read update results: %v", parseErr)}
+		unreadable := &OutcomeUnknownError{Err: parseErr, Unreadable: true}
 		selfreport.Error(selfreport.CodeUpdexResultsUnreadable, unreadable)
 		return nil, unreadable
 	}

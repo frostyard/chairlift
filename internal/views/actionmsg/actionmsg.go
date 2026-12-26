@@ -562,7 +562,7 @@ const (
 	featureUpdatedText    = "Features updated. Changes apply after reboot."
 	featureCurrentText    = "Features are already up to date."
 	featureNoneText       = "No enabled features to update."
-	featureUnreadableText = "Feature update finished, but ChairLift could not read the results. See the log for details."
+	featureUnreadableText = "ChairLift could not read the answer of the update service and does not know whether the update finished. It checks the features again now."
 	featureRebootText     = "Changes apply after reboot."
 	featureActivationText = "Extensions merged, but activation did not finish. Reboot to finish."
 	featureCanceledText   = "Canceled: Updating features. Administrator permission was not given, so nothing changed."
@@ -584,14 +584,13 @@ const (
 //	                                persistent: a dismissed password question is
 //	                                not a failure
 //	*NotStartedError                "Nothing was updated: <reason>.", persistent
-//	*OutcomeUnknownError            ChairLift does not know whether the update
-//	                                finished, persistent; never a success
+//	*OutcomeUnknownError            the connection was lost, or the answer could not
+//	                                be read (Unreadable): ChairLift does not know
+//	                                whether the update finished, persistent; never a
+//	                                success
 //	err, no results                 *ActivationIncompleteError: "Features merged, but
 //	                                activation did not finish. Reboot to finish.";
-//	                                *ResultsUnreadableError: "Feature update finished,
-//	                                but ChairLift could not read the results. See the
-//	                                log for details."; other: "Update failed: <err>";
-//	                                all persistent
+//	                                other: "Update failed: <err>"; both persistent
 //	nil results, nil err            the same unreadable text, persistent: the outcome
 //	                                is unknown, so it must not claim success
 //	empty results, nil err          "No enabled features to update."
@@ -622,6 +621,8 @@ func FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) Featur
 		return FeatureUpdateDecision{Toast: featureCanceledText, Recheck: true}
 	case errors.As(err, &notStarted):
 		return FeatureUpdateDecision{Toast: "Nothing was updated: " + notStarted.Reason + ".", Persistent: true, Recheck: true}
+	case errors.As(err, &unknown) && unknown.Unreadable:
+		return FeatureUpdateDecision{Toast: featureUnreadableText, Persistent: true, Recheck: true}
 	case errors.As(err, &unknown):
 		return FeatureUpdateDecision{Toast: featureUnknownText, Persistent: true, Recheck: true}
 	}
@@ -629,12 +630,7 @@ func FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) Featur
 	var activation *updex.ActivationIncompleteError
 	activationIncomplete := errors.As(err, &activation)
 
-	var unreadable *updex.ResultsUnreadableError
-
 	if err != nil && len(results) == 0 {
-		if errors.As(err, &unreadable) {
-			return FeatureUpdateDecision{Toast: featureUnreadableText, Persistent: true, Recheck: true}
-		}
 		if activationIncomplete {
 			return FeatureUpdateDecision{
 				Toast:      "Features merged, but activation did not finish. Reboot to finish.",

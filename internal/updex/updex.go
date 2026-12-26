@@ -73,17 +73,6 @@ func (e *ActivationIncompleteError) Error() string {
 	return e.Message
 }
 
-// ResultsUnreadableError is returned by UpdateFeatures when the service
-// reported a finished update without readable results. What the update did is
-// unknown: the caller must not report success.
-type ResultsUnreadableError struct {
-	Message string
-}
-
-func (e *ResultsUnreadableError) Error() string {
-	return e.Message
-}
-
 // NotFoundError is returned when pkexec is not installed
 type NotFoundError struct {
 	Message string

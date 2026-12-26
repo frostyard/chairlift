@@ -1768,10 +1768,6 @@ the SDK runs. ChairLift never sets `Now`, so the helper never refreshes.
 the connection, and the service asks polkit about the caller with updex's own
 action, `org.frostyard.Updex.update-features`, which the updex package
 installs. ChairLift ships no policy, no helper command and no fallback for it.
-When the first updex
-with the service comes to a running system, the update says that the service is
-not available until a reboot or `sudo systemctl start updex-varlink.socket`.
-Later upgrades need neither while the socket runs.
 The contract is updex's
 [Varlink interface spec](https://github.com/frostyard/updex/blob/main/docs/specs/varlink-interface.md);
 [package-managers.md](./package-managers.md#update-results) says how each
