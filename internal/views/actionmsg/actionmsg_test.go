@@ -874,10 +874,10 @@ func TestFeatureUpdate(t *testing.T) {
 			wantRecheck:    true,
 		},
 		{
-			name:           "failed only with the aggregate error already covered by the reasons",
+			name:           "failed features keep updex's explanation",
 			results:        []updex.FeatureUpdate{failed("f", "download failed"), failed("g", "no space")},
 			err:            wrapped,
-			wantToast:      "Failed: f (download failed); g (no space).",
+			wantToast:      "Failed: f (download failed); g (no space). Update failed: command failed (exit 1): boom",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},
@@ -895,7 +895,8 @@ func TestFeatureUpdate(t *testing.T) {
 				"Waiting for a newer OS image: c (app: needs image >= 5); d (lib: needs image >= 6). " +
 				"Held by a rollback: e (held). " +
 				"Failed: f (x); g (y). " +
-				"Changes apply after reboot.",
+				"Changes apply after reboot. " +
+				"Update failed: command failed (exit 1): boom",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},
@@ -919,6 +920,15 @@ func TestFeatureUpdate(t *testing.T) {
 			results:        []updex.FeatureUpdate{updated("a"), failed("f", "x")},
 			err:            fmt.Errorf("joined: %w", activation),
 			wantToast:      "Updated: a. Failed: f (x). Extensions merged, but activation did not finish. Reboot to finish.",
+			wantPersistent: true,
+			wantRecheck:    true,
+		},
+		{
+			name:    "a failed component does not hide that the activation did not finish",
+			results: []updex.FeatureUpdate{updated("a"), failed("f", "the disk is full")},
+			err:     &updex.Error{Message: "One or more components could not be updated, and the activation of the others did not finish."},
+			wantToast: "Updated: a. Failed: f (the disk is full). Changes apply after reboot. " +
+				"Update failed: One or more components could not be updated, and the activation of the others did not finish.",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},

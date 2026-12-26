@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "internal/updex",
+  "correction": "t.TempDir() was believed to be a safe place for a test's Unix socket. The path of a Unix socket has at most 107 bytes, and t.TempDir() contains TMPDIR and the test's name, so a TMPDIR of 30 characters made bind fail. Change into the directory with t.Chdir and use a relative path.",
+  "evidence": "Cross-review of head b404343; internal/updex/service_test.go passes with a TMPDIR longer than 107 bytes",
+  "promoted_to": "internal/updex/service_test.go"
+}

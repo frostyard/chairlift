@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "docs/design/package-managers.md",
+  "correction": "The section about the unprivileged check still said that the root helper enforces the link gate of an update, although updex's service performs the update. The section about replies said that a missing error name or parameters object gives an unknown outcome, but a success has no error name, and a refusal needs no parameters. Both sentences are shorter now and leave the details to the code.",
+  "evidence": "Cross-review of head b404343: docs/design/package-managers.md; parseEnvelope in internal/updex/service.go",
+  "promoted_to": "docs/design/package-managers.md"
+}

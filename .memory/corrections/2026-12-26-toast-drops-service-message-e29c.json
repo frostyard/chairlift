@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "internal/views/actionmsg",
+  "correction": "The update toast left out the error's text when a component had failed, in the belief that the component reasons already say everything. updex answers UpdateFailed for a failed component also when the activation did not finish either, or when the time limit ended the update, and only the message says so. FeatureUpdate now always shows it.",
+  "evidence": "Cross-review of head b404343 with a fake reply that had both; TestFeatureUpdate in internal/views/actionmsg/actionmsg_test.go",
+  "promoted_to": "docs/design/package-managers.md"
+}

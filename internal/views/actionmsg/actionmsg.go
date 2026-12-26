@@ -601,9 +601,10 @@ const (
 //	                                image: ..." / "Held by a rollback: ..." / "Failed:
 //	                                ...", then "Changes apply after reboot." when
 //	                                something updated and activation is complete, then
-//	                                the activation sentence or "Update failed: <err>"
-//	                                (only when no feature failed); persistent when any
-//	                                feature waits, is held or failed, or err is set
+//	                                the activation sentence or "Update failed: <err>",
+//	                                which can say more than the features' reasons;
+//	                                persistent when any feature waits, is held or
+//	                                failed, or err is set
 //
 // Recheck is true on every row but the dry-run row: an update that ran may have
 // changed the system in part even when it failed, so the caller must check the
@@ -682,7 +683,7 @@ func FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) Featur
 	switch {
 	case activationIncomplete:
 		sentences = append(sentences, featureActivationText)
-	case err != nil && len(failed) == 0:
+	case err != nil:
 		sentences = append(sentences, fmt.Sprintf("Update failed: %v", err))
 	}
 

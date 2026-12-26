@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -27,9 +26,12 @@ type fakeService struct {
 	requests []string
 }
 
+// startFakeService listens on a relative path in a directory of its own: the
+// path of a Unix socket has at most 107 bytes, and TMPDIR can be long.
 func startFakeService(t *testing.T, answer func(conn net.Conn)) *fakeService {
 	t.Helper()
-	s := &fakeService{path: filepath.Join(t.TempDir(), "updex")}
+	t.Chdir(t.TempDir())
+	s := &fakeService{path: "updex"}
 	listener, err := net.Listen("unix", s.path)
 	if err != nil {
 		t.Fatal(err)
@@ -417,8 +419,8 @@ func TestUpdateFeaturesRefusesAReplyThatIsNotFinal(t *testing.T) {
 }
 
 func TestUpdateFeaturesWithoutTheService(t *testing.T) {
-	dir := t.TempDir()
-	stopped := filepath.Join(dir, "stopped")
+	t.Chdir(t.TempDir())
+	const stopped = "stopped"
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: stopped, Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
@@ -427,9 +429,9 @@ func TestUpdateFeaturesWithoutTheService(t *testing.T) {
 	_ = listener.Close()
 
 	for name, path := range map[string]string{
-		"no socket":              filepath.Join(dir, "missing"),
+		"no socket":              "missing",
 		"nothing listens on it":  stopped,
-		"no socket, but a place": dir,
+		"no socket, but a place": ".",
 	} {
 		t.Run(name, func(t *testing.T) {
 			results, err := updateFeatures(context.Background(), dialSocket(path))
