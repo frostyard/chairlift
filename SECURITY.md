@@ -1,8 +1,9 @@
 # Security policy
 
 ChairLift is a system-management application (a MyGo window on GTK 4). It runs with
-the rights of the user who started it. It reaches root only through `pkexec`
-and the PolicyKit policies in `data/`, with administrator authentication:
+the rights of the user who started it. It reaches root only with
+administrator authentication. `pkexec` and the PolicyKit policies in `data/`
+cover:
 
 - the updex helper at the fixed path `/usr/bin/chairlift-updex-helper`
   (actions `org.frostyard.ChairLift.updex.*`), which ChairLift ships;
@@ -13,7 +14,9 @@ and the PolicyKit policies in `data/`, with administrator authentication:
 - a maintenance action marked `sudo: true` in the administrator's
   configuration, under PolicyKit's default `pkexec` action.
 
-Firmware updates use fwupd's own PolicyKit actions. Problem reports leave the
+Extension updates go to updex's root service over a local socket, under
+updex's own PolicyKit action `org.frostyard.Updex.update-features`. Firmware
+updates use fwupd's own PolicyKit actions. Problem reports leave the
 host only after the user opts in.
 
 ## Supported versions

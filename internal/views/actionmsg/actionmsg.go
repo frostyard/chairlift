@@ -549,9 +549,10 @@ type FeatureUpdateDecision struct {
 	//
 	// It is true for every outcome that ran the update, errors and failures
 	// included, because a failed run can still change state in part (one
-	// feature updated, another failed). It is false only for dry-run, where no
-	// helper ran, no state changed, and the check would only report what the
-	// startup check already said.
+	// feature updated, another failed). After a lost connection the check is
+	// the only news about the update. It is false only for dry-run, where
+	// nothing was called, no state changed, and the check would only report
+	// what the startup check already said.
 	Recheck bool
 }
 
@@ -564,6 +565,8 @@ const (
 	featureUnreadableText = "Feature update finished, but ChairLift could not read the results. See the log for details."
 	featureRebootText     = "Changes apply after reboot."
 	featureActivationText = "Extensions merged, but activation did not finish. Reboot to finish."
+	featureCanceledText   = "Canceled: Updating features. Administrator permission was not given, so nothing changed."
+	featureUnknownText    = "ChairLift lost the connection to the update service and does not know whether the update finished. It checks the features again now."
 )
 
 // FeatureUpdate decides the toast for the features update job
@@ -571,12 +574,18 @@ const (
 // results and error.
 // updex returns a nil error when the next-boot image gate or a rollback
 // record holds a feature, so the results, not the error alone, say what
-// happened. The dry-run preview comes first: updex.runHelper never invokes
-// pkexec under dry-run, so there are no results to read.
+// happened. The dry-run preview comes first: updex.UpdateFeatures calls
+// nothing under dry-run, so there are no results to read.
 //
 // Decision table, first match wins:
 //
 //	dryRun                          preview text, not persistent
+//	*NotPermittedError              "Canceled: Updating features. ...", not
+//	                                persistent: a dismissed password question is
+//	                                not a failure
+//	*NotStartedError                "Nothing was updated: <reason>.", persistent
+//	*OutcomeUnknownError            ChairLift does not know whether the update
+//	                                finished, persistent; never a success
 //	err, no results                 *ActivationIncompleteError: "Features merged, but
 //	                                activation did not finish. Reboot to finish.";
 //	                                *ResultsUnreadableError: "Feature update finished,
@@ -596,12 +605,24 @@ const (
 //	                                (only when no feature failed); persistent when any
 //	                                feature waits, is held or failed, or err is set
 //
-// Recheck is true on every row but the dry-run row: the update ran and may have
+// Recheck is true on every row but the dry-run row: an update that ran may have
 // changed the system in part even when it failed, so the caller must check the
 // features again to show their state after the update.
 func FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) FeatureUpdateDecision {
 	if dryRun {
 		return FeatureUpdateDecision{Toast: "[DRY-RUN] Preview: features would be updated — no changes made", Recheck: false}
+	}
+
+	var notPermitted *updex.NotPermittedError
+	var notStarted *updex.NotStartedError
+	var unknown *updex.OutcomeUnknownError
+	switch {
+	case errors.As(err, &notPermitted):
+		return FeatureUpdateDecision{Toast: featureCanceledText, Recheck: true}
+	case errors.As(err, &notStarted):
+		return FeatureUpdateDecision{Toast: "Nothing was updated: " + notStarted.Reason + ".", Persistent: true, Recheck: true}
+	case errors.As(err, &unknown):
+		return FeatureUpdateDecision{Toast: featureUnknownText, Persistent: true, Recheck: true}
 	}
 
 	var activation *updex.ActivationIncompleteError

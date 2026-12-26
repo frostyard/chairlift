@@ -22,7 +22,7 @@ cmd/chairlift ──► internal/app ──► internal/window/main.go      comm
                                └─► internal/window/firstrun*.go  first-run wizard
                                    internal/views, navigation, config, firstrun
 cmd/chairlift-first-run ────────► internal/firstrun.Gate ──► exec /usr/bin/chairlift --first-run
-cmd/chairlift-updex-helper ─────► privileged updex writes under PolicyKit
+cmd/chairlift-updex-helper ─────► turns updex features on and off under PolicyKit
 ```
 
 ## Design
@@ -224,13 +224,13 @@ its own on another distribution.
 
 PolicyKit boundaries. ChairLift's own staging and updex root actions run
 through `pkexec` at the fixed paths below (ADR-0001). The updex helper
-re-validates its full argv:
+re-validates its full argv. The updex update has no action here: it calls
+updex's own service (ADR-0020):
 
 | Action | `exec.path` | `exec.argv1` | Who runs it |
 | --- | --- | --- | --- |
 | `org.frostyard.ChairLift.updex.enable-feature` | `/usr/bin/chairlift-updex-helper` | `enable-feature` | the GUI through pkexec |
 | `org.frostyard.ChairLift.updex.disable-feature` | `/usr/bin/chairlift-updex-helper` | `disable-feature` | the GUI through pkexec |
-| `org.frostyard.ChairLift.updex.update` | `/usr/bin/chairlift-updex-helper` | `update` | the GUI through pkexec |
 | `org.frostyard.ChairLift.bootc.stage` | `/usr/libexec/bootc-update-stage` | — | image script, not shipped here |
 | `org.frostyard.ChairLift.sysupdate.stage` | `/usr/libexec/snosi-sysupdate-stage` | — | image script, not shipped here |
 

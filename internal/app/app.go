@@ -227,6 +227,10 @@ func wireConsole(con *frostui.Console) {
 		switch e.Kind {
 		case cmdlog.KindStart:
 			src, text := sourceOf(e.Argv), strings.Join(e.Argv, " ")
+			if e.Call {
+				// No command runs: a system service does the work.
+				src, text = callSource, "Varlink call to "+text
+			}
 			if e.Launch {
 				// No command runs: GIO starts the app in process.
 				src, text = launchSource, "in-process launch of "+text+" (GIO)"
@@ -239,6 +243,10 @@ func wireConsole(con *frostui.Console) {
 			// stdout and stderr are both the command's output
 			con.Add(frostui.LevelOutput, sourceFor(e.ID), e.Text)
 		case cmdlog.KindDryRun:
+			if e.Call {
+				con.Add(frostui.LevelDryRun, callSource, "would call: "+strings.Join(e.Argv, " "))
+				return
+			}
 			con.Add(frostui.LevelDryRun, sourceOf(e.Argv), "would run: "+strings.Join(e.Argv, " "))
 		case cmdlog.KindEnd:
 			src := sourceFor(e.ID)
@@ -251,6 +259,10 @@ func wireConsole(con *frostui.Console) {
 				con.Addf(frostui.LevelWarn, src, "launch failed after %s: %v", elapsed, e.Err)
 			case e.Launch:
 				con.Addf(frostui.LevelDebug, src, "launched after %s", elapsed)
+			case e.Call && e.Err != nil:
+				con.Addf(frostui.LevelWarn, src, "call ended after %s: %v", elapsed, e.Err)
+			case e.Call:
+				con.Addf(frostui.LevelDebug, src, "answered after %s", elapsed)
 			case e.Err != nil:
 				con.Addf(frostui.LevelWarn, src, "exited after %s: %v", elapsed, e.Err)
 			default:
@@ -274,6 +286,10 @@ func wireConsole(con *frostui.Console) {
 // launchSource is the console source of an in-process desktop launch
 // (cmdlog.Launch).
 const launchSource = "launch"
+
+// callSource is the console source of a Varlink call to a system service
+// (cmdlog.Call).
+const callSource = "varlink"
 
 func sourceOf(argv []string) string {
 	if len(argv) == 0 {

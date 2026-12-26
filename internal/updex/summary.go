@@ -46,7 +46,7 @@ type FeatureOutcome struct {
 	Reason  string
 }
 
-// UpdateSummary is the classified result of an update run, in the helper's
+// UpdateSummary is the classified result of an update run, in the service's
 // feature order.
 type UpdateSummary struct {
 	Features []FeatureOutcome

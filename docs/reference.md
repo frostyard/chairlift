@@ -155,8 +155,9 @@ Each action has:
 | Features | `features_group` | Toggle and update system features managed by updex; also the Updates page's features source |
 
 Feature operations (enable, disable, update) require administrator
-authentication through PolicyKit and are performed by the fixed
-`/usr/bin/chairlift-updex-helper` binary. ChairLift installs no passwordless
+authentication through PolicyKit. The fixed `/usr/bin/chairlift-updex-helper`
+binary turns features on and off. updex's own service updates them; it needs
+updex 2.5.0 and systemd 262 or later. ChairLift installs no passwordless
 authorization rule.
 
 ### Problems Page (`problems_page`): the Problems page

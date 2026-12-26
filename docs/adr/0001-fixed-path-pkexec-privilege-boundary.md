@@ -1,6 +1,6 @@
 # 0001 — Route every root mutation through pkexec at fixed absolute paths
 
-- **Status:** Accepted
+- **Status:** Accepted; amended in part by [0020](0020-update-extensions-through-updexs-varlink-service.md) (updex updates go through updex's own service, and the other operations follow later)
 - **Date:** 2026-08-12
 
 ## Context

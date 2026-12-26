@@ -744,7 +744,7 @@ func TestFeatureUpdate(t *testing.T) {
 			transfer(func(u *updex.TransferUpdate) { u.Error = msg }),
 		}}
 	}
-	activation := &updex.ActivationIncompleteError{Message: "command failed (exit 3): merged"}
+	activation := &updex.ActivationIncompleteError{Message: "sysext refresh failed: merged"}
 	wrapped := &updex.Error{Message: "command failed (exit 1): boom"}
 
 	tests := []struct {
@@ -788,9 +788,29 @@ func TestFeatureUpdate(t *testing.T) {
 			wantRecheck:    true,
 		},
 		{
-			name:           "other error without results (old helper)",
+			name:           "other error without results",
 			err:            wrapped,
 			wantToast:      "Update failed: command failed (exit 1): boom",
+			wantPersistent: true,
+			wantRecheck:    true,
+		},
+		{
+			name:        "a dismissed password question is canceled, not failed",
+			err:         fmt.Errorf("wrapped: %w", &updex.NotPermittedError{}),
+			wantToast:   "Canceled: Updating features. Administrator permission was not given, so nothing changed.",
+			wantRecheck: true,
+		},
+		{
+			name:           "no update ran",
+			err:            &updex.NotStartedError{Reason: "the updex update service is not available", Err: errors.New("no such file")},
+			wantToast:      "Nothing was updated: the updex update service is not available.",
+			wantPersistent: true,
+			wantRecheck:    true,
+		},
+		{
+			name:           "a lost connection claims neither success nor failure",
+			err:            &updex.OutcomeUnknownError{Err: errors.New("EOF")},
+			wantToast:      "ChairLift lost the connection to the update service and does not know whether the update finished. It checks the features again now.",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},

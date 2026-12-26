@@ -30,9 +30,9 @@ import (
 // from os-release. The comparison stays read-only, and it still answers the
 // question the row shows.
 //
-// The real gate for linking stays where it was: the root helper
-// (cmd/chairlift-updex-helper) builds its client with updex.ClientConfig{}
-// and the real bootc, so an unprivileged client can never make the privileged
+// The real gate for linking stays where it was: updex's root
+// service and the root helper (cmd/chairlift-updex-helper, which builds its
+// client with updex.ClientConfig{}) use the real bootc, so an unprivileged client can never make the privileged
 // link step fail open. Root keeps its own fail-closed answer.
 //
 // Known limit: when bootc has staged a newer OS deployment, the booted

@@ -40,8 +40,8 @@ type UpdateItem struct {
 	// Action labels the row's button: "Update", "Stage", "Install…".
 	Action string
 	// JobKey is the key of the job that updates the item when it is not
-	// Key: one job may update several items, as the one updex helper run
-	// updates every feature.
+	// Key: one job may update several items, as the one call to
+	// updex's service updates every feature.
 	JobKey string
 }
 

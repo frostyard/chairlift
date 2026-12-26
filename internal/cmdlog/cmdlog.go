@@ -8,7 +8,9 @@
 // through Run.Stdout and Run.Stderr (or reports lines it already reads with
 // Run.Line), and ends it with Run.End. A dry-run preview that starts no
 // process is reported with DryRun. A desktop application that ChairLift
-// starts in process, with no command of its own, is reported with Launch.
+// starts in process, with no command of its own, is reported with Launch, and
+// a call to a system service over its socket with Call (DryRunCall in dry
+// run).
 package cmdlog
 
 import (
@@ -25,7 +27,8 @@ type Kind uint8
 
 const (
 	// KindStart announces a command; Event.Argv holds its argument vector
-	// (with Event.Launch, the desktop file ID of an in-process launch).
+	// (with Event.Launch, the desktop file ID of an in-process launch; with
+	// Event.Call, the method of a service call).
 	KindStart Kind = iota
 	// KindLine is one line of a running command's output.
 	KindLine
@@ -66,6 +69,10 @@ type Event struct {
 	// and the end comes when the launch returns, not when the application
 	// exits.
 	Launch bool
+	// Call marks a call to a system service (Call, DryRunCall): Argv is
+	// then the full Varlink method name alone, not a command, and the end
+	// comes with the service's answer.
+	Call bool
 }
 
 // Sink receives events. It is called from the goroutine that runs the
@@ -99,6 +106,7 @@ type Run struct {
 	id      uint64
 	started time.Time
 	launch  bool
+	call    bool
 	once    sync.Once
 	out     *lineWriter
 	err     *lineWriter
@@ -110,7 +118,7 @@ func Start(name string, args ...string) *Run {
 	if current.Load() == nil {
 		return nil
 	}
-	return start(append([]string{name}, args...), false)
+	return start(Event{Argv: append([]string{name}, args...)})
 }
 
 // Launch announces a desktop application, by its desktop file ID, that
@@ -123,14 +131,26 @@ func Launch(id string) *Run {
 	if current.Load() == nil {
 		return nil
 	}
-	return start([]string{id}, true)
+	return start(Event{Argv: []string{id}, Launch: true})
 }
 
-func start(argv []string, launch bool) *Run {
-	r := &Run{id: nextID.Add(1), started: time.Now(), launch: launch}
+// Call announces a Varlink call to a system service, by its full method
+// name. No command runs. Its Run's End reports the call's result. It returns
+// nil when no sink is installed.
+func Call(method string) *Run {
+	if current.Load() == nil {
+		return nil
+	}
+	return start(Event{Argv: []string{method}, Call: true})
+}
+
+// start emits e, which says what starts, as the KindStart of a new Run.
+func start(e Event) *Run {
+	r := &Run{id: nextID.Add(1), started: time.Now(), launch: e.Launch, call: e.Call}
 	r.out = &lineWriter{run: r, stream: Stdout}
 	r.err = &lineWriter{run: r, stream: Stderr}
-	emit(Event{ID: r.id, Kind: KindStart, Argv: argv, Launch: launch})
+	e.ID, e.Kind = r.id, KindStart
+	emit(e)
 	return r
 }
 
@@ -169,7 +189,7 @@ func (r *Run) End(err error) {
 	r.once.Do(func() {
 		r.out.flush()
 		r.err.flush()
-		emit(Event{ID: r.id, Kind: KindEnd, Err: err, Elapsed: time.Since(r.started), Launch: r.launch})
+		emit(Event{ID: r.id, Kind: KindEnd, Err: err, Elapsed: time.Since(r.started), Launch: r.launch, Call: r.call})
 	})
 }
 
@@ -187,6 +207,14 @@ func DryRun(name string, args ...string) {
 		return
 	}
 	emit(Event{ID: nextID.Add(1), Kind: KindDryRun, Argv: append([]string{name}, args...)})
+}
+
+// DryRunCall reports a service call that dry-run mode did not make.
+func DryRunCall(method string) {
+	if current.Load() == nil {
+		return
+	}
+	emit(Event{ID: nextID.Add(1), Kind: KindDryRun, Argv: []string{method}, Call: true})
 }
 
 // clip cuts text to MaxLine bytes on a rune boundary.

@@ -109,6 +109,10 @@ are listed in [org-adrs.md](org-adrs.md).
   contributed under MIT (amends ADR-0014's translations)
 
 - [adr/0019-switch-both-chairlift-windows-to-wails-together.md](adr/0019-switch-both-chairlift-windows-to-wails-together.md) — rejected Wails port; both windows stay on MyGo
+- [adr/0020-update-extensions-through-updexs-varlink-service.md](adr/0020-update-extensions-through-updexs-varlink-service.md)
+  — extension updates call updex's root service over Varlink, with updex's own
+  polkit action and no fallback to the helper; systemd 262 or later is
+  required; the other root operations follow later (amends ADR-0001 in part)
 
 ### Design
 

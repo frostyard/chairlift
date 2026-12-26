@@ -11,7 +11,7 @@ ChairLift is the command center of [Snow Linux](https://github.com/frostyard/sno
 
 ```
 cmd/chairlift/main.go                 Entry point: version injection, selfreport, --send-pending-reports, --help, app.Run
-cmd/chairlift-updex-helper/main.go    Privileged helper for updex write operations
+cmd/chairlift-updex-helper/main.go    Privileged helper that turns updex features on and off
 cmd/chairlift-first-run/main.go       Pure-Go first-run gate: exits or execs `chairlift --first-run`
         │
 internal/app/app.go             MyGo bootstrap: app ID, single-instance lock, dry run, console wiring, poster
@@ -49,7 +49,7 @@ internal/views/                 The six pages and the state they share, drawn th
         ├── internal/bootc/     bootc wrapper (status reads, fixed stage adapter)
         ├── internal/sysupdate/ native A/B detection, status, rollback, fixed stage adapter
         ├── internal/stageexec/ Pure-Go shared OS staging stream/event executor
-        ├── internal/updex/     Updex feature manager (Go library reads, helper binary writes)
+        ├── internal/updex/     Updex feature manager (Go library reads, helper binary for on/off, updex's Varlink service for updates)
         ├── internal/updexhelper/ UI-free argv parsing and Options building for cmd/chairlift-updex-helper
         ├── internal/firstrun/  UI-free first-run logic: gate, markers, steps, apps list, actions
         ├── internal/i18n/      UI-free .po reader and catalog lookup for the first run (no translation shipped)
@@ -370,7 +370,7 @@ happened" (`stageResult.ran`, a nil `firmwareOutcome`, the features update's
 unless that job is `Unstoppable`.
 
 A job is `Unstoppable` when its `Run` does not end with its context, so a
-stop cannot end the work. The OS stage, the updex helper and a `sudo: true`
+stop cannot end the work. The OS stage, the updex helper, updex's service and a `sudo: true`
 maintenance script run as root through `pkexec`, and fwupd's daemon does a
 firmware flash: their work goes on whatever happens to ChairLift, and these
 jobs have no deadline. Every Homebrew job (install, uninstall, upgrade, pin,
@@ -464,7 +464,7 @@ The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun
 Per-wrapper mechanics:
 
 - **Homebrew/Flatpak**: state-changing commands are skipped entirely at the wrapper layer (they return mock/empty results and report `cmdlog.DryRun`, so the console shows `would run: …`); ordinary package-action toasts use the plain `actionmsg` string functions (`Install`, `Uninstall`, `Pin`, `Upgrade`, `Update`, `SelfUpdate`, `BundleDump`, `Cleanup`). Homebrew search installs and installed-package uninstall/pin actions pair that text with `actionstate` decisions: live success completes the old controls and refreshes the installed inventory, while failure or dry-run restores the controls. Brew bundle installation uses `BundleInstallDecision` with the same live-complete/dry-run-reset distinction.
-- **Updex**: `EnableFeature`/`DisableFeature`/`UpdateFeatures` skip their `pkexec` call entirely under dry-run (reporting `cmdlog.DryRun`) and return empty/nil results (`UpdateFeatures` returns nil results and a nil error, and `actionmsg.FeatureUpdate` shows the preview toast); the helper binary itself (`cmd/chairlift-updex-helper`, dispatch logic in `internal/updexhelper`) also honors `--dry-run` for `update`, matching `enable-feature`/`disable-feature`, as defense-in-depth even though it's unreachable from the wrapper today.
+- **Updex**: `EnableFeature`/`DisableFeature` skip their `pkexec` call entirely under dry-run (reporting `cmdlog.DryRun`), and `UpdateFeatures` does not connect to updex's service (reporting `cmdlog.DryRunCall`; it returns nil results and a nil error, and `actionmsg.FeatureUpdate` shows the preview toast); the helper binary itself (`cmd/chairlift-updex-helper`, dispatch logic in `internal/updexhelper`) also honors `--dry-run`, as defense-in-depth even though it's unreachable from the wrapper today.
 - **bootc**: `StageUpdate` short-circuits before invoking pkexec: it logs the would-be command and `stageexec.DryRun` reports `cmdlog.DryRun` for the script, emits a synthetic `EventMessage` + `EventComplete` pair on the progress channel, and returns — the stage script is never actually run (see the exception above for the toast/status split).
 - **sysupdate**: `StageUpdate` has the same shape as bootc's — under dry-run it logs the would-be `pkexec /usr/libexec/snosi-sysupdate-stage` command, emits the synthetic `EventMessage` + `EventComplete` pair, and never constructs an `exec.Cmd`. Status reads (`GetStatus`, `RollbackVersion`) are not dry-run-gated: they are unprivileged, side-effect-free reads of real state.
 - **fwupd**: `Install` logs `[DRY-RUN] Would execute: fwupdmgr update --no-reboot-check <id>` and runs nothing, and `InstallAndVerify` returns an empty report (the console shows the line through the log tee, as a dry-run line).
@@ -1571,6 +1571,8 @@ Who reports: `homebrew.runBrewCommandAt` and its dry-run skip, Flatpak's
 `runFlatpakCommandAt` and its dry-run skip, the Homebrew and Flatpak
 `IsInstalled` version probes, fwupd's `runCommandAt`, `bootc.GetStatus`,
 `updex.runHelper` (the pkexec helper, and `cmdlog.DryRun` in dry run),
+`updex.UpdateFeatures` (a service call, not a command: `cmdlog.Call` and
+`cmdlog.DryRunCall`, shown as `Varlink call to <method>`),
 `stageexec.Run` and `stageexec.DryRun` (both stage scripts),
 `views.runMaintenanceCommand` (the configured maintenance scripts),
 sysupdate's `runLsblk` (the rollback slot read) and the Problems page's
@@ -1729,63 +1731,50 @@ weekday within a week, else a date).
 
 Decision records: [ADR-0001](../adr/0001-fixed-path-pkexec-privilege-boundary.md)
 (the fixed-path pkexec boundary and helper argv re-validation),
+[ADR-0020](../adr/0020-update-extensions-through-updexs-varlink-service.md)
+(extension updates through updex's own service),
 [ADR-0002](../adr/0002-usr-prefix-is-the-only-supported-install-prefix.md)
 (`PREFIX=/usr`), and
 [ADR-0006](../adr/0006-split-system-integration-package-with-mutual-conflicts.md)
 (the system-integration package split).
 
-bootc staging, native A/B staging, and updex require root for state-changing operations. They invoke commands through `pkexec` (PolicyKit). bootc runs `pkexec /usr/libexec/bootc-update-stage` directly (polkit action id `org.frostyard.ChairLift.bootc.stage`), native A/B staging runs `pkexec /usr/libexec/snosi-sysupdate-stage` directly (`internal/sysupdate.StageScriptPath`, action id `org.frostyard.ChairLift.sysupdate.stage`), and updex delegates to the fixed absolute path `internal/updex.HelperPath` (`/usr/bin/chairlift-updex-helper`) via `pkexec`. Polkit policy files are installed for all three: `data/org.frostyard.ChairLift.bootc.policy`, `data/org.frostyard.ChairLift.sysupdate.policy`, and `data/org.frostyard.ChairLift.updex.policy`. ChairLift deliberately ships no `.rules` files: the policies require normal administrator authentication (`auth_admin`, with `auth_admin_keep` for an active local session) rather than granting blanket passwordless access to a login group. Source installation removes the two legacy ChairLift `.rules` files so an older passwordless rule cannot survive an upgrade. Homebrew tap trust (`brew trust`) is explicitly per-user and does _not_ go through pkexec — see [package-managers.md](./package-managers.md). Firmware installs are the other unprivileged mutation: `internal/fwupd` calls `fwupdmgr update --no-reboot-check <DeviceId>` directly and the fwupd daemon authorizes it with fwupd's own PolicyKit actions, so ChairLift contributes no policy file and no helper to that path ([ADR-0012](../adr/0012-firmware-updates-use-fwupds-own-polkit.md)).
+bootc staging, native A/B staging, and updex require root for state-changing operations. All but the updex update invoke commands through `pkexec` (PolicyKit); the update calls updex's own root service (see below). bootc runs `pkexec /usr/libexec/bootc-update-stage` directly (polkit action id `org.frostyard.ChairLift.bootc.stage`), native A/B staging runs `pkexec /usr/libexec/snosi-sysupdate-stage` directly (`internal/sysupdate.StageScriptPath`, action id `org.frostyard.ChairLift.sysupdate.stage`), and turning an updex feature on or off delegates to the fixed absolute path `internal/updex.HelperPath` (`/usr/bin/chairlift-updex-helper`) via `pkexec`. Polkit policy files are installed for all three: `data/org.frostyard.ChairLift.bootc.policy`, `data/org.frostyard.ChairLift.sysupdate.policy`, and `data/org.frostyard.ChairLift.updex.policy`. ChairLift deliberately ships no `.rules` files: the policies require normal administrator authentication (`auth_admin`, with `auth_admin_keep` for an active local session) rather than granting blanket passwordless access to a login group. Source installation removes the two legacy ChairLift `.rules` files so an older passwordless rule cannot survive an upgrade. Homebrew tap trust (`brew trust`) is explicitly per-user and does _not_ go through pkexec — see [package-managers.md](./package-managers.md). Firmware installs are the other unprivileged mutation: `internal/fwupd` calls `fwupdmgr update --no-reboot-check <DeviceId>` directly and the fwupd daemon authorizes it with fwupd's own PolicyKit actions, so ChairLift contributes no policy file and no helper to that path ([ADR-0012](../adr/0012-firmware-updates-use-fwupds-own-polkit.md)).
 
 **Why the helper path must be absolute, and why `PREFIX=/usr`:** `pkexec`
 resolves the program it's asked to run to an absolute path and compares it
 textually against the `org.freedesktop.policykit.exec.path` annotation on
-each action in `data/org.frostyard.ChairLift.updex.policy` (all three actions
+each action in `data/org.frostyard.ChairLift.updex.policy` (both actions
 annotate `/usr/bin/chairlift-updex-helper`). The policy also uses
 `org.freedesktop.policykit.exec.argv1` to select the corresponding
-`enable-feature`, `disable-feature`, or `update` action from the first helper
+`enable-feature` or `disable-feature` action from the first helper
 argument. PolicyKit does not validate the remainder of argv: the privileged
 helper's pure `internal/updexhelper.ParseInvocation` boundary accepts only
-`enable-feature <name> [--dry-run]`, `disable-feature <name> [--dry-run]`, and
-`update [--dry-run]`, rejecting extra, misplaced, or unknown arguments before
+`enable-feature <name> [--dry-run]` and `disable-feature <name> [--dry-run]`,
+rejecting extra, misplaced, or unknown arguments before
 calling updex. A bare, `$PATH`-resolved command name can resolve to a different
 absolute path depending on the invoking process's `$PATH`, which makes the
 path comparison miss and falls `pkexec` back to the generic, more restrictive
 action. `internal/updex/updex.go`'s `runHelper` therefore always invokes
 `HelperPath` (never a bare name).
 
-**Helper output and exit-code contract.** On success the helper prints its
-result as JSON on stdout and exits 0; for `update` that is a JSON array of
-`updex.UpdateFeaturesResult`. On failure it prints the error on stderr and
-exits non-zero: `updexhelper.ExitFailure` (1) for any failure, and
-`updexhelper.ExitActivationIncomplete` (3) when the error wraps
-`sysext.ErrActivationIncomplete` (the extensions merged, but activation did
-not finish; a reboot finishes it). pkexec passes the code through. The
-`update` command also prints its results array on stdout when it fails,
-because updex returns the per-feature results together with the error
-(`updexhelper.WriteUpdateResult`); `enable-feature` and `disable-feature`
-print nothing on failure, and ChairLift never sets `Now`, so they never
-refresh. The GUI and the helper can come from different ChairLift versions
-(the system-integration package ships the helper alone), so the contract is
-additive: success output is unchanged; an older GUI ignores stdout and
-treats every non-zero exit as failure, which stays safe for code 3; a newer
-GUI with an older helper sees exit 1 with empty stdout and shows the plain
-"Update failed: ..." toast.
+**Helper output.** On success the helper prints its result as JSON on stdout
+and exits 0. On failure it prints the error on stderr and exits with
+`updexhelper.ExitFailure` (1); pkexec passes the code through. The updex SDK
+runs `systemd-sysext` and other tools with `cmd.Stdout = os.Stdout`, so `main`
+keeps the real stdout for the result and sets `os.Stdout = os.Stderr` before
+the SDK runs. ChairLift never sets `Now`, so the helper never refreshes.
 
-The helper keeps stdout for the JSON result alone. The updex SDK runs
-`systemd-sysext`, `systemd-sysusers` and `systemd-tmpfiles` with
-`cmd.Stdout = os.Stdout`, and their text would come before the JSON. So
-`main` keeps the real stdout for the result (all three commands write to it)
-and sets `os.Stdout = os.Stderr` before the SDK runs: child-process output goes
-to stderr. The GUI still reads defensively, for helpers from older ChairLift
-versions: `updex.UpdateFeatures` decodes the whole trimmed stdout as a JSON
-array, then falls back to the last non-empty line (the JSON ends with a
-newline). When the helper exits 0 and no array can be read (empty stdout, bad
-JSON, `null`), the outcome is unknown: the result is nil results with
-`*updex.ResultsUnreadableError`, logged, and the Features toast says "Feature
-update finished, but ChairLift could not read the results. See the log for
-details." as a persistent error toast. It never claims success. When the helper
-exits non-zero, the helper error wins (`*ActivationIncompleteError` or
-`*Error`) and any results that did parse come with it.
+**Updates go through updex's service.** `updex.UpdateFeatures`
+(`internal/updex/service.go`) connects to
+`/run/frostyard/org.frostyard.Updex` and calls
+`org.frostyard.Updex.UpdateFeatures` once. systemd starts updex's service for
+the connection, and the service asks polkit about the caller with updex's own
+action, `org.frostyard.Updex.update-features`, which the updex package
+installs. ChairLift ships no policy, no helper command and no fallback for it.
+The contract is updex's
+[Varlink interface spec](https://github.com/frostyard/updex/blob/main/docs/specs/varlink-interface.md);
+[package-managers.md](./package-managers.md#update-results) says how each
+answer reads in the window.
 
 Separately, `polkitd` reads application policies from the fixed directory
 `/usr/share/polkit-1/actions` — not `$XDG_DATA_DIRS`, not any
@@ -2210,7 +2199,8 @@ only, are recorded at their paths: `config.load_failed`
 problems.json),
 `firstrun.complete_failed` (`internal/window/firstrun.go`, the completion
 markers could not be written) and `updex.results_unreadable`
-(`internal/updex`, the helper exited 0 with unreadable results).
+(`internal/updex`, updex's service reported a finished update with unreadable
+results).
 `TestCodesAreRecordedAtTheirPaths` reads the source to prove each site.
 The records stay in the user's journal and show in the Apps group.
 
@@ -2671,7 +2661,7 @@ the configuration page, not always the page of the window that shows it (see
 - fwupd / `fwupdmgr` (optional; the firmware-updates group is enabled by default and its source stays out of the Updates page unless `fwupdmgr` is present)
 - `bootc` + `/usr/libexec/bootc-update-stage` (both optional; the image source and the hero's deployments are gated on `bootc.IsBootcBootedCached()`, i.e. `bootc status` reporting a non-null `booted` deployment — not on any sentinel file)
 - `/usr/lib/snosi/native-ab` marker + `/usr/libexec/snosi-sysupdate-stage` (both optional, shipped by native A/B OS images; gated on `sysupdate.IsNativeABCached()` and `sysupdate.StageScriptAvailable()`)
-- Updex features configured on the system (optional; read via Go library, writes via `chairlift-updex-helper`)
+- Updex features configured on the system (optional; read via Go library, turning features on and off via `chairlift-updex-helper`, updates via updex's service, which needs updex 2.5.0 and systemd 262 or later)
 - GIO (`libgio-2.0.so.0`, part of GLib, which GTK 4 itself requires) for the system monitor, the software center and a Flatpak app's Open: `frostui.LaunchDesktopApp` loads it with purego and launches the desktop entry in process, so no launcher program is needed. `internal/desktopentry.Lookup` also loads GIO on the Apps inventory worker to resolve the software center ID without launching it or filtering out `NoDisplay` entries.
 - Problems page: `/var/lib/snosi-health/problems.json` and `details.json` (optional, written by snosi-health), `coredumpctl` (optional), and `journalctl` (the user journal)
 - First run only: `gsettings` (the Style step), `flatpak` (the Apps step), and `gnome-control-center` (optional; the settings buttons show only when it is on `PATH`)

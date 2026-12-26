@@ -191,19 +191,24 @@ control is hand-written Go, YAML, and data assets.
 
 An agent must not break these:
 
-- **Privilege boundary.** State-changing operations that require root go
-  through `pkexec` (PolicyKit) with fixed, installed polkit policies and fixed
+- **Privilege boundary.** State-changing operations that require root, except
+  the updex update below, go through `pkexec` (PolicyKit) with fixed, installed polkit policies and fixed
   helper binaries only: `pkexec /usr/libexec/bootc-update-stage` (action
   `org.frostyard.ChairLift.bootc.stage`), `pkexec
   /usr/libexec/snosi-sysupdate-stage` (`internal/sysupdate.StageScriptPath`,
   action `org.frostyard.ChairLift.sysupdate.stage`, native A/B hosts), and
   `pkexec /usr/bin/chairlift-updex-helper` (`internal/updex.HelperPath`, actions
-  `org.frostyard.ChairLift.updex.{enable-feature,disable-feature,update}`) —
+  `org.frostyard.ChairLift.updex.{enable-feature,disable-feature}`) —
   always that fixed absolute path, matching the
   `org.freedesktop.policykit.exec.path` annotation, with the updex subcommand
   matching `org.freedesktop.policykit.exec.argv1`. The helper must strictly
   reject unsupported argv because PolicyKit does not validate arguments after
-  action selection. ChairLift ships no passwordless PolicyKit rules; normal
+  action selection. The updex update is a Varlink call to updex's own root
+  service (`internal/updex/service.go`,
+  [ADR-0020](docs/adr/0020-update-extensions-through-updexs-varlink-service.md)):
+  updex's polkit action authorizes it, so add no helper command, policy or
+  fallback for it, and never repeat the call after a lost connection.
+  ChairLift ships no passwordless PolicyKit rules; normal
   administrator authentication applies. Homebrew tap trust (`brew trust`) is
   deliberately per-user and does **not** use pkexec. Firmware installs are the
   other unprivileged mutation: they call

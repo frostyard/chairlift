@@ -183,7 +183,7 @@ func TestParseArgs(t *testing.T) {
 func TestSourceOfNamesTheTool(t *testing.T) {
 	cases := map[string][]string{
 		"brew":                   {"brew", "upgrade", "gh"},
-		"chairlift-updex-helper": {"/usr/bin/pkexec", "/usr/bin/chairlift-updex-helper", "update"},
+		"chairlift-updex-helper": {"/usr/bin/pkexec", "/usr/bin/chairlift-updex-helper", "enable-feature", "docker"},
 		"fwupdmgr":               {"/usr/bin/fwupdmgr", "get-updates"},
 		"":                       nil,
 	}
@@ -215,13 +215,17 @@ func TestWireConsoleShowsCommandsAndTheLog(t *testing.T) {
 		log.SetOutput(os.Stderr)
 	})
 
-	run := cmdlog.Start("/usr/bin/pkexec", "/usr/bin/chairlift-updex-helper", "update")
+	run := cmdlog.Start("/usr/bin/pkexec", "/usr/bin/chairlift-updex-helper", "enable-feature", "docker")
 	w := run.Stdout(nil)
 	_, _ = w.Write([]byte("Merged docker into /usr\n"))
 	run.End(nil)
 	failed := cmdlog.Start("brew", "upgrade", "gh")
 	failed.End(errors.New("exit status 1"))
 	cmdlog.DryRun("flatpak", "update", "org.mozilla.firefox")
+	const method = "org.frostyard.Updex.UpdateFeatures"
+	cmdlog.Call(method).End(nil)
+	cmdlog.Call(method).End(errors.New("connection lost"))
+	cmdlog.DryRunCall(method)
 	cmdlog.Launch("org.gnome.SystemMonitor").End(nil)
 	cmdlog.Launch("org.gnome.Software").End(errors.New("not found"))
 	log.Print("[DRY-RUN] would dismiss problem p1")
@@ -234,11 +238,16 @@ func TestWireConsoleShowsCommandsAndTheLog(t *testing.T) {
 		text   string
 	}
 	for _, w := range []want{
-		{frostui.LevelCommand, "chairlift-updex-helper", "/usr/bin/pkexec /usr/bin/chairlift-updex-helper update"},
+		{frostui.LevelCommand, "chairlift-updex-helper", "/usr/bin/pkexec /usr/bin/chairlift-updex-helper enable-feature docker"},
 		{frostui.LevelOutput, "chairlift-updex-helper", "Merged docker into /usr"},
 		{frostui.LevelDebug, "chairlift-updex-helper", "exited after"},
 		{frostui.LevelWarn, "brew", "exit status 1"},
 		{frostui.LevelDryRun, "flatpak", "would run: flatpak update org.mozilla.firefox"},
+		{frostui.LevelCommand, "varlink", "Varlink call to org.frostyard.Updex.UpdateFeatures"},
+		{frostui.LevelDebug, "varlink", "answered after"},
+		{frostui.LevelWarn, "varlink", "call ended after"},
+		{frostui.LevelWarn, "varlink", "connection lost"},
+		{frostui.LevelDryRun, "varlink", "would call: org.frostyard.Updex.UpdateFeatures"},
 		{frostui.LevelCommand, "launch", "in-process launch of org.gnome.SystemMonitor (GIO)"},
 		{frostui.LevelDebug, "launch", "launched after"},
 		{frostui.LevelWarn, "launch", "launch failed after"},
@@ -258,8 +267,8 @@ func TestWireConsoleShowsCommandsAndTheLog(t *testing.T) {
 		}
 	}
 	for _, l := range con.Lines(nil, "") {
-		if l.Source == "launch" && strings.Contains(l.Text, "exited") {
-			t.Errorf("a launch is reported as an exited command: %q", l.Text)
+		if (l.Source == "launch" || l.Source == "varlink") && strings.Contains(l.Text, "exited") {
+			t.Errorf("a launch or a call is reported as an exited command: %q", l.Text)
 		}
 	}
 	for _, l := range con.Lines(nil, "log") {

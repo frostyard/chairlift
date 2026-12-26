@@ -3,7 +3,7 @@
 Living design document (formerly `yeti/package-managers.md`; folded into
 `docs/` per [frostyard/core ADR-0025](https://github.com/frostyard/core/blob/main/docs/adr/0025-consolidate-repository-docs-into-docs.md)).
 
-Each wrapper lives in its own package under `internal/` and follows a consistent pattern: module-level dry-run flag, availability check with cached variant (`IsInstalledCached()` using `sync.Once`), and context-based timeouts in two classes — 30s for read-only commands, 30m for state-changing ones, selected per invocation by each package's `commandTimeout(args)` helper from its `stateChangingCommands` map. `internal/fwupd` needs no selector: each of its two read commands passes a 60s constant, and its one state-changing command, a firmware install, has no deadline (see its section below). The other jobs a cancel cannot stop have none either: the OS stage and the updex helper run as root through `pkexec`, so a deadline would kill only the client and free the job queue while the work goes on. The Homebrew and Flatpak mutations keep their 30-minute deadline, which kills the command's whole process group, but their jobs are `Unstoppable` too: `runBrewCommand` and `runFlatpakCommand` run from `context.Background()`, never the job's context, so Stop cannot end them and the window stays open while one runs. All are called from the domain structs of `internal/views` (`Brew`, `Flatpak`, `Firmware`, `System`, `Features`, `Maintenance`), always on a worker goroutine — a loader started with `views.Go`, or a `frostui.Job`'s `Run` on the serial job queue — never on the UI thread. Every command a wrapper starts is reported through `internal/cmdlog`: `cmdlog.Start` announces it, its stdout and stderr are teed line by line through the returned trace, `End` reports its error and run time, and `cmdlog.DryRun` reports a command that dry-run mode skipped; the window streams these events into its console. Each runner's subsection below says where. The cached availability check matters because the domains look for their tool on a goroutine at startup and gate their cards and update sources on the answer: several goroutines may ask about the same tool, and the result should only be computed once.
+Each wrapper lives in its own package under `internal/` and follows a consistent pattern: module-level dry-run flag, availability check with cached variant (`IsInstalledCached()` using `sync.Once`), and context-based timeouts in two classes — 30s for read-only commands, 30m for state-changing ones, selected per invocation by each package's `commandTimeout(args)` helper from its `stateChangingCommands` map. `internal/fwupd` needs no selector: each of its two read commands passes a 60s constant, and its one state-changing command, a firmware install, has no deadline (see its section below). The other jobs a cancel cannot stop have none either: the OS stage and the updex helper run as root through `pkexec`, and the updex update runs in updex's service, so a deadline would end only the client and free the job queue while the work goes on. The Homebrew and Flatpak mutations keep their 30-minute deadline, which kills the command's whole process group, but their jobs are `Unstoppable` too: `runBrewCommand` and `runFlatpakCommand` run from `context.Background()`, never the job's context, so Stop cannot end them and the window stays open while one runs. All are called from the domain structs of `internal/views` (`Brew`, `Flatpak`, `Firmware`, `System`, `Features`, `Maintenance`), always on a worker goroutine — a loader started with `views.Go`, or a `frostui.Job`'s `Run` on the serial job queue — never on the UI thread. Every command a wrapper starts is reported through `internal/cmdlog`: `cmdlog.Start` announces it, its stdout and stderr are teed line by line through the returned trace, `End` reports its error and run time, and `cmdlog.DryRun` reports a command that dry-run mode skipped; the window streams these events into its console. Each runner's subsection below says where. The cached availability check matters because the domains look for their tool on a goroutine at startup and gate their cards and update sources on the answer: several goroutines may ask about the same tool, and the result should only be computed once.
 
 ## Homebrew (`internal/homebrew/homebrew.go`)
 
@@ -424,7 +424,7 @@ app passes to `views.NewEnv`.
   - `ProblemDismissDecision{Persist bool; Hide bool; Toast string; Log string}` + `ProblemDismiss(dryRun bool, id, title string) ProblemDismissDecision` — `Problems.dismiss`: under dry-run nothing is written or hidden, the toast is `[DRY-RUN] Preview: dismiss <title> — no changes made` and the log line `[DRY-RUN] would dismiss problem <id>`; live, the page writes the dismissal and hides the card only after the write succeeds (`Dismissed: <title>`). `ProblemDismissFailed(title, err)` is the error toast of a failed write, which keeps the card, and `ProblemDetailsCopied(title)` the toast of "Copy details" (ADR-0015)
   - `ReportDecision` + `Report(dryRun bool, kind string)`, `ReportFailed(kind string, err error)`, and `ConsentDecision` + `ReportingConsent(dryRun, enabled bool, mode string)` — the Report dialog's send (`Problems.sendDialogReport`) and the consent switch (`Problems.applyReportingConsent` and the first-run Reporting step); see [specs/problem-reporting.md](../specs/problem-reporting.md)
   - `FeatureToggleDecision{Confirm bool; Toast string}` + `FeatureToggle(dryRun, enable bool, name string) FeatureToggleDecision` — `Features.toggled`: `Confirm` decides whether the feature's row and tile take the new state (and an activity entry and a reload follow) or keep the listing (c5)
-  - `FeatureUpdateDecision{Toast string; Persistent bool; Recheck bool}` + `FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) FeatureUpdateDecision` — `Features.updated`: the features update's toast, whether it persists as an error toast, and whether the caller must run the update check again. `Recheck` is true for every outcome that ran the update — errors and failures included, because a failed run can still change state in part — and false only for the dry-run preview, where nothing ran; the domain then calls `recheckFeatureUpdates`, so the rows show the state after the update instead of the startup check's state (see the `featurestatus` section's re-check paragraph). It reads the per-feature results because updex returns a nil error when a feature is held (see the Updex section's "Update results"). Decision table: dry-run gives the preview; an error with no results gives "Features merged, but activation did not finish. Reboot to finish." for `*updex.ActivationIncompleteError` or "Update failed: <err>" for any other error (both persistent); nil results with a nil error, and `*updex.ResultsUnreadableError`, give "Feature update finished, but ChairLift could not read the results. See the log for details." (persistent; the outcome is unknown, so no success claim); empty results give "No enabled features to update."; only updated (and current) features keep the old text exactly; only current features give "Features are already up to date."; anything else joins, in order, "Updated: a, b.", "Waiting for a newer OS image: c (reason); ...", "Held by a rollback: e (reason).", "Failed: f (reason); ...", then "Changes apply after reboot." (when something updated and activation is complete), then the activation sentence or, when no feature failed, "Update failed: <err>"; persistent when any feature waits, is held or failed, or the error is set
+  - `FeatureUpdateDecision{Toast string; Persistent bool; Recheck bool}` + `FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) FeatureUpdateDecision` — `Features.updated`: the features update's toast, whether it persists as an error toast, and whether the caller must run the update check again. `Recheck` is true for every outcome — errors and failures included, because a failed run can still change state in part — and false only for the dry-run preview, where nothing ran; the domain then calls `recheckFeatureUpdates`, so the rows show the state after the update instead of the startup check's state (see the `featurestatus` section's re-check paragraph). It reads the per-feature results because updex returns a nil error when a feature is held (see the Updex section's "Update results"). Decision table: dry-run gives the preview; `*updex.NotPermittedError` gives "Canceled: Updating features. Administrator permission was not given, so nothing changed." (not persistent); `*updex.NotStartedError` gives "Nothing was updated: <reason>." and `*updex.OutcomeUnknownError` gives "ChairLift lost the connection to the update service and does not know whether the update finished. It checks the features again now." (both persistent); an error with no results gives "Features merged, but activation did not finish. Reboot to finish." for `*updex.ActivationIncompleteError` or "Update failed: <err>" for any other error (both persistent); nil results with a nil error, and `*updex.ResultsUnreadableError`, give "Feature update finished, but ChairLift could not read the results. See the log for details." (persistent; the outcome is unknown, so no success claim); empty results give "No enabled features to update."; only updated (and current) features keep the old text exactly; only current features give "Features are already up to date."; anything else joins, in order, "Updated: a, b.", "Waiting for a newer OS image: c (reason); ...", "Held by a rollback: e (reason).", "Failed: f (reason); ...", then "Changes apply after reboot." (when something updated and activation is complete), then the activation sentence or, when no feature failed, "Update failed: <err>"; persistent when any feature waits, is held or failed, or the error is set
 
   The plain-`string` functions (`BundleDump`, `Cleanup`, `Install`, `Uninstall`, `Pin`, `Upgrade`, `Update`, `SelfUpdate`, `BootcStage`, `SysupdateStage`) select toast wording only. Where an application action also changes row controls or requests an inventory refresh, the separate tested `actionstate` decision owns that effect. The decision-struct functions in `actionmsg` exist because their call sites have no wrapper- or `actionstate`-level gate for the *second* effect: script execution has no wrapper package; a bundle must distinguish a real completion from a dry-run wrapper success; a tap's removal from the untrusted list and a feature's new state are view-local state that the wrapper's own dry-run skip does not touch; the features update toast must read the per-feature results to tell a real update from a held one; a firmware install must publish a verified device list only when fwupd's own verification reported a real outcome; a Problems dismissal must hide its card only after a real write; and a report or a consent change must send or persist nothing in a dry run.
 
@@ -584,7 +584,7 @@ last check's text until a successful check replaces it.
 check generations; `TestFeaturesUpdatedSourceOffersNoRepeatJob` runs the queued
 update and verifies that a failed re-check offers no repeat job.
 
-The startup check is not the only one: `Features.updated` runs the check again whenever `actionmsg.FeatureUpdate` sets `Recheck`, which is every outcome that ran the update and not the dry-run preview. Without it the rows kept the startup check's subtitles forever, because before an update nothing is staged, so that check read "update available"; the update then stages the image and updex links nothing of it while its `UPDEX_MIN_IMAGE_VERSION` is above the image that boots next (updex ADR-0016), so the row went on saying "update available" while the real state was "waiting for a newer OS image". With the re-check, `Summarize` reports the wait and the row says so; a feature whose link is in place reads `changes apply after reboot`. A failed run re-checks too, because it can change state in part. `featurestatus/wiring_test.go` (`TestFeaturesPageUsesSummarizeAndRechecks`) reads `features.go` and requires the generation guard before every publication in `checkFeatureUpdates`, the `Summarize` call, the base-subtitle fallback and the `if decision.Recheck` re-check, and rejects a per-entry `featurestatus.Feature(` call in the Features domain; `features_test.go` (`TestFeaturesCheckGenerationGate`, `TestFeaturesRecheckRestoresBaseSubtitles`, `TestFeaturesUpdateRunsTheHelperOnceAndRechecks`, `TestFeaturesUpdateDryRunDoesNotRecheck`) proves the behavior.
+The startup check is not the only one: `Features.updated` runs the check again whenever `actionmsg.FeatureUpdate` sets `Recheck`, which is every outcome but the dry-run preview. Without it the rows kept the startup check's subtitles forever, because before an update nothing is staged, so that check read "update available"; the update then stages the image and updex links nothing of it while its `UPDEX_MIN_IMAGE_VERSION` is above the image that boots next (updex ADR-0016), so the row went on saying "update available" while the real state was "waiting for a newer OS image". With the re-check, `Summarize` reports the wait and the row says so; a feature whose link is in place reads `changes apply after reboot`. A failed run re-checks too, because it can change state in part. `featurestatus/wiring_test.go` (`TestFeaturesPageUsesSummarizeAndRechecks`) reads `features.go` and requires the generation guard before every publication in `checkFeatureUpdates`, the `Summarize` call, the base-subtitle fallback and the `if decision.Recheck` re-check, and rejects a per-entry `featurestatus.Feature(` call in the Features domain; `features_test.go` (`TestFeaturesCheckGenerationGate`, `TestFeaturesRecheckRestoresBaseSubtitles`, `TestFeaturesUpdateRunsOnceAndRechecks`, `TestFeaturesUpdateDryRunDoesNotRecheck`) proves the behavior.
 
 ## Flatpak (`internal/flatpak/flatpak.go`)
 
@@ -1335,7 +1335,7 @@ gates, `IsNativeABCached()` and `StageScriptAvailable()`.
 
 ## Updex (`internal/updex/updex.go`)
 
-Manages system features (add-on software/configuration modules). Unlike other wrappers, updex does **not** shell out to a CLI for reads. It uses the `github.com/frostyard/updex/v2/updex` Go library directly for read operations, with a singleton `*updexapi.Client`. Write operations that require root are delegated via pkexec to the fixed absolute path `internal/updex.HelperPath` (`/usr/bin/chairlift-updex-helper`, built from `cmd/chairlift-updex-helper/main.go`) — never a bare, `$PATH`-resolved name, since `pkexec` matches the resolved absolute path against `data/org.frostyard.ChairLift.updex.policy`'s `org.freedesktop.policykit.exec.path` annotation to select the right action; see [overview.md](./overview.md#privileged-operations) for the full rationale and the matching `PREFIX=/usr` Makefile requirement.
+Manages system features (add-on software/configuration modules). Unlike other wrappers, updex does **not** shell out to a CLI for reads. It uses the `github.com/frostyard/updex/v2/updex` Go library directly for read operations, with a singleton `*updexapi.Client`. Turning a feature on or off is delegated via pkexec to the fixed absolute path `internal/updex.HelperPath` (`/usr/bin/chairlift-updex-helper`, built from `cmd/chairlift-updex-helper/main.go`) — never a bare, `$PATH`-resolved name, since `pkexec` matches the resolved absolute path against `data/org.frostyard.ChairLift.updex.policy`'s `org.freedesktop.policykit.exec.path` annotation to select the right action; see [overview.md](./overview.md#privileged-operations) for the full rationale and the matching `PREFIX=/usr` Makefile requirement. The update is a Varlink call to updex's own root service (`internal/updex/service.go`, [ADR-0020](../adr/0020-update-extensions-through-updexs-varlink-service.md)).
 
 ### Key types
 
@@ -1356,7 +1356,7 @@ Type aliases to `github.com/frostyard/updex/v2/updex`:
 | `CheckFeatures()` | Go library: `client.CheckFeatures()` | Direct | 5min | Preserves successful components when v2 reports structured partial failures, logs failed-component metadata, and returns `[]FeatureCheck`; true request failures still return an error |
 | `EnableFeature(ctx, name)` | `pkexec /usr/bin/chairlift-updex-helper enable-feature <name>` | pkexec | caller's ctx; the job gives it no deadline | State-changing |
 | `DisableFeature(ctx, name)` | `pkexec /usr/bin/chairlift-updex-helper disable-feature <name>` | pkexec | caller's ctx; the job gives it no deadline | State-changing |
-| `UpdateFeatures(ctx)` | `pkexec /usr/bin/chairlift-updex-helper update` | pkexec | caller's ctx; the job gives it no deadline | Downloads enabled features; returns `([]FeatureUpdate, error)` (see "Update results") |
+| `UpdateFeatures(ctx)` | `org.frostyard.Updex.UpdateFeatures` on `/run/frostyard/org.frostyard.Updex` | Varlink call | caller's ctx; the job gives it no deadline | Updates enabled features; returns `([]FeatureUpdate, error)` (see "Update results") |
 
 ### Update results
 
@@ -1372,11 +1372,11 @@ the results and an error together.
 
 Since updex v2.3.0, every `UpdateFeatures` run that is not a dry run writes
 updex's last-run record (`/var/lib/updex/last-run.json`, updex ADR-0020), so
-the helper's `update` writes it as root: an update from ChairLift shows as
+updex's service writes it as root: an update from ChairLift shows as
 the last update in `updex daemon status`. A failed write is only a warning; the
 results and the error stay the same. updex also marks its errors with an error
 class for that record; the mark keeps the error text byte for byte and
-`errors.Is` sees through it, so `ExitCode` and the toasts do not change.
+`errors.Is` sees through it.
 Since updex v2.4.0 (frostyard/updex#532), a feature entry of that record can
 also carry `last_ok`, the time of the feature's last successful run. A
 successful outcome is `updated`, `current`, `held_by_rollback` or
@@ -1388,7 +1388,7 @@ was successful), and it leaves `last_ok` out when there is none.
 latest success time of its entry, by the same rule, is more than
 `LastOKWarnAge` (7 days) old, or when the entry has none and its outcome is `failed` or `skipped_unreachable`. It checks
 only the features that are enabled and not masked, or every entry when the
-feature domain does not load. So the helper's live `update` sets `last_ok` to
+feature domain does not load. So an update from ChairLift sets `last_ok` to
 the entry's `at` for each feature with a successful outcome, `current` included.
 ChairLift reads neither `last_ok` nor `StaleFeatures`.
 Since updex v2.3.1, the vacuum after an install also removes old staged images
@@ -1397,29 +1397,28 @@ of other suites (for a transfer whose target pattern holds `%w`), and a
 with a warning. ChairLift passes no `Now` option (`EnableOptions`,
 `DisableOptions`) and no `SuiteSwitchOnly`, so disable removes no file and the
 suite-switch run of updex's boot unit is not part of ChairLift. A dry run's
-`RemovedOtherSuiteImages` is a new `UpdateResult` field; the helper never runs
-under ChairLift's dry run, so ChairLift does not read it.
+`RemovedOtherSuiteImages` is a new `UpdateResult` field; ChairLift's dry run
+calls nothing, so ChairLift does not read it.
 
-The helper prints the results on stdout in every one of those cases
-(`updexhelper.WriteUpdateResult`) and exits 0, 1, or 3 (see the exit-code
-contract in [overview.md](./overview.md#privileged-operations)).
-The helper writes the JSON to the real stdout only: `main` sets
-`os.Stdout = os.Stderr` before the SDK runs, because the SDK's
-`sysext.DefaultRunner` sends `systemd-sysext`, `systemd-sysusers` and
-`systemd-tmpfiles` output to `os.Stdout`, which would otherwise come before the
-JSON. `updex.UpdateFeatures` parses stdout with `parseUpdateResults`: first the
-whole trimmed stdout as a JSON array, then the last non-empty line (a helper
-from an older ChairLift could have child text before its JSON). Empty stdout,
-`null`, or no decodable array is a parse error, logged. The helper error wins:
-with a non-nil helper error the parsed results (or nil) come back with it. When
-the helper exits 0 and the parse fails, the result is nil results with
-`*ResultsUnreadableError`: the outcome is unknown and must not read as success.
-Exit code 3 gives
-`*ActivationIncompleteError`; any other non-zero exit gives `*Error`
-("command failed (exit N): stderr"), so a helper from an older ChairLift,
-which prints nothing on stdout on failure, gives the old "Update failed: ..."
-behaviour. Under dry-run no helper runs and the result is nil, nil.
-`runHelper` returns the captured stdout also when the helper exits non-zero.
+`UpdateFeatures` sends one request with `allowInteractiveAuthentication` and
+waits for the one reply. It never repeats a call. The reply decides the result:
+
+| Reply | Result |
+|-------|--------|
+| success with `features` | the results, nil error |
+| success without readable `features` | `*ResultsUnreadableError`, logged and recorded: never a success |
+| `org.frostyard.Updex.ActivationIncomplete` | the results and `*ActivationIncompleteError` |
+| `org.frostyard.Updex.UpdateFailed` | the results so far and `*Error` |
+| `org.varlink.service.PermissionDenied` | `*NotPermittedError`: the user dismissed the password question or may not update. It is a `context.Canceled`, so the job queue shows the job as canceled |
+| `org.frostyard.Updex.OperationInProgress`, `io.systemd.InteractiveAuthenticationRequired`, any other `org.varlink.service.*` error | `*NotStartedError` |
+| any other error | `*Error` with the error's name |
+| no connection, or the request was not taken | `*NotStartedError` |
+| the connection ends, or the reply is not JSON | `*OutcomeUnknownError`: the update may still run |
+
+Under dry-run nothing connects and the result is nil, nil. The call shows in
+the console through `cmdlog.Call`, or `cmdlog.DryRunCall` under dry-run.
+
+`runHelper` runs the on/off commands.
 It reports the `pkexec` command through `cmdlog` (`Start`, the stdout and
 stderr tee, `End`), so the helper's output shows in the console; under
 dry-run it reports `cmdlog.DryRun` instead and starts nothing.
@@ -1487,39 +1486,31 @@ explicit partial-failure state is a separate product change.
 `pkexec` on `PATH` and asserts that argv always begins with the fixed
 `HelperPath`, followed by the exact subcommand/name shape. It also covers
 missing-pkexec, non-zero/stderr, timeout, default-context, and wrapper dry-run
-outcomes. A scripted fake `pkexec` also covers `UpdateFeatures` for exit 0 with JSON, exit 1 with JSON and stderr, exit 3 with JSON, exit 1 with empty stdout (an older helper) and exit 0 with child-process text before the JSON, with bad JSON and with empty stdout (both `*ResultsUnreadableError`), and exit 3 with text before the JSON; `TestParseUpdateResults` covers the whole-stdout and last-line forms; `summary_test.go` covers every `SummarizeUpdate` class and the precedence. Multi-component update aggregation remains in the pure
+outcomes. `service_test.go` runs `UpdateFeatures` against a fake service on a socket of its own, for every reply above, a missing service, a lost connection, a slow password and dry run; `summary_test.go` covers every `SummarizeUpdate` class and the precedence. Multi-component update aggregation remains in the pure
 `internal/views/featurestatus` package, where every result is inspected and
 the full decision table is tested as plain functions.
 
 ### Helper binary (`cmd/chairlift-updex-helper/main.go`)
 
-A small standalone binary that accepts commands (`enable-feature`, `disable-feature`, `update`) and uses the updex Go library to perform privileged operations. It supports `--dry-run` for all three subcommands — `enable-feature`, `disable-feature`, and `update` — passing it through to the corresponding `updex.*Options.DryRun` field. Outputs JSON to stdout. Invoked via pkexec so that the main chairlift process does not need root.
+A small standalone binary that accepts two commands (`enable-feature`, `disable-feature`) and uses the updex Go library to perform privileged operations. It supports `--dry-run` for both, passing it through to the corresponding `updex.*Options.DryRun` field. Outputs JSON to stdout. Invoked via pkexec so that the main chairlift process does not need root.
 
 `main.go` itself is thin dispatch only: strict `os.Args` parsing and each
 subcommand's `Options` struct live in `internal/updexhelper`
 (`internal/updexhelper/updexhelper.go`), a package with no UI import —
-only stdlib plus `github.com/frostyard/updex/v2/updex` and `.../sysext`. That's what makes the
+only stdlib plus `github.com/frostyard/updex/v2/updex`. That's what makes the
 logic testable at all: neither `make verify` nor `make ci` ever runs `go test
 ./...`, both are scoped to `go test ./internal/...`, so a `_test.go` under
 `cmd/chairlift-updex-helper` would never execute under any gate this repo
 actually runs. `ParseInvocation` accepts only `enable-feature <name>
-[--dry-run]`, `disable-feature <name> [--dry-run]`, and `update [--dry-run]`;
+[--dry-run]` and `disable-feature <name> [--dry-run]`;
 `SupportedCommands` is the complete first-argument surface matched by the
-PolicyKit actions. `EnableOptions`, `DisableOptions`, and `UpdateOptions` set
+PolicyKit actions. `EnableOptions` and `DisableOptions` set
 `DryRun` exactly while leaving every other v2 option at its zero value.
 `WriteResult` serializes successful SDK results and returns SDK errors unchanged
-to `main`'s non-zero fatal path, including final sysext refresh failures; it
-stays in use for `enable-feature` and `disable-feature`. The `update` command
-uses `WriteUpdateResult`, which also writes non-nil results when the SDK error is
-non-nil, then returns the error; `main` prints the error on stderr and exits
-with `ExitCode(err)`: `ExitActivationIncomplete` (3) when the error wraps
-`sysext.ErrActivationIncomplete`, else `ExitFailure` (1). `internal/updexhelper`
-imports only stdlib, `github.com/frostyard/updex/v2/updex` and
-`github.com/frostyard/updex/v2/sysext`. Tests
-cover every accepted/rejected argv shape, the immutable command inventory, all
-three complete option structs, successful JSON output, refresh-error
-propagation, `ExitCode` (nil, plain, wrapped and joined
-`ErrActivationIncomplete`) and `WriteUpdateResult` (results written on error, nothing written for nil results).
+to `main`'s non-zero fatal path, including final sysext refresh failures.
+Tests cover every accepted/rejected argv shape, the immutable command
+inventory, both complete option structs, successful JSON output and
+refresh-error propagation.
 
 ## Cross-cutting: dry-run
 
@@ -1535,7 +1526,7 @@ as `Env.DryRun` through `views.NewEnv`. Behavior varies by wrapper:
 | fwupd | `Install` validates the id, then logs `[DRY-RUN] Would execute: fwupdmgr update ...` and runs nothing; `InstallAndVerify` makes no query | Yes |
 | bootc | `StageUpdate` never invokes pkexec; `stageexec.DryRun` reports `cmdlog.DryRun`, emits synthetic `EventMessage`+`EventComplete` and returns. `System.finishStage` shows an explicit dry-run preview toast through `actionmsg.ImageStage` (string form `BootcStage(dryRun, staged)`), distinct from its staged, held and fresh-current toasts; the image source's note and the deployment chain intentionally stay live (from `bootc.GetStatus()`) in both modes | Yes |
 | sysupdate | `StageUpdate` never invokes pkexec; emits synthetic `EventMessage`+`EventComplete` and returns. The toast is `actionmsg.SysupdateStage(dryRun, staged)`; the note and the rollback line stay live (from the `/run/snosi` state files and partition labels) in both modes | Yes |
-| Updex | Skips helper execution, logs `[DRY-RUN] would execute: pkexec /usr/bin/chairlift-updex-helper ...` and reports `cmdlog.DryRun`, and returns nil results and a nil error (the features update toast is the `actionmsg.FeatureUpdate` preview); the helper binary itself (`cmd/chairlift-updex-helper`, via `internal/updexhelper`) also honors `--dry-run` for all three subcommands, defense-in-depth even though `updex.runHelper` never invokes pkexec under dry-run | Yes |
+| Updex | Skips helper execution, logs `[DRY-RUN] would execute: pkexec /usr/bin/chairlift-updex-helper ...` and reports `cmdlog.DryRun`; `UpdateFeatures` does not connect to updex's service, reports `cmdlog.DryRunCall` and returns nil results and a nil error (the features update toast is the `actionmsg.FeatureUpdate` preview); the helper binary itself (`cmd/chairlift-updex-helper`, via `internal/updexhelper`) also honors `--dry-run` for both subcommands, defense-in-depth even though `updex.runHelper` never invokes pkexec under dry-run | Yes |
 | firstrun (first-run mode) | `ApplyColorScheme` runs no `gsettings` and logs `[DRY-RUN] would execute: gsettings ...`; `Complete` writes no marker and logs `[DRY-RUN] would write first-run markers: ...`, and its `Completion` decision gives the Done step the preview text. The first run's `remote-add` and `install` go through the Flatpak wrapper's own flag (see [overview.md — First-run mode](./overview.md#first-run-mode)) | Yes |
 
 Custom maintenance scripts (config.yml `actions` entries) have no wrapper

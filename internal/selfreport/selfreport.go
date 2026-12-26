@@ -31,8 +31,8 @@ const (
 	// CodeFirstRunCompleteFailed: the first-run completion markers could not
 	// be written.
 	CodeFirstRunCompleteFailed = "firstrun.complete_failed"
-	// CodeUpdexResultsUnreadable: the updex helper exited 0 but its results
-	// could not be read.
+	// CodeUpdexResultsUnreadable: updex's service reported a finished
+	// feature update, but its results could not be read.
 	CodeUpdexResultsUnreadable = "updex.results_unreadable"
 )
 

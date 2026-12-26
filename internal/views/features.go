@@ -45,10 +45,10 @@ type featureRow struct {
 // It ports the GTK Features page (features_page.go before the MyGo port):
 // it lists the features as the ordinary user, checks the enabled ones for
 // updates with the read-only client (which compares with the booted image
-// when bootc refuses an unprivileged status, ADR-0011), and changes them
+// when bootc refuses an unprivileged status, ADR-0011), turns them on and off
 // only through the fixed root helper, `pkexec /usr/bin/chairlift-updex-helper
-// enable-feature|disable-feature <name>` and `... update`, which
-// internal/updex runs.
+// enable-feature|disable-feature <name>`, and updates them only through
+// updex's root service (ADR-0020). internal/updex does both.
 type Features struct {
 	env *Env
 
@@ -501,7 +501,7 @@ func (f *Features) toggled(name, title string, on bool, err error) {
 	f.load()
 }
 
-// UpdateAll queues the features update. One run of the helper updates
+// UpdateAll queues the features update. One call to updex's service updates
 // every feature that is on, so there is never more than one such job. It
 // asks nothing first, as the old page's Update button did not.
 func (f *Features) UpdateAll() {
@@ -511,8 +511,8 @@ func (f *Features) UpdateAll() {
 	f.env.Jobs.Enqueue(f.updateJob())
 }
 
-// updateJob is the job that updates every feature that is on, through the
-// root helper's update command.
+// updateJob is the job that updates every feature that is on, through
+// updex's root service (updex.UpdateFeatures).
 func (f *Features) updateJob() *frostui.Job {
 	update := f.update
 	// Run writes these on its goroutine; Done reads them on the UI thread
@@ -526,8 +526,9 @@ func (f *Features) updateJob() *frostui.Job {
 		Source: string(SourceFeatures),
 		Key:    featuresUpdateKey,
 		Title:  "Updating features",
-		// The helper runs as root through pkexec: the job has no deadline
-		// and finishes first.
+		// An update that has started goes on in the service without its
+		// caller, so the job finishes first. It has no deadline: the service
+		// limits the update itself, after the password question.
 		Unstoppable: true,
 		Run: func(ctx context.Context, p *frostui.Progress) error {
 			ran = true
@@ -538,7 +539,7 @@ func (f *Features) updateJob() *frostui.Job {
 		},
 		Done: func(err error) {
 			if !ran && errors.Is(err, context.Canceled) {
-				// Dropped from the queue: the helper never ran.
+				// Dropped from the queue: the service was never called.
 				f.env.Toast("Canceled: Updating features")
 				return
 			}
@@ -592,7 +593,8 @@ func logFeatureUpdate(results []updex.FeatureUpdate, err error, console func(fro
 			console(level, format, args...)
 		}
 	}
-	if err != nil {
+	// The queue itself logs a canceled job.
+	if err != nil && !errors.Is(err, context.Canceled) {
 		log.Printf("Feature update returned an error: %v", err)
 	}
 	summary := updex.SummarizeUpdate(results)
@@ -681,8 +683,8 @@ func (s *featureSource) Status() SourceStatus {
 }
 
 // Items are the features the last check found an update for. Their Action
-// is "Update", and every one of them is updated by the same single run of
-// the helper, which updates every feature that is on.
+// is "Update", and every one of them is updated by the same single call
+// to updex's service, which updates every feature that is on.
 func (s *featureSource) Items() []UpdateItem {
 	f := s.f
 	if !f.available() {
@@ -699,7 +701,7 @@ func (s *featureSource) Items() []UpdateItem {
 			From:   from,
 			To:     to,
 			Action: "Update",
-			// One helper run updates every feature: its job is each row's.
+			// One call updates every feature: its job is each row's.
 			JobKey: featuresUpdateKey,
 		})
 	}
@@ -709,7 +711,7 @@ func (s *featureSource) Items() []UpdateItem {
 func (s *featureSource) Refresh() { s.f.Refresh() }
 
 // Jobs returns the one job that updates every feature that is on, whatever
-// keys it is given: the helper cannot update one feature alone. It returns
+// keys it is given: updex's service does not update one feature alone. It returns
 // none when nothing has an update or the update already waits or runs.
 func (s *featureSource) Jobs(keys ...string) []*frostui.Job {
 	f := s.f
