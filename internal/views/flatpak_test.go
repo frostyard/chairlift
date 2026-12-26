@@ -121,9 +121,9 @@ func (k *fpFake) wire(f *Flatpak, dryRun bool) {
 		}
 		return slices.Clone(k.systemUpd), k.updSysErr
 	}
-	f.update = func(appID string, user bool) error {
+	f.update = func(appID, branch string, user bool) error {
 		k.mu.Lock()
-		k.updated = append(k.updated, fpWhere(user)+":"+appID)
+		k.updated = append(k.updated, fpWhere(user)+":"+appID+"//"+branch)
 		hold := k.mutationHold
 		k.mu.Unlock()
 		if hold != nil {
@@ -133,9 +133,9 @@ func (k *fpFake) wire(f *Flatpak, dryRun bool) {
 		defer k.mu.Unlock()
 		return k.updateErr
 	}
-	f.uninstall = func(appID string, user bool) error {
+	f.uninstall = func(appID, branch string, user bool) error {
 		k.mu.Lock()
-		k.removed = append(k.removed, fpWhere(user)+":"+appID)
+		k.removed = append(k.removed, fpWhere(user)+":"+appID+"//"+branch)
 		hold := k.mutationHold
 		k.mu.Unlock()
 		if hold != nil {
@@ -292,7 +292,7 @@ func TestFlatpakLoadsAppsAndUpdates(t *testing.T) {
 		t.Fatalf("items = %+v", items)
 	}
 	if it := items[0]; it.Key != "flatpak:system:org.mozilla.firefox" || it.Title != "Firefox" ||
-		it.Detail != "org.mozilla.firefox" || it.From != "144.0" || it.To != "144.0.2" || it.Action != "Update" || it.Held || it.Confirm {
+		it.Detail != "org.mozilla.firefox // stable" || it.From != "144.0" || it.To != "144.0.2" || it.Action != "Update" || it.Held || it.Confirm {
 		t.Errorf("item = %+v", it)
 	}
 	if jobs := src.Jobs(); len(jobs) != 2 || jobs[0].Source != "flatpak" || jobs[0].Title != "Updating Firefox" {
@@ -310,7 +310,7 @@ func TestFlatpakUserUpdateDetailAndBranchKeys(t *testing.T) {
 	f, _, _ := fpStarted(t, fake, fpConfig(true, true, true), false)
 
 	items := f.Source().Items()
-	if items[0].Key != "flatpak:user:org.blender.Blender" || items[0].Detail != "org.blender.Blender (user)" || items[0].To != "" {
+	if items[0].Key != "flatpak:user:org.blender.Blender" || items[0].Detail != "org.blender.Blender // stable (user)" || items[0].To != "" {
 		t.Errorf("user item = %+v", items[0])
 	}
 	var blender []AppEntry
@@ -325,6 +325,48 @@ func TestFlatpakUserUpdateDetailAndBranchKeys(t *testing.T) {
 	// An update without a version still offers the update.
 	if blender[0].Update != "latest" || blender[1].Update != "" {
 		t.Errorf("updates = %q %q", blender[0].Update, blender[1].Update)
+	}
+}
+
+// The same ID in several rows must reach the backend with the branch and
+// installation of the selected row, not those of the first matching ID.
+func TestFlatpakRowActionsKeepBranchAndInstallation(t *testing.T) {
+	const id = "org.example.App"
+	const betaKey = "flatpak:user:" + id + "//beta"
+	stable := fpApp("Example", id, "1", "flathub", true)
+	beta := stable
+	beta.Branch = "beta"
+	system := beta
+	system.Installation = "system"
+	betaUpdate := fpUpd("Example", id, "2", true)
+	betaUpdate.Branch = "beta"
+	systemUpdate := betaUpdate
+	systemUpdate.Installation = "system"
+	fake := &fpFake{
+		present: true,
+		user:    []flatpak.Application{stable, beta}, system: []flatpak.Application{system},
+		userUpd: []flatpak.UpdateInfo{fpUpd("Example", id, "2", true), betaUpdate}, systemUpd: []flatpak.UpdateInfo{systemUpdate},
+	}
+	f, env, p := fpStarted(t, fake, fpConfig(true, true, true), false)
+	f.Act(betaKey, ActUpdate)
+	p.RunUntil(t, func() bool { return !env.Jobs.Busy() && !f.appsLoading && !f.updatesChecking })
+	if want := []string{"user:" + id + "//beta"}; !slices.Equal(fake.updated, want) {
+		t.Errorf("updated = %v, want %v", fake.updated, want)
+	}
+
+	f.Act(betaKey, ActUninstall)
+	dialog := ui.NewTester(env.Dialogs.View, 900, 700)
+	dialog.Frame()
+	if text := dialog.Texts(); !slices.Contains(text, "Branch") || !slices.Contains(text, "beta") {
+		t.Errorf("uninstall confirmation does not identify the branch: %v", text)
+	}
+	fpConfirm(t, env, "Uninstall")
+	p.RunUntil(t, func() bool { return !env.Jobs.Busy() && !f.appsLoading })
+	if want := []string{"user:" + id + "//beta"}; !slices.Equal(fake.removed, want) {
+		t.Errorf("removed = %v, want %v", fake.removed, want)
+	}
+	if keys := fpItemKeys(f.Source().Items()); !slices.Equal(keys, []string{"flatpak:user:" + id, "flatpak:system:" + id + "//beta"}) {
+		t.Errorf("pending update rows after uninstall = %v, want user stable and system beta", keys)
 	}
 }
 
@@ -414,7 +456,7 @@ func TestFlatpakLiveUpdateRemovesRowBeforeTheReload(t *testing.T) {
 	if !f.updatesChecking {
 		t.Error("a live success did not reload")
 	}
-	if fake.updated[0] != "system:org.mozilla.firefox" {
+	if !slices.Equal(fake.updated, []string{"system:org.mozilla.firefox//stable"}) {
 		t.Errorf("updated = %v", fake.updated)
 	}
 	if toasts := fpToasts(env); !slices.Equal(toasts, []string{"org.mozilla.firefox updated"}) {
@@ -616,7 +658,7 @@ func TestFlatpakUninstallAsksThenRemoves(t *testing.T) {
 	f.Act(key, ActUninstall)
 	fpConfirm(t, env, "Uninstall")
 	p.RunUntil(t, func() bool { return !env.Jobs.Busy() && !f.appsLoading })
-	if !slices.Equal(fake.removed, []string{"system:org.mozilla.firefox"}) {
+	if !slices.Equal(fake.removed, []string{"system:org.mozilla.firefox//stable"}) {
 		t.Errorf("removed = %v", fake.removed)
 	}
 	if toasts := fpToasts(env); !slices.Equal(toasts, []string{"org.mozilla.firefox uninstalled"}) {
@@ -718,7 +760,7 @@ func TestFlatpakUninstallDryRunAndFailureChangeNothing(t *testing.T) {
 			f.Act("flatpak:user:org.blender.Blender", ActUninstall)
 			fpConfirm(t, env, "Uninstall")
 			p.RunUntil(t, func() bool { return !env.Jobs.Busy() })
-			if !slices.Equal(fake.removed, []string{"user:org.blender.Blender"}) {
+			if !slices.Equal(fake.removed, []string{"user:org.blender.Blender//stable"}) {
 				t.Errorf("removed = %v", fake.removed)
 			}
 			if apps1, upd1 := fake.counts(); apps1 != apps0 || upd1 != upd0 || f.appsLoading {

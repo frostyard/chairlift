@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "Flatpak update and uninstall jobs",
+  "correction": "A bare app ID plus installation does not identify an installed branch. With stable and beta present, Flatpak 1.16.6 updated both branches for a bare-ID update and refused a bare-ID uninstall without a ref choice. Row jobs need an explicit branch even for stable.",
+  "evidence": "TestFlatpakLocalRepoRowActions on 38d057bbac9391aa27608d79b2e1d2caf400d89a with Flatpak 1.16.6: after updating beta, stable's deployed commit changed and no updates remained; uninstalling beta left both branches installed.",
+  "promoted_to": "AGENTS.md; docs/design/package-managers.md#per-row-flatpak-mutations"
+}

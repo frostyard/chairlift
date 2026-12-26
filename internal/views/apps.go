@@ -446,6 +446,9 @@ func (p *appsPage) inspector(e *AppEntry) {
 		}
 		frostui.RowDivider()
 		facts := []frostui.KeyValue{{Key: "ID", Value: e.ID, Mono: true}}
+		if e.Branch != "" {
+			facts = append(facts, frostui.KeyValue{Key: "Branch", Value: e.Branch})
+		}
 		if e.Version != "" {
 			facts = append(facts, frostui.KeyValue{Key: "Version", Value: e.Version})
 		}

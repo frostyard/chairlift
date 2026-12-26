@@ -532,23 +532,35 @@ func AddRemote(name, url string, user bool) error {
 	return err
 }
 
-// Uninstall removes a Flatpak application
-func Uninstall(appID string, user bool) error {
-	_, err := runFlatpakCommand("uninstall", "-y", installationFlag(user), appID)
+// appBranchRef is an app-only partial ref: Flatpak fills in the architecture,
+// but must not choose the branch. Never fall back to an app ID (or to all apps).
+func appBranchRef(appID, branch string) (string, error) {
+	if appID == "" || branch == "" || strings.Contains(appID, "/") || strings.Contains(branch, "/") {
+		return "", errors.New("missing or malformed Flatpak application ID or branch")
+	}
+	return "app/" + appID + "//" + branch, nil
+}
+
+// Uninstall removes one application's branch from the selected installation.
+func Uninstall(appID, branch string, user bool) error {
+	ref, err := appBranchRef(appID, branch)
+	if err != nil {
+		return err
+	}
+	_, err = runFlatpakCommand("uninstall", "-y", installationFlag(user), ref)
 	if !user {
 		return removalError(err)
 	}
 	return err
 }
 
-// Update updates a Flatpak application or all applications
-func Update(appID string, user bool) error {
-	args := []string{"update", "-y", installationFlag(user)}
-	if appID != "" {
-		args = append(args, appID)
+// Update updates one application's branch in the selected installation.
+func Update(appID, branch string, user bool) error {
+	ref, err := appBranchRef(appID, branch)
+	if err != nil {
+		return err
 	}
-
-	_, err := runFlatpakCommand(args...)
+	_, err = runFlatpakCommand("update", "-y", installationFlag(user), ref)
 	return err
 }
 

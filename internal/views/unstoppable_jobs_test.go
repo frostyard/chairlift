@@ -122,7 +122,7 @@ func TestFlatpakUpdateHoldsTheWindowAndKeepsItsResult(t *testing.T) {
 	close(release)
 	p.RunUntil(t, func() bool { return !env.Jobs.Busy() })
 
-	if u, _ := fpMutations(fake); !slices.Equal(u, []string{"system:org.mozilla.firefox"}) {
+	if u, _ := fpMutations(fake); !slices.Equal(u, []string{"system:org.mozilla.firefox//stable"}) {
 		t.Errorf("updated = %v, want only Firefox: the dropped update ran", u)
 	}
 	if got := fpItemKeys(f.Source().Items()); !slices.Equal(got, []string{fpBazaarKey}) {
@@ -152,7 +152,7 @@ func TestFlatpakUninstallHoldsTheWindowAndKeepsItsResult(t *testing.T) {
 	if len(u) != 0 {
 		t.Errorf("the dropped update ran: %v", u)
 	}
-	if !slices.Equal(r, []string{"system:org.mozilla.firefox"}) {
+	if !slices.Equal(r, []string{"system:org.mozilla.firefox//stable"}) {
 		t.Errorf("removed = %v", r)
 	}
 	if slices.Contains(fpItemKeys(f.Source().Items()), fpFirefoxKey) {

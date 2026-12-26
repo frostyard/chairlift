@@ -135,10 +135,10 @@ esac`
 			run:  func() error { return AddRemote("vendor", "https://example.org/vendor.flatpakrepo", false) },
 			want: []string{"remote-add", "--system", "--if-not-exists", "vendor", "https://example.org/vendor.flatpakrepo"},
 		},
-		{name: "uninstall user", run: func() error { return Uninstall("org.example.App", true) }, want: []string{"uninstall", "-y", "--user", "org.example.App"}},
-		{name: "uninstall system", run: func() error { return Uninstall("org.example.App", false) }, want: []string{"uninstall", "-y", "--system", "org.example.App"}},
-		{name: "update one user app", run: func() error { return Update("org.example.App", true) }, want: []string{"update", "-y", "--user", "org.example.App"}},
-		{name: "update all system apps", run: func() error { return Update("", false) }, want: []string{"update", "-y", "--system"}},
+		{name: "uninstall user beta", run: func() error { return Uninstall("org.example.App", "beta", true) }, want: []string{"uninstall", "-y", "--user", "app/org.example.App//beta"}},
+		{name: "uninstall system stable", run: func() error { return Uninstall("org.example.App", "stable", false) }, want: []string{"uninstall", "-y", "--system", "app/org.example.App//stable"}},
+		{name: "update user stable", run: func() error { return Update("org.example.App", "stable", true) }, want: []string{"update", "-y", "--user", "app/org.example.App//stable"}},
+		{name: "update system beta", run: func() error { return Update("org.example.App", "beta", false) }, want: []string{"update", "-y", "--system", "app/org.example.App//beta"}},
 		{
 			// ListUpdates queries each remote; the capture keeps the last
 			// invocation, the query of the second listed remote.
@@ -189,6 +189,27 @@ func installAppendingFlatpak(t *testing.T, body string) string {
 // --user, --system or --installation flag, --unused visits the user
 // installation, the default system installation and every extra system
 // installation. A scope flag would narrow the cleanup, so there must be none.
+// An incomplete target must never become a command that can change another
+// branch (or, with no update target, an entire installation).
+func TestFlatpakMutationRejectsIncompleteTarget(t *testing.T) {
+	capture := installCapturingFlatpak(t, "")
+	for _, action := range []struct {
+		name string
+		run  func(string, string, bool) error
+	}{{"update", Update}, {"uninstall", Uninstall}} {
+		for _, target := range []struct{ id, branch string }{
+			{"", "stable"}, {"org.example.App", ""}, {"app/org.example.App", "stable"}, {"org.example.App", "/stable"},
+		} {
+			if err := action.run(target.id, target.branch, true); err == nil {
+				t.Errorf("%s(%q, %q) succeeded without an exact app and branch", action.name, target.id, target.branch)
+			}
+		}
+	}
+	if _, err := os.Stat(capture); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an invalid target reached the CLI (capture stat error: %v)", err)
+	}
+}
+
 func TestUninstallUnusedCoversEveryInstallation(t *testing.T) {
 	SetDryRun(false)
 	t.Cleanup(func() { SetDryRun(false) })
@@ -1109,13 +1130,13 @@ esac`)
 func TestFlatpakRemovalReportsActualSystemDenial(t *testing.T) {
 	const denial = "Flatpak system operation Uninstall not allowed for user"
 	capture := installAppendingFlatpak(t, `echo "error: `+denial+`" >&2; exit 1`)
-	if err := Uninstall("org.example.App", false); !errors.Is(err, ErrAdministratorRequired) {
+	if err := Uninstall("org.example.App", "stable", false); !errors.Is(err, ErrAdministratorRequired) {
 		t.Errorf("system uninstall = %v", err)
 	}
-	if err := Uninstall("org.example.App", true); errors.Is(err, ErrAdministratorRequired) || err == nil || !strings.Contains(err.Error(), denial) {
+	if err := Uninstall("org.example.App", "stable", true); errors.Is(err, ErrAdministratorRequired) || err == nil || !strings.Contains(err.Error(), denial) {
 		t.Errorf("user uninstall = %v", err)
 	}
-	want := []string{"uninstall -y --system org.example.App", "uninstall -y --user org.example.App"}
+	want := []string{"uninstall -y --system app/org.example.App//stable", "uninstall -y --user app/org.example.App//stable"}
 	if got := capturedFlatpakArgs(t, capture); !slices.Equal(got, want) {
 		t.Errorf("commands = %v, want %v", got, want)
 	}
