@@ -51,8 +51,11 @@ This amends ADR-0001 in part. The rest of it stays in force.
 - polkit's refusal and a dismissed password question are the same answer to
   ChairLift, so both read as canceled: "Administrator permission was not
   given".
-- The debs no longer install on a system with an older systemd, such as a plain
-  Debian 13.
+- The debs no longer install on a system with an older systemd, such as
+  Debian 13 (trixie). apt-publisher publishes to trixie too, so that needs a
+  decision before the next release.
+- The updex package starts the socket at boot. After a live install of updex,
+  "Update" needs a reboot or `sudo systemctl start updex-varlink.socket` first.
 - The rpm, the apk, the Homebrew cask and a source install do not bring updex's
   service. Without updex 2.5.0 and systemd 262 on the system, "Update" on the
   Features page says that the service is not available.

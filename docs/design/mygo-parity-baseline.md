@@ -153,7 +153,7 @@ queued jobs and lets an unstoppable one finish) are separate decisions.
 Only the *running* job decides: the frostui queue's `Current()` is read, so an
 unstoppable job still waiting in the queue does not veto a close
 (`TestCloseAllowedWithoutARunningUnstoppableJob`). `Unstoppable` marks work a
-cancel cannot stop: bootc/sysupdate staging, firmware, updex helper changes,
+cancel cannot stop: bootc/sysupdate staging, firmware, updex changes,
 `sudo: true` maintenance scripts, and every Homebrew and Flatpak mutation
 (install, uninstall, upgrade, update, pin, unpin, trust, bundle install,
 Brewfile export, metadata update, and the Maintenance page's Homebrew and

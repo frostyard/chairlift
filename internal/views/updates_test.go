@@ -741,7 +741,7 @@ func TestUpdateItemsShowTheirSharedJob(t *testing.T) {
 	env, q, p, _, fakes, _, _ := updSetup(t)
 	features := fakes[1]
 	for i := range features.items {
-		features.items[i].JobKey = "/update" // one helper run updates every feature
+		features.items[i].JobKey = "/update" // one service call updates every feature
 	}
 	srcs := []UpdateSource{features}
 	release := make(chan struct{})

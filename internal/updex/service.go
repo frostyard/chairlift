@@ -18,9 +18,6 @@ import (
 // one service process for each connection. The service asks polkit about the
 // caller, so ChairLift needs no privilege and no policy of its own.
 const (
-	// ServiceSocket is where systemd listens for updex's service.
-	ServiceSocket = "/run/frostyard/org.frostyard.Updex"
-
 	updateMethod = "org.frostyard.Updex.UpdateFeatures"
 
 	errActivationIncomplete = "org.frostyard.Updex.ActivationIncomplete"
@@ -31,6 +28,10 @@ const (
 	// Every other error of this interface refuses the call itself.
 	varlinkServicePrefix = "org.varlink.service."
 )
+
+// serviceSocket is where systemd listens for updex's service. It is a variable
+// only so that the tests can put a fake service behind UpdateFeatures.
+var serviceSocket = "/run/frostyard/org.frostyard.Updex"
 
 // NotStartedError is returned by UpdateFeatures when no update ran, so
 // nothing changed: the service is missing, it refused the call, or updex is
@@ -86,7 +87,7 @@ func (e *OutcomeUnknownError) Error() string {
 // *ResultsUnreadableError. Under dry-run nothing is called, and the results
 // and the error are both nil.
 func UpdateFeatures(ctx context.Context) ([]FeatureUpdate, error) {
-	return updateFeatures(ctx, dialSocket(ServiceSocket))
+	return updateFeatures(ctx, dialSocket(serviceSocket))
 }
 
 // dialFunc connects to updex's service.
@@ -168,16 +169,16 @@ func parseReply(message []byte) ([]FeatureUpdate, error) {
 	}
 
 	var parameters struct {
-		Features []FeatureUpdate `json:"features"`
+		Features json.RawMessage `json:"features"`
 		Message  string          `json:"message"`
 	}
+	var features []FeatureUpdate
 	parseErr := json.Unmarshal(reply.Parameters, &parameters)
-	if parseErr == nil && parameters.Features == nil {
-		parseErr = errors.New("the reply has no features")
+	if parseErr == nil {
+		features, parseErr = parseFeatures(parameters.Features)
 	}
 	if parseErr != nil {
 		log.Printf("updex service: cannot read update results: %v", parseErr)
-		parameters.Features = nil // no half-read results
 	}
 	reason := parameters.Message
 	if reason == "" {
@@ -185,13 +186,53 @@ func parseReply(message []byte) ([]FeatureUpdate, error) {
 	}
 	switch {
 	case reply.Error == errActivationIncomplete:
-		return parameters.Features, &ActivationIncompleteError{Message: reason}
+		return features, &ActivationIncompleteError{Message: reason}
 	case reply.Error == errUpdateFailed:
-		return parameters.Features, &Error{Message: reason}
+		return features, &Error{Message: reason}
 	case parseErr != nil:
 		unreadable := &ResultsUnreadableError{Message: fmt.Sprintf("cannot read update results: %v", parseErr)}
 		selfreport.Error(selfreport.CodeUpdexResultsUnreadable, unreadable)
 		return nil, unreadable
 	}
-	return parameters.Features, nil
+	return features, nil
+}
+
+// parseFeatures reads the features of a reply. Go's decoder turns a null or a
+// missing field into a zero value, and a feature without results reads as
+// already up to date. So every field that the interface requires must be
+// there, or nothing is returned but the error.
+func parseFeatures(message json.RawMessage) ([]FeatureUpdate, error) {
+	if len(message) == 0 {
+		return nil, errors.New("the reply has no features")
+	}
+	var required []*struct {
+		Feature *string `json:"feature"`
+		Results []*struct {
+			Component  *string `json:"component"`
+			Version    *string `json:"version"`
+			Downloaded *bool   `json:"downloaded"`
+			Installed  *bool   `json:"installed"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(message, &required); err != nil {
+		return nil, err
+	}
+	if required == nil {
+		return nil, errors.New("features is null")
+	}
+	for i, feature := range required {
+		if feature == nil || feature.Feature == nil || *feature.Feature == "" || feature.Results == nil {
+			return nil, fmt.Errorf("feature %d has no name or no results", i)
+		}
+		for j, r := range feature.Results {
+			if r == nil || r.Component == nil || *r.Component == "" || r.Version == nil || r.Downloaded == nil || r.Installed == nil {
+				return nil, fmt.Errorf("result %d of feature %q is incomplete", j, *feature.Feature)
+			}
+		}
+	}
+	var features []FeatureUpdate
+	if err := json.Unmarshal(message, &features); err != nil {
+		return nil, err
+	}
+	return features, nil
 }

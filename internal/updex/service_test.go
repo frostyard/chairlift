@@ -190,8 +190,76 @@ func TestUpdateFeaturesSendsTheRequest(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("request = %v, want %v", got, want)
 	}
-	if ServiceSocket != "/run/frostyard/org.frostyard.Updex" {
-		t.Errorf("ServiceSocket = %q is not updex's socket", ServiceSocket)
+}
+
+// UpdateFeatures itself, as the Features page calls it, must reach the service
+// on updex's socket and return what the service answers.
+func TestUpdateFeaturesEntryPointCallsTheService(t *testing.T) {
+	if serviceSocket != "/run/frostyard/org.frostyard.Updex" {
+		t.Errorf("serviceSocket = %q is not updex's socket", serviceSocket)
+	}
+	service := startFakeService(t, reply(`{"error":"org.frostyard.Updex.UpdateFailed","parameters":{"features":[`+
+		`{"feature":"desktop","results":[{"component":"app","version":"2","downloaded":true,"installed":true}]}],"message":"download failed"}}`))
+	real := serviceSocket
+	serviceSocket = service.path
+	t.Cleanup(func() {
+		serviceSocket = real
+		SetDryRun(false)
+	})
+
+	got, err := UpdateFeatures(context.Background())
+	want := []FeatureUpdate{{Feature: "desktop", Results: []TransferUpdate{{Component: "app", Version: "2", Downloaded: true, Installed: true}}}}
+	if !reflect.DeepEqual(got, want) || outcome(err) != "failed" || !strings.Contains(err.Error(), "download failed") {
+		t.Errorf("UpdateFeatures = %+v, %v; want the service's answer", got, err)
+	}
+	if calls := service.calls(); len(calls) != 1 || !strings.Contains(calls[0], `"org.frostyard.Updex.UpdateFeatures"`) {
+		t.Errorf("calls = %q, want one UpdateFeatures", calls)
+	}
+
+	SetDryRun(true)
+	if got, err := UpdateFeatures(context.Background()); got != nil || err != nil {
+		t.Errorf("dry run = %v, %v; want nil, nil", got, err)
+	}
+	if calls := service.calls(); len(calls) != 1 {
+		t.Errorf("dry run called the service: %q", calls)
+	}
+}
+
+// A reply that lacks a field of the interface says nothing about the update,
+// so it must not read as "already up to date".
+func TestUpdateFeaturesRefusesIncompleteResults(t *testing.T) {
+	const good = `{"feature":"good","results":[]}`
+	for name, features := range map[string]string{
+		"null features":           `null`,
+		"null feature":            `[null]`,
+		"null after a good one":   `[` + good + `,null]`,
+		"empty feature":           `[{}]`,
+		"no feature name":         `[{"results":[]}]`,
+		"empty feature name":      `[{"feature":"","results":[]}]`,
+		"no results":              `[{"feature":"dev"}]`,
+		"null results":            `[{"feature":"dev","results":null}]`,
+		"null result":             `[{"feature":"dev","results":[null]}]`,
+		"no component":            `[{"feature":"dev","results":[{"version":"1","downloaded":true,"installed":true}]}]`,
+		"empty component":         `[{"feature":"dev","results":[{"component":"","version":"1","downloaded":true,"installed":true}]}]`,
+		"no version":              `[{"feature":"dev","results":[{"component":"dev","downloaded":true,"installed":true}]}]`,
+		"no downloaded":           `[{"feature":"dev","results":[{"component":"dev","version":"1","installed":true}]}]`,
+		"null installed":          `[{"feature":"dev","results":[{"component":"dev","version":"1","downloaded":true,"installed":null}]}]`,
+		"wrong type of an option": `[{"feature":"dev","results":[{"component":"dev","version":"1","downloaded":true,"installed":true,"needs_image":1}]}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			service := startFakeService(t, reply(`{"parameters":{"features":`+features+`}}`))
+			got, err := updateFeatures(context.Background(), dialSocket(service.path))
+			if got != nil || outcome(err) != "results unreadable" {
+				t.Errorf("= %+v, %v; want unreadable results", got, err)
+			}
+
+			// With an error the error stays, without half-read results.
+			service = startFakeService(t, reply(`{"error":"org.frostyard.Updex.UpdateFailed","parameters":{"features":`+features+`,"message":"boom"}}`))
+			got, err = updateFeatures(context.Background(), dialSocket(service.path))
+			if got != nil || outcome(err) != "failed" || !strings.Contains(err.Error(), "boom") {
+				t.Errorf("failed update = %+v, %v; want the failure without results", got, err)
+			}
+		})
 	}
 }
 
