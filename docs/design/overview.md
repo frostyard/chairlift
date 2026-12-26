@@ -2196,8 +2196,7 @@ only, are recorded at their paths: `config.load_failed`
 problems.json),
 `firstrun.complete_failed` (`internal/window/firstrun.go`, the completion
 markers could not be written) and `updex.results_unreadable`
-(`internal/updex`, updex's service reported a finished update with unreadable
-results).
+(`internal/updex`).
 `TestCodesAreRecordedAtTheirPaths` reads the source to prove each site.
 The records stay in the user's journal and show in the Apps group.
 

@@ -130,9 +130,7 @@ ships with the OS image itself. Feature updates need updex's service, from updex
 2.5.0 or later on systemd 262 or later. The debs require that updex, and the rpm
 and apk do not. No package requires that systemd: on an older one, such as plain
 Debian 13, "Update" says that the service is not available.
-When the first updex with the service is installed on a running system, reboot
-or run `sudo systemctl start updex-varlink.socket` once. Later upgrades need
-neither while the socket runs.
+See [updex's requirements for the service](https://github.com/frostyard/updex/blob/main/docs/specs/varlink-interface.md).
 
 ### From source
 

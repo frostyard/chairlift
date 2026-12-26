@@ -55,8 +55,6 @@ This amends ADR-0001 in part. The rest of it stays in force.
   given".
 - The debs install on a plain Debian 13, whose systemd is older, but features
   cannot be updated from ChairLift there.
-- When the first updex with the service comes to a running system, "Update" needs a reboot or
-  `sudo systemctl start updex-varlink.socket` once.
 - The rpm, the apk, the Homebrew cask and a source install do not bring updex's
   service. Without updex 2.5.0 and systemd 262 on the system, "Update" on the
   Features page says that the service is not available.
