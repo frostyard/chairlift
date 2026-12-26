@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "internal/fwupd device JSON parsing",
+  "correction": "The string-only device decoder assumed fwupdmgr always reports UpdateState by name. Released fwupd versions such as 2.0.17 emit integer enum values in both device queries; string-emitting versions also exist. Decode both before applying the same verification rules.",
+  "evidence": "fwupd 2.0.17 libfwupd/fwupd-device.c and libfwupd/fwupd-enums.h; fwupd 0c994f5f0ad1 libfwupd/fwupd-device.c; TestFwupdUpdateStateWireFormats and TestParseUpdatesWithNumericUpdateState failed on the original numeric inputs.",
+  "promoted_to": "docs/design/package-managers.md#parsing-rules"
+}

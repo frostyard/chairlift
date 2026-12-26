@@ -869,6 +869,14 @@ fields than the page shows, and a newer client must not break the parse. A
 device with no `Releases` key or an empty one has nothing to install and is
 skipped.
 
+`ParseUpdates` and `ParseDeviceState` share the device JSON decoder. fwupd
+releases such as [2.0.17](https://github.com/fwupd/fwupd/blob/2.0.17/libfwupd/fwupd-device.c#L3100-L3108)
+emit integer `UpdateState` values: 1 is `pending`, 2 `success`, 3 `failed`,
+4 `needs-reboot`, and 5 `failed-transient`. The decoder maps those integers
+to the same names used by string-emitting versions. An absent or unknown
+state supplies no classification on its own; the device's reported version
+is still checked.
+
 ### Blocked devices
 
 `fwupdmgr get-updates --json` lists devices that it will not flash now. Such a
@@ -1242,9 +1250,10 @@ comparison numeric.
 ### Rollback discovery (unprivileged, read-only)
 
 `RollbackVersion(ctx)` runs `lsblk -J -o PATH,PARTLABEL` and reads
-`IMAGE_ID`/`IMAGE_VERSION` from `/usr/lib/os-release`. `otherSlotFromLsblk`
-walks the JSON recursively (lsblk nests partitions under each disk's
-`children`) selecting labels `<IMAGE_ID>_<version>_r` and excluding the
+`IMAGE_ID`/`IMAGE_VERSION` from `/usr/lib/os-release`. This invocation emits
+flat JSON: it requests neither `NAME` nor `--tree`. `otherSlotFromLsblk`
+walks both the top-level entries and any `children`, selecting labels
+`<IMAGE_ID>_<version>_r` and excluding the
 running slot **by its PARTLABEL** — never by comparing mount sources,
 because a dm-verity root mounts from `/dev/mapper/root`, which never equals
 a partition path. A fresh install's `_empty` label fails the prefix filter

@@ -16,7 +16,7 @@ ChairLift is a desktop app for people who run [Snow Linux](https://github.com/fr
 ## What it does
 
 - **Overview.** The running image and its deployment chain, the updates waiting, live processor and memory use, free space, and what ChairLift changed recently. Live readings refresh without replacing the page’s action buttons.
-- **Updates.** One run across the system image (bootc or native A/B), features, Flatpak, Homebrew and firmware, with each step's state. Firmware asks first, device by device.
+- **Updates.** One run across the system image (bootc or native A/B), features, Flatpak, Homebrew and firmware, with each step's state. Firmware asks first, device by device, then reads the device's own report to distinguish a completed install, a pending restart, and a failure.
 - **Apps.** Every installed Flatpak app and Homebrew package in one table, curated Brewfile bundles, and Homebrew search. Flatpak row updates and removals affect only the selected branch and installation. On images that publish defaults, go to **Apps → Not installed** to choose missing core or starter apps and install them from Flathub. If you cannot install a core app for everyone, ChairLift can install it for your account only. Nothing is installed automatically. If you already have Thunderbird under its old Flatpak ID, neither first run nor **Not installed** offers a second copy.
 - **Features, Problems and Maintenance.** System extensions through updex, the problems recorded on this computer, and cleanups.
 - **Command palette, console and status bar.** Ctrl K finds and runs an action, Ctrl J shows the console, and the status bar shows the running job. The bar's free-space number can be out of date until the job ends; Overview still shows live free space.

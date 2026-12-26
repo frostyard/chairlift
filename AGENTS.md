@@ -210,8 +210,10 @@ An agent must not break these:
   `fwupdmgr update --no-reboot-check <DeviceId>` directly and fwupd's own
   PolicyKit actions authorize the daemon
   ([ADR-0012](docs/adr/0012-firmware-updates-use-fwupds-own-polkit.md)), so
-  never route them through pkexec or add a helper or policy for them. Do not
-  add arbitrary privileged command execution, broaden what pkexec runs, or
+  never route them through pkexec or add a helper or policy for them. The
+  shared fwupd device decoder accepts both integer and string `UpdateState`
+  values in `get-devices` and `get-updates` JSON. Do not add arbitrary
+  privileged command execution, broaden what pkexec runs, or
   route new mutations around the fixed helper/policy pair. The 1 existing
   exception: a maintenance action with `sudo: true` runs `pkexec <script>`
   with the script path from the configuration

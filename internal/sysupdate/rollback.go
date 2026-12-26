@@ -37,8 +37,8 @@ func imageIdentity(data []byte) (imageID, version string) {
 }
 
 // lsblkNode is the subset of `lsblk -J` output needed for slot discovery.
-// lsblk nests partitions under each disk's "children" array, so the walk
-// must recurse rather than scan only the top-level list.
+// PATH,PARTLABEL produces a flat list; tree output has nested children.
+// The walk handles both shapes.
 type lsblkNode struct {
 	PartLabel string      `json:"partlabel"`
 	Children  []lsblkNode `json:"children"`
