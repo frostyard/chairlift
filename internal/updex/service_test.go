@@ -130,8 +130,8 @@ func TestUpdateFeaturesReadsEveryReply(t *testing.T) {
 			want:  []FeatureUpdate{}, outcome: "failed", text: "no config",
 		},
 		{
-			name:    "failed with unreadable parameters",
-			reply:   reply(`{"error":"org.frostyard.Updex.UpdateFailed","parameters":7}`),
+			name:    "failed without parameters",
+			reply:   reply(`{"error":"org.frostyard.Updex.UpdateFailed"}`),
 			outcome: "failed", text: "gave no reason",
 		},
 		{name: "busy", reply: reply(`{"error":"org.frostyard.Updex.OperationInProgress","parameters":{}}`), outcome: "not started", text: "another updex operation is running"},
@@ -225,39 +225,189 @@ func TestUpdateFeaturesEntryPointCallsTheService(t *testing.T) {
 	}
 }
 
-// A reply that lacks a field of the interface says nothing about the update,
-// so it must not read as "already up to date".
-func TestUpdateFeaturesRefusesIncompleteResults(t *testing.T) {
-	const good = `{"feature":"good","results":[]}`
-	for name, features := range map[string]string{
-		"null features":           `null`,
-		"null feature":            `[null]`,
-		"null after a good one":   `[` + good + `,null]`,
-		"empty feature":           `[{}]`,
-		"no feature name":         `[{"results":[]}]`,
-		"empty feature name":      `[{"feature":"","results":[]}]`,
-		"no results":              `[{"feature":"dev"}]`,
-		"null results":            `[{"feature":"dev","results":null}]`,
-		"null result":             `[{"feature":"dev","results":[null]}]`,
-		"no component":            `[{"feature":"dev","results":[{"version":"1","downloaded":true,"installed":true}]}]`,
-		"empty component":         `[{"feature":"dev","results":[{"component":"","version":"1","downloaded":true,"installed":true}]}]`,
-		"no version":              `[{"feature":"dev","results":[{"component":"dev","downloaded":true,"installed":true}]}]`,
-		"no downloaded":           `[{"feature":"dev","results":[{"component":"dev","version":"1","installed":true}]}]`,
-		"null installed":          `[{"feature":"dev","results":[{"component":"dev","version":"1","downloaded":true,"installed":null}]}]`,
-		"wrong type of an option": `[{"feature":"dev","results":[{"component":"dev","version":"1","downloaded":true,"installed":true,"needs_image":1}]}]`,
+// fullFeatures has every field of updex's result types, none of them zero.
+const fullFeatures = `[{
+	"feature": "dev",
+	"results": [{
+		"component": "tool", "version": "2", "downloaded": true, "installed": true,
+		"dry_run": true, "error": "e", "next_action_message": "n",
+		"removed_versions": ["1"], "removed_other_suite_images": ["i"],
+		"held_by_rollback": true, "rejected_version": "3", "needs_image": "x",
+		"not_linked": true, "next_boot_image_version": "9", "linked": true
+	}],
+	"inactive": [{"component": "extra", "missing_requisites": ["base"], "needs_one_of": ["gui"]}],
+	"pending_activations": [{"component": "other", "running_version": "1", "linked_version": "2", "deactivate": true}],
+	"refresh_skipped": "why"
+}]`
+
+// nullableFields are the fields that the interface org.frostyard.Updex marks
+// with "?". Every other field is required.
+var nullableFields = map[string]bool{
+	"inactive": true, "pending_activations": true, "refresh_skipped": true,
+	"dry_run": true, "error": true, "next_action_message": true,
+	"removed_versions": true, "removed_other_suite_images": true,
+	"held_by_rollback": true, "rejected_version": true, "needs_image": true,
+	"not_linked": true, "next_boot_image_version": true, "linked": true,
+	"missing_requisites": true, "needs_one_of": true, "deactivate": true,
+}
+
+// requireNoZero fails for a field that value leaves zero, so that a field that
+// a later updex adds cannot be missing from fullFeatures.
+func requireNoZero(t *testing.T, value reflect.Value, path string) {
+	t.Helper()
+	if value.IsZero() || (value.Kind() == reflect.Slice && value.Len() == 0) {
+		t.Errorf("fullFeatures does not set %s", path)
+		return
+	}
+	switch value.Kind() {
+	case reflect.Slice:
+		for i := range value.Len() {
+			requireNoZero(t, value.Index(i), path)
+		}
+	case reflect.Struct:
+		for i := range value.NumField() {
+			if value.Type().Field(i).Tag.Get("json") == "-" {
+				continue
+			}
+			requireNoZero(t, value.Field(i), path+"."+value.Type().Field(i).Name)
+		}
+	}
+}
+
+// Every place of the results is checked against the interface: a null, a
+// missing required field or a wrong type anywhere is not a readable success,
+// because it would otherwise read as "already up to date".
+func TestUpdateFeaturesChecksEveryPlaceOfTheResults(t *testing.T) {
+	parse := func(features any, name string) ([]FeatureUpdate, error) {
+		t.Helper()
+		reply := map[string]any{"parameters": map[string]any{"features": features, "message": "boom"}}
+		if name != "" {
+			reply["error"] = name
+		}
+		message, err := json.Marshal(reply)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parseReply(message)
+	}
+	var root any
+	if err := json.Unmarshal([]byte(fullFeatures), &root); err != nil {
+		t.Fatal(err)
+	}
+	var want []FeatureUpdate
+	if err := json.Unmarshal([]byte(fullFeatures), &want); err != nil {
+		t.Fatal(err)
+	}
+	requireNoZero(t, reflect.ValueOf(want), "features")
+	if got, err := parse(root, ""); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("full results = %+v, %v; want %+v", got, err, want)
+	}
+
+	places := 0
+	check := func(place string, readable bool) {
+		t.Helper()
+		places++
+		got, err := parse(root, "")
+		if readable && err != nil {
+			t.Errorf("%s: %v, want readable results", place, err)
+		}
+		if !readable && (got != nil || outcome(err) != "results unreadable") {
+			t.Errorf("%s: %+v, %v; want unreadable results", place, got, err)
+		}
+		// The service's own error stays, without half-read results.
+		if got, err = parse(root, errUpdateFailed); outcome(err) != "failed" || err.Error() != "boom" || (got != nil) != readable {
+			t.Errorf("%s in a failed update: %+v, %v", place, got, err)
+		}
+	}
+	// wrong is a value that no field at the place of value can have.
+	wrong := func(value any) any {
+		if _, ok := value.(string); ok {
+			return true
+		}
+		return "wrong"
+	}
+	// walk puts faults at value, which set replaces, and at all below it.
+	var walk func(value any, path string, nullable bool, set func(any))
+	walk = func(value any, path string, nullable bool, set func(any)) {
+		set(nil)
+		check(path+" null", nullable)
+		set(wrong(value))
+		check(path+" of a wrong type", false)
+		set(value)
+		switch value := value.(type) {
+		case []any:
+			for i, element := range value {
+				walk(element, path+"[]", false, func(v any) { value[i] = v })
+			}
+		case map[string]any:
+			for name, field := range value {
+				fieldPath := path + "." + name
+				delete(value, name)
+				check(fieldPath+" missing", nullableFields[name])
+				value[name] = field
+				if name == "feature" || name == "component" {
+					value[name] = ""
+					check(fieldPath+" empty", false)
+					value[name] = field
+				}
+				walk(field, fieldPath, nullableFields[name], func(v any) { value[name] = v })
+			}
+		}
+	}
+	walk(root, "features", false, func(v any) { root = v })
+	if places < 70 {
+		t.Errorf("checked only %d places", places)
+	}
+}
+
+// updex can keep a field out of the JSON form. Its absence is not a fault.
+func TestDecodeStrictSkipsFieldsOutsideTheJSON(t *testing.T) {
+	var got struct {
+		Name  string `json:"name"`
+		Class string `json:"-"`
+	}
+	err := decodeStrict(map[string]any{"name": "dev", "-": "x"}, reflect.ValueOf(&got).Elem(), "value")
+	if err != nil || got.Name != "dev" || got.Class != "" {
+		t.Errorf("= %+v, %v; want only the name", got, err)
+	}
+}
+
+// Empty strings that the interface gives a meaning are not faults.
+func TestUpdateFeaturesReadsEmptyVersions(t *testing.T) {
+	got, err := parseReply([]byte(`{"parameters":{"features":[{"feature":"dev",` +
+		`"results":[{"component":"tool","version":"","downloaded":false,"installed":false,"error":"offline"}],` +
+		`"pending_activations":[{"component":"other","running_version":"","linked_version":""}]}]}}`))
+	if err != nil || len(got) != 1 || got[0].Results[0].Error != "offline" {
+		t.Errorf("= %+v, %v; want the results", got, err)
+	}
+}
+
+// Only a well-formed final reply says how the update ended.
+func TestUpdateFeaturesRefusesAReplyThatIsNotFinal(t *testing.T) {
+	const parameters = `"parameters":{"features":[],"message":"boom"}`
+	for name, tc := range map[string]struct{ reply, outcome string }{
+		"continues":                {`{"continues":true,` + parameters + `}`, "unknown"},
+		"continues with an error":  {`{"continues":true,"error":"org.frostyard.Updex.UpdateFailed",` + parameters + `}`, "unknown"},
+		"continues with a refusal": {`{"continues":true,"error":"org.varlink.service.PermissionDenied"}`, "unknown"},
+		"continues null":           {`{"continues":null,` + parameters + `}`, "unknown"},
+		"continues of wrong type":  {`{"continues":"no",` + parameters + `}`, "unknown"},
+		"null":                     {`null`, "unknown"},
+		"list":                     {`[]`, "unknown"},
+		"error null":               {`{"error":null,` + parameters + `}`, "unknown"},
+		"error empty":              {`{"error":"",` + parameters + `}`, "unknown"},
+		"error of wrong type":      {`{"error":1,` + parameters + `}`, "unknown"},
+		"parameters null":          {`{"parameters":null}`, "unknown"},
+		"parameters a list":        {`{"parameters":[]}`, "unknown"},
+		"final":                    {`{"continues":false,` + parameters + `}`, "success"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			service := startFakeService(t, reply(`{"parameters":{"features":`+features+`}}`))
+			service := startFakeService(t, reply(tc.reply))
 			got, err := updateFeatures(context.Background(), dialSocket(service.path))
-			if got != nil || outcome(err) != "results unreadable" {
-				t.Errorf("= %+v, %v; want unreadable results", got, err)
+			if outcome(err) != tc.outcome || (tc.outcome == "unknown" && got != nil) {
+				t.Errorf("= %+v, %v; want %s", got, err, tc.outcome)
 			}
-
-			// With an error the error stays, without half-read results.
-			service = startFakeService(t, reply(`{"error":"org.frostyard.Updex.UpdateFailed","parameters":{"features":`+features+`,"message":"boom"}}`))
-			got, err = updateFeatures(context.Background(), dialSocket(service.path))
-			if got != nil || outcome(err) != "failed" || !strings.Contains(err.Error(), "boom") {
-				t.Errorf("failed update = %+v, %v; want the failure without results", got, err)
+			if calls := service.calls(); len(calls) != 1 {
+				t.Errorf("the service got %d calls, want one", len(calls))
 			}
 		})
 	}

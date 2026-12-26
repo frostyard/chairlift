@@ -54,8 +54,9 @@ This amends ADR-0001 in part. The rest of it stays in force.
 - The debs no longer install on a system with an older systemd, such as
   Debian 13 (trixie). apt-publisher publishes to trixie too, so that needs a
   decision before the next release.
-- The updex package starts the socket at boot. After a live install of updex,
-  "Update" needs a reboot or `sudo systemctl start updex-varlink.socket` first.
+- The updex package starts the socket at boot. When the first
+  updex with the service comes to a running system, "Update" needs a reboot or
+  `sudo systemctl start updex-varlink.socket` once.
 - The rpm, the apk, the Homebrew cask and a source install do not bring updex's
   service. Without updex 2.5.0 and systemd 262 on the system, "Update" on the
   Features page says that the service is not available.

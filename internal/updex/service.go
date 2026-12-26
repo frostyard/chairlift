@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"reflect"
 	"strings"
 
 	"github.com/frostyard/chairlift/internal/cmdlog"
@@ -142,17 +143,15 @@ func callUpdate(ctx context.Context, dial dialFunc) ([]FeatureUpdate, error) {
 	return parseReply(message[:len(message)-1])
 }
 
-// parseReply turns the service's reply into UpdateFeatures's result.
+// parseReply turns the service's reply into UpdateFeatures's result. Only a
+// complete final reply says how the update ended.
 func parseReply(message []byte) ([]FeatureUpdate, error) {
-	var reply struct {
-		Error      string          `json:"error"`
-		Parameters json.RawMessage `json:"parameters"`
-	}
-	if err := json.Unmarshal(message, &reply); err != nil {
+	errorName, parameters, err := parseEnvelope(message)
+	if err != nil {
 		return nil, &OutcomeUnknownError{Err: fmt.Errorf("unreadable reply: %w", err)}
 	}
 
-	switch reply.Error {
+	switch errorName {
 	case "", errActivationIncomplete, errUpdateFailed:
 		// These carry results; read them below.
 	case errPermissionDenied:
@@ -162,32 +161,26 @@ func parseReply(message []byte) ([]FeatureUpdate, error) {
 	case errOperationInProgress:
 		return nil, &NotStartedError{Reason: "another updex operation is running. Try again when it has finished"}
 	default:
-		if strings.HasPrefix(reply.Error, varlinkServicePrefix) {
-			return nil, &NotStartedError{Reason: "the updex update service refused the request", Err: errors.New(reply.Error)}
+		if strings.HasPrefix(errorName, varlinkServicePrefix) {
+			return nil, &NotStartedError{Reason: "the updex update service refused the request", Err: errors.New(errorName)}
 		}
-		return nil, &Error{Message: "the updex update service answered " + reply.Error}
+		return nil, &Error{Message: "the updex update service answered " + errorName}
 	}
 
-	var parameters struct {
-		Features json.RawMessage `json:"features"`
-		Message  string          `json:"message"`
-	}
 	var features []FeatureUpdate
-	parseErr := json.Unmarshal(reply.Parameters, &parameters)
-	if parseErr == nil {
-		features, parseErr = parseFeatures(parameters.Features)
-	}
+	parseErr := decodeStrict(parameters["features"], reflect.ValueOf(&features).Elem(), "features")
 	if parseErr != nil {
+		features = nil // no half-read results
 		log.Printf("updex service: cannot read update results: %v", parseErr)
 	}
-	reason := parameters.Message
+	reason, _ := parameters["message"].(string)
 	if reason == "" {
 		reason = "the updex update service gave no reason"
 	}
 	switch {
-	case reply.Error == errActivationIncomplete:
+	case errorName == errActivationIncomplete:
 		return features, &ActivationIncompleteError{Message: reason}
-	case reply.Error == errUpdateFailed:
+	case errorName == errUpdateFailed:
 		return features, &Error{Message: reason}
 	case parseErr != nil:
 		unreadable := &ResultsUnreadableError{Message: fmt.Sprintf("cannot read update results: %v", parseErr)}
@@ -197,42 +190,93 @@ func parseReply(message []byte) ([]FeatureUpdate, error) {
 	return features, nil
 }
 
-// parseFeatures reads the features of a reply. Go's decoder turns a null or a
-// missing field into a zero value, and a feature without results reads as
-// already up to date. So every field that the interface requires must be
-// there, or nothing is returned but the error.
-func parseFeatures(message json.RawMessage) ([]FeatureUpdate, error) {
-	if len(message) == 0 {
-		return nil, errors.New("the reply has no features")
+// parseEnvelope reads the parts of a Varlink reply: the error name, which is
+// empty for a success, and the parameters. It refuses a reply that announces
+// more replies (continues): the call did not ask for them, and the update has
+// not ended.
+func parseEnvelope(message []byte) (errorName string, parameters map[string]any, err error) {
+	var reply map[string]any
+	if err := json.Unmarshal(message, &reply); err != nil {
+		return "", nil, err
 	}
-	var required []*struct {
-		Feature *string `json:"feature"`
-		Results []*struct {
-			Component  *string `json:"component"`
-			Version    *string `json:"version"`
-			Downloaded *bool   `json:"downloaded"`
-			Installed  *bool   `json:"installed"`
-		} `json:"results"`
+	if reply == nil {
+		return "", nil, errors.New("the reply is null")
 	}
-	if err := json.Unmarshal(message, &required); err != nil {
-		return nil, err
-	}
-	if required == nil {
-		return nil, errors.New("features is null")
-	}
-	for i, feature := range required {
-		if feature == nil || feature.Feature == nil || *feature.Feature == "" || feature.Results == nil {
-			return nil, fmt.Errorf("feature %d has no name or no results", i)
+	if value, ok := reply["error"]; ok {
+		if errorName, _ = value.(string); errorName == "" {
+			return "", nil, errors.New("error is not a name")
 		}
-		for j, r := range feature.Results {
-			if r == nil || r.Component == nil || *r.Component == "" || r.Version == nil || r.Downloaded == nil || r.Installed == nil {
-				return nil, fmt.Errorf("result %d of feature %q is incomplete", j, *feature.Feature)
+	}
+	if value, ok := reply["continues"]; ok {
+		if more, isBool := value.(bool); !isBool || more {
+			return "", nil, errors.New("the reply is not the final one")
+		}
+	}
+	if value, ok := reply["parameters"]; ok {
+		if parameters, ok = value.(map[string]any); !ok {
+			return "", nil, errors.New("parameters is not an object")
+		}
+	}
+	return errorName, parameters, nil
+}
+
+// decodeStrict stores the decoded JSON value in target and is the one place
+// that checks results against updex's types, at every depth. encoding/json
+// turns a null or a missing field into a zero value, and zero values read as
+// "already up to date". Here a field is optional only when updex's JSON tag
+// lets updex leave it out (omitempty, omitzero), as the interface's nullable
+// types do; for those, null is the same as absent. Everything else must be
+// there with its own type, a list has no null element, and a feature or
+// component has a name. Fields that updex's types do not have are ignored: a
+// newer updex may add them.
+func decodeStrict(value any, target reflect.Value, path string) error {
+	switch target.Kind() {
+	case reflect.String:
+		text, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("%s is not a string", path)
+		}
+		target.SetString(text)
+	case reflect.Bool:
+		flag, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("%s is not a boolean", path)
+		}
+		target.SetBool(flag)
+	case reflect.Slice:
+		list, ok := value.([]any)
+		if !ok {
+			return fmt.Errorf("%s is not a list", path)
+		}
+		target.Set(reflect.MakeSlice(target.Type(), len(list), len(list)))
+		for i, element := range list {
+			if err := decodeStrict(element, target.Index(i), fmt.Sprintf("%s[%d]", path, i)); err != nil {
+				return err
 			}
 		}
+	case reflect.Struct:
+		object, ok := value.(map[string]any)
+		if !ok {
+			return fmt.Errorf("%s is not an object", path)
+		}
+		for i := range target.NumField() {
+			name, options, _ := strings.Cut(target.Type().Field(i).Tag.Get("json"), ",")
+			if name == "-" {
+				continue // not part of the JSON form
+			}
+			field, fieldPath := object[name], path+"."+name
+			if field == nil && strings.Contains(options, "omit") {
+				continue
+			}
+			if err := decodeStrict(field, target.Field(i), fieldPath); err != nil {
+				return err
+			}
+			if (name == "feature" || name == "component") && field == "" {
+				return fmt.Errorf("%s is empty", fieldPath)
+			}
+		}
+	default:
+		return fmt.Errorf("%s: ChairLift cannot read a %s", path, target.Type())
 	}
-	var features []FeatureUpdate
-	if err := json.Unmarshal(message, &features); err != nil {
-		return nil, err
-	}
-	return features, nil
+	return nil
 }

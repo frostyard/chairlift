@@ -1348,7 +1348,7 @@ Each wrapper in `internal/` follows a consistent shape:
 - `IsInstalled()` to check tool availability, plus `IsInstalledCached()` (`sync.Once`), which the domains call on a goroutine during their first load (see [Tool availability on a goroutine](#tool-availability-on-a-goroutine))
 - Homebrew, Flatpak, fwupd, and Updex implement both `IsInstalled()` and `IsInstalledCached()`
 - List/Search/Install/Uninstall/Update functions
-- Context-based timeouts. Homebrew and Flatpak both use a two-class model selected per invocation by an unexported `commandTimeout(args)` helper: 30s for read-only commands, 30m for state-changing ones (the keys of each package's `stateChangingCommands` map). fwupd passes its timeout per call instead: 60s for each read. updex's reads use 5min and bootc's 30min. A change a cancel cannot stop has no deadline, because a deadline would kill only the client and free the job queue while the work goes on: a firmware install, the updex helper's commands and the OS stage.
+- Context-based timeouts. Homebrew and Flatpak both use a two-class model selected per invocation by an unexported `commandTimeout(args)` helper: 30s for read-only commands, 30m for state-changing ones (the keys of each package's `stateChangingCommands` map). fwupd passes its timeout per call instead: 60s for each read. updex's reads use 5min and bootc's 30min. A change a cancel cannot stop has no deadline, because a deadline would kill only the client and free the job queue while the work goes on: a firmware install, the updex helper's commands, the features update in updex's service and the OS stage.
 - Custom error types where needed
 - Every external command is reported to `internal/cmdlog` (`Start`, the `Stdout`/`Stderr` tees, `End`; `DryRun` for a skipped command), so the console shows it with its output (see [The console](#the-console-internalcmdlog))
 
@@ -1772,10 +1772,10 @@ the SDK runs. ChairLift never sets `Now`, so the helper never refreshes.
 the connection, and the service asks polkit about the caller with updex's own
 action, `org.frostyard.Updex.update-features`, which the updex package
 installs. ChairLift ships no policy, no helper command and no fallback for it.
-The updex package starts `updex-varlink.socket` at boot. After updex is
-installed or upgraded to 2.5.0 on a running system, the update says that the
-service is not available until a reboot or
-`sudo systemctl start updex-varlink.socket`.
+The updex package starts `updex-varlink.socket` at boot. When the first updex
+with the service comes to a running system, the update says that the service is
+not available until a reboot or `sudo systemctl start updex-varlink.socket`.
+Later upgrades need neither while the socket runs.
 The contract is updex's
 [Varlink interface spec](https://github.com/frostyard/updex/blob/main/docs/specs/varlink-interface.md);
 [package-managers.md](./package-managers.md#update-results) says how each

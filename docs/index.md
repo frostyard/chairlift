@@ -129,8 +129,9 @@ at `/usr/libexec/bootc-update-stage`; the integration package does not supply
 one. Native A/B staging uses `/usr/libexec/snosi-sysupdate-stage`, which
 ships with the OS image itself. Feature updates need updex's service, from updex
 2.5.0 or later on systemd 262 or later; the rpm and apk do not declare it.
-After updex is installed or upgraded on a running system, reboot or run
-`sudo systemctl start updex-varlink.socket` before the first feature update.
+When the first updex with the service is installed on a running system, reboot
+or run `sudo systemctl start updex-varlink.socket` once. Later upgrades need
+neither while the socket runs.
 
 ### From source
 
@@ -159,9 +160,10 @@ files only from `/usr/share/polkit-1/actions`, and `pkexec` matches the
 updex helper against the absolute path `/usr/bin/chairlift-updex-helper` in
 the policy's `org.freedesktop.policykit.exec.path` annotation. Under any other
 `PREFIX` (for example `make install PREFIX=$HOME/.local`) the policies land
-where polkit never looks, so the updex, bootc staging and sysupdate staging
-features stop working or fall back to pkexec's generic, more restrictive
-authentication. ChairLift
+where polkit never looks, so turning features on and off, bootc staging and
+sysupdate staging stop working or fall back to pkexec's generic, more
+restrictive authentication. Feature updates do not depend on `PREFIX`: they use
+updex's own socket and policy. ChairLift
 installs no passwordless PolicyKit rules. `DESTDIR` layers underneath
 `PREFIX` for staged installs (`make install DESTDIR=/path/to/stage
 PREFIX=/usr`), which is what `.goreleaser.yaml`'s nFPM packaging uses. A

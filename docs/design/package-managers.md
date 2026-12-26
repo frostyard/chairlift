@@ -1413,16 +1413,24 @@ waits for the one reply. It never repeats a call. The reply decides the result:
 | `org.frostyard.Updex.OperationInProgress`, `io.systemd.InteractiveAuthenticationRequired`, any other `org.varlink.service.*` error | `*NotStartedError` |
 | any other error | `*Error` with the error's name |
 | no connection, or the request was not taken | `*NotStartedError` |
-| the connection ends, or the reply is not JSON | `*OutcomeUnknownError`: the update may still run |
+| the connection ends, or the reply is not JSON, not final or malformed | `*OutcomeUnknownError`: the update may still run |
 
-A success is readable only when every field that the interface requires is
-there: a null or missing one would otherwise decode to a zero value and read as
-"already up to date".
+`parseEnvelope` accepts only a final reply (`continues` absent or false) with a
+usable error name and an object as parameters; anything else is
+`*OutcomeUnknownError`. `decodeStrict` is the one place that checks results. It
+walks updex's own result types at every depth: a field is optional only when
+updex's JSON tag has `omitempty` or `omitzero`, which matches the `?` types of
+the interface, and there null means absent. Every other field must be there
+with its type, no list has a null element, and a feature or component has a
+name. `encoding/json` alone would turn such faults into zero values, which read
+as "already up to date". Unknown fields are ignored, because a newer updex may
+add them.
 
-updex 2.5.0 starts the socket at boot. After a live install or upgrade of
-updex, the socket is missing until a reboot or
-`sudo systemctl start updex-varlink.socket`, and the call gives
-`*NotStartedError`.
+updex 2.5.0 and later start the socket at boot. When the first updex with the
+service comes to a running system, the socket is not started yet, and the call
+gives `*NotStartedError` until a reboot or
+`sudo systemctl start updex-varlink.socket`. A socket that already runs needs
+nothing after a later upgrade.
 
 Under dry-run nothing connects and the result is nil, nil. The call shows in
 the console through `cmdlog.Call`, or `cmdlog.DryRunCall` under dry-run.
@@ -1491,11 +1499,11 @@ the check returns an error, every row keeps its current subtitle, and the
 description becomes `GroupDescriptionCheckFailed`. That wording is a known compatibility limitation; presenting an
 explicit partial-failure state is a separate product change.
 
-`updex_test.go` drives all three public write operations through a fake
+`updex_test.go` drives `EnableFeature` and `DisableFeature` through a fake
 `pkexec` on `PATH` and asserts that argv always begins with the fixed
 `HelperPath`, followed by the exact subcommand/name shape. It also covers
 missing-pkexec, non-zero/stderr, timeout, default-context, and wrapper dry-run
-outcomes. `service_test.go` runs `UpdateFeatures` against a fake service on a socket of its own, for every reply above, a missing service, a lost connection, a slow password and dry run; `summary_test.go` covers every `SummarizeUpdate` class and the precedence. Multi-component update aggregation remains in the pure
+outcomes. `service_test.go` runs `UpdateFeatures` against a fake service on a socket of its own, for every reply above, a missing service, a lost connection, a slow password, a reply that is not final and dry run; `TestUpdateFeaturesChecksEveryPlaceOfTheResults` puts a null, a missing field and a wrong type at every place of a full result; `summary_test.go` covers every `SummarizeUpdate` class and the precedence. Multi-component update aggregation remains in the pure
 `internal/views/featurestatus` package, where every result is inspected and
 the full decision table is tested as plain functions.
 

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "docs, internal/updex",
+  "correction": "After the feature update moved from the pkexec helper to updex's service, the docs were believed current once the lines naming the update command were changed. Other text still described the old path in general words: jobs that run through pkexec, one run of the helper, all three writes tested through a fake pkexec, and an install prefix that breaks every updex operation. New text also said that every live updex upgrade needs a socket start, but only the first updex with the service does. When one of several operations changes its path, check each sentence that speaks of them together.",
+  "evidence": "Cross-reviews of heads 0a4a56b and 1fc6b2b: docs/design/overview.md, docs/design/package-managers.md, docs/index.md, docs/reference.md; updex docs/design/packaging-and-maintainers.md, section Varlink service",
+  "promoted_to": ""
+}
