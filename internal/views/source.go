@@ -198,6 +198,7 @@ type AppEntry struct {
 	Name    string
 	ID      string // the application ID or the package name
 	Version string
+	Branch  string // Flatpak branch, otherwise empty
 	Origin  string // a remote or a tap, "" when unknown
 	Summary string // a description, "" when unknown
 	// Update is the version an update would bring, "" when current.

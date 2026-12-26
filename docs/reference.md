@@ -93,6 +93,11 @@ follows `features_page`'s `features_group`.
 
 - `app_id` — Flatpak application ID to launch (default: `io.github.kolunmi.Bazaar`)
 
+A Flatpak row's **Update** or **Uninstall** action targets that row's branch
+and installation. If you have both `stable` and `beta` installed, updating or
+removing `beta` leaves `stable` alone. The Updates row, Installed inspector,
+and uninstall confirmation show the branch.
+
 For general Flatpak discovery and installation, use the configured external
 manager. **Not installed** works independently of that manager: it offers
 missing image-published core apps when `flatpak_system_group` is enabled,

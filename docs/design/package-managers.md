@@ -603,12 +603,35 @@ Wraps the `flatpak` CLI. Parses tabular (tab-delimited, falling back to whitespa
 | `ListSystemApplications()` | `flatpak list --system --app --columns=name,application,version,branch,origin,ref` | 30s | Tabular parsed |
 | `ListUpdates(user)` | `flatpak remotes [--user\|--system] --columns=name,options`, then `flatpak remote-ls --updates --app --columns=name,application,version,branch,origin,commit [--user\|--system] <remote>` per enabled remote, `flatpak info [--user\|--system] <app>//<branch>` with `LC_ALL=C` once per listed update of an OCI remote, and `flatpak list [--user\|--system] --app --columns=origin` only when a remote failed | 30s per query | Separate calls for user/system; `--app` excludes runtimes; see [Update queries run per remote](#update-queries-run-per-remote) and [OCI remotes list the installed image as an update](#oci-remotes-list-the-installed-image-as-an-update) |
 | `InstallApp(remote, appID, user)` | `flatpak install -y [--user\|--system] --app <remote> <appID>` | 30m | State-changing; both the first run and the Not installed tab name `flathub` and match only apps |
-| `Uninstall(appID, user)` | `flatpak uninstall -y [--user\|--system] <appID>` | 30m | State-changing |
-| `Update(appID, user)` | `flatpak update -y [--user\|--system] [<appID>]` | 30m | State-changing; empty appID updates all |
+| `Uninstall(appID, branch, user)` | `flatpak uninstall -y [--user\|--system] app/<appID>//<branch>` | 30m | State-changing; one app branch |
+| `Update(appID, branch, user)` | `flatpak update -y [--user\|--system] app/<appID>//<branch>` | 30m | State-changing; one app branch |
 | `AddRemote(name, url, user)` | `flatpak remote-add [--user\|--system] --if-not-exists <name> <url>` | 30m | State-changing; the first run's Progress step adds `FlathubRemoteName`/`FlathubRepoURL` to the user installation before it installs applications |
 | `UninstallUnused()` | `flatpak uninstall --unused -y` (no scope flag) | 30m | Maintenance cleanup of every installation; see below |
 | `Probe()` | `flatpak --version` | 5s | Returns `ProbePresent`, `ProbeMissing` or `ProbeFailed` plus a `*ProbeError`; see below |
 | `IsInstalled()` / `IsInstalledCached()` | `flatpak --version` | 5s | `bool` for unrelated callers (Maintenance); true only for `ProbePresent`; the cached form caches present/missing, never a failure |
+
+### Per-row Flatpak mutations
+
+The job captures the branch and installation as well as the ID: updates
+from `UpdateInfo`, uninstalls from the installed `AppEntry`. The branch is
+not reconstructed from the display key, which omits the `stable` suffix.
+The mutation wrappers use an app-only partial ref with an explicit branch
+and the row's `--user` or `--system` flag. Missing ID or branch fails before
+running Flatpak; there is no bare-ID or whole-installation fallback. **Update
+everything** still queues one job per known update row. The existing Flatpak
+authorization and related-ref handling are unchanged.
+
+Unit tests cover row routing and CLI arguments for both scopes. To validate
+against the real CLI, run this as an unprivileged user with Flatpak installed:
+
+```sh
+CHAIRLIFT_TEST_LOCAL_FLATPAK=1 dbus-run-session -- go test -p 4 -count=1 -v ./internal/views -run '^TestFlatpakLocalRepoRowActions$'
+```
+
+The test publishes two revisions of both `stable` and `beta` in a temporary
+`file://` repo and checks the deployed commits and the remaining app/update
+inventories. It logs the Flatpak version and the fixture commands it runs.
+It does not use the system helper or an external remote.
 
 ### Probe recovery
 

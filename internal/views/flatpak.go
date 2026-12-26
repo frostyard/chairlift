@@ -48,8 +48,8 @@ type Flatpak struct {
 	probe        func() (flatpak.ProbeStatus, uint64, error)
 	listApps     func(user bool) ([]flatpak.Application, error)
 	listUpdates  func(user bool) ([]flatpak.UpdateInfo, error)
-	update       func(appID string, user bool) error
-	uninstall    func(appID string, user bool) error
+	update       func(appID, branch string, user bool) error
+	uninstall    func(appID, branch string, user bool) error
 	launch       func(appID string) error
 	lookupCenter func(appID string) (bool, error)
 	dryRun       func() bool
@@ -338,6 +338,7 @@ func (f *Flatpak) Apps() []AppEntry {
 				Name:    fpName(a.Name, a.ApplicationID),
 				ID:      a.ApplicationID,
 				Version: a.Version,
+				Branch:  a.Branch,
 				Origin:  a.Origin,
 				Update:  updates[key],
 				Busy:    f.env.Jobs.Pending(string(SourceFlatpak), key),
@@ -420,6 +421,9 @@ func (f *Flatpak) confirmUninstall(e AppEntry) {
 
 func fpConfirmDetails(e AppEntry) []frostui.KeyValue {
 	rows := []frostui.KeyValue{{Key: "ID", Value: e.ID, Mono: true}}
+	if e.Branch != "" {
+		rows = append(rows, frostui.KeyValue{Key: "Branch", Value: e.Branch})
+	}
 	if e.Version != "" {
 		rows = append(rows, frostui.KeyValue{Key: "Version", Value: e.Version})
 	}
@@ -430,7 +434,7 @@ func fpConfirmDetails(e AppEntry) []frostui.KeyValue {
 }
 
 func (f *Flatpak) uninstallJob(e AppEntry) *frostui.Job {
-	key, appID, name, user := e.Key, e.ID, e.Name, e.Kind == AppFlatpakUser
+	key, appID, branch, name, user := e.Key, e.ID, e.Branch, e.Name, e.Kind == AppFlatpakUser
 	uninstall := f.uninstall
 	// The backend runs flatpak from its own context with the 30-minute
 	// mutation timeout and never sees the job's, so a stop could not end
@@ -441,7 +445,7 @@ func (f *Flatpak) uninstallJob(e AppEntry) *frostui.Job {
 		Title:       "Uninstalling " + name,
 		Unstoppable: true,
 		Run: func(context.Context, *frostui.Progress) error {
-			return uninstall(appID, user)
+			return uninstall(appID, branch, user)
 		},
 		Done: func(err error) { f.finishUninstall(key, appID, name, err) },
 	}
@@ -622,6 +626,9 @@ func (f *Flatpak) items() []UpdateItem {
 		seen[key] = true
 		row := pageview.FlatpakUpdate(u.Name, u.ApplicationID, u.NewVersion, u.Installation)
 		detail := u.ApplicationID
+		if u.Branch != "" {
+			detail += " // " + u.Branch
+		}
 		if u.Installation == "user" {
 			detail += " (user)"
 		}
@@ -674,7 +681,7 @@ func (f *Flatpak) queueUpdate(key string) {
 }
 
 func (f *Flatpak) updateJob(key string, u flatpak.UpdateInfo) *frostui.Job {
-	appID, user, to := u.ApplicationID, u.Installation == "user", u.NewVersion
+	appID, branch, user, to := u.ApplicationID, u.Branch, u.Installation == "user", u.NewVersion
 	name := fpName(u.Name, appID)
 	update := f.update
 	// Unstoppable for the same reason as uninstallJob.
@@ -684,7 +691,7 @@ func (f *Flatpak) updateJob(key string, u flatpak.UpdateInfo) *frostui.Job {
 		Title:       "Updating " + name,
 		Unstoppable: true,
 		Run: func(context.Context, *frostui.Progress) error {
-			return update(appID, user)
+			return update(appID, branch, user)
 		},
 		Done: func(err error) { f.finishUpdate(key, appID, name, to, err) },
 	}

@@ -360,7 +360,9 @@ An agent must not break these:
   [the Frostyard look](docs/design/frostui.md#the-frostyard-look).
 - **Views are tested headless.** `internal/views`, `internal/window` and
   `internal/app` hold tests that render with `ui.NewTester`; backends are injected as function fields, so no test runs
-  brew, flatpak, bootc, fwupdmgr, updex or pkexec. A test that stands in for
+  brew, flatpak, bootc, fwupdmgr, updex or pkexec in the ordinary gates. The
+  opt-in Flatpak local-repo check exercises the CLI in a disposable user
+  installation without rendering a view. A test that stands in for
   the UI thread posts to a `frostuitest.Loop` (`github.com/frostyard/frostui/frostuitest`). Decisions still live in the
   pure leaf packages (`pageview`, `actionmsg`, `actionstate`, `bundleview`,
   `featurestatus`, `flatpakstatus`, `trustmsg`). No package may load a UI
@@ -445,6 +447,9 @@ An agent must not break these:
   changing rows or counts. A live package success removes its row, decrements
   the count/badge, and refreshes; a failed refresh preserves that last known
   row/count state instead of replacing it with an invented zero.
+- **Flatpak row mutations are scoped.** Update and uninstall take the app
+  ID, branch (including `stable`), and user/system installation from the row.
+  Never use a bare app ID or infer the branch from the row key.
 - **Flatpak update reloads are generation-guarded and preserve known
   state.** `Flatpak.loadUpdates` (`internal/views/flatpak.go`) takes an `actionstate.RefreshGate` generation
   on the main thread and every publication checks it, so a stale reload
