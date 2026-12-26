@@ -158,7 +158,7 @@ Feature operations (enable, disable, update) require administrator
 authentication through PolicyKit. The fixed `/usr/bin/chairlift-updex-helper`
 binary turns features on and off. updex's own service updates them; it needs
 updex 2.5.0 and systemd 262 or later. Without it, "Update" says that the service
-is not available. See [updex's requirements for the service](https://github.com/frostyard/updex/blob/main/docs/specs/varlink-interface.md).
+is not available.
 ChairLift installs no passwordless authorization rule.
 
 ### Problems Page (`problems_page`): the Problems page
