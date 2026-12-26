@@ -112,8 +112,7 @@ grep -F "  $package" checksums.txt | sha256sum --check -
 Tag releases also publish the `.deb` packages to Frostyard's APT repository,
 `https://repository.frostyard.org/debian/`, for Debian 13 (`trixie`) and
 Debian 14 (`forky`). Snow Linux images install ChairLift from there. The debs
-need systemd 262 or later and `frostyard-updex` 2.5.0 or later, so they do not
-install on Debian 13, whose systemd is older.
+need `frostyard-updex` 2.5.0 or later from the same repository.
 
 The full `frostyard-chairlift` package includes the GUI, the privileged
 helper, desktop assets, PolicyKit policies, and package-maintainer
@@ -128,7 +127,9 @@ additionally requires the distribution to provide its trusted implementation
 at `/usr/libexec/bootc-update-stage`; the integration package does not supply
 one. Native A/B staging uses `/usr/libexec/snosi-sysupdate-stage`, which
 ships with the OS image itself. Feature updates need updex's service, from updex
-2.5.0 or later on systemd 262 or later; the rpm and apk do not declare it.
+2.5.0 or later on systemd 262 or later. The debs require that updex, and the rpm
+and apk do not. No package requires that systemd: on an older one, such as plain
+Debian 13, "Update" says that the service is not available.
 When the first updex with the service is installed on a running system, reboot
 or run `sudo systemctl start updex-varlink.socket` once. Later upgrades need
 neither while the socket runs.

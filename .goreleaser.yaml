@@ -157,15 +157,15 @@ nfpms:
     # between families, so only the deb declares them; the rpm, the apk and
     # the system-integration package carry no UI dependency. Each format also
     # requires the package or file that supplies pkexec. Feature updates go
-    # through updex's service, which needs systemd 262 (ADR-0020): 2.5.0 is
-    # the first updex release with it. Only the debs declare the two.
+    # through updex's service (ADR-0020): 2.5.0 is the first updex release with
+    # it, and only the debs declare it. The service needs systemd 262, but no
+    # package requires that: the same deb goes to Debian trixie, which is older.
     overrides:
       deb:
         dependencies:
           - libgtk-4-1 (>= 4.14)
           - libpangocairo-1.0-0
           - pkexec
-          - systemd (>= 262)
           - frostyard-updex (>= 2.5.0)
       rpm:
         dependencies:
@@ -233,7 +233,6 @@ nfpms:
       deb:
         dependencies:
           - pkexec
-          - systemd (>= 262)
           - frostyard-updex (>= 2.5.0)
       rpm:
         dependencies:

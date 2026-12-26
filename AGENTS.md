@@ -179,15 +179,15 @@ control is hand-written Go, YAML, and data assets.
 - **Debian codenames.** apt-publisher publishes the 1 unmarked build of each
   `.deb` to every codename it registers for chairlift: `trixie` and `forky`
   ([core Plan 0009](https://github.com/frostyard/core/blob/main/docs/plans/0009-debian-publication-through-apt-publisher.md),
-  Phase 6). One build serves both only while the binaries are static and the
-  deb's `Depends` name packages that both codenames ship. **That is no longer
-  true for trixie:** both debs need `systemd (>= 262)` (ADR-0020), and trixie's
-  is older, so they do not install there. Publication to trixie needs a
-  decision before the next release; do not lower the minimum to get around it.
-  `TestGoreleaserDebDeclaresUIDependencies` pins the UI libraries,
-  `TestGoreleaserPackagesDependOnPkexec` checks `pkexec`, and
-  `TestGoreleaserDebsDependOnUpdexService` pins systemd and updex. Before a change to
-  those `Depends` merges, install the package and start its dry-run window on
+  Phase 6). This works because the binaries are static and the deb's
+  `Depends` name packages that both codenames have, from Debian or from
+  Frostyard's own repository (`TestGoreleaserDebDeclaresUIDependencies` pins
+  the UI libraries, `TestGoreleaserPackagesDependOnPkexec` checks `pkexec`, and
+  `TestGoreleaserDebsDependOnUpdexService` pins updex). Feature updates need
+  systemd 262 (ADR-0020), which trixie does not have, but do not add a systemd
+  version to `Depends`: Snow is built from trixie with systemd from forky, and
+  on an older systemd ChairLift says that the update service is not available.
+  Before a change to those `Depends` merges, install the package and start its dry-run window on
   each codename; a name that differs between them needs `~deb13` and `~deb14`
   builds instead.
 
@@ -196,8 +196,8 @@ control is hand-written Go, YAML, and data assets.
 An agent must not break these:
 
 - **Privilege boundary.** State-changing operations that require root, except
-  the updex update below, go through `pkexec` (PolicyKit) with fixed, installed polkit policies and fixed
-  helper binaries only: `pkexec /usr/libexec/bootc-update-stage` (action
+  the updex update below, go through `pkexec` (PolicyKit) with fixed, installed
+  polkit policies and fixed helper binaries only: `pkexec /usr/libexec/bootc-update-stage` (action
   `org.frostyard.ChairLift.bootc.stage`), `pkexec
   /usr/libexec/snosi-sysupdate-stage` (`internal/sysupdate.StageScriptPath`,
   action `org.frostyard.ChairLift.sysupdate.stage`, native A/B hosts), and

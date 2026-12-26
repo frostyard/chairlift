@@ -316,9 +316,10 @@ func TestGoreleaserPackagesDependOnPkexec(t *testing.T) {
 }
 
 // TestGoreleaserDebsDependOnUpdexService: ChairLift updates features only
-// through updex's service (ADR-0020), so both debs require systemd 262 and the
-// first updex release that carries the service. The rpm and the apk do not
-// name them.
+// through updex's service (ADR-0020), so both debs require the first updex
+// release that carries it. No package requires a systemd version: the debs must
+// install on Debian trixie, whose systemd is older than the service needs. The
+// rpm and the apk do not name updex.
 func TestGoreleaserDebsDependOnUpdexService(t *testing.T) {
 	var cfg struct {
 		Nfpms []nfpmDependencies `yaml:"nfpms"`
@@ -329,7 +330,7 @@ func TestGoreleaserDebsDependOnUpdexService(t *testing.T) {
 	if len(cfg.Nfpms) != 2 {
 		t.Fatalf("found %d nfpms entries, want 2", len(cfg.Nfpms))
 	}
-	want := []string{"systemd (>= 262)", "frostyard-updex (>= 2.5.0)"}
+	want := []string{"frostyard-updex (>= 2.5.0)"}
 	for _, nfpm := range cfg.Nfpms {
 		for _, format := range []string{"deb", "rpm", "apk"} {
 			var got []string
@@ -339,10 +340,10 @@ func TestGoreleaserDebsDependOnUpdexService(t *testing.T) {
 				}
 			}
 			if format == "deb" && !slices.Equal(got, want) {
-				t.Errorf("%s deb dependencies on the service = %q, want %q", nfpm.PackageName, got, want)
+				t.Errorf("%s deb dependencies on updex and systemd = %q, want %q", nfpm.PackageName, got, want)
 			}
 			if format != "deb" && len(got) > 0 {
-				t.Errorf("%s %s declares %q; only the debs do", nfpm.PackageName, format, got)
+				t.Errorf("%s %s declares %q; only the debs name updex", nfpm.PackageName, format, got)
 			}
 		}
 	}

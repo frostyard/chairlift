@@ -31,9 +31,12 @@ at a time. Extension updates are the first.
 2. The helper, its parser and ChairLift's policy lose `update`.
    `enable-feature`, `disable-feature` and OS staging stay on `pkexec` as
    ADR-0001 says, until a service for them exists.
-3. ChairLift supports systemd 262 and later only. There is no fallback to the
-   helper. The debs depend on `systemd (>= 262)` and on
-   `frostyard-updex (>= 2.5.0)`, the first release with the service.
+3. Feature updates need systemd 262 or later, as updex's service does. There is
+   no fallback to the helper. On an older systemd the service is missing, and
+   ChairLift says so. The debs depend on `frostyard-updex (>= 2.5.0)`, the
+   first release with the service, and not on a systemd version: the same deb
+   goes to Debian 13 (trixie), and Snow is built from trixie with systemd from
+   forky.
 4. ChairLift sets no time limit on the call. The service limits the update, and
    its clock starts after the password question.
 5. When the connection ends without a readable answer, ChairLift says that it
@@ -51,9 +54,8 @@ This amends ADR-0001 in part. The rest of it stays in force.
 - polkit's refusal and a dismissed password question are the same answer to
   ChairLift, so both read as canceled: "Administrator permission was not
   given".
-- The debs no longer install on a system with an older systemd, such as
-  Debian 13 (trixie). apt-publisher publishes to trixie too, so that needs a
-  decision before the next release.
+- The debs install on a plain Debian 13, whose systemd is older, but features
+  cannot be updated from ChairLift there.
 - The updex package starts the socket at boot. When the first
   updex with the service comes to a running system, "Update" needs a reboot or
   `sudo systemctl start updex-varlink.socket` once.
@@ -65,7 +67,7 @@ This amends ADR-0001 in part. The rest of it stays in force.
 ## Alternatives considered
 
 - **Keep the helper as a fallback:** two root paths for one operation, both to
-  be tested, for systems that ChairLift does not support.
+  be tested, for systems with an older systemd than Snow has.
 - **Run `varlinkctl`:** its output and exit codes would again be a text
   contract, and it stops after 45 seconds by default. The protocol is one JSON
   message each way.

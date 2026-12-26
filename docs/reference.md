@@ -157,8 +157,9 @@ Each action has:
 Feature operations (enable, disable, update) require administrator
 authentication through PolicyKit. The fixed `/usr/bin/chairlift-updex-helper`
 binary turns features on and off. updex's own service updates them; it needs
-updex 2.5.0 and systemd 262 or later. When the first
-updex with the service is installed on a running system, reboot or run
+updex 2.5.0 and systemd 262 or later. Without it, "Update" says that the service
+is not available. When the first updex with the service is installed on a running
+system, reboot or run
 `sudo systemctl start updex-varlink.socket` once. Later upgrades need neither
 while the socket runs.
 ChairLift installs no passwordless authorization rule.
