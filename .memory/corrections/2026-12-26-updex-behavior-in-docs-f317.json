@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "docs",
+  "correction": "ChairLift's docs described what updex does as if it were always so: every update replaces the last-run record, the socket starts at boot with every updex from 2.5.0 on, and only the GUI's check reads os-release. updex keeps a newer record when an attempt lost the lock, its socket also needs systemd 262 and CAP_SYS_ADMIN, and its own update reads os-release too when bootc is absent or has no pending deployment. The sentences are gone; updex's docs own these facts.",
+  "evidence": "Cross-review of head 8c3cdf5: docs/design/package-managers.md, docs/design/overview.md, docs/adr/0020-update-extensions-through-updexs-varlink-service.md",
+  "promoted_to": ""
+}

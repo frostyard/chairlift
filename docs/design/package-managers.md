@@ -1370,10 +1370,8 @@ therefore does not mean every feature updated. updex v2.1.3 and later can also r
 not finish, and a reboot finishes it. On a per-transfer failure updex returns
 the results and an error together.
 
-Since updex v2.3.0, every `UpdateFeatures` run that is not a dry run writes
-updex's last-run record (`/var/lib/updex/last-run.json`, updex ADR-0020), so
-updex's service writes it as root: an update from ChairLift shows as
-the last update in `updex daemon status`. A failed write is only a warning; the
+updex keeps a last-run record of its updates
+(`/var/lib/updex/last-run.json`, updex ADR-0020). A failed write is only a warning; the
 results and the error stay the same. updex also marks its errors with an error
 class for that record; the mark keeps the error text byte for byte and
 `errors.Is` sees through it.
@@ -1388,8 +1386,7 @@ was successful), and it leaves `last_ok` out when there is none.
 latest success time of its entry, by the same rule, is more than
 `LastOKWarnAge` (7 days) old, or when the entry has none and its outcome is `failed` or `skipped_unreachable`. It checks
 only the features that are enabled and not masked, or every entry when the
-feature domain does not load. So an update from ChairLift sets `last_ok` to
-the entry's `at` for each feature with a successful outcome, `current` included.
+feature domain does not load.
 ChairLift reads neither `last_ok` nor `StaleFeatures`.
 Since updex v2.3.1, the vacuum after an install also removes old staged images
 of other suites (for a transfer whose target pattern holds `%w`), and a
@@ -1425,7 +1422,7 @@ name. `encoding/json` alone would turn such faults into zero values, which read
 as "already up to date". Unknown fields are ignored, because a newer updex may
 add them.
 
-updex 2.5.0 and later start the socket at boot. When the first updex with the
+When the first updex with the
 service comes to a running system, the socket is not started yet, and the call
 gives `*NotStartedError` until a reboot or
 `sudo systemctl start updex-varlink.socket`. A socket that already runs needs
@@ -1475,7 +1472,7 @@ read-only check client that `getClient` builds therefore uses
 context and root's own answer through unchanged, and turns any other
 unprivileged failure into `exec.ErrNotFound`, which is exactly the answer
 `NextBootImageVersion` falls back on — `IMAGE_VERSION` of the booted OS image
-from os-release. Only this check uses the fallback, never an update. Known limit: when bootc has staged a newer OS deployment, the
+from os-release. Known limit: when bootc has staged a newer OS deployment, the
 booted os-release is older than the image that boots next, so a row can read
 "waiting for a newer OS image" although the next update would link; the reboot
 into that OS clears it. Decision record:

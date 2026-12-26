@@ -3,6 +3,8 @@ package views
 import (
 	"slices"
 	"testing"
+
+	"github.com/frostyard/chairlift/internal/updex"
 )
 
 // The Homebrew and Flatpak backends run their commands from their own
@@ -92,6 +94,38 @@ func TestBrewUninstallHoldsTheWindowAndKeepsItsResult(t *testing.T) {
 		if e.Key == "formula:gh" {
 			t.Errorf("gh is still listed after a live uninstall and Stop: %+v", e)
 		}
+	}
+}
+
+// updex's service goes on with an update after its client left, so a stop must
+// not end the call: the fake, like the real client, returns when its context
+// ends.
+func TestFeaturesUpdateHoldsTheWindowAndKeepsItsResult(t *testing.T) {
+	release := make(chan struct{})
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{
+		features: snowFeatures(), checks: snowChecks(), hold: release,
+		results: []updex.FeatureUpdate{{Feature: "docker", Results: []updex.TransferUpdate{{Component: "docker", Downloaded: true, Linked: true}}}},
+	})
+	h.start(t)
+	_ = h.toasts()
+
+	h.f.UpdateAll()
+	h.ui.RunUntil(t, func() bool { return h.fake.count("update") == 1 })
+	h.f.toggle("incus", "Incus", true)
+	stopWhileHeld(t, h.env, "Updating features", func(cond func() bool) { h.ui.RunUntil(t, cond) })
+	h.ui.settle(t)
+	if h.env.RunningUnstoppable() == nil {
+		t.Error("Stop ended the update")
+	}
+	close(release)
+	h.ui.RunUntil(t, func() bool { return !h.env.Jobs.Busy() })
+	h.ui.settle(t)
+
+	if got := h.toasts(); !slices.Contains(got, "info: Features updated. Changes apply after reboot.") {
+		t.Errorf("toasts = %q, want the update's own result", got)
+	}
+	if h.fake.count("update") != 1 || h.fake.count("enable incus") != 0 {
+		t.Errorf("calls = %v, want one update and no dropped job", h.fake.Calls())
 	}
 }
 

@@ -332,20 +332,22 @@ func TestGoreleaserDebsDependOnUpdexService(t *testing.T) {
 	}
 	want := []string{"frostyard-updex (>= 2.5.0)"}
 	for _, nfpm := range cfg.Nfpms {
-		for _, format := range []string{"deb", "rpm", "apk"} {
-			var got []string
-			for _, dep := range append(slices.Clone(nfpm.Dependencies), nfpm.Overrides[format].Dependencies...) {
-				if strings.Contains(dep, "systemd") || strings.Contains(dep, "updex") {
-					got = append(got, dep)
+		t.Run(nfpm.PackageName, func(t *testing.T) {
+			for _, format := range []string{"deb", "rpm", "apk"} {
+				var got []string
+				for _, dep := range append(slices.Clone(nfpm.Dependencies), nfpm.Overrides[format].Dependencies...) {
+					if strings.Contains(dep, "systemd") || strings.Contains(dep, "updex") {
+						got = append(got, dep)
+					}
+				}
+				if format == "deb" && !slices.Equal(got, want) {
+					t.Errorf("deb dependencies on updex and systemd = %q, want %q", got, want)
+				}
+				if format != "deb" && len(got) > 0 {
+					t.Errorf("%s declares %q; only the debs name updex", format, got)
 				}
 			}
-			if format == "deb" && !slices.Equal(got, want) {
-				t.Errorf("%s deb dependencies on updex and systemd = %q, want %q", nfpm.PackageName, got, want)
-			}
-			if format != "deb" && len(got) > 0 {
-				t.Errorf("%s %s declares %q; only the debs name updex", nfpm.PackageName, format, got)
-			}
-		}
+		})
 	}
 }
 

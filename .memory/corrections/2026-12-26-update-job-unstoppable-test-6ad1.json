@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "internal/views",
+  "correction": "The generic tests of unstoppable jobs were believed to protect the features update. They use jobs of their own, so the suite stayed green when updateJob was no longer Unstoppable, although updex's service goes on after its client left. Each job that a stop cannot end needs its own test that holds it, stops it and checks its result.",
+  "evidence": "Cross-review of head 8c3cdf5 with Unstoppable disabled in internal/views/features.go; TestFeaturesUpdateHoldsTheWindowAndKeepsItsResult in internal/views/unstoppable_jobs_test.go",
+  "promoted_to": "internal/views/unstoppable_jobs_test.go"
+}
