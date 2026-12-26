@@ -1,6 +1,10 @@
 package sysupdate
 
-import "testing"
+import (
+	"os"
+	"strings"
+	"testing"
+)
 
 func TestOsReleaseImageIdentityParsing(t *testing.T) {
 	data := `PRETTY_NAME="Snow Linux"
@@ -22,8 +26,8 @@ func TestOsReleaseImageIdentityUnquotedValues(t *testing.T) {
 	}
 }
 
-// lsblkFixture builds lsblk -J output with partitions nested under a disk's
-// children array, the shape real lsblk emits.
+// lsblkFixture builds tree-shaped lsblk output with partitions nested under
+// a disk's children array. The production invocation emits a flat list.
 func lsblkFixture(labels ...string) []byte {
 	out := `{"blockdevices":[{"path":"/dev/nvme0n1","partlabel":null,"children":[`
 	for i, label := range labels {
@@ -88,6 +92,28 @@ func TestOtherSlotFromLsblk(t *testing.T) {
 				t.Errorf("otherSlotFromLsblk = (%q, %v), want (%q, %v)", got, ok, tt.want, tt.wantOK)
 			}
 		})
+	}
+}
+
+func TestRollbackFromFlatLsblkCapture(t *testing.T) {
+	// Unmodified stdout of `lsblk -J -o PATH,PARTLABEL` (util-linux 2.41.5).
+	// The capture host has no Snow slots; only the two PARTLABELs are
+	// substituted below, keeping the exact flat layout of the invocation.
+	data, err := os.ReadFile("testdata/lsblk-path-partlabel.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const running = "20260810191856"
+	const previous = "20260801000000"
+	labeled := strings.NewReplacer(
+		"\"path\": \"/dev/nvme1n1p1\",\n         \"partlabel\": null",
+		"\"path\": \"/dev/nvme1n1p1\",\n         \"partlabel\": \"snow_"+running+"_r\"",
+		"\"path\": \"/dev/nvme1n1p2\",\n         \"partlabel\": null",
+		"\"path\": \"/dev/nvme1n1p2\",\n         \"partlabel\": \"snow_"+previous+"_r\"",
+	).Replace(string(data))
+	other, found := otherSlotFromLsblk([]byte(labeled), "snow", running)
+	if got, ok := RollbackCandidate(other, running); !found || !ok || got != previous {
+		t.Fatalf("previous slot: found=%v, candidate=(%q, %v), want %q", found, got, ok, previous)
 	}
 }
 

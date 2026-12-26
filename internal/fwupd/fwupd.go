@@ -116,15 +116,50 @@ type wireResponse struct {
 }
 
 type wireDevice struct {
-	DeviceID    string        `json:"DeviceId"`
-	Name        string        `json:"Name"`
-	Vendor      string        `json:"Vendor"`
-	Version     string        `json:"Version"`
-	Flags       []string      `json:"Flags"`
-	Problems    []string      `json:"Problems"`
-	UpdateError string        `json:"UpdateError"`
-	UpdateState string        `json:"UpdateState"`
-	Releases    []wireRelease `json:"Releases"`
+	DeviceID    string          `json:"DeviceId"`
+	Name        string          `json:"Name"`
+	Vendor      string          `json:"Vendor"`
+	Version     string          `json:"Version"`
+	Flags       []string        `json:"Flags"`
+	Problems    []string        `json:"Problems"`
+	UpdateError string          `json:"UpdateError"`
+	UpdateState wireUpdateState `json:"UpdateState"`
+	Releases    []wireRelease   `json:"Releases"`
+}
+
+// wireUpdateState normalizes the integer FwupdUpdateState values emitted by
+// releases such as fwupd 2.0.17 to the names used by string-emitting versions.
+type wireUpdateState string
+
+func (s *wireUpdateState) UnmarshalJSON(data []byte) error {
+	// encoding/json passes one valid JSON value. Keep strings unchanged and
+	// treat null as for a plain string field.
+	switch data[0] {
+	case '"', 'n':
+		return json.Unmarshal(data, (*string)(s))
+	}
+
+	var state int64
+	if err := json.Unmarshal(data, &state); err != nil {
+		return err
+	}
+	switch state {
+	case 1:
+		*s = "pending"
+	case 2:
+		*s = "success"
+	case 3:
+		*s = "failed"
+	case 4:
+		*s = "needs-reboot"
+	case 5:
+		*s = "failed-transient"
+	default:
+		// An unrecognized state is not evidence about the outcome and
+		// must not prevent reading other devices in the same response.
+		*s = ""
+	}
+	return nil
 }
 
 type wireRelease struct {
@@ -230,7 +265,7 @@ func ParseDeviceState(data []byte, deviceID string) (DeviceState, bool, error) {
 		}
 		return DeviceState{
 			Version:     device.Version,
-			UpdateState: device.UpdateState,
+			UpdateState: string(device.UpdateState),
 			UpdateError: device.UpdateError,
 		}, true, nil
 	}

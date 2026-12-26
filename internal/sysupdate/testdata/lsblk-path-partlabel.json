@@ -1,0 +1,59 @@
+{
+   "blockdevices": [
+      {
+         "path": "/dev/loop0",
+         "partlabel": null
+      },{
+         "path": "/dev/loop1",
+         "partlabel": null
+      },{
+         "path": "/dev/loop2",
+         "partlabel": null
+      },{
+         "path": "/dev/loop3",
+         "partlabel": null
+      },{
+         "path": "/dev/loop6",
+         "partlabel": null
+      },{
+         "path": "/dev/loop7",
+         "partlabel": null
+      },{
+         "path": "/dev/sr0",
+         "partlabel": null
+      },{
+         "path": "/dev/zram0",
+         "partlabel": null
+      },{
+         "path": "/dev/nvme1n1",
+         "partlabel": null
+      },{
+         "path": "/dev/nvme1n1p1",
+         "partlabel": null
+      },{
+         "path": "/dev/nvme1n1p2",
+         "partlabel": null
+      },{
+         "path": "/dev/nvme0n1",
+         "partlabel": null
+      },{
+         "path": "/dev/loop6p1",
+         "partlabel": null
+      },{
+         "path": "/dev/loop7p1",
+         "partlabel": null
+      },{
+         "path": "/dev/loop0p1",
+         "partlabel": null
+      },{
+         "path": "/dev/loop1p1",
+         "partlabel": null
+      },{
+         "path": "/dev/loop2p1",
+         "partlabel": null
+      },{
+         "path": "/dev/loop3p1",
+         "partlabel": null
+      }
+   ]
+}

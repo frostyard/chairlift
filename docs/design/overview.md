@@ -1475,8 +1475,10 @@ On confirm, `Firmware.installJob` queues the install. `fwupdmgr update` can
 exit 0 without flashing a device, and neither a missing update offer nor a
 different offered version proves a flash, so `fwupd.InstallAndVerify`
 follows the install with `fwupdmgr get-devices --json` — the device's own
-report. `fwupd.VerifyInstall` classifies it, first match wins: a failed
-state query is `InstallUnverified` with its error text; a device that is not
+report. The shared device decoder accepts integer and string `UpdateState`
+values, so `fwupd.VerifyInstall` sees the same state names from either form.
+It classifies the result, first match wins: a failed state query is
+`InstallUnverified` with its error text; a device that is not
 listed is `InstallUnverified` because it can be restarting; `UpdateState` of
 `needs-reboot` or `pending` is `InstallStaged`; `UpdateState` of `failed` or
 `failed-transient` is `InstallNotApplied`, even with a matching version (fail
