@@ -527,8 +527,7 @@ func (f *Features) updateJob() *frostui.Job {
 		Key:    featuresUpdateKey,
 		Title:  "Updating features",
 		// An update that has started goes on in the service without its
-		// caller, so the job finishes first. It has no deadline: the service
-		// limits the update itself, after the password question.
+		// caller, so the job finishes first. It has no deadline.
 		Unstoppable: true,
 		Run: func(ctx context.Context, p *frostui.Progress) error {
 			ran = true

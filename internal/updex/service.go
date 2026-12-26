@@ -2,6 +2,7 @@ package updex
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -80,9 +81,8 @@ func (e *OutcomeUnknownError) Error() string {
 // the next-boot image gate or a rollback record reports so in its results
 // (see SummarizeUpdate).
 //
-// The service asks for the administrator password itself, and its time limit
-// starts after that, so the call has no deadline of its own. Results can come
-// with an *ActivationIncompleteError (the extensions merged, a reboot finishes
+// The service asks for the administrator password itself. The call has no
+// deadline of its own. Results can come with an *ActivationIncompleteError (the extensions merged, a reboot finishes
 // the activation) or an *Error (the update failed). The other errors carry
 // none: *NotPermittedError, *NotStartedError, *OutcomeUnknownError and
 // *ResultsUnreadableError. Under dry-run nothing is called, and the results
@@ -202,6 +202,9 @@ func parseEnvelope(message []byte) (errorName string, parameters map[string]any,
 	if reply == nil {
 		return "", nil, errors.New("the reply is null")
 	}
+	if err := uniqueFields(json.NewDecoder(bytes.NewReader(message))); err != nil {
+		return "", nil, err
+	}
 	if value, ok := reply["error"]; ok {
 		if errorName, _ = value.(string); errorName == "" {
 			return "", nil, errors.New("error is not a name")
@@ -218,6 +221,33 @@ func parseEnvelope(message []byte) (errorName string, parameters map[string]any,
 		}
 	}
 	return errorName, parameters, nil
+}
+
+// uniqueFields reads one JSON value and fails if an object in it has a field
+// twice. json.Unmarshal silently keeps the last one.
+func uniqueFields(d *json.Decoder) error {
+	start, err := d.Token()
+	if _, nested := start.(json.Delim); err != nil || !nested {
+		return err
+	}
+	seen := map[json.Token]bool{}
+	for d.More() {
+		if start == json.Delim('{') {
+			name, err := d.Token()
+			if err != nil {
+				return err
+			}
+			if seen[name] {
+				return fmt.Errorf("field %v is there twice", name)
+			}
+			seen[name] = true
+		}
+		if err := uniqueFields(d); err != nil {
+			return err
+		}
+	}
+	_, err = d.Token()
+	return err
 }
 
 // decodeStrict stores the decoded JSON value in target and is the one place

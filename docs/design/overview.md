@@ -1588,13 +1588,9 @@ beside every `exec.Command` under `internal/` and a `cmdlog.Launch` beside
 every `frostui.LaunchDesktopApp` call.
 
 `app.wireConsole` connects it to the window: `cmdlog.SetSink` turns each event
-into a console line — `KindStart` a `Command` line (`$ argv`, its source the
-program's base name, through pkexec to the program it runs), `KindLine` an
-`Output` line, `KindDryRun` a `Dry run` line (`would run: …`), and `KindEnd` a
-`Debug` line `exited after <time>` or a `Warn` line `exited after <time>:
-<err>`. A launch (`Event.Launch`) is a `Command` line `in-process launch of
-<id> (GIO)` with the source `launch`, and its end a `Debug` line `launched
-after <time>` or a `Warn` line `launch failed after <time>: <err>`. It also
+into a console line — `KindStart` a `Command` line, `KindLine` an `Output` line,
+`KindDryRun` a `Dry run` line, and `KindEnd` a `Debug` line, or a `Warn` line
+with the error. Commands, launches and Varlink calls have their own wording. It also
 tees the standard logger into the console (`Console.Writer(LevelDebug, "log")`
 beside stderr, with the timestamp stripped): a line with `[DRY-RUN]` is a `Dry
 run` line, a line with "error" or "failed" a `Warn` line, anything else

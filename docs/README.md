@@ -27,9 +27,10 @@ Repo-local decisions get the next free number from
 are listed in [org-adrs.md](org-adrs.md).
 
 - [adr/0001-fixed-path-pkexec-privilege-boundary.md](adr/0001-fixed-path-pkexec-privilege-boundary.md)
-  — every root mutation goes through pkexec at hardcoded absolute paths
+  — root mutations go through pkexec at hardcoded absolute paths
   matching the polkit `exec.path`/`exec.argv1` annotations; the helper
-  re-validates full argv; no passwordless rules ever ship
+  re-validates full argv; no passwordless rules ever ship (amended in part by
+  ADR-0020)
 - [adr/0002-usr-prefix-is-the-only-supported-install-prefix.md](adr/0002-usr-prefix-is-the-only-supported-install-prefix.md)
   — `PREFIX=/usr` is the only supported install prefix (polkitd's fixed
   actions directory, pkexec's absolute path match); `DESTDIR` layers under it

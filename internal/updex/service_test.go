@@ -398,6 +398,9 @@ func TestUpdateFeaturesRefusesAReplyThatIsNotFinal(t *testing.T) {
 		"error of wrong type":      {`{"error":1,` + parameters + `}`, "unknown"},
 		"parameters null":          {`{"parameters":null}`, "unknown"},
 		"parameters a list":        {`{"parameters":[]}`, "unknown"},
+		"continues twice":          {`{"continues":true,"continues":false,` + parameters + `}`, "unknown"},
+		"nested field twice":       {`{"parameters":{"features":[{"feature":"dev","results":null,"results":[]}]}}`, "unknown"},
+		"same field in two places": {`{"parameters":{"features":[{"feature":"a","results":[]},{"feature":"b","results":[]}]}}`, "success"},
 		"final":                    {`{"continues":false,` + parameters + `}`, "success"},
 	} {
 		t.Run(name, func(t *testing.T) {

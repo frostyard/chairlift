@@ -1416,7 +1416,7 @@ waits for the one reply. It never repeats a call. The reply decides the result:
 | the connection ends, or the reply is not JSON, not final or malformed | `*OutcomeUnknownError`: the update may still run |
 
 `parseEnvelope` accepts only a final reply (`continues` absent or false) with a
-usable error name and an object as parameters; anything else is
+usable error name, an object as parameters and no field twice; anything else is
 `*OutcomeUnknownError`. `decodeStrict` is the one place that checks results. It
 walks updex's own result types at every depth: a field is optional only when
 updex's JSON tag has `omitempty` or `omitzero`, which matches the `?` types of
@@ -1503,7 +1503,9 @@ explicit partial-failure state is a separate product change.
 `pkexec` on `PATH` and asserts that argv always begins with the fixed
 `HelperPath`, followed by the exact subcommand/name shape. It also covers
 missing-pkexec, non-zero/stderr, timeout, default-context, and wrapper dry-run
-outcomes. `service_test.go` runs `UpdateFeatures` against a fake service on a socket of its own, for every reply above, a missing service, a lost connection, a slow password, a reply that is not final and dry run; `TestUpdateFeaturesChecksEveryPlaceOfTheResults` puts a null, a missing field and a wrong type at every place of a full result; `summary_test.go` covers every `SummarizeUpdate` class and the precedence. Multi-component update aggregation remains in the pure
+outcomes. `service_test.go` tests the client behind `UpdateFeatures` with fake
+connections; `TestUpdateFeaturesEntryPointCallsTheService` goes through
+`UpdateFeatures` itself. `summary_test.go` covers every `SummarizeUpdate` class and the precedence. Multi-component update aggregation remains in the pure
 `internal/views/featurestatus` package, where every result is inspected and
 the full decision table is tested as plain functions.
 

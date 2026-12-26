@@ -37,8 +37,7 @@ at a time. Extension updates are the first.
    first release with the service, and not on a systemd version: the same deb
    goes to Debian 13 (trixie), and Snow is built from trixie with systemd from
    forky.
-4. ChairLift sets no time limit on the call. The service limits the update, and
-   its clock starts after the password question.
+4. ChairLift sets no time limit on the call.
 5. When the connection ends without a readable answer, ChairLift says that it
    does not know the result, and checks the features again. It never reports
    success and never repeats the update on its own.
