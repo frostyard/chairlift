@@ -407,7 +407,7 @@ func (f *Features) askToggle(name string, on bool, onClose func()) {
 	}
 	title := featureTitle(row)
 	verb := "off"
-	body := fmt.Sprintf("The next feature update removes %s from /usr. Its data in /var stays, so turning it on again picks up where it was. Changes apply after a reboot.", name)
+	body := fmt.Sprintf("This asks to set %s to off. An administrator setting can keep it on. No files are removed now.", name)
 	if on {
 		verb = "on"
 		body = fmt.Sprintf("The next feature update downloads %s and merges it into /usr, and it stays across system updates. Changes apply after a reboot.", name)
@@ -492,7 +492,8 @@ func (f *Features) toggled(name, title string, on bool, err error) {
 			f.features[i].On = on
 		}
 	}
-	action := "Turned off "
+	// "off" is what was asked for: another setting can keep the feature on.
+	action := "Set to off: "
 	if on {
 		action = "Turned on "
 	}

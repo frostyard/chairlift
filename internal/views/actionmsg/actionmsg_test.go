@@ -664,7 +664,7 @@ func TestFeatureToggle(t *testing.T) {
 			enable:      false,
 			featName:    "docker",
 			wantConfirm: true,
-			wantToast:   "docker disabled. Update to apply, reboot to complete.",
+			wantToast:   "docker set to off. No files were removed. An administrator setting can keep it on.",
 		},
 		{
 			name:         "dry-run enable previews without confirming the switch",
@@ -680,7 +680,7 @@ func TestFeatureToggle(t *testing.T) {
 			enable:       false,
 			featName:     "docker",
 			wantConfirm:  false,
-			wantContains: []string{"docker", "disabled", "no changes made"},
+			wantContains: []string{"docker", "set to off", "no changes made"},
 		},
 	}
 

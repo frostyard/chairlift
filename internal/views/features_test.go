@@ -558,6 +558,11 @@ func TestFeatureTileRegainsKeyboardFocusAfterConfirmation(t *testing.T) {
 
 func TestFeaturesTurnOffRunsDisable(t *testing.T) {
 	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
+	activityLog, err := activity.Open("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.env.Activity = activityLog
 	h.start(t)
 	tt := ui.NewTester(h.view, 1360, 2000)
 
@@ -571,6 +576,12 @@ func TestFeaturesTurnOffRunsDisable(t *testing.T) {
 	if !tt.HasText("Turn off Development Tools?") {
 		t.Fatalf("no confirmation: %q", tt.Texts())
 	}
+	// Another setting can keep the feature on, and updex's disable without
+	// --now removes no file, so the text promises neither.
+	const body = "This asks to set dev to off. An administrator setting can keep it on. No files are removed now."
+	if !tt.HasText(body) {
+		t.Errorf("confirmation texts = %q, want %q", tt.Texts(), body)
+	}
 	if err := tt.Click("Turn off"); err != nil {
 		t.Fatal(err)
 	}
@@ -578,8 +589,11 @@ func TestFeaturesTurnOffRunsDisable(t *testing.T) {
 	if got := h.fake.Calls(); !slices.Contains(got, "disable dev") || slices.Contains(got, "enable dev") {
 		t.Errorf("calls = %v, want disable dev", got)
 	}
-	if got := h.toasts(); len(got) != 1 || got[0] != "info: dev disabled. Update to apply, reboot to complete." {
+	if got := h.toasts(); len(got) != 1 || got[0] != "info: dev set to off. No files were removed. An administrator setting can keep it on." {
 		t.Errorf("toasts = %q", got)
+	}
+	if got := h.env.Activity.Recent(1); len(got) != 1 || got[0].Title != "Set to off: Development Tools" {
+		t.Errorf("activity = %+v", got)
 	}
 }
 

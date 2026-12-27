@@ -512,7 +512,7 @@ func FeatureToggle(dryRun bool, enable bool, name string) FeatureToggleDecision 
 	if dryRun {
 		verb := "enabled"
 		if !enable {
-			verb = "disabled"
+			verb = "set to off"
 		}
 		return FeatureToggleDecision{
 			Confirm: false,
@@ -527,7 +527,9 @@ func FeatureToggle(dryRun bool, enable bool, name string) FeatureToggleDecision 
 	}
 	return FeatureToggleDecision{
 		Confirm: true,
-		Toast:   fmt.Sprintf("%s disabled. Update to apply, reboot to complete.", name),
+		// The disable writes a setting that another one can override, and
+		// removes no file.
+		Toast: fmt.Sprintf("%s set to off. No files were removed. An administrator setting can keep it on.", name),
 	}
 }
 

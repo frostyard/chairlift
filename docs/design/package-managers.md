@@ -1393,7 +1393,11 @@ of other suites (for a transfer whose target pattern holds `%w`), and a
 `ProtectVersion=` with an empty specifier stops the vacuum of that transfer
 with a warning. ChairLift passes no `Now` option (`EnableOptions`,
 `DisableOptions`) and no `SuiteSwitchOnly`, so disable removes no file and the
-suite-switch run of updex's boot unit is not part of ChairLift. A dry run's
+suite-switch run of updex's boot unit is not part of ChairLift. Disable writes
+the feature's setting in updex's own drop-in, which an administrator's drop-in
+can override, so the "Turn off" confirmation, toast and activity entry say what
+was asked for (set to off), not that the feature is off or that its updates
+stop. A dry run's
 `RemovedOtherSuiteImages` is a new `UpdateResult` field; ChairLift's dry run
 calls nothing, so ChairLift does not read it.
 

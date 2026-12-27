@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "internal/views",
+  "correction": "The Turn off confirmation, toast and activity entry said that the next feature update removes the feature, that a reboot completes it, and that it was turned off. ChairLift calls updex's disable without Now, which only writes Enabled=false in updex's own drop-in: no file is removed, and an administrator's drop-in can keep the feature on. The texts say what was asked for.",
+  "evidence": "updex v2.4.2 (the version go.mod pins) updex/features.go writeFeatureDropIn and disableFeature (files are removed only with Now); internal/updexhelper DisableOptions",
+  "promoted_to": "docs/design/package-managers.md"
+}
