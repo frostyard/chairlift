@@ -10,6 +10,7 @@ import (
 
 	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/homebrew"
+	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/chairlift/internal/updex"
 )
 
@@ -37,6 +38,7 @@ func TestUpdateHeaderSaysEveryTruePartInOrder(t *testing.T) {
 		{"held", []UpdateSource{src("a", nil, held...)}, "1 held · checked today at 10:12"},
 		{"waiting", []UpdateSource{src("a", func(s *ovSource) { s.st.Waiting = 1 })}, "1 waiting · checked today at 10:12"},
 		{"restart", []UpdateSource{src("a", func(s *ovSource) { s.st.Restart = true })}, "Restart to finish · checked today at 10:12"},
+		{"shut down", []UpdateSource{src("a", func(s *ovSource) { s.st.Restart, s.st.Shutdown = true, true })}, "Shut down to finish · checked today at 10:12"},
 		{"a look for an update is none", []UpdateSource{src("a", nil, look...)}, "Everything is up to date · checked today at 10:12"},
 		{"failed", []UpdateSource{src("a", nil), src("b", func(s *ovSource) { s.st.Err = "offline" })}, "Could not check b · checked today at 10:12"},
 		{"cannot tell", []UpdateSource{src("a", func(s *ovSource) { s.st.Unknown = true })}, "Could not check a"},
@@ -159,15 +161,66 @@ func TestBrewHeaderNamesTheTapsItCouldNotSee(t *testing.T) {
 		{"brew lists its package", func(f *fakeBrew) {
 			f.taps = []homebrew.UntrustedTap{tap}
 			f.outdated = []homebrew.Package{{Name: "bbrew", Version: "1"}}
-		}, "1 held"},
+		}, "1 held · could not check Homebrew (valkyrie00/bbrew)"},
 		{"the tap check failed", func(f *fakeBrew) { f.taps, f.tapsErr = nil, errors.New("boom") }, "Could not check Homebrew (taps)"},
 	} {
 		f := newFakeBrew()
 		f.outdated = nil
 		c.set(f)
 		h := startBrew(t, f, "brew_updates_group", "brew_trust_group")
-		if got, _, _ := strings.Cut(updateHeader([]UpdateSource{h.b.Source()}, time.Now()), " · "); got != c.want {
+		if got, _, _ := strings.Cut(updateHeader([]UpdateSource{h.b.Source()}, time.Now()), " · checked"); got != c.want {
 			t.Errorf("%s: header = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A check that the configuration turns off never answers.
+func TestBrewHeaderWithACheckTurnedOff(t *testing.T) {
+	for group, want := range map[string]string{
+		"brew_updates_group": "Could not check Homebrew (taps)",
+		"brew_trust_group":   "Could not check Homebrew",
+	} {
+		f := newFakeBrew()
+		f.outdated, f.taps = nil, nil
+		h := startBrew(t, f, group)
+		if got, _, _ := strings.Cut(updateHeader([]UpdateSource{h.b.Source()}, time.Now()), " · "); got != want {
+			t.Errorf("only %s: header = %q, want %q", group, got, want)
+		}
+	}
+}
+
+// A staged image outlives a later check: only the stager's record says how that
+// one ended, and when.
+func TestStagedSystemHeaderNeedsTheStagersAnswer(t *testing.T) {
+	// The stager's own time, in the fixed clock's zone.
+	at := func(record string) string {
+		when := recordedAt(sysupdate.ParseUpdateCheck([]byte(record)).CheckedAt)
+		_, rest := updateFacts{sources: 1, checkedAt: when}.words(sysFixedNow)
+		return "Restart to finish · " + rest
+	}
+	const unknown = "Restart to finish · could not check System image"
+	for _, c := range []struct{ name, record, want string }{
+		{"staged, then nothing newer", sysRecCurrent1, at(sysRecCurrent1)},
+		{"staged, then a failed check", sysRecFailed, unknown},
+		{"staged, no record of a check", "", unknown},
+		{"staged, a record without a time", sysRecBadTime, unknown},
+	} {
+		for i, path := range sysPaths {
+			t.Run(c.name+"/"+path.name, func(t *testing.T) {
+				env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
+				f := newSysFake()
+				path.setup(f, sysRecord(c.record), true)
+				if i == 1 {
+					f.suStatus = *sysRecordStaged(c.record)
+					if c.record == "" {
+						f.suStatus.Check = nil
+					}
+				}
+				s := sysStart(t, env, q, f)
+				if got := updateHeader([]UpdateSource{s.Source()}, env.Now()); got != c.want {
+					t.Errorf("header = %q, want %q", got, c.want)
+				}
+			})
 		}
 	}
 }
@@ -195,12 +248,15 @@ func TestSystemHeaderNeedsTheStagersAnswer(t *testing.T) {
 				}
 				return
 			}
+			if n := knownUpdates(srcs[0].Items()); (c.name == "held") != (n == 1) {
+				t.Errorf("counts as %d updates", n)
+			}
 			if c.name == "held" || c.name == "current without a time" {
 				return // Its button is below the row, as before.
 			}
-			// What cannot be checked can still be run.
-			if len(srcs[0].Jobs()) != 1 || tallyUpdates(srcs).runnable != 1 {
-				t.Error("Update everything no longer runs the stage job")
+			// What cannot be checked can still be run, along with an update.
+			if len(srcs[0].Jobs()) != 1 || len(srcs[0].Items()) != 1 || tallyUpdates(srcs).runnable != 0 {
+				t.Error("want a stage job for Update everything that does not enable it")
 			}
 		})
 	}
@@ -214,7 +270,7 @@ func TestUpdatesPageDrawsTheHeader(t *testing.T) {
 	part.st.Unanswered = []string{"docker"}
 	p := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{part} })
 	tt := ui.NewTester(pageView(env, p), 1360, 1000)
-	if tt.HasText("Up to date") || !tt.HasText("Could not check features (docker)") {
+	if tt.HasText("Up to date") || !tt.HasText(updateHeader([]UpdateSource{part}, env.Now())) {
 		t.Errorf("the page says %q", tt.Texts())
 	}
 }

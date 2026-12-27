@@ -155,6 +155,18 @@ func updatesDefault(src UpdateSource) int {
 	return n
 }
 
+// updatesReady counts the updates that src's default Jobs covers. A look for
+// an update is not one: it runs along, but is no reason to offer a run.
+func updatesReady(src UpdateSource) int {
+	n := 0
+	for _, it := range src.Items() {
+		if !it.Held && !it.Confirm && !it.Look {
+			n++
+		}
+	}
+	return n
+}
+
 // sourcePending reports whether a job of src waits or runs.
 func (p *updatesPage) sourcePending(src UpdateSource) bool {
 	for _, it := range src.Items() {
@@ -207,7 +219,7 @@ func (p *updatesPage) everythingReason(srcs []UpdateSource) string {
 		return "Wait for the running job to finish"
 	}
 	for _, src := range srcs {
-		if updatesDefault(src) > 0 {
+		if updatesReady(src) > 0 {
 			return ""
 		}
 	}
@@ -448,14 +460,12 @@ func (p *updatesPage) sourceCard(src UpdateSource) {
 				})
 			} else if !status.Checking && status.Err == "" {
 				ui.Row().Style(s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceXS, 0), s.Align(s.Center)).Children(func() {
-					facts := updateFactsOf([]UpdateSource{src})
-					if facts.current() {
+					if updateFactsOf([]UpdateSource{src}).current() {
 						frostui.Icon("object-select").Style(s.TextColor(s.Palette.Success))
 						frostui.Muted("Up to date")
 						return
 					}
-					lead, _ := facts.words(p.env.Now())
-					frostui.Muted(lead).Style(s.Wrap(true))
+					frostui.Muted(updateHeader([]UpdateSource{src}, p.env.Now())).Style(s.Wrap(true))
 				})
 			}
 			return
@@ -608,12 +618,12 @@ func (p *updatesPage) Commands() []frostui.Command {
 	return cmds
 }
 
-// Badge is the number of items every source can update, held ones
-// included: Store.UpdateCount.
+// Badge is the number of updates every source knows, held ones included, as
+// Store.UpdateCount counts them.
 func (p *updatesPage) Badge() (string, frostui.Tone) {
 	n := 0
 	for _, src := range p.sources() {
-		n += len(src.Items())
+		n += knownUpdates(src.Items())
 	}
 	if n == 0 {
 		return "", frostui.Neutral

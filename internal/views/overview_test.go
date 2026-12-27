@@ -95,6 +95,13 @@ func ovView(p Page) func() {
 	return pageView(p.(*overviewPage).s.Env, p)
 }
 
+// ovAddReady adds a source with one update to the store's system image.
+func ovAddReady(s *Store) {
+	s.SourcesOverride = func() []UpdateSource {
+		return []UpdateSource{s.System.Source(), ovFake(SourceFlatpak, sysFixedNow, ovItems("app", 1, nil)...)}
+	}
+}
+
 func ovBootc(staged string) *sysFake {
 	f := newSysFake()
 	f.bootcHost, f.bootcScript = true, true
@@ -208,11 +215,17 @@ func TestOverviewHeroRunsUpdateEverything(t *testing.T) {
 	f.stageLines = []string{"Pulling the image"}
 	f.after = sysBootcStatus("2026.11.05", "2026.11.08", "2026.10.29")
 	s, p, q := ovStore(t, sysConfig(sysAllGroups...), false, f)
+	// The look for a system image is no reason to offer the run, but is part
+	// of one.
+	if state := heroStateOf(true, false, false, tallyUpdates(s.Sources())); state != heroUpToDate {
+		t.Errorf("hero state with only the look = %v", state)
+	}
+	ovAddReady(s)
 	tt := ui.NewTester(ovView(p), 1360, 1500)
 
 	ovHas(t, tt, "Overview", "frosty-x1 · Snow Linux, stable channel", "Snow Linux", "stable", "Secure Boot",
 		"ghcr.io/frostyard/snow:stable · bootc · kernel 6.17.7-amd64", "2026.10.29", "2026.11.05", "nothing yet",
-		"Could not check System image", "Update everything", "Check now")
+		"1 ready", "Update everything", "Check now")
 	if _, ok := tt.AccessNamed("Rollback: 2026.10.29, pinned"); !ok {
 		t.Error("the pinned rollback is not named so")
 	}
@@ -374,8 +387,8 @@ func TestOverviewGatesItsGroups(t *testing.T) {
 		_, p, _ := ovStore(t, sysConfig("updates_page/bootc_updates_group"), false, ovBootc(""))
 		tt := ui.NewTester(ovView(p), 1360, 1200)
 		// The hero's actions move to the page header.
-		ovHas(t, tt, "Update everything", "Check now")
-		ovHasNot(t, tt, "Rollback", "Right now", "System details", "1 update ready")
+		ovHas(t, tt, "Check now")
+		ovHasNot(t, tt, "Update everything", "Rollback", "Right now", "System details", "1 update ready")
 	})
 	t.Run("hero and details without the health group", func(t *testing.T) {
 		_, p, _ := ovStore(t, sysConfig("system_page/bootc_status_group", "system_page/system_info_group"), false, ovBootc(""))
@@ -601,9 +614,14 @@ func TestOverviewCommands(t *testing.T) {
 		}
 		return nil
 	}
+	if cmd := find("update-everything"); cmd == nil || !cmd.Disabled {
+		t.Errorf("update-everything with only a look for an image = %+v", cmd)
+	}
+	ovAddReady(s)
 	if cmd := find("update-everything"); cmd == nil || cmd.Disabled {
 		t.Errorf("update-everything = %+v", cmd)
 	}
+	s.SourcesOverride = nil
 	stage := find("stage-system-image")
 	if stage == nil || stage.Disabled {
 		t.Fatalf("stage-system-image = %+v", stage)

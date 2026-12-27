@@ -143,6 +143,19 @@ func (d deployments) currentKnown() bool {
 	return d.outcome == string(sysupdate.OutcomeCurrent) && !recordedAt(d.checkedAt).IsZero()
 }
 
+// checkAnswered reports a stager record that says when a check ended and that
+// it did not fail.
+func (d deployments) checkAnswered() bool {
+	if d.check == nil || recordedAt(d.check.CheckedAt).IsZero() {
+		return false
+	}
+	switch d.check.Outcome {
+	case sysupdate.OutcomeCurrent, sysupdate.OutcomeStaged, sysupdate.OutcomeHeldRollback:
+		return true
+	}
+	return false
+}
+
 // failed reports a known failed check outcome on bootc: nothing is staged
 // and the stager's latest record says the check failed. Staged evidence
 // and command errors win over it.
@@ -769,15 +782,18 @@ func (src *imageSource) Status() SourceStatus {
 	s := src.s
 	st := SourceStatus{Available: s.sourceAvailable(), Checking: s.checking, CheckedAt: s.checkedAt, Note: s.imageNote(),
 		Restart: s.deps.staged.Present}
-	// Only the stager's record says that nothing newer exists.
-	st.Unknown = !s.runCurrent && !s.deps.staged.Present && !s.deps.held() && (s.unconfirmed || !s.deps.currentKnown())
-	if c := s.deps.check; !st.Unknown && c != nil && !recordedAt(c.CheckedAt).IsZero() {
+	// Only the stager's record says how its last check ended, and when.
+	switch {
+	case s.runCurrent, s.deps.held():
+	case s.deps.staged.Present:
+		// A staged image outlives a later check, which can have failed.
+		st.Unknown = !s.deps.checkAnswered()
+	default:
+		st.Unknown = s.unconfirmed || !s.deps.currentKnown()
+	}
+	if c := s.deps.check; !st.Unknown && c != nil {
 		// When the stager checked, not when its record was read.
 		st.CheckedAt = recordedAt(c.CheckedAt)
-	}
-	if s.deps.held() {
-		// The last known check time, never the reload time.
-		st.CheckedAt = recordedAt(s.deps.checkedAt)
 	}
 	switch {
 	case s.stageErr != "":
@@ -806,7 +822,7 @@ func (src *imageSource) Items() []UpdateItem {
 	if detail == "" {
 		detail = s.deps.kind
 	}
-	item := UpdateItem{Key: imageItemKey, Title: title, Detail: detail, From: s.info.Booted.Version, Action: "Stage", Look: true}
+	item := UpdateItem{Key: imageItemKey, Title: title, Detail: detail, From: s.info.Booted.Version, Action: "Stage", Look: !held}
 	if held {
 		// Never ready or current, and left out of Update everything; the
 		// explicit Check and stage button stays (Extra).

@@ -540,9 +540,18 @@ func TestUpdatesBadge(t *testing.T) {
 	if text, tone := p.Badge(); text != "14" || tone != frostui.Accent {
 		t.Errorf("Badge = %q %v", text, tone)
 	}
-	empty := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{fakes[0]} })
+	one := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{fakes[0]} })
+	// A look for a system image is no update: no badge, and alone no reason
+	// for Update everything.
+	fakes[0].items[0].Look = true
+	if text, _ := one.Badge(); text != "" || one.everythingReason(one.sources()) != "Nothing to update" {
+		t.Errorf("a look alone: Badge = %q, reason = %q", text, one.everythingReason(one.sources()))
+	}
+	if reason := p.everythingReason(p.sources()); reason != "" {
+		t.Errorf("Update everything beside a look: %q", reason)
+	}
 	fakes[0].items = nil
-	if text, _ := empty.Badge(); text != "" {
+	if text, _ := one.Badge(); text != "" {
 		t.Errorf("Badge with nothing = %q", text)
 	}
 }

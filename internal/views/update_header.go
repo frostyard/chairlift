@@ -13,7 +13,8 @@ import (
 // Features card share, so the three cannot disagree.
 type updateFacts struct {
 	sources              int
-	checking, restart    bool
+	checking             bool
+	restart, shutdown    bool
 	ready, held, waiting int
 	// unanswered names each source that cannot show that its last check
 	// covered everything.
@@ -32,6 +33,7 @@ func updateFactsOf(srcs []UpdateSource) updateFacts {
 		f.sources++
 		f.checking = f.checking || st.Checking
 		f.restart = f.restart || st.Restart
+		f.shutdown = f.shutdown || st.Shutdown
 		f.held += st.Held
 		f.waiting += st.Waiting
 		for _, it := range src.Items() {
@@ -65,7 +67,11 @@ func (f updateFacts) parts() []string {
 	if f.checking {
 		parts = append(parts, "checking…")
 	}
-	if f.restart {
+	switch {
+	case f.shutdown:
+		// Turning the computer off and on is a restart too.
+		parts = append(parts, "shut down to finish")
+	case f.restart:
 		parts = append(parts, "restart to finish")
 	}
 	for _, n := range []struct {

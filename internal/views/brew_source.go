@@ -38,7 +38,7 @@ type brewUpdates struct {
 	meta brewAction
 
 	taps        []homebrew.UntrustedTap
-	tapsFailed  bool // the last tap check failed; taps are an older one's
+	tapsKnown   bool // the last tap check worked; false also when none ran
 	tapsRefresh actionstate.RefreshGate
 	tapsLoading uint64
 	// trusts are the taps' trust controls, by tap name.
@@ -82,23 +82,16 @@ func (u *brewUpdates) removeTap(name string) {
 	u.taps = out
 }
 
-// unanswered names what "brew outdated" could not speak for: brew skips the
-// packages of an untrusted tap, unless it listed one of them, and a failed tap
-// check cannot say which taps those are.
+// unanswered names what "brew outdated" need not speak for: it can skip
+// packages of an untrusted tap, and without a tap check, failed or turned off,
+// ChairLift does not know which taps those are.
 func (u *brewUpdates) unanswered() []string {
-	packages := u.untrustedPackages()
-	listed := map[string]bool{}
-	for _, p := range u.outdated {
-		listed[packages[p.Name]] = true
-	}
 	var out []string
-	if u.tapsFailed {
+	if !u.tapsKnown {
 		out = append(out, "taps")
 	}
 	for _, t := range u.taps {
-		if !listed[t.Name] {
-			out = append(out, t.Name)
-		}
+		out = append(out, t.Name)
 	}
 	return out
 }
@@ -222,7 +215,7 @@ func (b *Brew) loadTaps() {
 			return
 		}
 		b.have = brewInstalled
-		u.tapsFailed = r.err != nil
+		u.tapsKnown = r.err == nil
 		if r.err != nil {
 			log.Printf("untrusted tap check failed: %v", r.err)
 			return
@@ -435,6 +428,7 @@ func (s *brewSource) Status() SourceStatus {
 	st.Checking = b.have == brewUnknown || u.loading != 0 || u.tapsLoading != 0
 	st.Err = u.err
 	st.CheckedAt = u.checked
+	st.Unknown = !u.known
 	st.Unanswered = u.unanswered()
 	items := s.Items()
 	held := 0

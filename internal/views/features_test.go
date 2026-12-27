@@ -1011,16 +1011,66 @@ func TestFeaturesRecheckSaysWhatItLeftOut(t *testing.T) {
 	if !strings.Contains(h.f.subtitle("docker"), "update available") {
 		t.Fatalf("docker subtitle = %q", h.f.subtitle("docker"))
 	}
-	// The next check does not answer for docker: its row says so, not the
-	// earlier "update available".
+	// The next check does not answer for docker: nothing took its update
+	// back, so the offer stays.
 	h.fake.set(func(u *fakeUpdex) { u.checks = snowChecks()[1:] })
 	h.f.Refresh()
 	h.ui.settle(t)
+	if got := h.f.subtitle("docker"); !strings.Contains(got, "update available") {
+		t.Errorf("docker subtitle = %q", got)
+	}
+	if got := h.f.groupDescription(); got != "1 ready · could not check Features (docker) · checked today at 09:30" {
+		t.Errorf("description = %q", got)
+	}
+	if len(h.f.Source().Jobs()) != 1 || !h.f.rowOffersUpdate(h.f.features[0]) {
+		t.Error("docker's update can no longer be run")
+	}
+
+	// An answer takes it back; after that there is nothing to keep.
+	current := updex.FeatureCheck{Feature: "docker", Results: []updex.CheckResult{{Component: "docker", CurrentVersion: "28.5.2", NewestVersion: "28.5.2"}}}
+	for _, checks := range [][]updex.FeatureCheck{{current, snowChecks()[1]}, snowChecks()[1:]} {
+		h.fake.set(func(u *fakeUpdex) { u.checks = checks })
+		h.f.Refresh()
+		h.ui.settle(t)
+		if len(h.f.updatable()) != 0 {
+			t.Errorf("docker is still offered after %+v", checks)
+		}
+	}
 	if got := h.f.subtitle("docker"); got != "docker — could not check" {
 		t.Errorf("docker subtitle = %q", got)
 	}
-	if got := h.f.groupDescription(); got != "Could not check Features (docker) · checked today at 09:30" {
-		t.Errorf("description = %q", got)
+}
+
+// Components answer one by one.
+func TestKeepUnanswered(t *testing.T) {
+	offer := func(c string) updex.CheckResult {
+		return updex.CheckResult{Component: c, CurrentVersion: "1", NewestVersion: "2", UpdateAvailable: true}
+	}
+	current := func(c string) updex.CheckResult {
+		return updex.CheckResult{Component: c, CurrentVersion: "2", NewestVersion: "2"}
+	}
+	wait := updex.CheckResult{Component: "b", NeedsImage: "needs image >= 9"}
+	for _, c := range []struct {
+		name             string
+		transfers        []string
+		earlier, results []updex.CheckResult
+		inactive         []updex.InactiveTransfer
+		want             []updex.CheckResult
+	}{
+		{"one of two answers", []string{"a", "b"}, []updex.CheckResult{offer("a"), offer("b")}, []updex.CheckResult{current("a")}, nil,
+			[]updex.CheckResult{current("a"), offer("b")}},
+		{"gone from the listing", []string{"a"}, []updex.CheckResult{offer("a"), offer("b")}, []updex.CheckResult{current("a")}, nil,
+			[]updex.CheckResult{current("a")}},
+		{"inactive is an answer", []string{"a", "b"}, []updex.CheckResult{offer("a"), offer("b")}, []updex.CheckResult{current("a")},
+			[]updex.InactiveTransfer{{Component: "b"}}, []updex.CheckResult{current("a")}},
+		{"a wait stays", []string{"a", "b"}, []updex.CheckResult{wait}, []updex.CheckResult{current("a")}, nil,
+			[]updex.CheckResult{current("a"), wait}},
+		{"but hides no new update", []string{"a", "b"}, []updex.CheckResult{wait}, []updex.CheckResult{offer("a")}, nil,
+			[]updex.CheckResult{offer("a")}},
+	} {
+		if got := keepUnanswered(c.transfers, c.earlier, c.results, c.inactive); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		}
 	}
 }
 
@@ -1423,6 +1473,13 @@ func TestFeaturesUpdatedSourceOffersNoRepeatJob(t *testing.T) {
 	h.ui.settle(t)
 	if items := h.f.Source().Items(); len(items) != 0 {
 		t.Fatalf("completed update still listed: %v", items)
+	}
+	// Nor does a check that leaves docker out bring it back.
+	h.fake.set(func(u *fakeUpdex) { u.checkErr, u.checks = nil, snowChecks()[1:] })
+	h.f.Refresh()
+	h.ui.settle(t)
+	if items := h.f.Source().Items(); len(items) != 0 {
+		t.Fatalf("a partial check lists the completed update: %v", items)
 	}
 	store := &Store{SourcesOverride: func() []UpdateSource { return []UpdateSource{h.f.Source()} }}
 	if n, sources := store.UpdateCount(); n != 0 || sources != 0 {

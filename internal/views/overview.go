@@ -65,7 +65,7 @@ const (
 	heroUpToDate
 	// heroWorking: jobs run; the hero follows the batch.
 	heroWorking
-	// heroUpdate: items "Update everything" covers exist.
+	// heroUpdate: updates "Update everything" covers exist.
 	heroUpdate
 	// heroRestart: an image is staged and applies on restart. ChairLift
 	// never restarts the computer itself.
@@ -100,10 +100,9 @@ func tallyUpdates(sources []UpdateSource) updateTally {
 				t.held++
 			case it.Confirm:
 				t.confirm++
-			default:
-				t.runnable++
 			}
 		}
+		t.runnable += updatesReady(src)
 	}
 	return t
 }

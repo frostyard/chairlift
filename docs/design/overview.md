@@ -1515,44 +1515,50 @@ items, and nothing keeps a separate counter. `Store.UpdateCount` sums the
 items of every available source, held ones included, and counts the sources
 that have any; the Updates rail badge (`updatesPage.Badge`), the Overview's
 Updates figure and the status bar's "N updates" all read it. The system
-image's item only looks for an update, so it adds nothing unless it is held; a
-staged one shows as "Restart to finish" in the header instead. A firmware device that fwupd will not flash now is a held
-item, so it counts.
+image's item only looks for an update, so it adds nothing, unless the image is
+held: that one counts. A staged one shows as "Restart to finish" in the header
+instead. A firmware device that fwupd will not flash now is a held item, so it
+counts.
 
-Each domain keeps its items known: a live success removes its item before
-any reload (Homebrew's `finishUpgrade`, Flatpak's `finishUpdate`, Features'
-`updated`), a failure
-or a dry run keeps it, and a failed reload keeps the last known items
-(`actionstate.OutdatedRefresh` for Homebrew and for a Flatpak load in which
-no installation returned a usable result, `Firmware.applyLoad` for firmware,
-the last successful check minus completed live updates for features).
-`Features.updated` retires only `updex.ClassUpdated` features after a live run
-with no error, before rechecking. Held, waiting, failed, current and unreported
-features keep their items; failed runs and dry runs retire nothing. Only a
-successful, current-generation check clears these completion markers and
-replaces the summary. The features source's items all run as one
-call to updex's service (`Features.updateJob`), because the service updates
-every feature that is on.
+Each domain keeps its items known: a live success removes its item before any
+reload (Homebrew's `finishUpgrade`, Flatpak's `finishUpdate`, Features'
+`updated`), a failure or a dry run keeps it, and a failed reload keeps the
+last known items (`actionstate.OutdatedRefresh` for Homebrew and for a Flatpak
+load in which no installation returned a usable result, `Firmware.applyLoad`
+for firmware, the last successful check minus completed live updates for
+features). `Features.updated` retires only `updex.ClassUpdated` features after
+a live run with no error, before rechecking. Held, waiting, failed, current
+and unreported features keep their items; failed runs and dry runs retire
+nothing. Only a successful, current-generation check clears these completion
+markers and replaces the summary; when it answers for only some features, the
+others keep their earlier items (`keepUnanswered`), except the completed ones.
+The features source's items all run as one call to updex's service
+(`Features.updateJob`), because the service updates every feature that is on.
 
 `updateHeader` (`internal/views/update_header.go`) words how the updates stand
-from the sources alone. The Updates header, the Overview's headline and the
-Features card use it. It joins the parts that are true, in this order: checking,
-restart, ready, held, waiting for a newer system, what could not be checked, and
-the time of the oldest check (not while a check runs). "Everything is up to
-date" shows only when none but the time is true. A source is named as not
-checked when it was never checked, when its check failed
-(`SourceStatus.Err`), when its check cannot say that nothing newer exists
-(`Unknown`: a system image without the stager's record), or, with the parts,
-when some did not answer (`Unanswered`: features, and Homebrew's untrusted
-taps). While a source checks, its last failure is not named. An item that only
-looks for an update (`UpdateItem.Look`: the system image's) keeps its button and
-runs with Update everything, but is not counted as an update.
+from the sources alone. It does not say yet that the last update failed. The
+Updates header, the Overview's headline and the Features card use it. It joins
+the parts that are true, in this order: checking, restart or shut down, ready,
+held, waiting for a newer system, what could not be checked, and the time of
+the oldest check (not while a check runs). "Everything is up to date" shows
+only when none but the time is true. A source is named as not checked when it
+was never checked, when its check failed (`SourceStatus.Err`), when its check
+cannot say that nothing newer exists (`Unknown`: a system image, staged or
+not, without the stager's record of a check that worked, or Homebrew with its
+outdated check turned off), or, with the parts, when some did not answer
+(`Unanswered`: features, and Homebrew's untrusted taps, or "taps" when the tap
+check failed or is turned off). Firmware says restart or shut down only for
+what this ChairLift installed since it started. While a source checks, its
+last failure is not named. An item that only looks for an update
+(`UpdateItem.Look`: the system image's) keeps its button and runs with Update
+everything, but is not counted as an update and does not enable Update
+everything alone (`updatesReady`).
 
 The Updates page (`internal/views/updates.go`) owns no update state. Its
 header is `updateHeader`, with Check now
 (`updatesPage.checkNow`: `Refresh` on every source, and it forgets the last
-run) and Update everything (disabled with a reason while jobs run or nothing
-runnable is left). While jobs run or any source has items, the run card draws
+run) and Update everything (disabled with a reason while jobs run or no update
+is ready). While jobs run or any source has items, the run card draws
 the update run as a `frostui.Pipeline`: one stage per source, one step per
 item, each step's state from its job (`frostui.StateOf`: queued, running with
 its time, done, failed), else held for a held item or one that waits for a

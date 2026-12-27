@@ -76,9 +76,7 @@ type Features struct {
 	listErr  string
 	features []featureRow
 	// baseSubtitles holds each row's line before any update check answered
-	// for it. A check gives it back to every feature it did not answer for,
-	// so a stale "update available" from an earlier check cannot outlive
-	// the update that removed it.
+	// for it.
 	baseSubtitles map[string]string
 
 	// The update check. featureCheck is its generation gate, so an older
@@ -89,8 +87,8 @@ type Features struct {
 	checkErr     string
 	checkedAt    time.Time
 	summary      featurestatus.Summary
-	// checks are the last completed check's results by feature, for the
-	// versions an update brings.
+	// checks are the results by feature that summary comes from: the last
+	// completed check's, and earlier ones of what it did not answer for.
 	checks map[string][]updex.CheckResult
 	// unanswered names the features that are on and that the last completed
 	// check did not answer for, at least in part.
@@ -301,11 +299,7 @@ func (f *Features) checkFeatureUpdates(generation uint64, checks []updex.Feature
 	for _, row := range f.features {
 		names = append(names, row.Name)
 	}
-	// Every name the check does not answer for falls back to its base
-	// subtitle (subtitle reads f.baseSubtitles[name]), because the summary
-	// replaces the last one whole.
-	f.summary = featurestatus.Summarize(names, checks)
-	clear(f.completed)
+	earlier := f.checks
 	f.checks = make(map[string][]updex.CheckResult, len(checks))
 	inactive := make(map[string][]updex.InactiveTransfer, len(checks))
 	for _, c := range checks {
@@ -317,14 +311,37 @@ func (f *Features) checkFeatureUpdates(generation uint64, checks []updex.Feature
 		if _, on := f.checks[row.Name]; (on || row.On) &&
 			!featurestatus.Answered(row.Transfers, f.checks[row.Name], inactive[row.Name]) {
 			f.unanswered = append(f.unanswered, row.Name)
+			if !f.completed[row.Name] {
+				f.checks[row.Name] = keepUnanswered(row.Transfers, earlier[row.Name], f.checks[row.Name], inactive[row.Name])
+				// Summarize takes a feature's last entry.
+				checks = append(checks, updex.FeatureCheck{Feature: row.Name, Results: f.checks[row.Name]})
+			}
 		}
 	}
+	f.summary = featurestatus.Summarize(names, checks)
+	clear(f.completed)
 	f.checkFailed = false
 	f.checkErr = ""
 }
 
-// subtitle is the line under a feature's title: what the last check said
-// of it, or its base subtitle when the check did not answer for it.
+// keepUnanswered adds to a feature's new results the earlier ones of each
+// component that the new check did not answer for: only an answer takes back an
+// update. An earlier wait for a newer image does not hide an update that the
+// new check offers.
+func keepUnanswered(transfers []string, earlier, results []updex.CheckResult, inactive []updex.InactiveTransfer) []updex.CheckResult {
+	offered := slices.ContainsFunc(results, func(r updex.CheckResult) bool { return r.UpdateAvailable })
+	out := slices.Clone(results)
+	for _, r := range earlier {
+		if slices.Contains(transfers, r.Component) && (r.NeedsImage == "" || !offered) &&
+			!featurestatus.Answered([]string{r.Component}, results, inactive) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// subtitle is the line under a feature's title: what is known of its updates,
+// that the check did not answer for it, or its base subtitle.
 func (f *Features) subtitle(name string) string {
 	status, ok := f.summary.Rows[name]
 	if slices.Contains(f.unanswered, name) && !status.HasUpdate && !status.WaitingForImage && !status.PendingReboot && !status.Held {

@@ -41,10 +41,9 @@
 // neither an update nor a wait.
 //
 // Summarize applies Feature to a whole check at once: it keeps the rows whose
-// feature the page has and ignores a check entry for any other feature. A name it does not answer
-// for is deliberately absent from its result, so the caller can give that row
-// its base subtitle back instead of leaving an earlier check's "update
-// available" in place after an update changed the state.
+// feature the page has and ignores a check entry for any other feature. A name
+// it has no result for is deliberately absent from what it returns, so the
+// caller can give that row its base subtitle back.
 //
 // The package is separate from internal/views so the decisions are plain,
 // table-tested functions, like internal/views/actionmsg, internal/views/trustmsg
@@ -286,13 +285,13 @@ type Summary struct {
 // Summarize derives the rows of names from the check results.
 //
 // names are the features the page has rows for; a check entry for any other
-// feature is ignored. A feature whose check
-// reported no components is absent from Rows, so the caller can tell it apart
-// from a feature whose check said something.
+// feature is ignored. A feature whose check reported no components is absent
+// from Rows, so the caller can tell it apart from a feature whose check said
+// something.
 //
 // The caller must give such a name its base subtitle back: a name that is not
-// in Rows keeps whatever the row already shows otherwise, and an earlier
-// check's "update available" would stay after the update that removed it.
+// in Rows keeps whatever the row already shows otherwise. To keep what an
+// earlier check said of a component, the caller passes its result again.
 //
 // When several check entries name one feature, the last one wins.
 func Summarize(names []string, checks []updex.FeatureCheck) Summary {

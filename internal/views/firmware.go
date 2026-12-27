@@ -56,6 +56,9 @@ type Firmware struct {
 	// ("Installed", "Restart required") when the list could not be read
 	// afterwards, so the old row stays and must not offer the install again.
 	completed map[string]string
+	// restart and shutdown: an install of this session needs one to finish.
+	// ChairLift ends with either, so neither is ever taken back.
+	restart, shutdown bool
 
 	source *firmwareSource
 }
@@ -326,8 +329,11 @@ func (f *Firmware) finishInstall(u fwupd.Update, out *firmwareOutcome, gated boo
 		name := firmwareName(u)
 		switch out.report.Result {
 		case fwupd.InstallFlashed:
+			f.restart = f.restart || u.NeedsReboot
+			f.shutdown = f.shutdown || (u.NeedsShutdown && !u.NeedsReboot)
 			f.env.Record(string(SourceFirmware), "Installed firmware for "+name, firmwareVersions(u))
 		case fwupd.InstallStaged:
+			f.restart = true
 			f.env.Record(string(SourceFirmware), "Staged firmware for "+name, firmwareVersions(u)+" · restart to finish")
 		}
 	}
@@ -350,6 +356,8 @@ func (s *firmwareSource) Status() SourceStatus {
 		Checking:  f.loads > 0,
 		Err:       f.err,
 		CheckedAt: f.checkedAt,
+		Restart:   f.restart,
+		Shutdown:  f.shutdown,
 	}
 	if f.listed && f.err == "" {
 		st.Note = pageview.FirmwareUpdatesSubtitle(len(f.updates), nil, 0).Subtitle
