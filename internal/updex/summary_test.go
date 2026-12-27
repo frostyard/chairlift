@@ -147,8 +147,9 @@ func TestSummarizeUpdateKeepsOrderRefreshSkippedAndFiltersByClass(t *testing.T) 
 	}
 }
 
-// updex advises a reboot for a linked transfer only when it did not merge the
-// new version. Its other messages are about versions that it did not link.
+// updex advises a reboot for a linked transfer only when the activation of the
+// new version was left out, failed or did not finish. Its other messages are
+// about versions that it did not link.
 func TestSummarizeUpdateRestartPending(t *testing.T) {
 	const advice = "Reboot required to activate changes"
 	for _, tc := range []struct {
@@ -156,7 +157,7 @@ func TestSummarizeUpdateRestartPending(t *testing.T) {
 		in   FeatureUpdate
 		want bool
 	}{
-		{"merged", FeatureUpdate{Results: []TransferUpdate{{Downloaded: true, Linked: true, Installed: true}}}, false},
+		{"activated", FeatureUpdate{Results: []TransferUpdate{{Downloaded: true, Linked: true, Installed: true}}}, false},
 		{"unchanged", FeatureUpdate{Results: []TransferUpdate{{Installed: true}}}, false},
 		{"refresh failed", FeatureUpdate{Results: []TransferUpdate{{Downloaded: true, Linked: true, NextActionMessage: advice}}}, true},
 		{"relinked, refresh failed", FeatureUpdate{Results: []TransferUpdate{{Linked: true, NextActionMessage: advice}}}, true},

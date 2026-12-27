@@ -584,7 +584,7 @@ last check's text until a successful check replaces it.
 check generations; `TestFeaturesUpdatedSourceOffersNoRepeatJob` runs the queued
 update and verifies that a failed re-check offers no repeat job.
 
-The startup check is not the only one: `Features.updated` runs the check again whenever `actionmsg.FeatureUpdate` sets `Recheck`, which is every outcome but the dry-run preview. Without it the rows kept the startup check's subtitles forever, because before an update nothing is staged, so that check read "update available"; the update then stages the image and updex links nothing of it while its `UPDEX_MIN_IMAGE_VERSION` is above the image that boots next (updex ADR-0016), so the row went on saying "update available" while the real state was "waiting for a newer OS image". With the re-check, `Summarize` reports the wait and the row says so; a feature whose link is in place reads `changes apply after reboot`. A failed run re-checks too, because it can change state in part. `featurestatus/wiring_test.go` (`TestFeaturesPageUsesSummarizeAndRechecks`) reads `features.go` and requires the generation guard before every publication in `checkFeatureUpdates`, the `Summarize` call, the base-subtitle fallback and the `if decision.Recheck` re-check, and rejects a per-entry `featurestatus.Feature(` call in the Features domain; `features_test.go` (`TestFeaturesCheckGenerationGate`, `TestFeaturesRecheckRestoresBaseSubtitles`, `TestFeaturesUpdateRunsOnceAndRechecks`, `TestFeaturesUpdateDryRunDoesNotRecheck`) proves the behavior.
+The startup check is not the only one: `Features.updated` runs the check again whenever `actionmsg.FeatureUpdate` sets `Recheck`, which is every outcome but the dry-run preview. Without it the rows kept the startup check's subtitles forever, because before an update nothing is staged, so that check read "update available"; the update then stages the image and updex links nothing of it while its `UPDEX_MIN_IMAGE_VERSION` is above the image that boots next (updex ADR-0016), so the row went on saying "update available" while the real state was "waiting for a newer OS image". With the re-check, `Summarize` reports the wait and the row says so; a feature with no wait and no update whose linked version is not the merged one (`PendingReboot`) reads `changes apply after reboot`; a version that updex already merged does not get that subtitle. A failed run re-checks too, because it can change state in part. `featurestatus/wiring_test.go` (`TestFeaturesPageUsesSummarizeAndRechecks`) reads `features.go` and requires the generation guard before every publication in `checkFeatureUpdates`, the `Summarize` call, the base-subtitle fallback and the `if decision.Recheck` re-check, and rejects a per-entry `featurestatus.Feature(` call in the Features domain; `features_test.go` (`TestFeaturesCheckGenerationGate`, `TestFeaturesRecheckRestoresBaseSubtitles`, `TestFeaturesUpdateRunsOnceAndRechecks`, `TestFeaturesUpdateDryRunDoesNotRecheck`) proves the behavior.
 
 ## Flatpak (`internal/flatpak/flatpak.go`)
 
@@ -1443,10 +1443,12 @@ transfers exist, the first `NextActionMessage` without its "not linked: "
 prefix) > `ClassHeld` (any `Held`; reason: the first `NextActionMessage`) >
 `ClassUpdated` (any `Downloaded` or `Linked`) > `ClassCurrent`. The summary
 also keeps the host-wide `RefreshSkipped` text and says in `RestartPending`
-whether a version that this run linked waits for a restart. updex merges new
-versions into the running system. Its reply has no field for a pending restart:
-a linked transfer has a `NextActionMessage` only when that merge was left out or
-failed. `actionmsg.FeatureUpdate` turns the summary into the toast.
+whether updex advises a reboot for a version that this run linked. updex
+activates new versions in the running system. Its reply has no field for a
+pending restart: a linked transfer has a `NextActionMessage` only when that
+activation was left out, failed or did not finish. The new version can be merged
+in the last case, for example when only `systemd-sysusers` failed.
+`actionmsg.FeatureUpdate` turns the summary into the toast.
 
 The check side names the same wait. `CheckFeatures` sets `CheckResult.NeedsImage`
 ("needs image >= X") for a component whose newest *staged* image is not linked
