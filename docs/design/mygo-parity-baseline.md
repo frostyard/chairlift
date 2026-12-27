@@ -86,12 +86,13 @@ draws what it decides.
 | 6 | Progress | always | Back is refused before and after completion; Next only after every action, the scheme drain and the marker decision ended |
 | 7 | Done | always | Next no, Back no; Exit quits |
 
-Connectivity is status only, not a gate: `firstrun.Connectivity` is checking,
-online or offline, and an offline user can finish. Each step draws its own
-controls (`internal/window/firstrun_view.go`, `firstrun_reporting.go`): Start
-and, with GNOME Settings available, Accessibility on Welcome; no buttons while
-Connectivity checks or is online, then offline Check Again and, only with GNOME
-Settings, Wi-Fi Settings; two scheme tiles on Style; a consent switch and the
+Connectivity starts a fresh check on every entry. It is status only, not a
+gate: `firstrun.Connectivity` is checking, online or offline, and an offline
+user can finish. Each step draws its own controls
+(`internal/window/firstrun_view.go`, `firstrun_reporting.go`): Start and, with
+GNOME Settings available, Accessibility on Welcome; offline Check Again
+(which stays visible and busy during retry) and, only with GNOME Settings,
+Wi-Fi Settings; two scheme tiles on Style; a consent switch and the
 privacy link on Reporting; category and app switches on Apps; the action rows
 on Progress; Exit and a collapsible error log, focus on Exit, on Done. Outside
 Welcome and Done the footer always draws Next, disabled until `Flow.CanNext`
