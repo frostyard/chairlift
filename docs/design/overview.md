@@ -2277,9 +2277,7 @@ connectivity check and the Progress worker copy their inputs and hand their
 results back through the app's poster (`Window.Update`), which keeps what is
 posted before the window exists. `View` runs once; the wizard keeps its own
 revision signal, which every handler and posted result moves, and the current
-step sits in a `ui.DynamicOn`, so a step's lists keep their scroll. The
-connectivity check starts when the view first runs (`FirstRun.start`, called
-by `View`), not in `NewFirstRun`.
+step sits in a `ui.DynamicOn`, so a step's lists keep their scroll.
 
 Toasts sit at the top of the window, over the step indicator, each with a
 close button (`topToasts`): MyGo's own toasts sit at the bottom, where they
@@ -2304,11 +2302,15 @@ Done and every transition:
 - **Welcome** — `Welcome, {}` with `firstrun.WelcomeName` (the GECOS full name's
   first comma field, else the login name, else `$USER`/`$LOGNAME`), Start, and
   Accessibility (`gnome-control-center universal-access`).
-- **Connectivity** — status only: `firstrun.CheckConnectivity` dials
-  `dl.flathub.org:443` over TCP with a 5 s timeout (`ConnChecking`,
-  `ConnOnline`, `ConnOffline`). Next waits while the check runs, because the
-  result decides whether Apps shows. Offline shows Check Again and Open
-  Settings (`gnome-control-center wifi`); the user can go on.
+- **Connectivity** — status only: Start or Back into Connectivity resets the
+  status to `ConnChecking` and starts a fresh worker, rather than using a
+  result from Welcome or an earlier visit. `firstrun.CheckConnectivity` dials
+  `dl.flathub.org:443` over TCP with a 5 s timeout and returns `ConnOnline` or
+  `ConnOffline`. Next waits for the result, which decides whether Apps shows.
+  Back can leave while checking; it cancels that visit's worker and its result
+  is ignored even if already posted. Offline shows Check Again (a new check)
+  and, if available, Open Settings (`gnome-control-center wifi`); the user can
+  continue without the Apps step.
 - **Style** — Light/Dark tiles, each with a sketch of a window in
   `frostui.FrostyardTheme(dark)` with the desktop's preferences minus its
   accent (`schemePreview`). Each choice calls `Request` on the window's
@@ -2326,13 +2328,14 @@ Done and every transition:
 - **Apps** — visible only when the list loaded, `first_run_apps_group` is
   enabled, and the check said online (`Flow.Visible`). One card per
   category with its switch, and under a category that is on, one switch per
-  app; no icons and no network fetch. Before publishing an online result,
-  the connectivity worker checks local Flatpak inventories when the list
-  contains either Thunderbird ID. A user or system install under either ID
-  hides the Thunderbird offer. A failed or timed-out read hides just that
+  app; no icons and no network fetch. Before publishing the first online
+  result, the connectivity worker checks local Flatpak inventories when the
+  list contains either Thunderbird ID. A user or system install under either
+  ID hides the Thunderbird offer. A failed or timed-out read hides just that
   offer too, rather than risking a duplicate. If no entries remain, the
-  Apps step is skipped. The check has a shared five-second deadline and
-  does not replace or migrate anything.
+  Apps step is skipped. The inventory check has a shared five-second deadline
+  and does not replace or migrate anything. Later connectivity checks can
+  hide or show Apps again, but do not reset the offer or its selection.
 - **Progress** — Back is not possible; Next waits until every action ended.
   `firstrun.PlanActions` gives no action when no app is selected, else
   `flatpak remote-add --user --if-not-exists flathub
@@ -2353,8 +2356,8 @@ also run in dry run, and they have no config keys (GNOME-only).
 Welcome uses the focused Start button's accessible description for the greeting
 and instructions, so that text remains available if a screen reader attaches
 after the first frame. Activating Start opens Connectivity and puts focus on
-Back, whether the check is still running or has finished. Focus stays on Back
-when the result arrives; Tab reaches Next once it is enabled. Later steps
+Back while the fresh check runs. Focus stays on Back when the result arrives;
+Tab reaches Next once it is enabled. Later steps
 announce the title and instructions from their visible heading. The wizard also announces connectivity text changes
 while that step is shown, without repeating the introduction on unrelated
 updates. During Progress, the wizard announces each action as it starts and

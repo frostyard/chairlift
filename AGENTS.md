@@ -447,6 +447,9 @@ An agent must not break these:
   focus. Return from a feature confirmation to the originating tile or list
   switch; use the list switch if a focused tile disappears. The first-run
   wizard shares its visible step headings with its spoken introductions.
+  Connectivity starts a fresh worker check on every entry, not on Welcome.
+  Back remains usable during a check and an abandoned check must not publish
+  into a later visit. Offline users can retry or continue without starter apps.
   Welcome uses the focused Start button's accessible
   description so it is available when a screen reader attaches after the
   first frame; unrelated redraws must not repeat later introductions.

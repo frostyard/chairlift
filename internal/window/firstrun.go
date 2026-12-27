@@ -64,10 +64,11 @@ type FirstRun struct {
 	launch        func(firstrun.SettingsPanel) error
 	setAppearance func(firstrun.ColorScheme)
 
-	// started is true once the first frame started the connectivity
-	// check; checking is true while a check runs. checkingAgain keeps
-	// the retry button present during a check started from Offline.
-	started, checking, checkingAgain bool
+	// checkCancel is non-nil while the current connectivity check runs.
+	// checkingAgain keeps the retry button present while it is busy.
+	checkCancel   context.CancelFunc
+	checkingAgain bool
+	appsPrepared  bool // keep the starter offer and choices after the first online result
 
 	// chosen is the color scheme the Style step chose last, "" before the
 	// first choice (the step then shows the desktop's).
@@ -118,7 +119,7 @@ type firstRunDeps struct {
 // the UI thread (the window's Post); the window draws itself anew after
 // each. It loads the configuration and the
 // application list (a failure hides the Apps step and is logged) and
-// resolves the marker paths; the first frame starts the connectivity check.
+// resolves the marker paths. Connectivity is checked on entry to that step.
 // A configuration error also stays on screen as a persistent toast
 // (ADR-0003); the user can still finish.
 func NewFirstRun(post func(func())) *FirstRun {
@@ -206,20 +207,6 @@ func newFirstRun(post func(func()), d firstRunDeps) *FirstRun {
 	return w
 }
 
-// start runs once, when the window's view first runs: it starts the
-// connectivity check.
-// The app builds this state before it creates the window. Its poster keeps
-// what arrives before the window exists, but the check belongs to a shown
-// window: a check that failed at once (offline: "network is unreachable")
-// is answered on the step the user sees.
-func (w *FirstRun) start() {
-	if w.started {
-		return
-	}
-	w.started = true
-	w.startConnectivityCheck()
-}
-
 // CanClose reports whether closing the window now is safe: false while the
 // first run's actions run (Flow.CanClose), since a close would end the app
 // and lose the Flatpak installs and the completion markers. The app vetoes
@@ -256,29 +243,39 @@ func forceAppearance(scheme firstrun.ColorScheme) {
 	mygo.Theme.SetSource(source)
 }
 
-// startConnectivityCheck checks connectivity and prepares the starter offer
-// on a worker. Offline, the user can go on and the Apps step is skipped.
-func (w *FirstRun) startConnectivityCheck() {
-	if w.checking {
+// startConnectivityCheck clears the previous status before the step redraws
+// and runs a fresh check on a worker. The first online result also prepares
+// the starter offer; later checks leave the offer and the user's choices alone.
+func (w *FirstRun) startConnectivityCheck(retry bool) {
+	if w.checkCancel != nil {
 		return
 	}
-	w.checking = true
-	w.checkingAgain = w.flow.Connectivity() == firstrun.ConnOffline
+	ctx, cancel := context.WithCancel(context.Background())
+	w.checkCancel = cancel
+	w.checkingAgain = retry
 	w.flow.SetConnectivity(firstrun.ConnChecking)
-	w.changed()
 	dial, list, apps, post := w.dial, w.listApps, w.apps, w.post
+	prepareApps := !w.appsPrepared
 	go func() {
-		status := firstrun.CheckConnectivity(context.Background(), dial)
+		status := firstrun.CheckConnectivity(ctx, dial)
 		filtered := apps
-		if status == firstrun.ConnOnline {
-			var err error
-			filtered, err = firstrun.FilterThunderbird(apps, list)
+		var err error
+		if status == firstrun.ConnOnline && prepareApps {
+			filtered, err = firstrun.FilterThunderbird(ctx, apps, list)
+		}
+		post(func() {
+			if ctx.Err() != nil {
+				return // Back left this check's visit, even if its result was already queued.
+			}
+			cancel()
+			w.checkCancel = nil
+			w.checkingAgain = false
+			if status == firstrun.ConnOnline {
+				w.appsPrepared = true
+			}
 			if err != nil {
 				log.Printf("first-run: Thunderbird offer hidden: %v", err)
 			}
-		}
-		post(func() {
-			w.checking, w.checkingAgain = false, false
 			if filtered != apps {
 				w.apps = filtered
 				w.selection = firstrun.NewSelection(filtered)
@@ -307,20 +304,33 @@ func (w *FirstRun) applyColorScheme(scheme firstrun.ColorScheme) {
 	w.changed()
 }
 
-// goNext moves to the next visible step; entering Progress starts it.
+// goNext moves to the next visible step and starts its worker if needed.
 func (w *FirstRun) goNext() {
 	if !w.flow.Next() {
 		return
 	}
-	defer w.changed()
-	if w.flow.Current() == firstrun.StepProgress {
+	switch w.flow.Current() {
+	case firstrun.StepConnectivity:
+		w.startConnectivityCheck(false)
+	case firstrun.StepProgress:
 		w.startProgress()
 	}
+	w.changed()
 }
 
-// goBack moves to the previous visible step.
+// goBack moves to the previous visible step. Leaving Connectivity while a
+// check is pending abandons it so re-entry cannot reuse it.
 func (w *FirstRun) goBack() {
-	w.flow.Back()
+	if !w.flow.Back() {
+		return
+	}
+	if w.checkCancel != nil {
+		w.checkCancel()
+		w.checkCancel = nil
+	}
+	if w.flow.Current() == firstrun.StepConnectivity {
+		w.startConnectivityCheck(false)
+	}
 	w.changed()
 }
 
