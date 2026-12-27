@@ -558,14 +558,17 @@ type FeatureUpdateDecision struct {
 	Recheck bool
 }
 
-// Fixed FeatureUpdate texts. featureRebootText follows another sentence, and
-// only when updex reports a pending restart.
+// Fixed FeatureUpdate texts. featureRebootText and featureMayRebootText
+// follow another sentence, and only when updex advises a reboot:
+// featureRebootText when nothing failed, featureMayRebootText when something
+// did.
 const (
 	featureUpdatedText    = "Features updated."
 	featureCurrentText    = "Features are already up to date."
 	featureNoneText       = "No enabled features to update."
 	featureUnreadableText = "ChairLift could not read the answer of the update service and does not know whether the update finished. It checks the features again now."
 	featureRebootText     = "Changes apply after reboot."
+	featureMayRebootText  = "A restart may finish activation."
 	featureActivationText = "Extensions merged, but activation did not finish. Reboot to finish."
 	featureCanceledText   = "Canceled: Updating features. Administrator permission was not given, so nothing changed."
 	featureUnknownText    = "ChairLift lost the connection to the update service and does not know whether the update finished. It checks the features again now."
@@ -601,9 +604,11 @@ const (
 //	only Current, nil err           "Features are already up to date."
 //	otherwise                       sentences "Updated: ..." / "Waiting for a newer OS
 //	                                image: ..." / "Held by a rollback: ..." / "Failed:
-//	                                ...", then "Changes apply after reboot." when
-//	                                updex reports a pending restart and activation is
-//	                                complete, then
+//	                                ...", then, when updex advises a reboot: "Changes
+//	                                apply after reboot." if err is nil and no feature
+//	                                failed, else "A restart may finish activation."
+//	                                (neither with *ActivationIncompleteError, whose
+//	                                sentence says it), then
 //	                                the activation sentence or "Update failed: <err>",
 //	                                which can say more than the features' reasons;
 //	                                persistent when any feature waits, is held or
@@ -681,8 +686,13 @@ func FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) Featur
 	if len(failed) > 0 {
 		sentences = append(sentences, "Failed: "+joinOutcomes(failed, "; ", true)+".")
 	}
-	if summary.RestartPending && !activationIncomplete {
+	// After a failure, updex's advice does not say that a restart is enough.
+	switch {
+	case !summary.RestartPending || activationIncomplete:
+	case err == nil && len(failed) == 0:
 		sentences = append(sentences, featureRebootText)
+	default:
+		sentences = append(sentences, featureMayRebootText)
 	}
 	switch {
 	case activationIncomplete:
