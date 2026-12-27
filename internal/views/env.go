@@ -61,6 +61,8 @@ type Env struct {
 	toaster  func(ui.Toast)
 	navigate func(page string)
 	announce func(string)
+	// imageStaged reports a staged system image; nil where there is no System.
+	imageStaged func() bool
 	// onWindowActive is told when the window gets or loses the keyboard.
 	onWindowActive func(on bool)
 	// updateChecks tracks only user-requested checks, not startup or

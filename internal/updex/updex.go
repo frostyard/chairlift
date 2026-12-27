@@ -87,6 +87,8 @@ type (
 	Feature      = updexapi.FeatureInfo
 	CheckResult  = updexapi.CheckResult
 	FeatureCheck = updexapi.CheckFeaturesResult
+	// InactiveTransfer is a transfer a check left out because it is not active.
+	InactiveTransfer = updexapi.InactiveTransfer
 	// FeatureUpdate is one feature's result of the update command.
 	FeatureUpdate = updexapi.UpdateFeaturesResult
 	// TransferUpdate is one transfer's result inside a FeatureUpdate.

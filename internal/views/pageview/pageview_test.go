@@ -295,21 +295,9 @@ func TestSysupdateSubtitlesCoverEveryOutcome(t *testing.T) {
 	}
 }
 
-func TestFeatureRowsAndDescriptions(t *testing.T) {
+func TestFeatureRow(t *testing.T) {
 	if got, want := Feature("gaming", "Gaming support"), (Row{Title: "Gaming support", Subtitle: "gaming"}); got != want {
 		t.Fatalf("Feature() = %#v, want %#v", got, want)
-	}
-	for _, tt := range []struct {
-		count int
-		want  string
-	}{
-		{count: 0, want: "0 features available"},
-		{count: 1, want: "1 features available"},
-		{count: 3, want: "3 features available"},
-	} {
-		if got := FeatureGroupDescription(tt.count); got != tt.want {
-			t.Errorf("FeatureGroupDescription(%d) = %q, want %q", tt.count, got, tt.want)
-		}
 	}
 }
 

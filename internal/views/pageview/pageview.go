@@ -201,11 +201,6 @@ func Feature(name, description string) Row {
 	return Row{Title: description, Subtitle: name}
 }
 
-// FeatureGroupDescription returns the description after features are loaded.
-func FeatureGroupDescription(count int) string {
-	return fmt.Sprintf("%d features available", count)
-}
-
 // HelpResources returns configured Help links in their display order.
 func HelpResources(website, issues, chat string) []HelpResource {
 	candidates := []HelpResource{

@@ -482,7 +482,7 @@ func TestUpdatesCheckAnnouncesStartAndFinishedHeader(t *testing.T) {
 			finish(b)
 			want := "Everything is up to date · checked today at 13:30"
 			if failed {
-				want = "Could not check for updates · Check now tries again"
+				want = "Could not check Features, Flatpak"
 			}
 			wantViewAnnouncements(t, tt, want)
 			visible.Set(true)
@@ -513,7 +513,7 @@ func TestUpdateCheckScopesBothAnnounceWhenTheyOverlap(t *testing.T) {
 		id:      SourceFeatures,
 		start:   "Checking features for updates…",
 		sources: func() []UpdateSource { return []UpdateSource{features} },
-		result:  func([]UpdateSource) string { return "6 features available — all up to date" },
+		result:  func([]UpdateSource) string { return "2 waiting · checked today at 13:30" },
 	})
 	features.status = SourceStatus{CheckedAt: env.Now()}
 	env.Changed()
@@ -521,7 +521,7 @@ func TestUpdateCheckScopesBothAnnounceWhenTheyOverlap(t *testing.T) {
 	env.Changed()
 	env.Changed()
 	want := []string{"Checking for updates…", "Checking features for updates…",
-		"6 features available — all up to date", "Everything is up to date · checked today at 13:30"}
+		"2 waiting · checked today at 13:30", "Everything is up to date · checked today at 13:30"}
 	if !slices.Equal(said, want) {
 		t.Errorf("announcements = %q, want %q", said, want)
 	}
@@ -540,9 +540,18 @@ func TestUpdatesBadge(t *testing.T) {
 	if text, tone := p.Badge(); text != "14" || tone != frostui.Accent {
 		t.Errorf("Badge = %q %v", text, tone)
 	}
-	empty := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{fakes[0]} })
+	one := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{fakes[0]} })
+	// A look for a system image is no update: no badge, and alone no reason
+	// for Update everything.
+	fakes[0].items[0].Look = true
+	if text, _ := one.Badge(); text != "" || one.everythingReason(one.sources()) != "Nothing to update" {
+		t.Errorf("a look alone: Badge = %q, reason = %q", text, one.everythingReason(one.sources()))
+	}
+	if reason := p.everythingReason(p.sources()); reason != "" {
+		t.Errorf("Update everything beside a look: %q", reason)
+	}
 	fakes[0].items = nil
-	if text, _ := empty.Badge(); text != "" {
+	if text, _ := one.Badge(); text != "" {
 		t.Errorf("Badge with nothing = %q", text)
 	}
 }
@@ -557,15 +566,16 @@ func TestUpdatesSubtitle(t *testing.T) {
 	// The firmware source loaded with the real clock: pin its check too, or
 	// the subtitle follows the wall clock once it passes 15:20.
 	fw.checkedAt = now.Add(-30 * time.Minute)
-	want := "12 ready, 2 held · checked today at 15:20 · staged system updates apply on restart"
+	// The oldest check's time holds for every source.
+	want := "12 ready · 2 held · checked today at 15:00"
 	if got := p.subtitle(srcs); got != want {
 		t.Errorf("subtitle = %q\nwant       %q", got, want)
 	}
 	fakes[1].status.Checking = true
-	if got := p.subtitle(srcs); !strings.Contains(got, "checking now") {
+	if got := p.subtitle(srcs); !strings.HasPrefix(got, "Checking… · 12 ready") {
 		t.Errorf("subtitle while checking = %q", got)
 	}
-	if got := p.subtitle(srcs[1:2]); got != "2 ready · checking now" {
+	if got := p.subtitle(srcs[1:2]); got != "Checking… · 2 ready" {
 		t.Errorf("subtitle of features alone = %q", got)
 	}
 }
@@ -723,12 +733,12 @@ func TestUpdatesSubtitleNeverCallsAFailedCheckUpToDate(t *testing.T) {
 		f.status.CheckedAt = now.Add(-time.Minute)
 		f.status.Err = "Error: network is unreachable"
 	}
-	if got := p.subtitle(srcs); strings.Contains(got, "up to date") || !strings.Contains(got, "Could not check for updates") {
+	if got := p.subtitle(srcs); strings.Contains(got, "up to date") || !strings.Contains(got, "Could not check System image, Features, Flatpak, Homebrew") {
 		t.Errorf("all failed (offline): subtitle = %q", got)
 	}
 	fakes[0].status.Err, fakes[1].status.Err = "", ""
 	got := p.subtitle(srcs)
-	if strings.Contains(got, "up to date") || !strings.Contains(got, "could not check "+fakes[2].Title()+", "+fakes[3].Title()) {
+	if strings.Contains(got, "up to date") || !strings.Contains(got, "Could not check "+fakes[2].Title()+", "+fakes[3].Title()) {
 		t.Errorf("some failed: subtitle = %q", got)
 	}
 	fakes[2].status.Err, fakes[3].status.Err = "", ""
@@ -845,7 +855,7 @@ func updEmptyPage(t *testing.T, a, b SourceStatus) (*updatesPage, *updFake, *upd
 func TestUpdatesNeverCheckedIsNotUpToDate(t *testing.T) {
 	p, image, _, view := updEmptyPage(t, SourceStatus{}, SourceStatus{})
 	got := p.subtitle(p.sources())
-	if strings.Contains(got, "up to date") || !strings.Contains(got, "Not checked yet") || !strings.Contains(got, "Check now") {
+	if got != "Could not check System image, Features" {
 		t.Errorf("subtitle = %q", got)
 	}
 	tt := view()
@@ -861,7 +871,7 @@ func TestUpdatesMixedCheckedAndUncheckedIsNotUpToDate(t *testing.T) {
 	checked := SourceStatus{CheckedAt: time.Now().Add(-time.Minute)}
 	p, image, features, view := updEmptyPage(t, checked, SourceStatus{})
 	got := p.subtitle(p.sources())
-	if strings.Contains(got, "up to date") || !strings.Contains(got, "not checked yet: "+features.Title()) || !strings.Contains(got, "Check now") {
+	if !strings.HasPrefix(got, "Could not check Features · checked ") {
 		t.Errorf("mixed subtitle = %q", got)
 	}
 	tt := view()
@@ -877,7 +887,7 @@ func TestUpdatesMixedCheckedAndUncheckedIsNotUpToDate(t *testing.T) {
 	// A first check running next to a checked source is no proof either.
 	features.status.Checking = true
 	got = p.subtitle(p.sources())
-	if strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+	if strings.Contains(got, "up to date") || !strings.HasPrefix(got, "Checking…") {
 		t.Errorf("first check running subtitle = %q", got)
 	}
 	if st, _, _ := p.stage(features, time.Now()); st.Empty != "Checking…" {
@@ -886,14 +896,14 @@ func TestUpdatesMixedCheckedAndUncheckedIsNotUpToDate(t *testing.T) {
 	// A retry that still holds its error has no completed check either.
 	features.status = SourceStatus{Checking: true, Err: "offline"}
 	got = p.subtitle(p.sources())
-	if strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+	if strings.Contains(got, "up to date") || !strings.HasPrefix(got, "Checking…") {
 		t.Errorf("retry with retained error subtitle = %q", got)
 	}
 }
 
 func TestUpdatesCheckingAndFailureKeepPrecedence(t *testing.T) {
 	p, image, features, view := updEmptyPage(t, SourceStatus{Checking: true}, SourceStatus{Checking: true})
-	if got := p.subtitle(p.sources()); got != "Checking for updates…" {
+	if got := p.subtitle(p.sources()); got != "Checking…" {
 		t.Errorf("checking subtitle = %q", got)
 	}
 	if tt := view(); tt.HasText("Not checked yet") || tt.HasText("Up to date") {
@@ -901,12 +911,12 @@ func TestUpdatesCheckingAndFailureKeepPrecedence(t *testing.T) {
 	}
 	image.status = SourceStatus{Err: "offline"}
 	features.status = SourceStatus{Err: "offline"}
-	if got := p.subtitle(p.sources()); !strings.HasPrefix(got, "Could not check for updates") {
+	if got := p.subtitle(p.sources()); got != "Could not check System image, Features" {
 		t.Errorf("all failed subtitle = %q", got)
 	}
 	features.status = SourceStatus{}
 	got := p.subtitle(p.sources())
-	if !strings.Contains(got, "could not check "+image.Title()) || strings.Contains(got, "up to date") {
+	if !strings.Contains(got, "Could not check "+image.Title()) {
 		t.Errorf("partial failure subtitle = %q", got)
 	}
 	if st, _, _ := p.stage(image, time.Now()); st.Empty != "Check failed" {
@@ -936,18 +946,18 @@ func TestUpdatesCheckingNeverClaimsUpToDate(t *testing.T) {
 	// Retrying a failed check: CheckedAt is retained and so is the error.
 	p, _, features, _ := updEmptyPage(t, SourceStatus{CheckedAt: old}, SourceStatus{CheckedAt: old})
 	features.status = SourceStatus{CheckedAt: old, Err: "offline", Checking: true}
-	if got := p.subtitle(p.sources()); strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+	if got := p.subtitle(p.sources()); strings.Contains(got, "up to date") || !strings.HasPrefix(got, "Checking…") {
 		t.Errorf("retry with retained timestamp subtitle = %q", got)
 	}
 	// Retry whose error was cleared at start.
 	features.status = SourceStatus{CheckedAt: old, Checking: true}
-	if got := p.subtitle(p.sources()); strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+	if got := p.subtitle(p.sources()); strings.Contains(got, "up to date") || !strings.HasPrefix(got, "Checking…") {
 		t.Errorf("retry with cleared error subtitle = %q", got)
 	}
 	// Checking beside previously completed sources.
 	p, image, _, _ := updEmptyPage(t, SourceStatus{CheckedAt: old}, SourceStatus{CheckedAt: old})
 	image.status.Checking = true
-	if got := p.subtitle(p.sources()); strings.Contains(got, "up to date") || !strings.Contains(got, "checking now") {
+	if got := p.subtitle(p.sources()); strings.Contains(got, "up to date") || !strings.HasPrefix(got, "Checking…") {
 		t.Errorf("checking beside completed subtitle = %q", got)
 	}
 }

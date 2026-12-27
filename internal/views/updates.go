@@ -10,7 +10,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/frostyard/chairlift/internal/views/pageview"
 	"github.com/frostyard/frostui"
 )
 
@@ -156,6 +155,18 @@ func updatesDefault(src UpdateSource) int {
 	return n
 }
 
+// updatesReady counts the updates that src's default Jobs covers. A look for
+// an update is not one: it runs along, but is no reason to offer a run.
+func updatesReady(src UpdateSource) int {
+	n := 0
+	for _, it := range src.Items() {
+		if !it.Held && !it.Confirm && !it.Look {
+			n++
+		}
+	}
+	return n
+}
+
 // sourcePending reports whether a job of src waits or runs.
 func (p *updatesPage) sourcePending(src UpdateSource) bool {
 	for _, it := range src.Items() {
@@ -167,89 +178,7 @@ func (p *updatesPage) sourcePending(src UpdateSource) bool {
 }
 
 func (p *updatesPage) subtitle(srcs []UpdateSource) string {
-	return updatesSubtitle(srcs, p.env.Now())
-}
-
-func updatesSubtitle(srcs []UpdateSource, now time.Time) string {
-	ready, held := 0, 0
-	checking, image := false, false
-	var newest time.Time
-	var failed, unchecked []string
-	noCheck := 0 // sources without any completed check, retries included
-	for _, src := range srcs {
-		st := src.Status()
-		if st.CheckedAt.IsZero() {
-			noCheck++
-		}
-		if updatesUnchecked(st) {
-			unchecked = append(unchecked, src.Title())
-		}
-		if st.Err != "" && !st.Checking {
-			failed = append(failed, src.Title())
-		}
-		checking = checking || st.Checking
-		if st.CheckedAt.After(newest) {
-			newest = st.CheckedAt
-		}
-		image = image || src.ID() == SourceImage
-		for _, it := range src.Items() {
-			if it.Held {
-				held++
-			} else {
-				ready++
-			}
-		}
-	}
-	var parts []string
-	switch {
-	case len(srcs) == 0:
-		return "No update source applies to this computer"
-	case ready+held == 0 && checking && newest.IsZero():
-		return updatesCheckingText
-	case ready+held == 0 && !checking && len(failed) == len(srcs):
-		// Every check failed (offline, say): nothing is known.
-		return "Could not check for updates · Check now tries again"
-	case ready+held == 0 && len(failed) > 0:
-		parts = append(parts, "Nothing found")
-	case ready+held == 0 && len(unchecked) > 0:
-		// A source without a completed check cannot vouch for "up to
-		// date", and another source's timestamp does not stand in for it.
-		if len(unchecked) == len(srcs) {
-			return "Not checked yet · Check now looks for updates"
-		}
-		parts = append(parts, "Nothing found")
-	case ready+held == 0 && (noCheck > 0 || checking):
-		// A never-completed source (say a retry that still holds its
-		// error) cannot vouch for "up to date" either, and a running
-		// check may follow a failed one that kept its timestamp.
-		parts = append(parts, "Nothing found")
-	case ready+held == 0:
-		parts = append(parts, "Everything is up to date")
-	case held > 0:
-		parts = append(parts, fmt.Sprintf("%d ready, %d held", ready, held))
-	default:
-		parts = append(parts, fmt.Sprintf("%d ready", ready))
-	}
-	if len(failed) > 0 {
-		parts = append(parts, "could not check "+strings.Join(failed, ", "))
-	}
-	if ready+held == 0 && len(unchecked) > 0 {
-		parts = append(parts, "not checked yet: "+strings.Join(unchecked, ", "))
-	}
-	if checking {
-		parts = append(parts, "checking now")
-	} else {
-		if !newest.IsZero() {
-			parts = append(parts, strings.TrimPrefix(pageview.LastChecked(newest, now, time.Local), "Last "))
-		}
-		if ready+held == 0 && len(unchecked) > 0 {
-			parts = append(parts, "Check now to look")
-		}
-	}
-	if image {
-		parts = append(parts, "staged system updates apply on restart")
-	}
-	return strings.Join(parts, " · ")
+	return p.env.pageHeader(srcs)
 }
 
 func (p *updatesPage) actions(entry EntryFocus, srcs []UpdateSource) {
@@ -268,10 +197,10 @@ func (p *updatesPage) actions(entry EntryFocus, srcs []UpdateSource) {
 	}
 }
 
-// updatesUnchecked reports whether a source has no completed check to
-// speak for it: none ended (CheckedAt is zero) and it did not fail.
+// updatesUnchecked reports whether a source has no check to speak for it: none
+// answered (CheckedAt is zero), not even in part, and none failed.
 func updatesUnchecked(st SourceStatus) bool {
-	return st.CheckedAt.IsZero() && st.Err == ""
+	return st.CheckedAt.IsZero() && st.Err == "" && len(st.Unanswered) == 0
 }
 
 func updatesChecking(srcs []UpdateSource) bool {
@@ -290,7 +219,7 @@ func (p *updatesPage) everythingReason(srcs []UpdateSource) string {
 		return "Wait for the running job to finish"
 	}
 	for _, src := range srcs {
-		if updatesDefault(src) > 0 {
+		if updatesReady(src) > 0 {
 			return ""
 		}
 	}
@@ -314,7 +243,7 @@ func (e *Env) checkUpdates(sources func() []UpdateSource) {
 	e.startUpdateCheck(updateCheck{
 		start:   updatesCheckingText,
 		sources: sources,
-		result:  func(srcs []UpdateSource) string { return updatesSubtitle(srcs, e.Now()) },
+		result:  e.pageHeader,
 	})
 }
 
@@ -442,10 +371,10 @@ func (p *updatesPage) runCard(srcs []UpdateSource) {
 // one of its jobs runs.
 func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, asks, running bool) {
 	status := src.Status()
-	st = frostui.Stage{Title: src.Title(), Icon: src.Icon(), Empty: "Up to date"}
+	short := updateFactsOf([]UpdateSource{src}).short()
+	st = frostui.Stage{Title: src.Title(), Icon: src.Icon(), Empty: strings.ToUpper(short[:1]) + short[1:]}
 	switch {
 	case status.Checking:
-		st.Empty = "Checking…"
 	case status.Err != "":
 		st.Empty = "Check failed"
 	case updatesUnchecked(status):
@@ -531,8 +460,12 @@ func (p *updatesPage) sourceCard(src UpdateSource) {
 				})
 			} else if !status.Checking && status.Err == "" {
 				ui.Row().Style(s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceXS, 0), s.Align(s.Center)).Children(func() {
-					frostui.Icon("object-select").Style(s.TextColor(s.Palette.Success))
-					frostui.Muted("Up to date")
+					if updateFactsOf([]UpdateSource{src}).current() {
+						frostui.Icon("object-select").Style(s.TextColor(s.Palette.Success))
+						frostui.Muted("Up to date")
+						return
+					}
+					frostui.Muted(updateHeader([]UpdateSource{src}, p.env.Now())).Style(s.Wrap(true))
 				})
 			}
 			return
@@ -685,12 +618,11 @@ func (p *updatesPage) Commands() []frostui.Command {
 	return cmds
 }
 
-// Badge is the number of items every source can update, held ones
-// included: Store.UpdateCount.
+// Badge is the number of updates every source knows, held ones included.
 func (p *updatesPage) Badge() (string, frostui.Tone) {
 	n := 0
 	for _, src := range p.sources() {
-		n += len(src.Items())
+		n += knownUpdates(src.Items())
 	}
 	if n == 0 {
 		return "", frostui.Neutral

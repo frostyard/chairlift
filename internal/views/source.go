@@ -37,6 +37,9 @@ type UpdateItem struct {
 	// Confirm items are updated one at a time after a confirmation and
 	// never by "Update everything": firmware.
 	Confirm bool
+	// Look items only look for an update, of which none is known: they run
+	// with "Update everything" but do not count as an update.
+	Look bool
 	// Action labels the row's button: "Update", "Stage", "Install…".
 	Action string
 	// JobKey is the key of the job that updates the item when it is not
@@ -63,11 +66,25 @@ type SourceStatus struct {
 	Checking bool
 	// Err is the last check's failure, "" when it worked.
 	Err string
-	// CheckedAt is when the last check ended, zero before one did.
+	// CheckedAt is when the last check ended, zero before one did. For
+	// Features it is the last check that answered for every feature;
+	// Homebrew gives none while a part has no answer.
 	CheckedAt time.Time
 	// Note is one line under the source's title, as "Staged 2026.11.08 ·
 	// applies on restart". It may be empty.
 	Note string
+	// Restart and Shutdown are true when something waits for a restart, or
+	// for a shutdown, to take effect.
+	Restart, Shutdown bool
+	// Held and Waiting count what is held back, or waits for a newer
+	// system, and is not one of Items.
+	Held, Waiting int
+	// Unknown is true when no check failed and still none says whether
+	// something newer exists.
+	Unknown bool
+	// Unanswered names the parts the last check did not answer for, when it
+	// answered for others. Err says that the check as a whole failed.
+	Unanswered []string
 }
 
 // UpdateSource is one of the five sources of the Updates page. Every

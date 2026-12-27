@@ -14,7 +14,7 @@ import (
 var viewDomains = map[string][]string{
 	"shared":      {"env.go", "source.go", "store.go", "themed.go", "install_progress.go", "focus.go"},
 	"apps":        {"apps.go", "flatpak.go", "flatpak_defaults.go", "brew.go", "brew_apps.go", "brew_bundles.go", "brew_search.go", "brew_source.go"},
-	"updates":     {"updates.go", "firmware.go"},
+	"updates":     {"updates.go", "update_header.go", "firmware.go"},
 	"overview":    {"overview.go", "system.go", "live.go"},
 	"features":    {"features.go", "features_page.go", "update_start.go"},
 	"problems":    {"problems.go", "problems_reporting.go", "problems_view.go"},
@@ -112,7 +112,6 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 			domain: "features",
 			required: []string{
 				"pageview.Feature(",
-				"pageview.FeatureGroupDescription(",
 				"featurestatus.Summarize(",
 				"actionmsg.FeatureToggle(",
 				"actionmsg.FeatureUpdate(",

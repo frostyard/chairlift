@@ -228,8 +228,10 @@ func TestPartitionFeatureChecksRetainsSuccessfulComponents(t *testing.T) {
 
 func TestPartitionFeatureChecksPreservesAllFailedV1Behavior(t *testing.T) {
 	aggregateErr := errors.New("one or more components failed to check")
+	inactive := []InactiveTransfer{{Component: "drivers"}}
 	checks := []FeatureCheck{{
-		Feature: "desktop",
+		Feature:  "desktop",
+		Inactive: inactive,
 		Results: []CheckResult{
 			{Component: "shell", Error: "manifest unavailable"},
 			{Component: "theme", Error: "signature invalid"},
@@ -240,7 +242,7 @@ func TestPartitionFeatureChecksPreservesAllFailedV1Behavior(t *testing.T) {
 	if err != nil {
 		t.Fatalf("partitionFeatureChecks returned aggregate error: %v", err)
 	}
-	want := []FeatureCheck{{Feature: "desktop", Results: []CheckResult{}}}
+	want := []FeatureCheck{{Feature: "desktop", Inactive: inactive, Results: []CheckResult{}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("filtered checks = %+v, want v1-compatible empty feature results %+v", got, want)
 	}

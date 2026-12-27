@@ -83,11 +83,6 @@ func featureLabel(row featureRow) string {
 	return row.Name
 }
 
-// featureCountDescription is the list's description before a check ended.
-func featureCountDescription(total int) string {
-	return pageview.FeatureGroupDescription(total)
-}
-
 // featureLine turns a row subtitle into the line under the row's title:
 // featurestatus starts its subtitles with the feature's name, which the
 // row already shows, and gives a feature that is up to date as its

@@ -143,6 +143,19 @@ func (d deployments) currentKnown() bool {
 	return d.outcome == string(sysupdate.OutcomeCurrent) && !recordedAt(d.checkedAt).IsZero()
 }
 
+// checkAnswered reports a stager record that says when a check ended and that
+// it did not fail.
+func (d deployments) checkAnswered() bool {
+	if d.check == nil || recordedAt(d.check.CheckedAt).IsZero() {
+		return false
+	}
+	switch d.check.Outcome {
+	case sysupdate.OutcomeCurrent, sysupdate.OutcomeStaged, sysupdate.OutcomeHeldRollback:
+		return true
+	}
+	return false
+}
+
 // failed reports a known failed check outcome on bootc: nothing is staged
 // and the stager's latest record says the check failed. Staged evidence
 // and command errors win over it.
@@ -263,8 +276,8 @@ func (s *System) DeploymentsError() string { return s.deps.err }
 func (s *System) DeploymentsRefreshError() string { return s.deps.refreshErr }
 
 // Source is the system image update source (bootc or native A/B), nil when
-// neither updates group is enabled. Its status is unavailable until a load
-// found a host of the group's kind with its stage script.
+// neither updates group is enabled. Its status is unavailable when the last
+// load found no host of the group's kind with its stage script.
 func (s *System) Source() UpdateSource {
 	if !s.env.Enabled("updates_page", "bootc_updates_group") && !s.env.Enabled("updates_page", "sysupdate_updates_group") {
 		return nil
@@ -767,10 +780,24 @@ func (src *imageSource) Blurb() string {
 
 func (src *imageSource) Status() SourceStatus {
 	s := src.s
-	st := SourceStatus{Available: s.sourceAvailable(), Checking: s.checking, CheckedAt: s.checkedAt, Note: s.imageNote()}
-	if s.deps.held() {
-		// The last known check time, never the reload time.
-		st.CheckedAt = recordedAt(s.deps.checkedAt)
+	st := SourceStatus{
+		// Until the first load knows better, the image counts as being checked.
+		Available: s.sourceAvailable() || s.DeploymentsLoading(),
+		Checking:  s.checking, CheckedAt: s.checkedAt, Note: s.imageNote(),
+		Restart: s.deps.staged.Present,
+	}
+	// Only the stager's record says how its last check ended, and when.
+	switch {
+	case s.runCurrent, s.deps.held():
+	case s.deps.staged.Present:
+		// A staged image outlives a later check, which can have failed.
+		st.Unknown = !s.deps.checkAnswered()
+	default:
+		st.Unknown = s.unconfirmed || !s.deps.currentKnown()
+	}
+	if c := s.deps.check; !st.Unknown && c != nil {
+		// When the stager checked, not when its record was read.
+		st.CheckedAt = recordedAt(c.CheckedAt)
 	}
 	switch {
 	case s.stageErr != "":
@@ -799,7 +826,7 @@ func (src *imageSource) Items() []UpdateItem {
 	if detail == "" {
 		detail = s.deps.kind
 	}
-	item := UpdateItem{Key: imageItemKey, Title: title, Detail: detail, From: s.info.Booted.Version, Action: "Stage"}
+	item := UpdateItem{Key: imageItemKey, Title: title, Detail: detail, From: s.info.Booted.Version, Action: "Stage", Look: !held}
 	if held {
 		// Never ready or current, and left out of Update everything; the
 		// explicit Check and stage button stays (Extra).

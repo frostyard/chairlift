@@ -1,7 +1,6 @@
 package featurestatus
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -598,243 +597,42 @@ func TestSubtitlePluralMultipleUpdates(t *testing.T) {
 	}
 }
 
-// preCheckDescription is the description loadFeatures sets before the update
-// check runs. Every completed-check description must differ from it.
-const preCheckDescription = "9 features available"
-
-func TestGroupDescriptionSingularOneUpdate(t *testing.T) {
-	got := GroupDescription(9, 1, 0)
-	const want = "9 features available (1 update)"
-	if got != want {
-		t.Errorf("GroupDescription(9, 1, 0) = %q, want %q", got, want)
-	}
-	if strings.Contains(got, "1 updates") {
-		t.Errorf("GroupDescription(9, 1, 0) = %q, must not contain %q", got, "1 updates")
-	}
-}
-
-func TestGroupDescriptionPluralManyUpdates(t *testing.T) {
-	got := GroupDescription(9, 3, 0)
-	const want = "9 features available (3 updates)"
-	if got != want {
-		t.Errorf("GroupDescription(9, 3, 0) = %q, want %q", got, want)
-	}
-}
-
-func TestGroupDescriptionZeroUpdates(t *testing.T) {
-	got := GroupDescription(9, 0, 0)
-	const want = "9 features available — all up to date"
-	if got != want {
-		t.Errorf("GroupDescription(9, 0, 0) = %q, want %q", got, want)
-	}
-	if got == preCheckDescription {
-		t.Errorf("GroupDescription(9, 0, 0) = %q, want it to differ from the pre-check string %q",
-			got, preCheckDescription)
-	}
-	if strings.Contains(got, "(0 updates)") {
-		t.Errorf("GroupDescription(9, 0, 0) = %q, must not contain %q", got, "(0 updates)")
-	}
-}
-
-// TestGroupDescriptionWaitingOnly says the group waits without claiming any
-// update: the same sentence for one feature and for many, only the number
-// changes.
-func TestGroupDescriptionWaitingOnly(t *testing.T) {
-	cases := []struct {
-		name     string
-		waiting  int
-		want     string
-		contains string
-	}{
-		{
-			name:     "one feature waits",
-			waiting:  1,
-			want:     "9 features available (1 waiting for a newer OS image)",
-			contains: "(1 waiting for a newer OS image)",
-		},
-		{
-			name:     "several features wait",
-			waiting:  2,
-			want:     "9 features available (2 waiting for a newer OS image)",
-			contains: "(2 waiting for a newer OS image)",
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := GroupDescription(9, 0, tc.waiting)
-			if got != tc.want {
-				t.Errorf("GroupDescription(9, 0, %d) = %q, want %q", tc.waiting, got, tc.want)
-			}
-			if !strings.Contains(got, tc.contains) {
-				t.Errorf("GroupDescription(9, 0, %d) = %q, want it to contain %q",
-					tc.waiting, got, tc.contains)
-			}
-			if strings.Contains(got, "update") {
-				t.Errorf("GroupDescription(9, 0, %d) = %q, must not claim an update", tc.waiting, got)
-			}
-		})
-	}
-}
-
-// TestGroupDescriptionUpdatesAndWaiting reports both counts, with the update
-// fragment keeping its singular and plural forms and the waiting fragment
-// keeping one wording.
-func TestGroupDescriptionUpdatesAndWaiting(t *testing.T) {
-	cases := []struct {
-		name    string
-		updates int
-		waiting int
-		want    string
-	}{
-		{
-			name:    "one update and two waiting",
-			updates: 1,
-			waiting: 2,
-			want:    "9 features available (1 update, 2 waiting for a newer OS image)",
-		},
-		{
-			name:    "several updates and one waiting",
-			updates: 3,
-			waiting: 1,
-			want:    "9 features available (3 updates, 1 waiting for a newer OS image)",
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := GroupDescription(9, tc.updates, tc.waiting)
-			if got != tc.want {
-				t.Errorf("GroupDescription(9, %d, %d) = %q, want %q",
-					tc.updates, tc.waiting, got, tc.want)
-			}
-		})
-	}
-}
-func TestGroupDescriptionCheckFailedSaysSo(t *testing.T) {
-	got := GroupDescriptionCheckFailed(9)
-
-	if !strings.Contains(got, "update check failed") {
-		t.Errorf("GroupDescriptionCheckFailed(9) = %q, want it to contain %q", got, "update check failed")
-	}
-	for _, forbidden := range []string{"(0 updates)", "all up to date"} {
-		if strings.Contains(got, forbidden) {
-			t.Errorf("GroupDescriptionCheckFailed(9) = %q, must not contain %q", got, forbidden)
-		}
-	}
-	if got == preCheckDescription {
-		t.Errorf("GroupDescriptionCheckFailed(9) = %q, want it to differ from the pre-check string %q",
-			got, preCheckDescription)
-	}
-}
-
-func TestGroupDescriptionsAreDistinct(t *testing.T) {
-	descriptions := map[string]string{
-		"failed":           GroupDescriptionCheckFailed(9),
-		"zero updates":     GroupDescription(9, 0, 0),
-		"one update":       GroupDescription(9, 1, 0),
-		"many updates":     GroupDescription(9, 3, 0),
-		"one waiting":      GroupDescription(9, 0, 1),
-		"many waiting":     GroupDescription(9, 0, 3),
-		"updates or waits": GroupDescription(9, 1, 2),
-		"pre-check":        preCheckDescription,
-	}
-
-	seen := make(map[string]string)
-	for name, desc := range descriptions {
-		if other, ok := seen[desc]; ok {
-			t.Errorf("case %q and case %q both produce %q", name, other, desc)
-			continue
-		}
-		seen[desc] = name
-	}
-
-	for name, desc := range descriptions {
-		if name == "pre-check" {
-			continue
-		}
-		if !strings.HasPrefix(desc, preCheckDescription) {
-			t.Errorf("%s description = %q, want it to keep the %q fragment verbatim",
-				name, desc, preCheckDescription)
-		}
-	}
-}
-
-func TestGroupDescriptionCountsFeaturesNotComponents(t *testing.T) {
-	// One feature with three outdated components counts once.
-	results := []updex.CheckResult{
-		res("comp", "1.0", "2.0", true),
-		res("other", "1.0", "2.0", true),
-		res("third", "1.0", "2.0", true),
-	}
-
-	status, ok := Feature(featureName, results)
-	if !ok || !status.HasUpdate {
-		t.Fatalf("Feature(%q, %#v) = (%+v, %t), want a single feature with an update",
-			featureName, results, status, ok)
-	}
-
-	featuresWithUpdates := 0
-	if status.HasUpdate {
-		featuresWithUpdates++
-	}
-
-	got := GroupDescription(9, featuresWithUpdates, 0)
-	want := fmt.Sprintf("%s (1 update)", preCheckDescription)
-	if got != want {
-		t.Errorf("GroupDescription(9, %d, 0) = %q, want %q", featuresWithUpdates, got, want)
-	}
-}
-
-// TestGroupDescriptionCountsWaitingFeaturesSeparately follows the caller's two
-// counters: one waiting feature plus one normally updatable feature gives one
-// update and one waiting feature, never two updates.
-func TestGroupDescriptionCountsWaitingFeaturesSeparately(t *testing.T) {
-	waiting, ok := Feature("a", []updex.CheckResult{
-		resWaiting("comp", "1.0", "2.0", true, needsImageNew),
-		res("other", "1.0", "2.0", true),
-	})
-	if !ok {
-		t.Fatal("Feature of the waiting feature ok = false, want true")
-	}
-	updating, ok := Feature("b", []updex.CheckResult{res("comp", "1.0", "2.0", true)})
-	if !ok {
-		t.Fatal("Feature of the updatable feature ok = false, want true")
-	}
-
-	featuresWithUpdates, featuresWaiting := 0, 0
-	for _, status := range []Status{waiting, updating} {
+// counts returns how many rows offer an update and how many wait.
+func counts(s Summary) (updates, waiting int) {
+	for _, status := range s.Rows {
 		if status.HasUpdate {
-			featuresWithUpdates++
+			updates++
 		}
 		if status.WaitingForImage {
-			featuresWaiting++
+			waiting++
 		}
 	}
-
-	got := GroupDescription(9, featuresWithUpdates, featuresWaiting)
-	want := fmt.Sprintf("%s (1 update, 1 waiting for a newer OS image)", preCheckDescription)
-	if got != want {
-		t.Errorf("GroupDescription(9, %d, %d) = %q, want %q",
-			featuresWithUpdates, featuresWaiting, got, want)
-	}
+	return updates, waiting
 }
 
-func TestUpdateTail(t *testing.T) {
-	for n, want := range map[int]string{1: "1 update", 2: "2 updates", 7: "7 updates"} {
-		if got := updateTail(n); got != want {
-			t.Errorf("updateTail(%d) = %q, want %q", n, got, want)
-		}
-	}
-}
-
-func TestWaitingTail(t *testing.T) {
-	for n, want := range map[int]string{
-		1: "1 waiting for a newer OS image",
-		2: "2 waiting for a newer OS image",
+// TestAnswered: a transfer without a result that is not inactive either did
+// not answer. updex leaves such a transfer out without an error when its
+// source offers no version.
+func TestAnswered(t *testing.T) {
+	inactive := []updex.InactiveTransfer{{Component: "b"}}
+	failed := res("a", "1.0", "", false)
+	failed.Error = "offline"
+	for _, tc := range []struct {
+		name      string
+		transfers []string
+		results   []updex.CheckResult
+		inactive  []updex.InactiveTransfer
+		want      bool
+	}{
+		{"every transfer has a result", []string{"a"}, []updex.CheckResult{res("a", "1.0", "1.0", false)}, nil, true},
+		{"the rest is inactive", []string{"a", "b"}, []updex.CheckResult{res("a", "1.0", "1.0", false)}, inactive, true},
+		{"no transfers", nil, nil, nil, true},
+		{"one is missing", []string{"a", "b"}, []updex.CheckResult{res("a", "1.0", "1.0", false)}, nil, false},
+		{"one failed", []string{"a"}, []updex.CheckResult{failed}, nil, false},
+		{"no result at all", []string{"a"}, nil, nil, false},
 	} {
-		if got := waitingTail(n); got != want {
-			t.Errorf("waitingTail(%d) = %q, want %q", n, got, want)
+		if got := Answered(tc.transfers, tc.results, tc.inactive); got != tc.want {
+			t.Errorf("%s: Answered = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }
@@ -979,43 +777,14 @@ func TestSummarize(t *testing.T) {
 				}
 			}
 
-			if got.Updates != tc.wantUpdates {
-				t.Errorf("Summarize Updates = %d, want %d", got.Updates, tc.wantUpdates)
-			}
-			if got.Waiting != tc.wantWaiting {
-				t.Errorf("Summarize Waiting = %d, want %d", got.Waiting, tc.wantWaiting)
+			if updates, waiting := counts(got); updates != tc.wantUpdates || waiting != tc.wantWaiting {
+				t.Errorf("rows give %d updates and %d waiting, want %d and %d", updates, waiting, tc.wantUpdates, tc.wantWaiting)
 			}
 		})
 	}
 }
 
-// TestSummarizeCountsEveryRowNotOnlyTheFirst asserts the counts iterate all of
-// Rows: a single first-element implementation would report one update and one
-// waiting feature here instead of two of each.
-func TestSummarizeCountsEveryRowNotOnlyTheFirst(t *testing.T) {
-	got := Summarize(
-		[]string{"a", "b", "c", "d"},
-		[]updex.FeatureCheck{
-			check("a", res("comp", "1.0", "2.0", true)),
-			check("b", res("comp", "1.0", "2.0", true)),
-			check("c", resWaiting("comp", "1.0", "2.0", true, needsImageNew)),
-			check("d", resWaiting("comp", "1.0", "2.0", true, needsImageNew)),
-		},
-	)
-
-	if got.Updates != 2 {
-		t.Errorf("Summarize Updates = %d, want 2", got.Updates)
-	}
-	if got.Waiting != 2 {
-		t.Errorf("Summarize Waiting = %d, want 2", got.Waiting)
-	}
-	if len(got.Rows) != 4 {
-		t.Errorf("Summarize rows = %d, want 4", len(got.Rows))
-	}
-}
-
-// TestSummarizePendingRebootIsCountedInNeitherCount follows the group
-// description: a pending reboot is a real state, but it is not an update and
+// TestSummarizePendingRebootIsCountedInNeitherCount: a pending reboot is a real state, but it is not an update and
 // not a wait, so it changes no number.
 func TestSummarizePendingRebootIsCountedInNeitherCount(t *testing.T) {
 	got := Summarize(
@@ -1026,11 +795,8 @@ func TestSummarizePendingRebootIsCountedInNeitherCount(t *testing.T) {
 	if !got.Rows["a"].PendingReboot {
 		t.Fatalf("Summarize row a PendingReboot = false, want true")
 	}
-	if got.Updates != 0 {
-		t.Errorf("Summarize Updates = %d, want 0: a pending reboot is not an update", got.Updates)
-	}
-	if got.Waiting != 0 {
-		t.Errorf("Summarize Waiting = %d, want 0: a pending reboot is not a wait", got.Waiting)
+	if updates, waiting := counts(got); updates != 0 || waiting != 0 {
+		t.Errorf("a pending reboot counts as %d updates and %d waiting, want none", updates, waiting)
 	}
 }
 
@@ -1080,7 +846,7 @@ func TestFeatureRollbackHolds(t *testing.T) {
 		})
 	}
 	s := Summarize([]string{"a"}, []updex.FeatureCheck{{Feature: "a", Results: []updex.CheckResult{cur("a", rejected)}}})
-	if s.Updates != 0 || s.Waiting != 0 || !s.Rows["a"].Held {
+	if updates, waiting := counts(s); updates != 0 || waiting != 0 || !s.Rows["a"].Held {
 		t.Errorf("a hold is counted as an update or wait: %+v", s)
 	}
 }

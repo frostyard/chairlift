@@ -38,6 +38,7 @@ type brewUpdates struct {
 	meta brewAction
 
 	taps        []homebrew.UntrustedTap
+	tapsKnown   bool // the last tap check worked; false also when none ran
 	tapsRefresh actionstate.RefreshGate
 	tapsLoading uint64
 	// trusts are the taps' trust controls, by tap name.
@@ -79,6 +80,20 @@ func (u *brewUpdates) removeTap(name string) {
 		}
 	}
 	u.taps = out
+}
+
+// unanswered names what "brew outdated" need not speak for: it can skip
+// packages of an untrusted tap, and without a tap check, failed or turned off,
+// ChairLift does not know which taps those are.
+func (u *brewUpdates) unanswered() []string {
+	var out []string
+	if !u.tapsKnown {
+		out = append(out, "taps")
+	}
+	for _, t := range u.taps {
+		out = append(out, t.Name)
+	}
+	return out
 }
 
 // removeOutdated drops the outdated package name and reports whether it was
@@ -200,6 +215,7 @@ func (b *Brew) loadTaps() {
 			return
 		}
 		b.have = brewInstalled
+		u.tapsKnown = r.err == nil
 		if r.err != nil {
 			log.Printf("untrusted tap check failed: %v", r.err)
 			return
@@ -412,6 +428,12 @@ func (s *brewSource) Status() SourceStatus {
 	st.Checking = b.have == brewUnknown || u.loading != 0 || u.tapsLoading != 0
 	st.Err = u.err
 	st.CheckedAt = u.checked
+	st.Unknown = !u.known
+	st.Unanswered = u.unanswered()
+	if len(st.Unanswered) > 0 {
+		// No time of a check that did not answer for everything.
+		st.CheckedAt = time.Time{}
+	}
 	items := s.Items()
 	held := 0
 	for _, it := range items {
