@@ -134,11 +134,13 @@ func (p *updatesPage) jobOf(id SourceID, key string) *frostui.Job {
 }
 
 // anyToShow reports whether any source lists an update, or still offers a
-// look for one that the kept batch ran.
+// look for one that ran, wherever it was started.
 func (p *updatesPage) anyToShow(srcs []UpdateSource) bool {
 	for _, src := range srcs {
 		for _, it := range src.Items() {
-			if !it.Look || p.ranJob(src.ID(), it.jobKey()) != nil {
+			if !it.Look || slices.ContainsFunc(p.env.Jobs.History(), func(j *frostui.Job) bool {
+				return j.Source == string(src.ID()) && j.Key == it.jobKey()
+			}) {
 				return true
 			}
 		}

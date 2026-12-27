@@ -257,3 +257,37 @@ func TestSystemLookIsAStepOnlyWhilePending(t *testing.T) {
 		}
 	}
 }
+
+// A look started from the palette on the Overview ends before Updates is drawn:
+// its run card is there all the same, and stays after Check now.
+func TestSystemLookFromTheOverviewKeepsTheRunCard(t *testing.T) {
+	for _, path := range sysCardPaths() {
+		t.Run(path.name, func(t *testing.T) {
+			f := newSysFake()
+			path.setup(f, sysRecord(""), false)
+			f.stageErr = errors.New("registry unreachable")
+			s, p, q := ovStore(t, sysConfig(sysAllGroups...), false, f)
+			for _, cmd := range p.Commands() {
+				if cmd.ID == "stage-system-image" {
+					cmd.Run()
+				}
+			}
+			if !s.Env.Jobs.Busy() {
+				t.Fatal("the command started nothing")
+			}
+			q.until(t, "the run", func() bool { return !s.Env.Jobs.Busy() })
+			tt := ui.NewTester(pageView(s.Env, s.Page(navigation.Updates)), 1128, 800)
+			if !tt.HasExactText("Update run") {
+				t.Errorf("no run card: %q", tt.Texts())
+			}
+			if err := tt.Click("Check now"); err != nil {
+				t.Fatal(err)
+			}
+			q.until(t, "the check", func() bool { return !updatesChecking(s.Sources()) })
+			tt.Frame()
+			if !tt.HasExactText("Update run") {
+				t.Errorf("no run card after Check now: %q", tt.Texts())
+			}
+		})
+	}
+}
