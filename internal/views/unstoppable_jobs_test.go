@@ -121,7 +121,7 @@ func TestFeaturesUpdateHoldsTheWindowAndKeepsItsResult(t *testing.T) {
 	h.ui.RunUntil(t, func() bool { return !h.env.Jobs.Busy() })
 	h.ui.settle(t)
 
-	if got := h.toasts(); !slices.Contains(got, "info: Features updated. Changes apply after reboot.") {
+	if got := h.toasts(); !slices.Contains(got, "info: Features updated.") {
 		t.Errorf("toasts = %q, want the update's own result", got)
 	}
 	if h.fake.count("update") != 1 || h.fake.count("enable incus") != 0 {

@@ -892,7 +892,7 @@ func TestFeaturesUpdateRunsOnceAndRechecks(t *testing.T) {
 	if h.fake.count("update") != 1 {
 		t.Fatalf("calls = %v, want one update", h.fake.Calls())
 	}
-	if got := h.toasts(); len(got) != 1 || got[0] != "info: Features updated. Changes apply after reboot." {
+	if got := h.toasts(); len(got) != 1 || got[0] != "info: Features updated." {
 		t.Errorf("toasts = %q", got)
 	}
 	if h.fake.count("check") != 2 {

@@ -724,6 +724,12 @@ func TestFeatureUpdate(t *testing.T) {
 			transfer(func(u *updex.TransferUpdate) { u.Downloaded = true; u.Linked = true; u.Installed = true }),
 		}}
 	}
+	// pending is updated, but the new version does not run before a restart.
+	pending := func(name string) updex.FeatureUpdate {
+		f := updated(name)
+		f.Results[0].NextActionMessage = "Reboot required to activate changes"
+		return f
+	}
 	current := func(name string) updex.FeatureUpdate {
 		return updex.FeatureUpdate{Feature: name, Results: []updex.TransferUpdate{
 			transfer(func(u *updex.TransferUpdate) { u.Installed = true }),
@@ -842,14 +848,20 @@ func TestFeatureUpdate(t *testing.T) {
 			wantRecheck: true,
 		},
 		{
-			name:        "all updated keeps the old text exactly",
+			name:        "all updated and running",
 			results:     []updex.FeatureUpdate{updated("a"), updated("b")},
-			wantToast:   "Features updated. Changes apply after reboot.",
+			wantToast:   "Features updated.",
 			wantRecheck: true,
 		},
 		{
-			name:        "updated and current keep the old text exactly",
+			name:        "updated and current",
 			results:     []updex.FeatureUpdate{updated("a"), current("b")},
+			wantToast:   "Features updated.",
+			wantRecheck: true,
+		},
+		{
+			name:        "one pending restart",
+			results:     []updex.FeatureUpdate{updated("a"), pending("b"), current("c")},
 			wantToast:   "Features updated. Changes apply after reboot.",
 			wantRecheck: true,
 		},
@@ -884,7 +896,7 @@ func TestFeatureUpdate(t *testing.T) {
 		{
 			name: "every sentence in order",
 			results: []updex.FeatureUpdate{
-				updated("a"), updated("b"),
+				updated("a"), pending("b"),
 				waiting("c", "app", "needs image >= 5"), waiting("d", "lib", "needs image >= 6"),
 				held("e", "held"),
 				failed("f", "x"), failed("g", "y"),
@@ -895,7 +907,7 @@ func TestFeatureUpdate(t *testing.T) {
 				"Waiting for a newer OS image: c (app: needs image >= 5); d (lib: needs image >= 6). " +
 				"Held by a rollback: e (held). " +
 				"Failed: f (x); g (y). " +
-				"Changes apply after reboot. " +
+				"A restart may finish activation. " +
 				"Update failed: command failed (exit 1): boom",
 			wantPersistent: true,
 			wantRecheck:    true,
@@ -903,13 +915,20 @@ func TestFeatureUpdate(t *testing.T) {
 		{
 			name:           "updated and waiting with nil error",
 			results:        []updex.FeatureUpdate{updated("a"), waiting("c", "app", "needs image >= 5")},
+			wantToast:      "Updated: a. Waiting for a newer OS image: c (app: needs image >= 5).",
+			wantPersistent: true,
+			wantRecheck:    true,
+		},
+		{
+			name:           "pending restart and waiting with nil error",
+			results:        []updex.FeatureUpdate{pending("a"), waiting("c", "app", "needs image >= 5")},
 			wantToast:      "Updated: a. Waiting for a newer OS image: c (app: needs image >= 5). Changes apply after reboot.",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},
 		{
 			name:           "updated with activation incomplete drops the reboot sentence",
-			results:        []updex.FeatureUpdate{updated("a")},
+			results:        []updex.FeatureUpdate{pending("a")},
 			err:            activation,
 			wantToast:      "Updated: a. Extensions merged, but activation did not finish. Reboot to finish.",
 			wantPersistent: true,
@@ -924,10 +943,25 @@ func TestFeatureUpdate(t *testing.T) {
 			wantRecheck:    true,
 		},
 		{
+			name:           "pending restart and a failed feature with nil error",
+			results:        []updex.FeatureUpdate{pending("a"), failed("f", "x")},
+			wantToast:      "Updated: a. Failed: f (x). A restart may finish activation.",
+			wantPersistent: true,
+			wantRecheck:    true,
+		},
+		{
+			name:           "pending restart and an error with no failed feature",
+			results:        []updex.FeatureUpdate{pending("a")},
+			err:            wrapped,
+			wantToast:      "Updated: a. A restart may finish activation. Update failed: command failed (exit 1): boom",
+			wantPersistent: true,
+			wantRecheck:    true,
+		},
+		{
 			name:    "a failed component does not hide that the activation did not finish",
-			results: []updex.FeatureUpdate{updated("a"), failed("f", "the disk is full")},
+			results: []updex.FeatureUpdate{pending("a"), failed("f", "the disk is full")},
 			err:     &updex.Error{Message: "One or more components could not be updated, and the activation of the others did not finish."},
-			wantToast: "Updated: a. Failed: f (the disk is full). Changes apply after reboot. " +
+			wantToast: "Updated: a. Failed: f (the disk is full). A restart may finish activation. " +
 				"Update failed: One or more components could not be updated, and the activation of the others did not finish.",
 			wantPersistent: true,
 			wantRecheck:    true,
@@ -936,7 +970,7 @@ func TestFeatureUpdate(t *testing.T) {
 			name:           "other error with no failed feature appends the error",
 			results:        []updex.FeatureUpdate{updated("a")},
 			err:            wrapped,
-			wantToast:      "Updated: a. Changes apply after reboot. Update failed: command failed (exit 1): boom",
+			wantToast:      "Updated: a. Update failed: command failed (exit 1): boom",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},

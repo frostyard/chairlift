@@ -54,6 +54,11 @@ type UpdateSummary struct {
 	// host-wide: updex puts the same text on every feature result, so the
 	// summary keeps the first non-empty one.
 	RefreshSkipped string
+	// RestartPending is true when updex advises a reboot for a version that
+	// this run linked: its activation was left out, failed or did not finish.
+	// The version can be merged then, for example when only systemd-sysusers
+	// failed.
+	RestartPending bool
 }
 
 // Of returns the outcomes of one class, in order.
@@ -82,6 +87,13 @@ func SummarizeUpdate(results []FeatureUpdate) UpdateSummary {
 	for _, feature := range results {
 		if summary.RefreshSkipped == "" {
 			summary.RefreshSkipped = feature.RefreshSkipped
+		}
+		for _, r := range feature.Results {
+			// A linked transfer has a message only as advice to reboot, when
+			// the activation was left out, failed or did not finish.
+			if r.Linked && (r.NextActionMessage != "" || feature.RefreshSkipped != "") {
+				summary.RestartPending = true
+			}
 		}
 		summary.Features = append(summary.Features, classifyFeature(feature))
 	}
