@@ -1,6 +1,7 @@
 package views
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -116,6 +117,14 @@ type featuresView struct {
 	switchEl    ui.Element
 	retryEl     ui.Element
 	retryReturn bool
+	// The update button that last had the focus: the feature of a row's
+	// button, or "" for the header's.
+	updateOf     string
+	updateEl     ui.Element
+	updateReturn bool
+	// The first feature that had an update when the header's button was
+	// pressed. Its row takes the focus when that button goes.
+	headerFirst string
 }
 
 type featureSwitchID struct {
@@ -137,6 +146,11 @@ func (p *featuresView) View(entry EntryFocus) {
 		// remove the focused tile or shift the others. Follow its name.
 		p.returnTo = p.switchID
 	}
+	p.updateReturn = p.updateReturn || ui.Untrack(p.updateEl.Focused)
+	if p.returnTo.name == "" && p.updateReturn && !p.offersUpdate() {
+		// The update worked and took its button away.
+		p.returnTo = featureSwitchID{name: cmp.Or(p.updateOf, p.headerFirst)}
+	}
 	focus := p.returnTo
 	if focus.tile {
 		if row, ok := f.row(focus.name); ok && !row.On && !f.busy(focus.name) {
@@ -146,7 +160,7 @@ func (p *featuresView) View(entry EntryFocus) {
 	p.retryReturn = p.retryReturn || ui.Untrack(p.retryEl.Focused)
 	retryFinished := p.retryReturn && f.listErr == ""
 	p.retryEl = ui.Element{}
-	if p.returnTo.name != "" || p.retryReturn {
+	if p.returnTo.name != "" || p.retryReturn || p.updateReturn {
 		// Posts can rebuild several times before layout. Keep the
 		// request through those builds but not into the next frame.
 		ui.AfterFrame(p.clearFocusReturn)
@@ -190,6 +204,7 @@ func (p *featuresView) View(entry EntryFocus) {
 func (p *featuresView) clearFocusReturn() {
 	p.returnTo = featureSwitchID{}
 	p.retryReturn = false
+	p.updateReturn = false
 }
 
 // empty can receive focus when a successful retry provides no header action.
@@ -251,13 +266,41 @@ func (p *featuresView) actions(entry EntryFocus, focus bool) {
 	if focus {
 		check.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
-	if len(f.updatable()) > 0 {
+	if rows := f.updatable(); len(rows) > 0 {
 		label := "Update features"
 		if f.updating() {
 			label = "Updating…"
 		}
-		frostui.LabeledButton("software-update-available", label, true).Disabled(f.updating()).OnClick(p.then(f.UpdateAll))
+		first := rows[0].Name
+		p.updateButton(frostui.LabeledButton("software-update-available", label, true).Label("Update features"), "", func() {
+			p.headerFirst = first
+			f.UpdateAll()
+		})
 	}
+}
+
+// updateButton makes el, the button of the feature of ("" for the header's),
+// start the features update with press. It stays focusable while the update
+// runs: a disabled button would lose the keyboard focus, and the password
+// dialog would then return it to no control.
+func (p *featuresView) updateButton(el ui.Element, of string, press func()) {
+	// MyGo can report a button focused again after a redraw, so note only
+	// which button it is here, nothing that the page shows by then.
+	BusyButton(el, p.f.updating, p.then(press)).OnFocus(func(focused bool) {
+		if focused {
+			p.updateOf, p.updateEl = of, el
+		}
+	})
+}
+
+// offersUpdate reports whether the page still has the update button that last
+// had the focus.
+func (p *featuresView) offersUpdate() bool {
+	if p.updateOf == "" {
+		return len(p.f.updatable()) > 0
+	}
+	row, ok := p.f.row(p.updateOf)
+	return ok && p.f.rowOffersUpdate(row)
 }
 
 // tileRows are the features that get a tile: those that are on, and those
@@ -425,12 +468,13 @@ func (p *featuresView) listRow(row featureRow, focus featureSwitchID) ui.Element
 		ui.Row().Style(s.Width(170), s.Gap(frostui.SpaceS), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 			// A stable slot before the switch keeps positional focus when
 			// the update action appears or goes away in a reload.
-			ui.Show(checked && status.HasUpdate && row.On, func() {
+			ui.Show(f.rowOffersUpdate(row), func() {
+				label := "Update"
 				if f.updating() {
-					ui.Button("Updating…").Disabled(true)
-				} else {
-					ui.Button("Update").Label("Update " + title).Tooltip("Updates every feature that is on").OnClick(p.then(f.UpdateAll))
+					label = "Updating…"
 				}
+				p.updateButton(ui.Button(label).Label("Update "+title).Tooltip("Updates every feature that is on"),
+					row.Name, f.UpdateAll)
 			})
 			// Keep a focusable switch while the job runs. Its state
 			// still follows the listing, not the attempted change.
