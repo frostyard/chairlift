@@ -1,8 +1,8 @@
 // Package featurestatus turns the outcome of an updex feature update check —
 // the per-component [updex.CheckResult] slice for one feature, and the totals
 // across all features — into the text the Features page shows: a feature row's
-// subtitle plus whether that feature has an update, and the features group's
-// description.
+// subtitle plus whether that feature has an update, and whether the check
+// answered for all of it.
 //
 // A feature has an update when ANY of its components reports one — not the
 // first component, not all of them. Status.HasUpdate is therefore an OR across
@@ -23,8 +23,7 @@
 // feature with a waiting component returns Status.WaitingForImage true and
 // Status.HasUpdate false even when another component reports UpdateAvailable,
 // and its subtitle names every waiting component and its image. A waiting
-// feature is not counted as an update and is counted separately, in the group
-// description's featuresWaiting argument.
+// feature is not counted as an update; the callers count it separately.
 //
 // A feature rollback can hold a feature that is otherwise current: a
 // component's RollbackRejected or RollbackHeldBy is set and no update is
@@ -41,15 +40,8 @@
 // toast. Status.PendingReboot is true then, and the feature is counted as
 // neither an update nor a wait.
 //
-// The update count in the group description is a count of FEATURES, not of
-// components: a feature with three outdated components counts once. The
-// sentence's first number is a feature count, so its second number must be one
-// too or the sentence is incoherent. featuresWaiting is a feature count for the
-// same reason.
-//
 // Summarize applies Feature to a whole check at once: it keeps the rows whose
-// feature the page has, ignores a check entry for any other feature, and counts
-// the resulting rows rather than the check entries. A name it does not answer
+// feature the page has and ignores a check entry for any other feature. A name it does not answer
 // for is deliberately absent from its result, so the caller can give that row
 // its base subtitle back instead of leaving an earlier check's "update
 // available" in place after an update changed the state.
@@ -65,6 +57,7 @@ package featurestatus
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/frostyard/chairlift/internal/updex"
@@ -167,6 +160,26 @@ func Feature(name string, results []updex.CheckResult) (Status, bool) {
 	return Status{Subtitle: subtitleText(name, results, updates)}, true
 }
 
+// Held reports whether a feature rollback record holds a component, also when
+// the feature's Status says something else first, as a pending reboot.
+func Held(results []updex.CheckResult) bool {
+	_, held := heldStatus("", results)
+	return held
+}
+
+// Answered reports whether a check spoke for every one of a feature's
+// transfers: with a result, or by calling it inactive. A transfer whose check
+// failed, or for which the source offers no version, has neither.
+func Answered(transfers []string, results []updex.CheckResult, inactive []updex.InactiveTransfer) bool {
+	for _, transfer := range transfers {
+		if !slices.ContainsFunc(results, func(r updex.CheckResult) bool { return r.Component == transfer && r.Error == "" }) &&
+			!slices.ContainsFunc(inactive, func(in updex.InactiveTransfer) bool { return in.Component == transfer }) {
+			return false
+		}
+	}
+	return true
+}
+
 // heldStatus reports the hold of a feature whose components a feature
 // rollback record keeps at their version. RollbackHeldBy wins over
 // RollbackRejected on one component, as it does in updex's own output. A
@@ -262,26 +275,18 @@ func commonVersion(results []updex.CheckResult) (string, bool) {
 }
 
 // Summary is the whole check turned into rows: the derived status of every
-// feature the check answered for, plus the two feature counts the group
-// description needs.
+// feature the check answered for.
 type Summary struct {
 	// Rows holds one Status per feature of the check, keyed by feature name.
 	// A feature with no result from the check is absent, and so is a check
 	// entry for a feature that is not one of the rows' names.
 	Rows map[string]Status
-	// Updates is the number of features in Rows with HasUpdate, not the number
-	// of updatable components.
-	Updates int
-	// Waiting is the number of features in Rows with WaitingForImage, again a
-	// feature count. A feature that waits is never also counted in Updates,
-	// and a feature that only pends a reboot is counted in neither.
-	Waiting int
 }
 
-// Summarize derives the rows of names from the check results, and counts them.
+// Summarize derives the rows of names from the check results.
 //
 // names are the features the page has rows for; a check entry for any other
-// feature is ignored and is neither in Rows nor counted. A feature whose check
+// feature is ignored. A feature whose check
 // reported no components is absent from Rows, so the caller can tell it apart
 // from a feature whose check said something.
 //
@@ -289,8 +294,7 @@ type Summary struct {
 // in Rows keeps whatever the row already shows otherwise, and an earlier
 // check's "update available" would stay after the update that removed it.
 //
-// Both counts come from Rows, so a feature is counted once however many check
-// entries name it (the last entry wins, as the row's subtitle does).
+// When several check entries name one feature, the last one wins.
 func Summarize(names []string, checks []updex.FeatureCheck) Summary {
 	known := make(map[string]struct{}, len(names))
 	for _, name := range names {
@@ -309,63 +313,5 @@ func Summarize(names []string, checks []updex.FeatureCheck) Summary {
 		summary.Rows[check.Feature] = status
 	}
 
-	for _, status := range summary.Rows {
-		if status.HasUpdate {
-			summary.Updates++
-		}
-		if status.WaitingForImage {
-			summary.Waiting++
-		}
-	}
-
 	return summary
-}
-
-// GroupDescription is the features group's description after a check that
-// completed. featuresWithUpdates and featuresWaiting are counts of features,
-// not of components, and they are disjoint: a waiting feature is never also
-// counted as an update.
-func GroupDescription(totalFeatures, featuresWithUpdates, featuresWaiting int) string {
-	switch {
-	case featuresWithUpdates == 0 && featuresWaiting == 0:
-		return fmt.Sprintf("%s — all up to date", available(totalFeatures))
-	case featuresWaiting == 0:
-		return fmt.Sprintf("%s (%s)", available(totalFeatures), updateTail(featuresWithUpdates))
-	case featuresWithUpdates == 0:
-		return fmt.Sprintf("%s (%s)", available(totalFeatures), waitingTail(featuresWaiting))
-	default:
-		return fmt.Sprintf("%s (%s, %s)", available(totalFeatures),
-			updateTail(featuresWithUpdates), waitingTail(featuresWaiting))
-	}
-}
-
-// updateTail is the update fragment of the group description, singular for one
-// feature. GroupDescription never calls it with 0, which has its own
-// "all up to date" sentence.
-func updateTail(featuresWithUpdates int) string {
-	if featuresWithUpdates == 1 {
-		return "1 update"
-	}
-	return fmt.Sprintf("%d updates", featuresWithUpdates)
-}
-
-// waitingTail is the waiting fragment of the group description. Its wording
-// matches the update action's own phrase, so a row and a toast describe the
-// same wait with the same words; only the number changes between one and many.
-func waitingTail(featuresWaiting int) string {
-	return fmt.Sprintf("%d waiting for a newer OS image", featuresWaiting)
-}
-
-// GroupDescriptionCheckFailed is the features group's description when the
-// update check itself failed. It makes no claim about update state: a failed
-// check neither found updates nor established that there are none.
-func GroupDescriptionCheckFailed(totalFeatures int) string {
-	return fmt.Sprintf("%s — update check failed", available(totalFeatures))
-}
-
-// available reproduces loadFeatures' own pre-check fragment verbatim, including
-// its non-pluralized "features", so the description only ever changes in its
-// update-status tail.
-func available(totalFeatures int) string {
-	return fmt.Sprintf("%d features available", totalFeatures)
 }

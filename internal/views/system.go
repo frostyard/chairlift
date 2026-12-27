@@ -767,7 +767,14 @@ func (src *imageSource) Blurb() string {
 
 func (src *imageSource) Status() SourceStatus {
 	s := src.s
-	st := SourceStatus{Available: s.sourceAvailable(), Checking: s.checking, CheckedAt: s.checkedAt, Note: s.imageNote()}
+	st := SourceStatus{Available: s.sourceAvailable(), Checking: s.checking, CheckedAt: s.checkedAt, Note: s.imageNote(),
+		Restart: s.deps.staged.Present}
+	// Only the stager's record says that nothing newer exists.
+	st.Unknown = !s.runCurrent && !s.deps.staged.Present && !s.deps.held() && (s.unconfirmed || !s.deps.currentKnown())
+	if c := s.deps.check; !st.Unknown && c != nil && !recordedAt(c.CheckedAt).IsZero() {
+		// When the stager checked, not when its record was read.
+		st.CheckedAt = recordedAt(c.CheckedAt)
+	}
 	if s.deps.held() {
 		// The last known check time, never the reload time.
 		st.CheckedAt = recordedAt(s.deps.checkedAt)
@@ -799,7 +806,7 @@ func (src *imageSource) Items() []UpdateItem {
 	if detail == "" {
 		detail = s.deps.kind
 	}
-	item := UpdateItem{Key: imageItemKey, Title: title, Detail: detail, From: s.info.Booted.Version, Action: "Stage"}
+	item := UpdateItem{Key: imageItemKey, Title: title, Detail: detail, From: s.info.Booted.Version, Action: "Stage", Look: true}
 	if held {
 		// Never ready or current, and left out of Update everything; the
 		// explicit Check and stage button stays (Extra).

@@ -37,6 +37,9 @@ type UpdateItem struct {
 	// Confirm items are updated one at a time after a confirmation and
 	// never by "Update everything": firmware.
 	Confirm bool
+	// Look items only look for an update, of which none is known: they run
+	// with "Update everything" but do not count as an update.
+	Look bool
 	// Action labels the row's button: "Update", "Stage", "Install…".
 	Action string
 	// JobKey is the key of the job that updates the item when it is not
@@ -68,6 +71,17 @@ type SourceStatus struct {
 	// Note is one line under the source's title, as "Staged 2026.11.08 ·
 	// applies on restart". It may be empty.
 	Note string
+	// Restart is true when something waits for a restart to take effect.
+	Restart bool
+	// Held and Waiting count what is held back, or waits for a newer
+	// system, and is not one of Items.
+	Held, Waiting int
+	// Unknown is true when the last check worked and still cannot say that
+	// nothing newer exists.
+	Unknown bool
+	// Unanswered names the parts the last check did not answer for, when it
+	// answered for others. Err says that the check as a whole failed.
+	Unanswered []string
 }
 
 // UpdateSource is one of the five sources of the Updates page. Every

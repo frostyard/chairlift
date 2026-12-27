@@ -252,11 +252,9 @@ whether a load is authoritative, applied by `Flatpak.loadUpdates`, see
 `internal/views/featurestatus` (each feature's update-status line — an
 update, a feature that waits for a newer OS image, a new version that
 applies after a reboot, an up-to-date feature — summarised at once by
-`Summarize`, and the features description for every check outcome:
-`GroupDescriptionCheckFailed` when the check itself failed and
-`GroupDescription` when it completed; applied by
-`Features.checkFeatureUpdates`, which composes no status text of its own and
-runs again after an update through `Features.recheckFeatureUpdates`, see
+`Summarize`, and whether a check covered a whole feature, `Answered`; applied
+by `Features.checkFeatureUpdates`, which runs again after an update through
+`Features.load`, see
 [package-managers.md](./package-managers.md#view-layer-feature-update-status-internalviewsfeaturestatus)),
 and `internal/views/pageview` (row text, page status, os-release parsing,
 Help link order, maintenance-command selection, the Overview's image
@@ -1516,9 +1514,9 @@ The update counts have one owner per source: each `UpdateSource` owns its
 items, and nothing keeps a separate counter. `Store.UpdateCount` sums the
 items of every available source, held ones included, and counts the sources
 that have any; the Updates rail badge (`updatesPage.Badge`), the Overview's
-Updates figure and the status bar's "N updates" all read it. A staged system
-image offers no item, so it adds nothing; the Overview shows it as "Restart to
-finish" instead. A firmware device that fwupd will not flash now is a held
+Updates figure and the status bar's "N updates" all read it. The system
+image's item only looks for an update, so it adds nothing unless it is held; a
+staged one shows as "Restart to finish" in the header instead. A firmware device that fwupd will not flash now is a held
 item, so it counts.
 
 Each domain keeps its items known: a live success removes its item before
@@ -1536,9 +1534,22 @@ replaces the summary. The features source's items all run as one
 call to updex's service (`Features.updateJob`), because the service updates
 every feature that is on.
 
+`updateHeader` (`internal/views/update_header.go`) words how the updates stand
+from the sources alone. The Updates header, the Overview's headline and the
+Features card use it. It joins the parts that are true, in this order: checking,
+restart, ready, held, waiting for a newer system, what could not be checked, and
+the time of the oldest check (not while a check runs). "Everything is up to
+date" shows only when none but the time is true. A source is named as not
+checked when it was never checked, when its check failed
+(`SourceStatus.Err`), when its check cannot say that nothing newer exists
+(`Unknown`: a system image without the stager's record), or, with the parts,
+when some did not answer (`Unanswered`: features, and Homebrew's untrusted
+taps). While a source checks, its last failure is not named. An item that only
+looks for an update (`UpdateItem.Look`: the system image's) keeps its button and
+runs with Update everything, but is not counted as an update.
+
 The Updates page (`internal/views/updates.go`) owns no update state. Its
-header says how many items are ready and held, when the sources were last
-checked, and that staged system updates apply on restart, with Check now
+header is `updateHeader`, with Check now
 (`updatesPage.checkNow`: `Refresh` on every source, and it forgets the last
 run) and Update everything (disabled with a reason while jobs run or nothing
 runnable is left). While jobs run or any source has items, the run card draws

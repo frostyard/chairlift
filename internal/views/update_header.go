@@ -1,0 +1,128 @@
+package views
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/frostyard/chairlift/internal/views/pageview"
+)
+
+// updateFacts are what the update sources know now. They are the only input
+// of the update header, which the Updates page, the Overview and the
+// Features card share, so the three cannot disagree.
+type updateFacts struct {
+	sources              int
+	checking, restart    bool
+	ready, held, waiting int
+	// unanswered names each source that cannot show that its last check
+	// covered everything.
+	unanswered []string
+	// checkedAt is the oldest completed check, so it holds for every source.
+	checkedAt time.Time
+}
+
+func updateFactsOf(srcs []UpdateSource) updateFacts {
+	var f updateFacts
+	for _, src := range srcs {
+		st := src.Status()
+		if !st.Available {
+			continue
+		}
+		f.sources++
+		f.checking = f.checking || st.Checking
+		f.restart = f.restart || st.Restart
+		f.held += st.Held
+		f.waiting += st.Waiting
+		for _, it := range src.Items() {
+			switch {
+			case it.Held:
+				f.held++
+			case !it.Look:
+				f.ready++
+			}
+		}
+		if st.Err != "" || st.Unknown || st.CheckedAt.IsZero() {
+			// A running check replaces what the last one could not say.
+			if !st.Checking {
+				f.unanswered = append(f.unanswered, src.Title())
+			}
+			continue
+		}
+		if len(st.Unanswered) > 0 && !st.Checking {
+			f.unanswered = append(f.unanswered, src.Title()+" ("+strings.Join(st.Unanswered, ", ")+")")
+		}
+		if f.checkedAt.IsZero() || st.CheckedAt.Before(f.checkedAt) {
+			f.checkedAt = st.CheckedAt
+		}
+	}
+	return f
+}
+
+// parts are the true facts but the time, in the header's order.
+func (f updateFacts) parts() []string {
+	var parts []string
+	if f.checking {
+		parts = append(parts, "checking…")
+	}
+	if f.restart {
+		parts = append(parts, "restart to finish")
+	}
+	for _, n := range []struct {
+		count int
+		word  string
+	}{{f.ready, "ready"}, {f.held, "held"}, {f.waiting, "waiting"}} {
+		if n.count > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n.count, n.word))
+		}
+	}
+	if len(f.unanswered) > 0 {
+		parts = append(parts, "could not check "+strings.Join(f.unanswered, ", "))
+	}
+	return parts
+}
+
+// current reports whether every source answered for everything it covers and
+// nothing is left to do.
+func (f updateFacts) current() bool { return f.sources > 0 && len(f.parts()) == 0 }
+
+// words are the header's first part, which the Overview shows as its
+// headline, and the rest.
+func (f updateFacts) words(now time.Time) (lead, rest string) {
+	parts := f.parts()
+	switch {
+	case len(parts) > 0:
+	case f.sources == 0:
+		return "No update source applies to this computer", ""
+	default:
+		parts = []string{"everything is up to date"}
+	}
+	if !f.checking && !f.checkedAt.IsZero() {
+		parts = append(parts, strings.TrimPrefix(pageview.LastChecked(f.checkedAt, now, time.Local), "Last "))
+	}
+	return strings.ToUpper(parts[0][:1]) + parts[0][1:], strings.Join(parts[1:], " · ")
+}
+
+// updateHeader is the one line that says how the updates of srcs stand.
+func updateHeader(srcs []UpdateSource, now time.Time) string {
+	lead, rest := updateFactsOf(srcs).words(now)
+	if rest == "" {
+		return lead
+	}
+	return lead + " · " + rest
+}
+
+// short is the first fact without names, for the narrow places: a stage of
+// the update run and the Overview's figure.
+func (f updateFacts) short() string {
+	switch parts := f.parts(); {
+	case f.current():
+		return "up to date"
+	case len(parts) == 0:
+		return "no update sources"
+	case len(parts) == 1 && len(f.unanswered) > 0:
+		return "could not check"
+	default:
+		return parts[0]
+	}
+}

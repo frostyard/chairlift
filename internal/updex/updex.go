@@ -7,6 +7,7 @@ package updex
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os/exec"
@@ -87,6 +88,8 @@ type (
 	Feature      = updexapi.FeatureInfo
 	CheckResult  = updexapi.CheckResult
 	FeatureCheck = updexapi.CheckFeaturesResult
+	// InactiveTransfer is a transfer a check left out because it is not active.
+	InactiveTransfer = updexapi.InactiveTransfer
 	// FeatureUpdate is one feature's result of the update command.
 	FeatureUpdate = updexapi.UpdateFeaturesResult
 	// TransferUpdate is one transfer's result inside a FeatureUpdate.
@@ -177,18 +180,22 @@ type componentCheckError struct {
 	Message   string
 }
 
-// partitionFeatureChecks preserves Updex v1's partial-failure behavior while
-// retaining v2's structured component errors for diagnostics. A request-level
-// error is returned only when no component result explains it.
+// partitionFeatureChecks drops the components that could not be checked from
+// the results and returns their errors for diagnostics. A component without a
+// result is thus one that did not answer (featurestatus.Answered). The error is
+// not nil when nothing explains a request-level error, or when no component
+// answered at all, as offline: such a check says nothing about any feature.
 func partitionFeatureChecks(checks []FeatureCheck, err error) ([]FeatureCheck, []componentCheckError, error) {
 	filtered := make([]FeatureCheck, 0, len(checks))
 	var componentErrors []componentCheckError
+	answered := false
 
 	for _, check := range checks {
 		results := make([]CheckResult, 0, len(check.Results))
 		for _, result := range check.Results {
 			if result.Error == "" {
 				results = append(results, result)
+				answered = true
 				continue
 			}
 			componentErrors = append(componentErrors, componentCheckError{
@@ -203,6 +210,9 @@ func partitionFeatureChecks(checks []FeatureCheck, err error) ([]FeatureCheck, [
 
 	if len(componentErrors) == 0 {
 		return filtered, nil, err
+	}
+	if !answered {
+		return nil, componentErrors, errors.New(componentErrors[0].Message)
 	}
 	return filtered, componentErrors, nil
 }

@@ -1,0 +1,220 @@
+package views
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/frostyard/chairlift/internal/config"
+	"github.com/frostyard/chairlift/internal/homebrew"
+	"github.com/frostyard/chairlift/internal/updex"
+)
+
+// TestUpdateHeaderSaysEveryTruePartInOrder is the header's word table.
+func TestUpdateHeaderSaysEveryTruePartInOrder(t *testing.T) {
+	now := time.Date(2026, 11, 10, 13, 40, 0, 0, time.Local)
+	at := time.Date(2026, 11, 10, 10, 12, 0, 0, time.Local)
+	src := func(id SourceID, mod func(*ovSource), items ...UpdateItem) UpdateSource {
+		s := ovFake(id, at, items...)
+		if mod != nil {
+			mod(s)
+		}
+		return s
+	}
+	ready := ovItems("app", 3, nil)
+	held := ovItems("pkg", 1, func(it *UpdateItem) { it.Held = true })
+	look := ovItems("image", 1, func(it *UpdateItem) { it.Look = true })
+	for _, c := range []struct {
+		name string
+		srcs []UpdateSource
+		want string
+	}{
+		{"nothing to do", []UpdateSource{src("a", nil), src("b", nil)}, "Everything is up to date · checked today at 10:12"},
+		{"ready", []UpdateSource{src("a", nil, ready...)}, "3 ready · checked today at 10:12"},
+		{"held", []UpdateSource{src("a", nil, held...)}, "1 held · checked today at 10:12"},
+		{"waiting", []UpdateSource{src("a", func(s *ovSource) { s.st.Waiting = 1 })}, "1 waiting · checked today at 10:12"},
+		{"restart", []UpdateSource{src("a", func(s *ovSource) { s.st.Restart = true })}, "Restart to finish · checked today at 10:12"},
+		{"a look for an update is none", []UpdateSource{src("a", nil, look...)}, "Everything is up to date · checked today at 10:12"},
+		{"failed", []UpdateSource{src("a", nil), src("b", func(s *ovSource) { s.st.Err = "offline" })}, "Could not check b · checked today at 10:12"},
+		{"cannot tell", []UpdateSource{src("a", func(s *ovSource) { s.st.Unknown = true })}, "Could not check a"},
+		{"never checked", []UpdateSource{src("a", func(s *ovSource) { s.st.CheckedAt = time.Time{} })}, "Could not check a"},
+		{"in part", []UpdateSource{src("a", func(s *ovSource) { s.st.Unanswered = []string{"x", "y"} })}, "Could not check a (x, y) · checked today at 10:12"},
+		{"checking hides what the last check missed", []UpdateSource{src("a", func(s *ovSource) {
+			s.st.Checking, s.st.Err, s.st.Unanswered = true, "offline", []string{"x"}
+		}, ready...)}, "Checking… · 3 ready"},
+		{"everything at once", []UpdateSource{
+			src("a", func(s *ovSource) { s.st.Checking = true }),
+			src("b", func(s *ovSource) { s.st.Restart, s.st.Waiting, s.st.Held = true, 2, 1 }, ready...),
+			src("c", nil, held...),
+			src("d", func(s *ovSource) { s.st.Err = "offline" }),
+		}, "Checking… · restart to finish · 3 ready · 2 held · 2 waiting · could not check d"},
+		{"no source applies", []UpdateSource{src("a", func(s *ovSource) { s.st.Available = false })}, "No update source applies to this computer"},
+	} {
+		if got := updateHeader(c.srcs, now); got != c.want {
+			t.Errorf("%s: header = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// featureSays returns the header of the Features card, after checking that
+// Updates and the Overview say the same.
+func featureSays(t *testing.T, h *featuresHarness) string {
+	t.Helper()
+	srcs := func() []UpdateSource { return []UpdateSource{h.f.Source()} }
+	card := h.f.groupDescription()
+	if got := (&updatesPage{env: h.env, sources: srcs}).subtitle(srcs()); got != card {
+		t.Errorf("Updates says %q, the Features card %q", got, card)
+	}
+	lead, rest := tallyUpdates(srcs()).facts.words(h.env.Now())
+	if rest != "" {
+		lead += " · " + rest
+	}
+	if lead != card {
+		t.Errorf("the Overview says %q, the Features card %q", lead, card)
+	}
+	return card
+}
+
+func TestFeaturesHeaderNamesWhatDidNotAnswer(t *testing.T) {
+	const at = " · checked today at 09:30"
+	current := func(name string) updex.FeatureCheck {
+		return updex.FeatureCheck{Feature: name, Results: []updex.CheckResult{{Component: name, CurrentVersion: "1", NewestVersion: "1"}}}
+	}
+	with := func(name string, mod func(*updex.CheckResult)) updex.FeatureCheck {
+		c := current(name)
+		mod(&c.Results[0])
+		return c
+	}
+	for _, c := range []struct {
+		name   string
+		checks []updex.FeatureCheck
+		want   string
+	}{
+		{"every feature answered", []updex.FeatureCheck{current("docker"), current("dev")}, "Everything is up to date" + at},
+		{"one is left out", []updex.FeatureCheck{current("dev")}, "Could not check Features (docker)" + at},
+		{"one has no result", []updex.FeatureCheck{{Feature: "docker"}, current("dev")}, "Could not check Features (docker)" + at},
+		{"left out beside an update", []updex.FeatureCheck{snowChecks()[0]}, "1 ready · could not check Features (dev)" + at},
+		{"an inactive component is an answer", []updex.FeatureCheck{current("docker"),
+			{Feature: "dev", Inactive: []updex.InactiveTransfer{{Component: "dev"}}}}, "Everything is up to date" + at},
+		{"needs a newer system", []updex.FeatureCheck{current("docker"),
+			with("dev", func(r *updex.CheckResult) { r.NeedsImage = "needs image >= 9" })}, "1 waiting" + at},
+		{"a held one that also waits for the restart", []updex.FeatureCheck{current("docker"),
+			with("dev", func(r *updex.CheckResult) { r.PendingReboot, r.RollbackRejected = true, "2" })}, "Restart to finish · 1 held" + at},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: c.checks})
+			h.start(t)
+			if got := featureSays(t, h); got != c.want {
+				t.Errorf("header = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// A feature turned on outside ChairLift counts from the next check on.
+func TestFeaturesCheckListsAgainFirst(t *testing.T) {
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
+	h.start(t)
+	h.fake.set(func(f *fakeUpdex) {
+		f.features = snowFeatures()
+		f.features[2] = fakeFeature("incus", "Incus", true, "6")
+	})
+	before := len(h.fake.Calls())
+	h.f.Refresh()
+	h.ui.settle(t)
+	if calls := h.fake.Calls()[before:]; strings.Join(calls, " ") != "list check" {
+		t.Errorf("Check now ran %v, want list, then check", calls)
+	}
+	if row, _ := h.f.row("incus"); !row.On {
+		t.Error("incus is still listed as off")
+	}
+	if got, want := featureSays(t, h), "1 ready · could not check Features (incus) · checked today at 09:30"; got != want {
+		t.Errorf("header = %q, want %q", got, want)
+	}
+
+	// A listing that fails hides neither the offer nor what the check finds.
+	h.fake.set(func(f *fakeUpdex) { f.listErr = errors.New("boom") })
+	h.f.Refresh()
+	h.ui.settle(t)
+	if len(h.f.updatable()) != 1 {
+		t.Error("a failed listing hides docker's update")
+	}
+	if got, want := featureSays(t, h), "1 ready · could not check Features"; got != want {
+		t.Errorf("header = %q, want %q", got, want)
+	}
+}
+
+func TestBrewHeaderNamesTheTapsItCouldNotSee(t *testing.T) {
+	tap := homebrew.UntrustedTap{Name: "valkyrie00/bbrew", Formulae: []string{"valkyrie00/bbrew/bbrew"}}
+	for _, c := range []struct {
+		name string
+		set  func(*fakeBrew)
+		want string
+	}{
+		{"trusted", func(f *fakeBrew) { f.taps = nil }, "Everything is up to date"},
+		{"brew says nothing of an untrusted tap", func(f *fakeBrew) { f.taps = []homebrew.UntrustedTap{tap} }, "Could not check Homebrew (valkyrie00/bbrew)"},
+		{"brew lists its package", func(f *fakeBrew) {
+			f.taps = []homebrew.UntrustedTap{tap}
+			f.outdated = []homebrew.Package{{Name: "bbrew", Version: "1"}}
+		}, "1 held"},
+		{"the tap check failed", func(f *fakeBrew) { f.taps, f.tapsErr = nil, errors.New("boom") }, "Could not check Homebrew (taps)"},
+	} {
+		f := newFakeBrew()
+		f.outdated = nil
+		c.set(f)
+		h := startBrew(t, f, "brew_updates_group", "brew_trust_group")
+		if got, _, _ := strings.Cut(updateHeader([]UpdateSource{h.b.Source()}, time.Now()), " · "); got != c.want {
+			t.Errorf("%s: header = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// Only the stager's own record says that the system is current, with its time.
+func TestSystemHeaderNeedsTheStagersAnswer(t *testing.T) {
+	const image = "image=ghcr.io/frostyard/snow:stable\nrunning_version=1\nremote_version=\n"
+	for _, c := range []struct{ name, record, want string }{
+		{"current", "outcome=current\nchecked_at=2026-11-10T11:00:57-05:00\n" + image, "Everything is up to date · "},
+		{"current without a time", "outcome=current\nchecked_at=\n" + image, "Could not check System image"},
+		{"no record", "", "Could not check System image"},
+		{"failed", "outcome=failed\nchecked_at=2026-11-10T11:00:57-05:00\n" + image, "Could not check System image"},
+		{"held", sysRecHeld, "1 held · "},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			env, _, _, s := sysSetup(t, sysPaths[1], c.record, false)
+			srcs := []UpdateSource{s.Source()}
+			got := updateHeader(srcs, env.Now())
+			if !strings.HasPrefix(got, c.want) || strings.Contains(got, "ready") {
+				t.Errorf("header = %q, want %q", got, c.want)
+			}
+			if c.want == "Everything is up to date · " {
+				if st := srcs[0].Status(); !st.CheckedAt.Equal(time.Date(2026, 11, 10, 16, 0, 57, 0, time.UTC)) {
+					t.Errorf("CheckedAt = %v, want the stager's own time", st.CheckedAt)
+				}
+				return
+			}
+			if c.name == "held" || c.name == "current without a time" {
+				return // Its button is below the row, as before.
+			}
+			// What cannot be checked can still be run.
+			if len(srcs[0].Jobs()) != 1 || tallyUpdates(srcs).runnable != 1 {
+				t.Error("Update everything no longer runs the stage job")
+			}
+		})
+	}
+}
+
+// The Updates page draws the header's words.
+func TestUpdatesPageDrawsTheHeader(t *testing.T) {
+	ovIcons(t)
+	env := NewEnv(&config.Config{}, true, func(fn func()) { fn() })
+	part := ovFake(SourceFeatures, time.Now())
+	part.st.Unanswered = []string{"docker"}
+	p := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{part} })
+	tt := ui.NewTester(pageView(env, p), 1360, 1000)
+	if tt.HasText("Up to date") || !tt.HasText("Could not check features (docker)") {
+		t.Errorf("the page says %q", tt.Texts())
+	}
+}

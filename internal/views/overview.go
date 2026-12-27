@@ -60,7 +60,8 @@ type heroState int
 const (
 	// heroNone offers nothing: no update source is configured.
 	heroNone heroState = iota
-	// heroUpToDate: nothing to update.
+	// heroUpToDate: nothing to run or review; the header's words say
+	// whether everything is up to date.
 	heroUpToDate
 	// heroWorking: jobs run; the hero follows the batch.
 	heroWorking
@@ -74,50 +75,26 @@ const (
 	heroReview
 )
 
-// updateTally counts what the update sources offer.
+// updateTally counts what the update sources offer, for the hero's actions
+// and the Updates figure. The words come from facts.
 type updateTally struct {
 	items, sources          int
 	runnable, confirm, held int
-	checking                bool
-	// checkedAt is the oldest last check of the sources that ended one.
-	checkedAt time.Time
-	// applicable counts the sources; failed names those whose last check
-	// failed. "Up to date" is claimed only when none failed.
-	applicable int
-	failed     []string
-	// unchecked names the applicable sources that never ended a check and
-	// are not checking now; the oldest completed check says nothing of them.
-	unchecked []string
-	// noSources is set by tallyUpdates when no source applies: no check can
-	// have run, so nothing is "checked" or "current".
-	noSources bool
+	facts                   updateFacts
 }
 
 func tallyUpdates(sources []UpdateSource) updateTally {
-	var t updateTally
+	t := updateTally{facts: updateFactsOf(sources)}
 	for _, src := range sources {
-		st := src.Status()
-		if !st.Available {
+		if !src.Status().Available {
 			continue
 		}
-		t.applicable++
-		switch {
-		case st.Checking:
-		case st.Err != "":
-			t.failed = append(t.failed, src.Title())
-		case st.CheckedAt.IsZero():
-			t.unchecked = append(t.unchecked, src.Title())
-		}
-		t.checking = t.checking || st.Checking
-		if !st.CheckedAt.IsZero() && (t.checkedAt.IsZero() || st.CheckedAt.Before(t.checkedAt)) {
-			t.checkedAt = st.CheckedAt
-		}
 		items := src.Items()
-		if len(items) > 0 {
+		if n := knownUpdates(items); n > 0 {
+			t.items += n
 			t.sources++
 		}
 		for _, it := range items {
-			t.items++
 			switch {
 			case it.Held:
 				t.held++
@@ -128,7 +105,6 @@ func tallyUpdates(sources []UpdateSource) updateTally {
 			}
 		}
 	}
-	t.noSources = t.applicable == 0
 	return t
 }
 
@@ -156,89 +132,6 @@ func overviewPlural(n int, one, many string) string {
 		return "1 " + one
 	}
 	return strconv.Itoa(n) + " " + many
-}
-
-// overviewChecked says when the sources were last checked.
-func overviewChecked(at, now time.Time) string {
-	if at.IsZero() {
-		return "Not checked yet"
-	}
-	w := activity.When(at, now)
-	switch {
-	case w == "just now" || strings.HasSuffix(w, " ago"):
-		return "Checked " + w
-	case w == "Yesterday":
-		return "Checked yesterday"
-	}
-	return "Checked on " + w
-}
-
-// waitingNote says what waits for the user, "" for nothing.
-func waitingNote(t updateTally) string {
-	switch {
-	case t.confirm > 0 && t.held == 0:
-		return overviewPlural(t.confirm, "firmware update waits for you", "firmware updates wait for you")
-	case t.confirm+t.held > 0:
-		return overviewPlural(t.confirm+t.held, "update waits for you", "updates wait for you")
-	}
-	return ""
-}
-
-// heroText is the hero's headline and the line under it for a state.
-func heroText(state heroState, info SystemInfo, t updateTally, now time.Time) (title, note string) {
-	checked := overviewChecked(t.checkedAt, now)
-	if t.checking {
-		checked = "Checking for updates…"
-	}
-	join := func(parts ...string) string {
-		var out []string
-		for _, p := range parts {
-			if p != "" {
-				out = append(out, p)
-			}
-		}
-		return strings.Join(out, " · ")
-	}
-	switch state {
-	case heroUpdate:
-		return overviewPlural(t.runnable, "update ready", "updates ready"), join(checked, waitingNote(t))
-	case heroRestart:
-		name := strings.TrimSpace(info.OSName + " " + info.Staged.Version)
-		if name == "" {
-			name = "A new system image"
-		}
-		note := name + " is staged and applies when the computer restarts."
-		if w := waitingNote(t); w != "" {
-			note += " " + strings.ToUpper(w[:1]) + w[1:] + "."
-		}
-		return "Restart to finish", note
-	case heroReview:
-		if t.held == 0 {
-			return overviewPlural(t.confirm, "firmware update", "firmware updates"), join("Each device updates after you confirm it", checked)
-		}
-		return overviewPlural(t.confirm+t.held, "update waits", "updates wait"), join("Held packages and firmware wait for you", checked)
-	case heroUpToDate:
-		switch {
-		case t.checking:
-			return "Checking for updates", ""
-		case len(t.failed) > 0 && len(t.failed) == t.applicable:
-			// Every check failed (offline, say): nothing is known.
-			return "Could not check for updates", "Check now tries again"
-		case len(t.failed) > 0:
-			return "Some checks failed", join("Could not check "+strings.Join(t.failed, ", "), checked)
-		case t.noSources:
-			// No check can have run: there is nothing to ask.
-			return "No update sources", "Nothing here can be checked for updates"
-		case t.checkedAt.IsZero():
-			// Nothing answered yet: "Up to date" would be a guess.
-			return "Not checked yet", "Check now asks every source what is new"
-		case len(t.unchecked) > 0:
-			// Some answered, others never did: the answers do not cover all.
-			return "Some sources not checked yet", join("Not checked: "+strings.Join(t.unchecked, ", "), checked)
-		}
-		return "Up to date", checked
-	}
-	return "", ""
 }
 
 // overviewSubtitle is the page header's line: the host, the system and its
@@ -396,6 +289,8 @@ func (p *overviewPage) view(l overviewLayout, entry EntryFocus) {
 	env := p.s.Env
 	info := p.s.System.Info()
 	tally := tallyUpdates(p.sources())
+	// The staged image shows here also when its update source is off.
+	tally.facts.restart = tally.facts.restart || info.Staged.Present
 	state := p.state(tally, info)
 	hero := env.Enabled("system_page", "bootc_status_group")
 	wide := l.wideCards
@@ -467,12 +362,12 @@ func (p *overviewPage) heroCard(info SystemInfo, tally updateTally, state heroSt
 				p.deploymentChain(info)
 			})
 			if wide {
-				p.heroStatus(info, tally, state, s.End, entry)
+				p.heroStatus(tally, state, s.End, entry)
 			}
 		})
 		if !wide && state != heroNone {
 			frostui.RowDivider()
-			p.heroStatus(info, tally, state, s.Start, entry)
+			p.heroStatus(tally, state, s.Start, entry)
 		}
 	})
 }
@@ -582,7 +477,7 @@ func deploymentChip(role, icon string, d Deployment, booted bool, empty string) 
 
 // heroStatus draws the hero's end, or its foot when stacked: the state's
 // headline and its actions, aligned to align.
-func (p *overviewPage) heroStatus(info SystemInfo, tally updateTally, state heroState, align s.Alignment, entry EntryFocus) {
+func (p *overviewPage) heroStatus(tally updateTally, state heroState, align s.Alignment, entry EntryFocus) {
 	if state == heroNone {
 		return
 	}
@@ -610,14 +505,14 @@ func (p *overviewPage) heroStatus(info SystemInfo, tally updateTally, state hero
 			})
 			return
 		}
-		title, note := heroText(state, info, tally, env.Now())
-		ui.Text(title).Style(s.FontSize(textSize(22)), s.FontWeight(s.Bold), s.SingleLine(true))
+		title, note := tally.facts.words(env.Now())
+		ui.Text(title).Style(s.FontSize(textSize(22)), s.FontWeight(s.Bold), s.Wrap(true), s.TextAlign(align))
 		// Keep the action row in the same slot even when the note goes
 		// away during a check: Dynamic restores focus by position.
 		ui.Show(note != "", func() {
 			frostui.Muted(func() string {
 				p.s.Live.Revision()
-				_, note := heroText(state, info, tally, env.Now())
+				_, note := tally.facts.words(env.Now())
 				return note
 			}).Style(s.TextAlign(align))
 		})
@@ -637,7 +532,7 @@ func (p *overviewPage) actionButtons(state heroState, tally updateTally, entry E
 	if p.visible(navigation.Updates) {
 		check := frostui.LabeledButton("view-refresh", "Check now", false).Ref(&p.checkNow).
 			Tooltip("Check every source for updates")
-		BusyButton(check, func() bool { return tally.checking }, func() { p.s.CheckAll(); env.Changed() })
+		BusyButton(check, func() bool { return tally.facts.checking }, func() { p.s.CheckAll(); env.Changed() })
 		entry.Offer(check)
 	}
 	review := "Review updates"
@@ -662,22 +557,14 @@ func (p *overviewPage) figures(t updateTally) []frostui.Figure {
 	env := p.s.Env
 	var figs []frostui.Figure
 	if p.visible(navigation.Updates) {
-		note, tone := "all current", frostui.Success
+		note, tone := t.facts.short(), frostui.Neutral
 		switch {
 		case t.items > 0:
 			note, tone = "across "+overviewPlural(t.sources, "source", "sources"), frostui.Accent
-		case t.noSources:
-			note, tone = "no update sources", frostui.Neutral
-		case t.checking:
-			note, tone = "checking…", frostui.Neutral
-		case len(t.failed) > 0 && len(t.failed) == t.applicable:
-			note, tone = "could not check", frostui.Warning
-		case len(t.failed) > 0:
-			note, tone = "some checks failed", frostui.Warning
-		case len(t.unchecked) == t.applicable:
-			note, tone = "not checked yet", frostui.Neutral
-		case len(t.unchecked) > 0:
-			note, tone = "some not checked yet", frostui.Warning
+		case t.facts.current():
+			tone = frostui.Success
+		case !t.facts.checking && len(t.facts.unanswered) > 0:
+			tone = frostui.Warning
 		}
 		figs = append(figs, frostui.Figure{Label: "Updates", Value: strconv.Itoa(t.items), Note: note, Tone: tone,
 			OnClick: func() { env.Navigate(navigation.Updates) }})

@@ -38,6 +38,7 @@ type brewUpdates struct {
 	meta brewAction
 
 	taps        []homebrew.UntrustedTap
+	tapsFailed  bool // the last tap check failed; taps are an older one's
 	tapsRefresh actionstate.RefreshGate
 	tapsLoading uint64
 	// trusts are the taps' trust controls, by tap name.
@@ -79,6 +80,27 @@ func (u *brewUpdates) removeTap(name string) {
 		}
 	}
 	u.taps = out
+}
+
+// unanswered names what "brew outdated" could not speak for: brew skips the
+// packages of an untrusted tap, unless it listed one of them, and a failed tap
+// check cannot say which taps those are.
+func (u *brewUpdates) unanswered() []string {
+	packages := u.untrustedPackages()
+	listed := map[string]bool{}
+	for _, p := range u.outdated {
+		listed[packages[p.Name]] = true
+	}
+	var out []string
+	if u.tapsFailed {
+		out = append(out, "taps")
+	}
+	for _, t := range u.taps {
+		if !listed[t.Name] {
+			out = append(out, t.Name)
+		}
+	}
+	return out
 }
 
 // removeOutdated drops the outdated package name and reports whether it was
@@ -200,6 +222,7 @@ func (b *Brew) loadTaps() {
 			return
 		}
 		b.have = brewInstalled
+		u.tapsFailed = r.err != nil
 		if r.err != nil {
 			log.Printf("untrusted tap check failed: %v", r.err)
 			return
@@ -412,6 +435,7 @@ func (s *brewSource) Status() SourceStatus {
 	st.Checking = b.have == brewUnknown || u.loading != 0 || u.tapsLoading != 0
 	st.Err = u.err
 	st.CheckedAt = u.checked
+	st.Unanswered = u.unanswered()
 	items := s.Items()
 	held := 0
 	for _, it := range items {

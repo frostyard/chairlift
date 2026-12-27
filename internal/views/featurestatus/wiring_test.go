@@ -25,6 +25,7 @@ func TestFeaturesPageUsesSummarizeAndRechecks(t *testing.T) {
 		`f.baseSubtitles[`,
 		`if decision.Recheck`,
 		`f.recheckFeatureUpdates()`,
+		`updateHeader([]UpdateSource{f.source}, `,
 	} {
 		if !strings.Contains(text, required) {
 			t.Errorf("features wiring does not contain %q", required)
@@ -59,20 +60,15 @@ func TestFeaturesPageUsesSummarizeAndRechecks(t *testing.T) {
 	// A row the check did not answer for reads its base subtitle: the
 	// summary replaces the last one whole, and subtitle falls back.
 	subtitle := functionBody(t, text, "func (f *Features) subtitle(")
-	rows := indexOrFail(t, subtitle, `if status, ok := f.summary.Rows[name]; ok {`)
+	rows := indexOrFail(t, subtitle, `status, ok := f.summary.Rows[name]`)
 	if base := indexOrFail(t, subtitle, `return f.baseSubtitles[name]`); base < rows {
 		t.Error("subtitle reads the base subtitle before the check's rows")
 	}
 
-	// The description comes from this package for every outcome.
-	description := functionBody(t, text, "func (f *Features) groupDescription(")
-	indexOrFail(t, description, `featurestatus.GroupDescriptionCheckFailed(total)`)
-	indexOrFail(t, description, `featurestatus.GroupDescription(total, f.summary.Updates, f.summary.Waiting)`)
-
 	// The re-check after an update must sit in the update's completion,
 	// after its toast, and only behind the decision's Recheck.
 	update := functionBody(t, text, "func (f *Features) updated(")
-	recheck := indexOrFail(t, update, "if decision.Recheck {\n\t\tf.recheckFeatureUpdates()")
+	recheck := indexOrFail(t, update, "if decision.Recheck {\n\t\tf.load()")
 	if toast := indexOrFail(t, update, `f.env.Toast(decision.Toast)`); recheck < toast {
 		t.Error("updated re-checks before it shows the toast")
 	}
@@ -87,7 +83,7 @@ func TestFeaturesPageUsesSummarizeAndRechecks(t *testing.T) {
 	// load stores the base subtitle of every row it builds and then checks.
 	load := functionBody(t, text, "func (f *Features) load(")
 	base := indexOrFail(t, load, `f.baseSubtitles[feat.Name] = baseSubtitle(row)`)
-	if check := indexOrFail(t, load, `f.recheckFeatureUpdates()`); check < base {
+	if check := strings.LastIndex(load, `f.recheckFeatureUpdates()`); check < base {
 		t.Error("load checks before it stores the base subtitles")
 	}
 }

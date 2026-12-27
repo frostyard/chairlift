@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +38,8 @@ type featureRow struct {
 	// Version is the version merged now, or else the one linked for the
 	// next boot, when every component agrees on it; "" otherwise.
 	Version string
+	// Transfers are its components, active or not.
+	Transfers []string
 }
 
 // Features holds updex's features (system extensions) and the features
@@ -82,7 +85,6 @@ type Features struct {
 	// check that finishes late cannot replace a newer one's rows.
 	featureCheck actionstate.RefreshGate
 	checking     bool
-	checked      bool
 	checkFailed  bool
 	checkErr     string
 	checkedAt    time.Time
@@ -90,6 +92,9 @@ type Features struct {
 	// checks are the last completed check's results by feature, for the
 	// versions an update brings.
 	checks map[string][]updex.CheckResult
+	// unanswered names the features that are on and that the last completed
+	// check did not answer for, at least in part.
+	unanswered []string
 	// completed holds features updated live since the last successful check.
 	// A failed recheck must not offer their completed update again.
 	completed map[string]bool
@@ -137,13 +142,16 @@ type featureListing struct {
 	err      error
 }
 
-// load lists the features and then checks them, on a fresh generation.
+// load lists the features and then checks them, on a fresh generation. It
+// drops a check that still runs: that one began before the listing, and before
+// the change that asked for it.
 func (f *Features) load() {
 	if !f.enabled() {
 		return
 	}
 	generation := f.listGate.Begin()
-	f.loading = true
+	f.featureCheck.Begin()
+	f.loading, f.checking = true, false
 	installed, list := f.installed, f.list
 	Go(f.env, func() featureListing {
 		if !installed() {
@@ -169,6 +177,9 @@ func (f *Features) load() {
 			// not replace what is known with nothing.
 			log.Printf("features: list failed: %v", r.err)
 			f.listErr = r.err.Error()
+			// The check reads the definitions itself, so it can still find
+			// updates for the rows that stay.
+			f.recheckFeatureUpdates()
 			return
 		}
 		f.listErr = ""
@@ -182,13 +193,23 @@ func (f *Features) load() {
 				On:          feat.Enabled && !feat.Masked,
 				Masked:      feat.Masked,
 				Version:     featureVersion(feat),
+				Transfers:   feat.Transfers,
 			}
 			f.features = append(f.features, row)
 			f.baseSubtitles[feat.Name] = baseSubtitle(row)
+			if !row.On {
+				// Nothing updates a feature that is off, whatever an
+				// earlier check said of it.
+				delete(f.summary.Rows, feat.Name)
+				delete(f.checks, feat.Name)
+			}
 		}
-		if len(f.features) > 0 {
-			f.recheckFeatureUpdates()
+		if len(f.features) == 0 {
+			// Nothing to check is an answer too.
+			f.checkFeatureUpdates(f.featureCheck.Begin(), nil, nil)
+			return
 		}
+		f.recheckFeatureUpdates()
 	})
 }
 
@@ -286,10 +307,18 @@ func (f *Features) checkFeatureUpdates(generation uint64, checks []updex.Feature
 	f.summary = featurestatus.Summarize(names, checks)
 	clear(f.completed)
 	f.checks = make(map[string][]updex.CheckResult, len(checks))
+	inactive := make(map[string][]updex.InactiveTransfer, len(checks))
 	for _, c := range checks {
-		f.checks[c.Feature] = c.Results
+		f.checks[c.Feature], inactive[c.Feature] = c.Results, c.Inactive
 	}
-	f.checked = true
+	f.unanswered = nil
+	for _, row := range f.features {
+		// The check decides which features are on: the listing can be older.
+		if _, on := f.checks[row.Name]; (on || row.On) &&
+			!featurestatus.Answered(row.Transfers, f.checks[row.Name], inactive[row.Name]) {
+			f.unanswered = append(f.unanswered, row.Name)
+		}
+	}
 	f.checkFailed = false
 	f.checkErr = ""
 }
@@ -297,7 +326,11 @@ func (f *Features) checkFeatureUpdates(generation uint64, checks []updex.Feature
 // subtitle is the line under a feature's title: what the last check said
 // of it, or its base subtitle when the check did not answer for it.
 func (f *Features) subtitle(name string) string {
-	if status, ok := f.summary.Rows[name]; ok {
+	status, ok := f.summary.Rows[name]
+	if slices.Contains(f.unanswered, name) && !status.HasUpdate && !status.WaitingForImage && !status.PendingReboot && !status.Held {
+		return name + " — could not check"
+	}
+	if ok {
 		return status.Subtitle
 	}
 	return f.baseSubtitles[name]
@@ -310,17 +343,10 @@ func (f *Features) status(name string) (featurestatus.Status, bool) {
 	return status, ok
 }
 
-// groupDescription says how many features there are and what the last
-// check found, as the old features group's description did.
+// groupDescription says how the features' updates stand, in the words of the
+// Updates page's header.
 func (f *Features) groupDescription() string {
-	total := len(f.features)
-	switch {
-	case f.checkFailed:
-		return featurestatus.GroupDescriptionCheckFailed(total)
-	case f.checked:
-		return featurestatus.GroupDescription(total, f.summary.Updates, f.summary.Waiting)
-	}
-	return featureCountDescription(total)
+	return updateHeader([]UpdateSource{f.source}, f.env.Now())
 }
 
 // row returns the listed feature called name.
@@ -386,17 +412,14 @@ func (f *Features) Summary() FeatureSummary {
 	return FeatureSummary{Known: true, On: f.onCount(), Total: len(f.features)}
 }
 
-// Refresh lists the features again when the listing never worked, and
-// otherwise checks them for updates again, unless a load or check runs.
+// Refresh lists the features again and then checks them for updates, unless a
+// load or check runs. The listing comes first because features are also turned
+// on and off outside ChairLift.
 func (f *Features) Refresh() {
 	if !f.enabled() || f.loading || f.checking {
 		return
 	}
-	if !f.loaded || f.listErr != "" {
-		f.load()
-		return
-	}
-	f.recheckFeatureUpdates()
+	f.load()
 }
 
 // AskToggle asks whether to turn a feature on (on true) or off, and queues
@@ -574,7 +597,7 @@ func (f *Features) updated(results []updex.FeatureUpdate, err error) {
 	// available" because nothing was staged yet. Check again so they show
 	// what the update did.
 	if decision.Recheck {
-		f.recheckFeatureUpdates()
+		f.load()
 	}
 }
 
@@ -675,10 +698,22 @@ func (s *featureSource) Status() SourceStatus {
 	case f.checkFailed:
 		st.Err = f.checkErr
 	}
+	st.Unanswered = f.unanswered
+	for _, row := range f.features {
+		status, results := f.summary.Rows[row.Name], f.checks[row.Name]
+		// A linked version can wait for the restart beside any other fact.
+		st.Restart = st.Restart || slices.ContainsFunc(results, func(r updex.CheckResult) bool { return r.PendingReboot })
+		switch {
+		case status.WaitingForImage:
+			st.Waiting++
+		case !status.HasUpdate && featurestatus.Held(results):
+			st.Held++
+		}
+	}
 	if f.loaded {
 		parts := []string{fmt.Sprintf("%d of %d on", f.onCount(), len(f.features))}
-		if f.summary.Waiting > 0 {
-			parts = append(parts, fmt.Sprintf("%d waiting for a newer OS image", f.summary.Waiting))
+		if st.Waiting > 0 {
+			parts = append(parts, fmt.Sprintf("%d waiting for a newer OS image", st.Waiting))
 		}
 		if len(f.updatable()) > 1 {
 			parts = append(parts, "one update covers them all")

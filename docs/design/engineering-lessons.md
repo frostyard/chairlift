@@ -171,8 +171,7 @@ pure leaf packages under `internal/views/` by count and by name.
 The change that adds or removes a leaf package also updates that count and
 list. The prose for a leaf package names each distinct outcome and the
 exported function that produces it (for example
-`GroupDescriptionCheckFailed` for a failed check and `GroupDescription` for a
-completed one), not a summary such as "handles every outcome", and says when
+`featurestatus.Answered` for a feature the check did not cover), not a summary such as "handles every outcome", and says when
 the call site composes no text of its own.
 
 <a id="fix-contradicting-prose"></a>

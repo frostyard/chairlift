@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -185,35 +186,6 @@ func TestHeroStateOrder(t *testing.T) {
 	}
 }
 
-func TestHeroTextSaysWhatWaits(t *testing.T) {
-	now := sysFixedNow
-	checked := now.Add(-12 * time.Minute)
-	info := SystemInfo{OSName: "Snow Linux", Staged: Deployment{Present: true, Version: "2026.11.08"}}
-	cases := []struct {
-		state       heroState
-		tally       updateTally
-		title, note string
-	}{
-		{heroUpdate, updateTally{runnable: 12, checkedAt: checked}, "12 updates ready", "Checked 12 min ago"},
-		{heroUpdate, updateTally{runnable: 1, confirm: 2, checkedAt: checked}, "1 update ready", "Checked 12 min ago · 2 firmware updates wait for you"},
-		{heroUpdate, updateTally{runnable: 3, held: 1, checking: true}, "3 updates ready", "Checking for updates… · 1 update waits for you"},
-		{heroRestart, updateTally{confirm: 2}, "Restart to finish", "Snow Linux 2026.11.08 is staged and applies when the computer restarts. 2 firmware updates wait for you."},
-		{heroRestart, updateTally{}, "Restart to finish", "Snow Linux 2026.11.08 is staged and applies when the computer restarts."},
-		{heroReview, updateTally{confirm: 1, checkedAt: checked}, "1 firmware update", "Each device updates after you confirm it · Checked 12 min ago"},
-		{heroReview, updateTally{confirm: 1, held: 2, checkedAt: checked}, "3 updates wait", "Held packages and firmware wait for you · Checked 12 min ago"},
-		{heroUpToDate, updateTally{checkedAt: now.AddDate(0, 0, -1)}, "Up to date", "Checked yesterday"},
-		{heroUpToDate, updateTally{checkedAt: now.AddDate(0, 0, -6)}, "Up to date", "Checked on " + now.AddDate(0, 0, -6).Format("Mon")},
-		{heroUpToDate, updateTally{}, "Not checked yet", "Check now asks every source what is new"},
-		{heroUpToDate, updateTally{checking: true}, "Checking for updates", ""},
-	}
-	for _, c := range cases {
-		title, note := heroText(c.state, info, c.tally, now)
-		if title != c.title || note != c.note {
-			t.Errorf("heroText(%v, %+v) = %q, %q; want %q, %q", c.state, c.tally, title, note, c.title, c.note)
-		}
-	}
-}
-
 func TestTallyCountsHeldAndConfirmApart(t *testing.T) {
 	old, recent := sysFixedNow.Add(-time.Hour), sysFixedNow.Add(-time.Minute)
 	busy := ovFake(SourceFlatpak, time.Time{}, ovItems("app", 3, nil)...)
@@ -224,7 +196,8 @@ func TestTallyCountsHeldAndConfirmApart(t *testing.T) {
 		ovFake(SourceFirmware, old, ovItems("dev", 1, func(it *UpdateItem) { it.Confirm = true })...),
 		ovFake(SourceFeatures, recent),
 	})
-	want := updateTally{items: 6, sources: 3, runnable: 3, confirm: 1, held: 2, checking: true, checkedAt: old, applicable: 4}
+	want := updateTally{items: 6, sources: 3, runnable: 3, confirm: 1, held: 2,
+		facts: updateFacts{sources: 4, checking: true, ready: 4, held: 2, checkedAt: old}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("tally = %+v, want %+v", got, want)
 	}
@@ -239,7 +212,7 @@ func TestOverviewHeroRunsUpdateEverything(t *testing.T) {
 
 	ovHas(t, tt, "Overview", "frosty-x1 · Snow Linux, stable channel", "Snow Linux", "stable", "Secure Boot",
 		"ghcr.io/frostyard/snow:stable · bootc · kernel 6.17.7-amd64", "2026.10.29", "2026.11.05", "nothing yet",
-		"1 update ready", "Update everything", "Check now")
+		"Could not check System image", "Update everything", "Check now")
 	if _, ok := tt.AccessNamed("Rollback: 2026.10.29, pinned"); !ok {
 		t.Error("the pinned rollback is not named so")
 	}
@@ -256,8 +229,7 @@ func TestOverviewHeroRunsUpdateEverything(t *testing.T) {
 
 	q.until(t, "the stage", func() bool { return !s.Env.Jobs.Busy() })
 	tt.Frame()
-	ovHas(t, tt, "Restart to finish", "2026.11.08",
-		"Snow Linux 2026.11.08 is staged and applies when the computer restarts.")
+	ovHas(t, tt, "Restart to finish", "2026.11.08")
 	// ChairLift never restarts the computer.
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Restart…"); ok {
 		t.Error("the hero offers a restart")
@@ -275,7 +247,7 @@ func TestOverviewFollowsTheTextSize(t *testing.T) {
 	var c *ui.Context
 	tt := ui.NewTester(func() { c = ui.Current(); view() }, 1360, 1500)
 	tt.Frame()
-	texts := []string{"Overview", "1 update ready", "nothing yet"}
+	texts := []string{"Overview", "Could not check System image", "nothing yet"}
 	before := map[string]ui.Rect{}
 	for _, text := range texts {
 		r, ok := tt.Find(text)
@@ -321,7 +293,7 @@ func TestOverviewReviewFirmware(t *testing.T) {
 	var went string
 	p.s.Env.SetNavigate(func(page string) { went = page })
 	tt := ui.NewTester(ovView(p), 1360, 1500)
-	ovHas(t, tt, "1 firmware update", "Review firmware")
+	ovHas(t, tt, "1 ready", "Review firmware")
 	ovHasNot(t, tt, "Update everything")
 	if err := tt.Click("Review firmware"); err != nil {
 		t.Fatal(err)
@@ -336,15 +308,14 @@ func TestOverviewRestartWithFirmwareWaiting(t *testing.T) {
 	fw := ovFake(SourceFirmware, sysFixedNow, ovItems("dev", 2, func(it *UpdateItem) { it.Confirm = true })...)
 	p.sources = func() []UpdateSource { return []UpdateSource{p.s.System.Source(), fw} }
 	tt := ui.NewTester(ovView(p), 1360, 1500)
-	ovHas(t, tt, "Restart to finish", "Review firmware",
-		"Snow Linux 2026.11.08 is staged and applies when the computer restarts. 2 firmware updates wait for you.")
+	ovHas(t, tt, "Restart to finish", "Review firmware")
 }
 
 func TestOverviewUpToDate(t *testing.T) {
 	_, p, _ := ovStore(t, sysConfig(sysAllGroups...), false, newSysFake())
 	p.sources = func() []UpdateSource { return []UpdateSource{ovFake(SourceFlatpak, sysFixedNow.Add(-12*time.Minute))} }
 	tt := ui.NewTester(ovView(p), 1360, 1500)
-	ovHas(t, tt, "Up to date", "Checked 12 min ago", "Check now", "0", "all current")
+	ovHas(t, tt, "Everything is up to date", "Check now", "0", "up to date")
 	ovHasNot(t, tt, "Update everything", "Review firmware")
 }
 
@@ -364,8 +335,8 @@ func TestOverviewFiguresAndCards(t *testing.T) {
 	}
 	tt := ui.NewTester(ovView(p), 1360, 1600)
 	ovHas(t, tt,
-		"Updates", "12", "across 5 sources", "Free space", "288 GB", "of 512 GB on /var/home/frosty",
-		"9 updates ready",
+		"Updates", "11", "across 4 sources", "Free space", "288 GB", "of 512 GB on /var/home/frosty",
+		"10 ready",
 		"Right now", "Processor and memory, last 60 seconds", "live", "Open System Monitor",
 		"Disk", "224 GB used of 512 GB", "288 GB free",
 		"System details", "Host name", "frosty-x1", "ThinkPad X1 Carbon Gen 12", "Home Url", "https://frostyard.org/",
@@ -378,7 +349,7 @@ func TestOverviewFiguresAndCards(t *testing.T) {
 	}
 	var went string
 	s.Env.SetNavigate(func(page string) { went = page })
-	if err := tt.Click("Updates: 12"); err != nil {
+	if err := tt.Click("Updates: 11"); err != nil {
 		t.Fatal(err)
 	}
 	if went != navigation.Updates {
@@ -664,11 +635,9 @@ func TestOverviewDrawsBeforeAnythingLoads(t *testing.T) {
 	tt := ui.NewTester(ovView(s.Page(navigation.Overview)), 1360, 1200)
 	ovHas(t, tt, "Overview", "This computer", "Recent activity")
 	// With every group on, Homebrew's source counts finding brew as a
-	// check, so the hero says it checks; it never claims "Up to date".
-	if !tt.HasText("Not checked yet") && !tt.HasText("Checking for updates") {
-		t.Errorf("the hero claims a state before anything loaded: %q", tt.Texts())
-	}
-	ovHasNot(t, tt, "Up to date")
+	// check, so the hero says it checks.
+	ovHas(t, tt, "Checking…")
+	ovHasNot(t, tt, "Everything is up to date")
 }
 
 func TestOverviewShowsOSReleaseFailure(t *testing.T) {
@@ -838,7 +807,7 @@ func TestOverviewTextFollowsTheDesktopTextSize(t *testing.T) {
 		}
 		tt := ui.NewTesterWith(ovView(p), 1360, 2400, ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale}})
 		got := map[string]float32{}
-		for _, text := range []string{"4 updates ready", "2026.11.05", "100%", "288 GB free", "https://frostyard.org/", "ThinkPad X1 Carbon Gen 12"} {
+		for _, text := range []string{"3 ready", "2026.11.05", "100%", "288 GB free", "https://frostyard.org/", "ThinkPad X1 Carbon Gen 12"} {
 			r, ok := tt.Find(text)
 			if !ok {
 				t.Fatalf("scale %v: no %q in %q", scale, text, tt.Texts())
@@ -873,22 +842,6 @@ func TestOverviewHeroShowsTheSnowflake(t *testing.T) {
 	}
 }
 
-func TestOverviewHeroNeverCallsAFailedCheckUpToDate(t *testing.T) {
-	now := time.Date(2026, 11, 10, 15, 30, 0, 0, time.Local)
-	t1 := updateTally{applicable: 2, checkedAt: now.Add(-time.Minute), failed: []string{"Flatpak", "Homebrew"}}
-	if title, _ := heroText(heroUpToDate, SystemInfo{}, t1, now); title != "Could not check for updates" {
-		t.Errorf("all failed: title = %q", title)
-	}
-	t2 := updateTally{applicable: 3, checkedAt: now.Add(-time.Minute), failed: []string{"Homebrew"}}
-	if title, note := heroText(heroUpToDate, SystemInfo{}, t2, now); title != "Some checks failed" || !strings.Contains(note, "Could not check Homebrew") {
-		t.Errorf("some failed: %q / %q", title, note)
-	}
-	t3 := updateTally{applicable: 3, checkedAt: now.Add(-time.Minute)}
-	if title, _ := heroText(heroUpToDate, SystemInfo{}, t3, now); title != "Up to date" {
-		t.Errorf("none failed: title = %q", title)
-	}
-}
-
 // ovFail, ovChecking and ovNever make sources in the states of a check.
 func ovFail(id SourceID, at time.Time) *ovSource {
 	src := ovFake(id, at)
@@ -910,20 +863,18 @@ func TestOverviewNeverClaimsCurrentWithoutCompleteChecks(t *testing.T) {
 		hero    string // the hero's headline
 		note    string // the Updates figure's note
 		tone    frostui.Tone
-		current bool // "Up to date" and "all current" may show
+		current bool // "Everything is up to date" and "up to date" may show
 	}{
-		{"all success", []UpdateSource{ovFake(SourceFlatpak, at), ovFake(SourceBrew, at)}, "Up to date", "all current", frostui.Success, true},
+		{"all success", []UpdateSource{ovFake(SourceFlatpak, at), ovFake(SourceBrew, at)}, "Everything is up to date", "up to date", frostui.Success, true},
 		{"mixed checked and never checked", []UpdateSource{ovFake(SourceFlatpak, at), ovFake(SourceBrew, time.Time{})},
-			"Some sources not checked yet", "some not checked yet", frostui.Warning, false},
-		{"all unchecked", []UpdateSource{ovFake(SourceFlatpak, time.Time{}), ovFake(SourceBrew, time.Time{})},
-			"Not checked yet", "not checked yet", frostui.Neutral, false},
+			"Could not check brew", "could not check", frostui.Warning, false},
 		{"all failed", []UpdateSource{ovFail(SourceFlatpak, at), ovFail(SourceBrew, time.Time{})},
-			"Could not check for updates", "could not check", frostui.Warning, false},
+			"Could not check flatpak, brew", "could not check", frostui.Warning, false},
 		{"partial failure", []UpdateSource{ovFake(SourceFlatpak, at), ovFail(SourceBrew, at)},
-			"Some checks failed", "some checks failed", frostui.Warning, false},
+			"Could not check brew", "could not check", frostui.Warning, false},
 		{"checking", []UpdateSource{ovFake(SourceFlatpak, at), ovChecking(SourceBrew, at)},
-			"Checking for updates", "checking…", frostui.Neutral, false},
-		{"no sources", nil, "No update sources", "no update sources", frostui.Neutral, false},
+			"Checking…", "checking…", frostui.Neutral, false},
+		{"no sources", nil, "No update source applies to this computer", "no update sources", frostui.Neutral, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -941,7 +892,7 @@ func TestOverviewNeverClaimsCurrentWithoutCompleteChecks(t *testing.T) {
 			tt := ui.NewTester(ovView(p), 1360, 1500)
 			ovHas(t, tt, c.hero, c.note)
 			if !c.current {
-				ovHasNot(t, tt, "Up to date", "all current")
+				ovHasNot(t, tt, "Everything is up to date", "up to date")
 			}
 		})
 	}
@@ -950,13 +901,13 @@ func TestOverviewNeverClaimsCurrentWithoutCompleteChecks(t *testing.T) {
 func TestOverviewTallyKeepsOldestCompletedCheck(t *testing.T) {
 	old, recent := sysFixedNow.Add(-3*time.Hour), sysFixedNow.Add(-time.Minute)
 	got := tallyUpdates([]UpdateSource{ovFake(SourceFlatpak, recent), ovFake(SourceBrew, old), ovFake(SourceFirmware, time.Time{})})
-	if !got.checkedAt.Equal(old) || len(got.unchecked) != 1 || got.unchecked[0] != "firmware" {
+	if !got.facts.checkedAt.Equal(old) || !slices.Equal(got.facts.unanswered, []string{"firmware"}) {
 		t.Errorf("tally = %+v", got)
 	}
 	// A source that does not apply is neither unchecked nor counted.
 	off := ovFake(SourceFirmware, time.Time{})
 	off.st.Available = false
-	if got := tallyUpdates([]UpdateSource{ovFake(SourceFlatpak, recent), off}); got.applicable != 1 || len(got.unchecked) != 0 {
+	if got := tallyUpdates([]UpdateSource{ovFake(SourceFlatpak, recent), off}); got.facts.sources != 1 || len(got.facts.unanswered) != 0 {
 		t.Errorf("tally with an unavailable source = %+v", got)
 	}
 }

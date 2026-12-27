@@ -173,7 +173,7 @@ func newFeaturesHarness(t *testing.T, cfg *config.Config, dryRun bool, fake *fak
 	frostui.SetIcons(frostui.NewIcons(nil))
 	u := newFeaturesUIThread()
 	env := NewEnv(cfg, dryRun, u.Post)
-	env.Now = func() time.Time { return time.Date(2026, 11, 10, 9, 30, 0, 0, time.UTC) }
+	env.Now = func() time.Time { return time.Date(2026, 11, 10, 9, 30, 0, 0, time.Local) }
 	f := NewFeatures(env)
 	fake.install(f)
 	return &featuresHarness{env: env, ui: u, fake: fake, f: f, page: NewFeaturesPage(&Store{Env: env, Features: f})}
@@ -227,7 +227,7 @@ func TestFeaturesListThenCheck(t *testing.T) {
 	if got := h.f.Summary(); got != (FeatureSummary{Known: true, On: 2, Total: 6}) {
 		t.Errorf("Summary = %+v", got)
 	}
-	if got := h.f.groupDescription(); got != "6 features available (1 update)" {
+	if got := h.f.groupDescription(); got != "1 ready · checked today at 09:30" {
 		t.Errorf("description = %q", got)
 	}
 	if got := h.f.subtitle("docker"); got != "docker — update available for docker (v28.5.1 → v28.5.2)" {
@@ -241,7 +241,7 @@ func TestFeaturesListThenCheck(t *testing.T) {
 	}
 
 	tt := ui.NewTester(h.view, 1360, 2000)
-	for _, want := range []string{"Features", "2 of 6 on · system extensions that add to /usr without changing the image", "Docker Containers", "docker", "On · 28.5.1 · update ready", "Update available for docker (v28.5.1 → v28.5.2)", "Update features", "Check for updates", "6 features available (1 update)"} {
+	for _, want := range []string{"Features", "2 of 6 on · system extensions that add to /usr without changing the image", "Docker Containers", "docker", "On · 28.5.1 · update ready", "Update available for docker (v28.5.1 → v28.5.2)", "Update features", "Check for updates", "1 ready · checked today at 09:30"} {
 		if !tt.HasText(want) {
 			t.Errorf("page lacks %q; it shows %q", want, tt.Texts())
 		}
@@ -291,13 +291,13 @@ func TestFeaturesAnnounceManualChecksAndRetries(t *testing.T) {
 	h.fake.set(func(fake *fakeUpdex) { fake.listErr = nil })
 	activate("Try again")
 	wantViewAnnouncements(t, tt, checking)
-	settle("6 features available (1 update)")
+	settle("1 ready · checked today at 09:30")
 	wantBusyButtonFocus(t, tt, "Check for updates", false)
 
 	h.fake.set(func(fake *fakeUpdex) { fake.checkErr = errors.New("raw check output") })
 	activate("Check for updates")
 	wantViewAnnouncements(t, tt, checking)
-	settle("6 features available — update check failed")
+	settle("1 ready · could not check Features")
 	wantBusyButtonFocus(t, tt, "Check for updates", false)
 	h.fake.set(func(fake *fakeUpdex) { fake.checkErr = nil })
 	cmd := findCommand(h.page.Commands(), "features.check")
@@ -308,7 +308,7 @@ func TestFeaturesAnnounceManualChecksAndRetries(t *testing.T) {
 	h.env.Changed()
 	tt.Frame()
 	wantViewAnnouncements(t, tt, checking)
-	settle("6 features available (1 update)")
+	settle("1 ready · checked today at 09:30")
 }
 
 func TestFeaturesOfferTheHeaderCheckOnEntryEvenWhenBusy(t *testing.T) {
@@ -335,7 +335,7 @@ func TestFeaturesKeepFocusOnRetryWithStaleListing(t *testing.T) {
 	h.start(t)
 	h.fake.set(func(f *fakeUpdex) { f.listErr = errors.New("listing failed") })
 	h.f.load()
-	h.ui.RunUntil(t, func() bool { return !h.f.loading })
+	h.ui.RunUntil(t, func() bool { return !h.f.loading && !h.f.checking })
 	tt := ui.NewTester(h.view, 1360, 1000)
 	const retry = "Try again"
 	if err := tt.Focus(retry); err != nil {
@@ -997,7 +997,7 @@ func TestFeaturesCheckGenerationGate(t *testing.T) {
 	// A failed check keeps the rows and says it failed.
 	failed := h.f.featureCheck.Begin()
 	h.f.checkFeatureUpdates(failed, nil, errors.New("offline"))
-	if got := h.f.groupDescription(); got != "6 features available — update check failed" {
+	if got := h.f.groupDescription(); got != "Could not check Features" {
 		t.Errorf("description = %q", got)
 	}
 	if got := h.f.subtitle("docker"); got != "docker — v28.5.2" {
@@ -1005,21 +1005,21 @@ func TestFeaturesCheckGenerationGate(t *testing.T) {
 	}
 }
 
-func TestFeaturesRecheckRestoresBaseSubtitles(t *testing.T) {
+func TestFeaturesRecheckSaysWhatItLeftOut(t *testing.T) {
 	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
 	h.start(t)
 	if !strings.Contains(h.f.subtitle("docker"), "update available") {
 		t.Fatalf("docker subtitle = %q", h.f.subtitle("docker"))
 	}
-	// The next check does not answer for docker: its row reads its base
-	// subtitle again, not the earlier "update available".
+	// The next check does not answer for docker: its row says so, not the
+	// earlier "update available".
 	h.fake.set(func(u *fakeUpdex) { u.checks = snowChecks()[1:] })
 	h.f.Refresh()
 	h.ui.settle(t)
-	if got := h.f.subtitle("docker"); got != "" {
-		t.Errorf("docker subtitle = %q, want its base subtitle", got)
+	if got := h.f.subtitle("docker"); got != "docker — could not check" {
+		t.Errorf("docker subtitle = %q", got)
 	}
-	if got := h.f.groupDescription(); got != "6 features available — all up to date" {
+	if got := h.f.groupDescription(); got != "Could not check Features (docker) · checked today at 09:30" {
 		t.Errorf("description = %q", got)
 	}
 }

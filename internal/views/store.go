@@ -83,11 +83,22 @@ func (s *Store) Sources() []UpdateSource {
 	return out
 }
 
-// UpdateCount is the number of items all sources can update, held ones
+// knownUpdates counts the items that are updates, not a look for one.
+func knownUpdates(items []UpdateItem) int {
+	n := 0
+	for _, it := range items {
+		if !it.Look {
+			n++
+		}
+	}
+	return n
+}
+
+// UpdateCount is the number of updates all sources know, held ones
 // included, and how many sources have any: the Updates badge and figure.
 func (s *Store) UpdateCount() (items, sources int) {
 	for _, src := range s.Sources() {
-		if n := len(src.Items()); n > 0 {
+		if n := knownUpdates(src.Items()); n > 0 {
 			items += n
 			sources++
 		}
