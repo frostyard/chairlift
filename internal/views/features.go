@@ -104,6 +104,9 @@ type Features struct {
 	asking map[string]bool
 
 	source *featureSource
+
+	// started speaks the start of an update (see updateStart).
+	started *updateStart
 }
 
 // NewFeatures returns the features state; nothing loads until Start.
@@ -120,6 +123,8 @@ func NewFeatures(env *Env) *Features {
 		completed: map[string]bool{},
 	}
 	f.source = &featureSource{f: f}
+	f.started = newUpdateStart(env)
+	env.onWindowActive = f.started.windowActive
 	return f
 }
 
@@ -590,11 +595,13 @@ func (f *Features) updateJob() *frostui.Job {
 		Run: func(ctx context.Context, p *frostui.Progress) error {
 			ran = true
 			p.Set(-1, "Updating features")
+			f.env.Post(func() { f.started.setRunning(true) })
 			results, updateErr = update(ctx)
 			logFeatureUpdate(results, updateErr, p.Log)
 			return updateErr
 		},
 		Done: func(err error) {
+			f.started.setRunning(false)
 			if !ran && errors.Is(err, context.Canceled) {
 				// Dropped from the queue: the service was never called.
 				f.env.Toast("Canceled: Updating features")

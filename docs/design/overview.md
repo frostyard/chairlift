@@ -1580,6 +1580,11 @@ use the same tracker for Features alone, reading its result instead. The
 window reads the result even after a page switch; startup and background
 refreshes do not register announcements.
 
+"Updating features" is spoken once ChairLift has had the keyboard for a moment
+while the update runs. If ChairLift is not the active window it may not be
+spoken, and it can come before a late password dialog (`updateStart`,
+`internal/views/update_start.go`).
+
 ### The console (`internal/cmdlog`)
 
 `internal/cmdlog` is the command tracer. A backend announces a command with

@@ -63,6 +63,8 @@ type Env struct {
 	announce func(string)
 	// imageStaged reports a staged system image; nil where there is no System.
 	imageStaged func() bool
+	// onWindowActive is told when the window gets or loses the keyboard.
+	onWindowActive func(on bool)
 	// updateChecks tracks only user-requested checks, not startup or
 	// background refreshes.
 	updateChecks []updateCheck
@@ -98,6 +100,14 @@ func (e *Env) Changed() {
 
 // SetAnnouncer routes non-toast announcements to the window's Context.
 func (e *Env) SetAnnouncer(announce func(string)) { e.announce = announce }
+
+// WindowActive tells the domains that the window got (on) or lost the
+// keyboard, as when the password dialog opens. The window calls it.
+func (e *Env) WindowActive(on bool) {
+	if e.onWindowActive != nil {
+		e.onWindowActive(on)
+	}
+}
 
 func (e *Env) say(text string) {
 	if e.announce != nil {
