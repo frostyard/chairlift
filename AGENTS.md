@@ -439,11 +439,12 @@ An agent must not break these:
   page; rail arrows keep it in the rail. Entry focus is a fallback and must
   not override a control's own focus request (such as Search Homebrew).
   Startup focuses the named Overview region. A redraw that restores focus
-  must not scroll. Keep check and reload
+  must not scroll. Keep check, reload and feature update
   buttons focusable and busy even when their busy state replaces other content;
   reject repeat activation rather than using MyGo `Disabled`, which removes
   focus. Return from a feature confirmation to the originating tile or list
-  switch; use the list switch if a focused tile disappears. The first-run
+  switch; use the list switch if a focused tile or update button
+  disappears. The first-run
   wizard shares its visible step headings with its spoken introductions.
   Welcome uses the focused Start button's accessible
   description so it is available when a screen reader attaches after the

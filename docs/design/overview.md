@@ -171,7 +171,12 @@ successful feature-list retry moves focus to the header check if the retry
 button goes away. Both the feature tile and the list switch
 request focus back on confirmation or cancellation by feature name and control
 kind. The busy tile retains focus while a job runs; if it then disappears while
-focused, focus follows the feature to its list switch. A close refused while an
+focused, focus follows the feature to its list switch. The header's and a
+row's update button stay focusable and busy while the update runs
+(`BusyButton`), so the password dialog returns the keyboard to the button that
+was pressed. If the update removes that button, focus moves to the feature's
+list switch; for the header's button that is the first feature that had an
+update. A close refused while an
 unstoppable job runs posts a toast (`ID: "close-refused"`). The console wakes
 the window itself through its post, with at most one post pending, so a
 command that prints thousands of lines does not post thousands of times.

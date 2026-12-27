@@ -345,6 +345,12 @@ func (f *Features) updatable() []featureRow {
 	return out
 }
 
+// rowOffersUpdate reports whether the feature's row has an Update button.
+func (f *Features) rowOffersUpdate(row featureRow) bool {
+	status, checked := f.status(row.Name)
+	return checked && status.HasUpdate && row.On
+}
+
 // onCount is how many listed features are on.
 func (f *Features) onCount() int {
 	n := 0
