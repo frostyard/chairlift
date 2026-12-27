@@ -1553,22 +1553,10 @@ use the same tracker for Features alone, reading its result instead. The
 window reads the result even after a page switch; startup and background
 refreshes do not register announcements.
 
-The start of a features update is spoken as "Updating features"
-(`updateStart`, `internal/views/update_start.go`), with the aim of saying it
-after the password dialog closed. updex's service asks for the password itself
-and sends one reply, at the end, so ChairLift is not told when the password was
-accepted. It follows `Context.WindowActive` instead: the start is spoken when
-the window has had the keyboard for one second while the update runs, counted
-from the start of the update and again from each time the window gets the
-keyboard back. It cannot tell the dialog from another window, so each return
-during the update says it again. This has two limits. If the dialog opens more
-than one second after the update began, the start is spoken before the dialog.
-If the dialog does not change the window's activation, the start is spoken one
-second after the update began, even with the dialog still open, and is not
-repeated when the dialog closes. An update that ends before the second is over,
-such as one canceled in the dialog, does not speak its start. The status bar and
-the job's card still speak their own changes, which a screen reader may read
-before the start.
+"Updating features" is spoken once ChairLift has had the keyboard for a moment
+while the update runs. If ChairLift is not the active window it may not be
+spoken, and it can come before a late password dialog (`updateStart`,
+`internal/views/update_start.go`).
 
 ### The console (`internal/cmdlog`)
 
