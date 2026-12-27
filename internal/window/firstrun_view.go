@@ -42,7 +42,6 @@ func (w *FirstRun) View() {
 	// At the top, with a close button: MyGo's own toasts would cover Back
 	// and Next, and the persistent configuration error would block Next.
 	frostui.TopToasts(i18n.T(i18n.MsgClose))
-	w.start()
 	// Follow the introduction for each step after Welcome, including a
 	// connectivity result that arrives while that step is still shown.
 	// Unrelated revisions must not repeat the introduction.
@@ -240,7 +239,10 @@ func (w *FirstRun) connectivityStep() {
 		}
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.Center)).Children(func() {
 			retry := frostui.LabeledButton("view-refresh", i18n.T(i18n.MsgCheckAgain), false)
-			views.BusyButton(retry, func() bool { return w.checking }, w.startConnectivityCheck)
+			views.BusyButton(retry, func() bool { return w.checkCancel != nil }, func() {
+				w.startConnectivityCheck(true)
+				w.changed()
+			})
 			if w.settings && offline {
 				frostui.LabeledButton("network-wireless", i18n.T(i18n.MsgOpenSettings), false).
 					OnClick(func() { w.launchSettings(firstrun.PanelWifi) })
