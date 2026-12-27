@@ -1417,8 +1417,7 @@ The source is available when the load found a host of an enabled group's
 kind with its stage script. Only that script can ask for a newer image, and it
 needs root, so ChairLift never knows that one exists. The source's item is a
 look for one (`UpdateItem.Look`), offered while nothing is staged or held and
-no run of this session found the host current; where only the stager's state
-files can be read, a current record stops it too. It runs with Update
+no run of this session found the host current. It runs with Update
 everything, but the Updates page draws no row for it and nothing counts it. Only a held image has a row. While the source is available, `imageSource.Extra`
 draws the "Check and download" button; on a native A/B host it also draws the read-only previous-version line
 (`pageview.SysupdateRollbackSubtitle`). A staged image is the source's note
@@ -1559,8 +1558,7 @@ The Updates page (`internal/views/updates.go`) owns no update state. Its
 header is `Env.pageHeader`, with Check now
 (`updatesPage.checkNow`: `Refresh` on every source, and it forgets the last
 run) and Update everything (disabled with a reason while jobs run or no update
-is ready). While jobs run, any source has an update, or a look
-for a system image ran and is still offered, the run card draws
+is ready). While jobs run, any source has an update, the run card draws
 the update run as a `frostui.Pipeline`: one stage per source, one step per
 item, each step's state from its job (`frostui.StateOf`: queued, running with
 its time, done, failed), else held for a held item or one that waits for a
