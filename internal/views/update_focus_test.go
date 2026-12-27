@@ -1,6 +1,7 @@
 package views
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -83,6 +84,53 @@ func TestUpdateButtonRegainsFocusAfterThePasswordDialog(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The header's button stands for the feature that was first when it was
+// pressed, also when the page is remade with another one first before the
+// button goes.
+func TestHeaderUpdateKeepsThePressedFeatureAcrossRedraws(t *testing.T) {
+	checks := snowChecks()
+	checks[1].Results[0].NewestVersion = "2026.11"
+	checks[1].Results[0].UpdateAvailable = true
+	hold := make(chan struct{})
+	fake := &fakeUpdex{features: snowFeatures(), checks: checks, hold: hold, results: []updex.FeatureUpdate{
+		{Feature: "docker", Results: []updex.TransferUpdate{{Component: "docker", Downloaded: true, Linked: true}}},
+	}}
+	h := newFeaturesHarness(t, enabledFeatures(), false, fake)
+	h.start(t)
+	recheck, check := make(chan struct{}), h.f.check
+	h.f.check = func(ctx context.Context) ([]updex.FeatureCheck, error) {
+		<-recheck
+		return check(ctx)
+	}
+	tt := ui.NewTester(h.view, 1360, 2000)
+	t.Cleanup(tt.Close)
+
+	if err := tt.Focus("Update features"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	h.ui.RunUntil(t, func() bool { return h.fake.count("update") == 1 })
+	tt.Frame()
+	h.fake.set(func(u *fakeUpdex) { u.checks = snowChecks()[1:] })
+	close(hold)
+	h.ui.settle(t)
+	// Only Development Tools has an update until the check answers.
+	tt.Frame()
+	tt.Frame()
+	close(recheck)
+	h.ui.settle(t)
+	tt.Frame()
+	tt.Frame()
+
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Update features"); ok {
+		t.Fatal(`"Update features" still shows`)
+	}
+	switches := featureSwitches(tt, "docker, Docker Containers")
+	if len(switches) != 2 || !switches[1].Focused {
+		t.Errorf("the focus is not on the row of the feature that was first: %+v", switches)
 	}
 }
 
