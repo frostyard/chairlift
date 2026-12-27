@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "First-run connectivity and starter app offers",
+  "correction": "The original connectivity and Thunderbird tests did not protect when the wizard prepares starter offers. Preparing again on a later online check could hide Thunderbird and reset other app choices after an inventory error. Marking the offers prepared while offline could skip the inventory on the first successful retry and offer an already installed Thunderbird. Prepare on the first published online result and keep the offer and selection on subsequent checks.",
+  "evidence": "Blocking review of f1e4f17; forcing preparation on every online check failed TestFirstRunConnectivityRecheckKeepsAppChoices, and marking preparation complete offline failed TestFirstRunOfflineRetryFiltersInstalledThunderbird.",
+  "promoted_to": "internal/window/firstrun_test.go"
+}

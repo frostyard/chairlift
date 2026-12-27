@@ -32,14 +32,14 @@ func DefaultAppInstalled(apps []flatpak.Application, id string) bool {
 // Thunderbird and either ID is installed, or installation could not be
 // verified. In those cases it returns a copy without the Thunderbird rows
 // (nil if none remain). It never changes any other offer.
-func FilterThunderbird(apps *AppList, list func(context.Context, bool) ([]flatpak.Application, error)) (*AppList, error) {
+func FilterThunderbird(ctx context.Context, apps *AppList, list func(context.Context, bool) ([]flatpak.Application, error)) (*AppList, error) {
 	if apps == nil || !slices.ContainsFunc(apps.Categories, func(c Category) bool {
 		return slices.ContainsFunc(c.Apps, func(a App) bool { return isThunderbird(a.ID) })
 	}) {
 		return apps, nil
 	}
 
-	installed, err := checkThunderbird(list)
+	installed, err := checkThunderbird(ctx, list)
 	if !installed && err == nil {
 		return apps, nil
 	}
@@ -56,8 +56,8 @@ func FilterThunderbird(apps *AppList, list func(context.Context, bool) ([]flatpa
 	return filtered, err
 }
 
-func checkThunderbird(list func(context.Context, bool) ([]flatpak.Application, error)) (bool, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), thunderbirdCheckTimeout)
+func checkThunderbird(ctx context.Context, list func(context.Context, bool) ([]flatpak.Application, error)) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, thunderbirdCheckTimeout)
 	defer cancel()
 	for _, scope := range []struct {
 		name string

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -25,6 +26,7 @@ import (
 	"github.com/frostyard/chairlift/internal/reporting"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/frostui"
+	"github.com/frostyard/frostui/frostuitest"
 )
 
 // firstRunApps is a list in first-setup's shape: Chromium starts off,
@@ -64,7 +66,7 @@ type frFixture struct {
 	t     *testing.T
 	fr    *FirstRun
 	tt    *ui.Tester
-	queue chan func()
+	loop  *frostuitest.Loop
 	paths firstrun.Paths
 
 	online atomic.Bool
@@ -79,16 +81,13 @@ type frFixture struct {
 	launched    []firstrun.SettingsPanel
 	consentPath string
 	quits       int
-	// checkedEarly is whether a connectivity check ran before the first
-	// frame.
-	checkedEarly bool
 }
 
 func newFRFixture(t *testing.T, o frOptions) *frFixture {
 	t.Helper()
 	frostui.SetIcons(frostui.NewIcons(map[string][]byte{"org.frostyard.ChairLift-symbolic": LogoSVG()}))
 	dir := t.TempDir()
-	f := &frFixture{t: t, queue: make(chan func(), 4096)}
+	f := &frFixture{t: t, loop: frostuitest.NewLoop()}
 	f.online.Store(o.online)
 	if o.gated {
 		f.gate = make(chan struct{})
@@ -119,7 +118,7 @@ func newFRFixture(t *testing.T, o frOptions) *frFixture {
 	if o.saveErr != nil {
 		save = func(string, reporting.Consent) error { return o.saveErr }
 	}
-	f.fr = newFirstRun(func(fn func()) { f.queue <- fn }, firstRunDeps{
+	f.fr = newFirstRun(f.loop.Post, firstRunDeps{
 		cfgErr:      o.cfgErr,
 		apps:        apps,
 		listApps:    o.listApps,
@@ -165,7 +164,6 @@ func newFRFixture(t *testing.T, o frOptions) *frFixture {
 		now:           func() time.Time { return time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC) },
 		quit:          func() { f.quits++ },
 	})
-	f.checkedEarly = f.fr.checking || f.fr.started
 	f.tt = ui.NewTesterWith(f.fr.View, 760, 680, ui.TesterOptions{Dark: o.dark})
 	return f
 }
@@ -174,15 +172,8 @@ func newFRFixture(t *testing.T, o frOptions) *frFixture {
 // a frame.
 func (f *frFixture) settle(what string, cond func() bool) {
 	f.t.Helper()
-	deadline := time.After(10 * time.Second)
-	for !cond() {
-		select {
-		case fn := <-f.queue:
-			fn()
-		case <-deadline:
-			f.t.Fatalf("timed out waiting for %s (step %s)", what, f.fr.flow.Current())
-		}
-	}
+	f.t.Logf("waiting for %s", what)
+	f.loop.RunUntil(f.t, cond)
 	f.tt.Frame()
 }
 
@@ -338,12 +329,12 @@ func TestFirstRunAnnouncesInstallProgressAndFailure(t *testing.T) {
 
 func TestFirstRunAnnouncesOfflineConnectivity(t *testing.T) {
 	f := newFRFixture(t, frOptions{apps: true})
-	// The result is ready before Start. Do not read an offscreen step.
 	f.tt.UseScreenReader()
-	f.settle("offline", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOffline })
 	wantAnnouncements(t, f.tt)
-	f.click(i18n.T(i18n.MsgStart))
-	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgNoInternet)+"\n"+i18n.T(i18n.MsgOfflineDesc))
+	f.toConnectivity()
+	wantAnnouncements(t, f.tt,
+		i18n.T(i18n.MsgCheckingConnection)+"\n"+i18n.T(i18n.MsgCheckingDesc),
+		i18n.T(i18n.MsgNoInternet)+"\n"+i18n.T(i18n.MsgOfflineDesc))
 }
 
 func TestFirstRunWalksTheStepsForwardAndBack(t *testing.T) {
@@ -370,6 +361,7 @@ func TestFirstRunWalksTheStepsForwardAndBack(t *testing.T) {
 	f.wantStep(firstrun.StepStyle)
 	f.click(i18n.T(i18n.MsgBack))
 	f.wantStep(firstrun.StepConnectivity)
+	f.settle("online after Back", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOnline })
 	f.click(i18n.T(i18n.MsgNext))
 	f.click(i18n.T(i18n.MsgNext))
 	f.wantStep(firstrun.StepApps)
@@ -384,21 +376,67 @@ func TestFirstRunWalksTheStepsForwardAndBack(t *testing.T) {
 	}
 }
 
-// The app builds the state before the window exists and its post drops
-// what comes earlier, so the check must start with the first frame.
-func TestFirstRunStartsTheConnectivityCheckWithTheFirstFrame(t *testing.T) {
-	f := newFRFixture(t, frOptions{online: false})
-	if f.checkedEarly {
-		t.Fatal("the connectivity check started before the first frame")
-	}
-	if !f.fr.started {
-		t.Fatal("the first frame did not start the connectivity check")
-	}
-	f.settle("offline", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOffline })
-	f.tt.Frame()
-	if f.fr.checking {
-		t.Error("a later frame started another check")
-	}
+func TestFirstRunRechecksConnectivityOnEntry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFRFixture(t, frOptions{online: true, apps: true})
+		f.wantStep(firstrun.StepWelcome)
+		// Leave Welcome open long enough for any initial check to finish,
+		// then lose connectivity before pressing Start.
+		synctest.Wait()
+		f.loop.Flush()
+		f.online.Store(false)
+		f.click(i18n.T(i18n.MsgStart))
+		f.wantStep(firstrun.StepConnectivity)
+		if f.tt.HasText(i18n.T(i18n.MsgConnectionAvailable)) || !f.nextDisabled() {
+			t.Fatalf("Start showed stale connectivity: %q", f.tt.Texts())
+		}
+		f.wantText(i18n.T(i18n.MsgCheckingConnection))
+		f.settle("offline after Start", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOffline })
+		f.wantText(i18n.T(i18n.MsgNoInternet), i18n.T(i18n.MsgOfflineDesc), i18n.T(i18n.MsgCheckAgain))
+		f.click(i18n.T(i18n.MsgNext))
+		f.wantStep(firstrun.StepStyle)
+
+		// Back into Connectivity must recheck too, and allow the Apps step
+		// again when the network is restored.
+		f.online.Store(true)
+		f.click(i18n.T(i18n.MsgBack))
+		f.wantStep(firstrun.StepConnectivity)
+		f.wantText(i18n.T(i18n.MsgCheckingConnection))
+		f.settle("online after Back", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOnline })
+		f.wantText(i18n.T(i18n.MsgConnectionAvailable))
+		f.click(i18n.T(i18n.MsgNext))
+		f.click(i18n.T(i18n.MsgNext))
+		f.wantStep(firstrun.StepApps)
+	})
+}
+
+func TestFirstRunIgnoresAnAbandonedConnectivityResult(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFRFixture(t, frOptions{online: true})
+		synctest.Wait()
+		if f.loop.Pending() != 0 {
+			t.Fatal("Welcome started a connectivity check before Start")
+		}
+		f.click(i18n.T(i18n.MsgStart))
+		synctest.Wait()
+		if f.loop.Pending() != 1 {
+			t.Fatal("expected the first check's result to be queued")
+		}
+		f.click(i18n.T(i18n.MsgBack))
+		f.wantStep(firstrun.StepWelcome)
+
+		f.online.Store(false)
+		// Observe the state after the first check posts but before the second
+		// check's post is applied. The old result must not enable Next.
+		f.loop.Post(func() {
+			if f.fr.flow.Connectivity() != firstrun.ConnChecking || f.fr.flow.CanNext() {
+				t.Error("abandoned check replaced the new visit's pending state")
+			}
+		})
+		f.click(i18n.T(i18n.MsgStart))
+		f.settle("the new visit's offline result", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOffline })
+		f.wantText(i18n.T(i18n.MsgNoInternet))
+	})
 }
 
 func TestFirstRunWelcomeOpensAccessibilityOnlyWithSettings(t *testing.T) {
@@ -538,6 +576,67 @@ func TestFirstRunThunderbirdOffer(t *testing.T) {
 				t.Errorf("installed IDs = %v, want %v", ids, want)
 			}
 		})
+	}
+}
+
+const firstRunThunderbirdApps = `{"office":[
+	{"name":"Thunderbird","id":"org.mozilla.thunderbird_esr"},
+	{"name":"LibreOffice","id":"org.libreoffice.LibreOffice"}
+]}`
+
+func TestFirstRunConnectivityRecheckKeepsAppChoices(t *testing.T) {
+	var inventoryUnavailable atomic.Bool
+	f := newFRFixture(t, frOptions{
+		online: true, appsJSON: firstRunThunderbirdApps,
+		listApps: func(context.Context, bool) ([]flatpak.Application, error) {
+			if inventoryUnavailable.Load() {
+				return nil, errors.New("Flatpak inventory unavailable")
+			}
+			return nil, nil
+		},
+	})
+	f.toConnectivity()
+	next, back := i18n.T(i18n.MsgNext), i18n.T(i18n.MsgBack)
+	f.click(next)
+	f.click(next)
+	f.wantStep(firstrun.StepApps)
+	f.wantText("Thunderbird")
+	f.clickRole(ui.RoleSwitch, "LibreOffice")
+	if f.appSwitchOn("LibreOffice") {
+		t.Fatal("LibreOffice did not turn off")
+	}
+
+	// A fresh network check must not redo the inventory and reset the
+	// choices just because the inventory would now fail.
+	inventoryUnavailable.Store(true)
+	f.click(back) // Style
+	f.click(back) // Connectivity
+	f.wantStep(firstrun.StepConnectivity)
+	f.wantText(i18n.T(i18n.MsgCheckingConnection))
+	f.settle("online after Back", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOnline })
+	f.click(next)
+	f.click(next)
+	f.wantStep(firstrun.StepApps)
+	f.wantText("Thunderbird")
+	if f.appSwitchOn("LibreOffice") {
+		t.Error("rechecking connectivity turned LibreOffice back on")
+	}
+}
+
+func TestFirstRunOfflineRetryFiltersInstalledThunderbird(t *testing.T) {
+	f := newFRFixture(t, frOptions{
+		appsJSON: firstRunThunderbirdApps,
+		listApps: func(_ context.Context, user bool) ([]flatpak.Application, error) {
+			if !user {
+				return []flatpak.Application{{ApplicationID: "org.mozilla.Thunderbird"}}, nil
+			}
+			return nil, nil
+		},
+	})
+	f.retryOnlineToApps()
+	f.wantText("LibreOffice")
+	if f.tt.HasText("Thunderbird") {
+		t.Error("retrying online offered Thunderbird despite an existing system install")
 	}
 }
 
