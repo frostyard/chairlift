@@ -147,6 +147,33 @@ func TestSummarizeUpdateKeepsOrderRefreshSkippedAndFiltersByClass(t *testing.T) 
 	}
 }
 
+// updex advises a reboot for a linked transfer only when it did not merge the
+// new version. Its other messages are about versions that it did not link.
+func TestSummarizeUpdateRestartPending(t *testing.T) {
+	const advice = "Reboot required to activate changes"
+	for _, tc := range []struct {
+		name string
+		in   FeatureUpdate
+		want bool
+	}{
+		{"merged", FeatureUpdate{Results: []TransferUpdate{{Downloaded: true, Linked: true, Installed: true}}}, false},
+		{"unchanged", FeatureUpdate{Results: []TransferUpdate{{Installed: true}}}, false},
+		{"refresh failed", FeatureUpdate{Results: []TransferUpdate{{Downloaded: true, Linked: true, NextActionMessage: advice}}}, true},
+		{"relinked, refresh failed", FeatureUpdate{Results: []TransferUpdate{{Linked: true, NextActionMessage: advice}}}, true},
+		{"refresh skipped", FeatureUpdate{RefreshSkipped: "refresh skipped", Results: []TransferUpdate{{Linked: true}}}, true},
+		{"refresh skipped, nothing linked", FeatureUpdate{RefreshSkipped: "refresh skipped", Results: []TransferUpdate{{Installed: true}}}, false},
+		{"held", FeatureUpdate{Results: []TransferUpdate{{Held: true, NextActionMessage: "held at 1"}}}, false},
+		{"not linked", FeatureUpdate{Results: []TransferUpdate{{Downloaded: true, NotLinked: true, NextActionMessage: "not linked: x"}}}, false},
+		{"another transfer failed", FeatureUpdate{Results: []TransferUpdate{{Linked: true, NextActionMessage: advice}, {Error: "boom"}}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := SummarizeUpdate([]FeatureUpdate{tc.in, {Feature: "other"}}); got.RestartPending != tc.want {
+				t.Errorf("RestartPending = %v, want %v", got.RestartPending, tc.want)
+			}
+		})
+	}
+}
+
 func TestSummarizeUpdateEmpty(t *testing.T) {
 	for _, in := range [][]FeatureUpdate{nil, {}} {
 		got := SummarizeUpdate(in)
