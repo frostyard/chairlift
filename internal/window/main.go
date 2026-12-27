@@ -145,31 +145,16 @@ func (m *Main) View() {
 	// Any change of the status bar's text makes a screen reader read the
 	// whole bar. Hold what moves by itself while a job runs, so the bar
 	// does not talk over what the job says.
-	var shownUptime string
-	uptime := ui.NewMemo(func() string {
-		m.Env.Version()
+	uptime := heldWhileJobRuns(m.Env, func() string {
 		m.Store.Live.Revision()
-		if now := m.Store.System.Info().Uptime; m.Env.Jobs.Current() == nil || shownUptime == "" {
-			shownUptime = now
-		}
-		return shownUptime
+		return m.Store.System.Info().Uptime
 	})
-	var shownDisk diskStatus
-	var lastJob *frostui.Job
-	disk := ui.NewMemo(func() diskStatus {
+	disk := heldWhileJobRuns(m.Env, func() diskStatus {
 		d := m.Store.Live.Disk()
-		job := m.Env.Jobs.Current()
-		// Hold only the displayed item. A different running job means the
-		// previous one ended even if the queue never went visibly idle.
-		hold := job != nil && (lastJob == nil || job == lastJob)
-		lastJob = job
-		if !hold {
-			shownDisk = diskStatus{}
-			if d.Total != 0 {
-				shownDisk = diskStatus{text: sysinfo.FormatBytes(d.Free) + " free", path: d.Path}
-			}
+		if d.Total == 0 {
+			return diskStatus{}
 		}
-		return shownDisk
+		return diskStatus{text: sysinfo.FormatBytes(d.Free) + " free", path: d.Path}
 	})
 	// Startup focuses the region without putting an action under Enter.
 	// Later, only command navigation transfers focus into the page.
@@ -230,6 +215,26 @@ func (m *Main) View() {
 		Status:      func() []frostui.StatusItem { return m.statusStart(uptime.Get()) },
 		StatusEnd:   func() []frostui.StatusItem { return m.statusEnd(disk.Get()) },
 		ConsoleData: m.Env.Console,
+	})
+}
+
+// heldWhileJobRuns is read's value as a status item shows it: while one job
+// runs it stays as it was when the job started. A different running job means
+// the previous one ended, even if the queue never went visibly idle. The two
+// items have a memo each, so that a change of one does not remake the other's
+// half of the bar.
+func heldWhileJobRuns[T comparable](env *views.Env, read func() T) *ui.Memo[T] {
+	var shown T
+	var last *frostui.Job
+	return ui.NewMemo(func() T {
+		env.Version()
+		job := env.Jobs.Current()
+		hold := job != nil && (last == nil || job == last)
+		last = job
+		if !hold {
+			shown = read()
+		}
+		return shown
 	})
 }
 

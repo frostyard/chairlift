@@ -535,11 +535,12 @@ func (f *Features) updateJob() *frostui.Job {
 		// An update that has started goes on in the service without its
 		// caller, so the job finishes first. It has no deadline.
 		Unstoppable: true,
+		// The caption of the job card, set here and not with Progress.Set:
+		// the card is a live region, so a change after it appears would be
+		// spoken over the password dialog.
+		Status: "Updating features",
 		Run: func(ctx context.Context, p *frostui.Progress) error {
 			ran = true
-			// No Progress.Set: it would only repeat the title, and the
-			// rail's job card is a live region that speaks each change,
-			// here over the password dialog.
 			f.env.Post(f.started.begin)
 			results, updateErr = update(ctx)
 			logFeatureUpdate(results, updateErr, p.Log)

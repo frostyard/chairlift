@@ -1,6 +1,7 @@
 package views
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -16,8 +17,8 @@ type UpdateWindow struct {
 	Publish func(sysinfo.Sample)
 	// Finish ends the update; err is the service's answer.
 	Finish func(err error)
-	// Elapse lets updateStartDelay pass for every wait begun so far.
-	Elapse func()
+	// Elapse lets d pass for the waits of the spoken start.
+	Elapse func(d time.Duration)
 	// Updating reports whether the service has the call.
 	Updating func() bool
 	// Pass moves the clock, which the shown uptime follows.
@@ -45,8 +46,15 @@ func UpdateWindowFixture(t *testing.T, post func(func()), settle func()) *Update
 		Feature: "docker", Results: []updex.TransferUpdate{{Component: "docker", Downloaded: true, Installed: true, Linked: true}},
 	}}}
 	fake.install(store.Features)
-	var waits []func()
-	store.Features.started.after = func(_ time.Duration, fn func()) { waits = append(waits, fn) }
+	type wait struct {
+		due time.Duration
+		fn  func()
+	}
+	var elapsed time.Duration
+	var waits []wait
+	store.Features.started.after = func(d time.Duration, fn func()) {
+		waits = append(waits, wait{elapsed + d, fn})
+	}
 	store.Features.Start()
 	settle()
 
@@ -68,12 +76,15 @@ func UpdateWindowFixture(t *testing.T, post func(func()), settle func()) *Update
 			job := env.Jobs.Current()
 			return job != nil && job.State == frostui.JobRunning && fake.count("update") == 1
 		},
-		Elapse: func() {
-			due := waits
-			waits = nil
-			for _, fn := range due {
-				env.Post(fn)
-			}
+		Elapse: func(d time.Duration) {
+			elapsed += d
+			waits = slices.DeleteFunc(waits, func(w wait) bool {
+				if w.due > elapsed {
+					return false
+				}
+				env.Post(w.fn)
+				return true
+			})
 		},
 	}
 }

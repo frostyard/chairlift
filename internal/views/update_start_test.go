@@ -1,6 +1,7 @@
 package views_test
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/frostyard/chairlift/internal/updex"
 	"github.com/frostyard/chairlift/internal/views"
 	"github.com/frostyard/chairlift/internal/window"
+	"github.com/frostyard/frostui"
 	"github.com/frostyard/frostui/frostuitest"
 )
 
@@ -66,8 +68,11 @@ func (h *updateHarness) click() {
 	h.frame()
 }
 
-func (h *updateHarness) elapse() {
-	h.Elapse()
+// elapse lets the whole delay of the spoken start pass.
+func (h *updateHarness) elapse() { h.after(time.Second) }
+
+func (h *updateHarness) after(d time.Duration) {
+	h.Elapse(d)
 	h.frame()
 }
 
@@ -99,13 +104,13 @@ func TestUpdateStartIsSpokenAfterThePasswordDialog(t *testing.T) {
 	h.statusMoves()
 	h.want("while the password dialog is up")
 	h.window(true)
-	h.want("as the dialog closes, before the service could refuse")
-	h.elapse()
-	h.want("after the password dialog", updatingSpoken)
+	h.want("as the dialog closes")
+	h.after(900 * time.Millisecond)
+	h.want("while the service could still refuse")
+	h.after(100 * time.Millisecond)
+	h.want("a second after the password dialog", updatingSpoken)
 
 	h.statusMoves()
-	h.window(false) // The user looks at another window.
-	h.window(true)
 	h.elapse()
 	h.want("later in the same update")
 
@@ -122,7 +127,9 @@ func TestUpdateStartIsSpokenWithoutAPasswordDialog(t *testing.T) {
 	h := newUpdateHarness(t)
 	h.click()
 	h.want("at the click")
-	h.elapse()
+	h.after(900 * time.Millisecond)
+	h.want("while a password dialog could still open")
+	h.after(100 * time.Millisecond)
 	h.want("once the update runs", updatingSpoken)
 	h.elapse()
 	h.want("later")
@@ -132,6 +139,81 @@ func TestUpdateStartIsSpokenWithoutAPasswordDialog(t *testing.T) {
 	h.window(true)
 	h.elapse()
 	h.want("after a late password dialog", updatingSpoken)
+}
+
+// The window may lose the keyboard for a moment before the password dialog
+// opens. The start is still spoken after the dialog.
+func TestUpdateStartIsSpokenAfterAnEarlierFocusLoss(t *testing.T) {
+	for _, heard := range []bool{false, true} {
+		h := newUpdateHarness(t)
+		h.click()
+		h.window(false)
+		h.window(true)
+		if heard {
+			h.elapse()
+			h.want("after the first return", updatingSpoken)
+		}
+		h.window(false) // The password dialog.
+		h.elapse()
+		h.want("while the password dialog is up")
+		h.window(true)
+		h.elapse()
+		h.want("after the password dialog", updatingSpoken)
+	}
+}
+
+// A dialog that opens later than the delay leaves the start heard before it.
+// Canceling it says nothing more about the start.
+func TestCanceledLatePasswordSaysNoSecondStart(t *testing.T) {
+	h := newUpdateHarness(t)
+	h.click()
+	h.elapse()
+	h.want("before the late dialog", updatingSpoken)
+	h.window(false)
+	h.window(true)
+	h.Finish(&updex.NotPermittedError{})
+	h.q.RunUntil(t, func() bool { return !h.Store.Env.Jobs.Busy() })
+	h.frame()
+	h.elapse()
+	got := h.tt.Announcements()
+	if slices.Contains(got, updatingSpoken) || len(got) == 0 || !strings.HasPrefix(got[0], "Canceled: Updating features.") {
+		t.Errorf("spoken = %q, want the cancellation and no second start", got)
+	}
+}
+
+// A queued job that starts at once shows the latest uptime and free space.
+func TestStatusBarRefreshesWhenTheNextJobStarts(t *testing.T) {
+	h := newUpdateHarness(t)
+	h.click()
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	h.Store.Env.Jobs.Enqueue(&frostui.Job{Title: "Next job", Run: func(context.Context, *frostui.Progress) error {
+		<-release
+		return nil
+	}})
+	h.statusMoves()
+	if !statusHasText(h.tt, "up 5m") || !statusHasText(h.tt, "250 GB free") {
+		t.Fatalf("the status bar moved during the update: %q", h.tt.Texts())
+	}
+	h.Finish(nil)
+	h.q.RunUntil(t, func() bool {
+		job := h.Store.Env.Jobs.Current()
+		return job != nil && job.Title == "Next job"
+	})
+	h.frame()
+	if !statusHasText(h.tt, "up 9m") || !statusHasText(h.tt, "40 GB free") {
+		t.Errorf("the status bar did not refresh for the next job: %q", h.tt.Texts())
+	}
+}
+
+// The job card keeps its caption, and it is not spoken as a change.
+func TestJobCardKeepsItsCaption(t *testing.T) {
+	h := newUpdateHarness(t)
+	h.click()
+	h.want("as the card appears")
+	if h.tt.HasExactText("Job 1 of 1") {
+		t.Errorf("the job card shows the queue position, not its caption: %q", h.tt.Texts())
+	}
 }
 
 func TestCanceledPasswordSpeaksNoStart(t *testing.T) {

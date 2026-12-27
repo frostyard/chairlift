@@ -1558,10 +1558,14 @@ password dialog has closed (`updateStart`, `internal/views/update_start.go`).
 updex's service asks for the password itself and sends one reply, at the end,
 so ChairLift is not told when the password was accepted. It follows
 `Context.WindowActive` instead: the start is spoken when the window has had the
-keyboard for one second while the update runs. An update that needs no password
-says it one second after it began. If the window loses the keyboard only after
-that, the start is spoken again at the first return, and never a third time. An
-update that ends first, such as a canceled one, says only its result.
+keyboard for one second while the update runs, counted from the start of the
+update and again from each time the window gets the keyboard back. It cannot
+tell the dialog from another window, so each return during the update says it
+again. An update that needs no password says it one second after it began. An
+update that ends first, such as one canceled in the dialog, says only its
+result; a dialog that opens after the start was spoken is heard after it. The
+job's card shows its caption from the start (`Job.Status`), so it is not spoken
+as a change.
 
 ### The console (`internal/cmdlog`)
 

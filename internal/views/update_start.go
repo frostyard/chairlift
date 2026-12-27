@@ -14,11 +14,12 @@ const updateStartDelay = time.Second
 // it back.
 //
 // The start is spoken when the window has had the keyboard for
-// updateStartDelay while the update runs. Without a password dialog (polkit
-// remembers an earlier password) that is once, shortly after the click. When
-// the window loses the keyboard after that, the dialog may have come late, so
-// the start is spoken once more on the first return and never again. An
-// update that ends first says only its result.
+// updateStartDelay while the update runs, counted from the start of the
+// update and again from each time the window gets the keyboard back. The
+// window cannot tell the password dialog from another window, so any return
+// during the update says it again; that also covers a dialog that comes late
+// and a window that lost the keyboard for a moment before the dialog opened.
+// An update that ends first says only its result.
 //
 // It belongs to the UI thread.
 type updateStart struct {
@@ -28,8 +29,6 @@ type updateStart struct {
 
 	inactive bool // the window does not have the keyboard
 	running  bool
-	left     bool // the window lost the keyboard during this update
-	spoken   bool
 	// wait is the current wait's number: an older one speaks nothing.
 	wait int
 }
@@ -43,38 +42,31 @@ func newUpdateStart(env *Env) *updateStart {
 
 // begin is called when the update runs, not while it waits in the queue.
 func (u *updateStart) begin() {
-	u.running, u.left, u.spoken = true, u.inactive, false
+	u.running = true
 	u.arm()
 }
 
 // end is called when the update ended.
 func (u *updateStart) end() {
 	u.running = false
-	u.wait++
+	u.arm()
 }
 
 // windowActive follows the window getting (on) and losing the keyboard.
 func (u *updateStart) windowActive(on bool) {
 	u.inactive = !on
-	if !on {
-		u.wait++
-		if u.running && !u.left {
-			u.left, u.spoken = true, false
-		}
-		return
-	}
 	u.arm()
 }
 
+// arm drops the current wait and, while the start can be heard, begins one.
 func (u *updateStart) arm() {
 	u.wait++
-	if !u.running || u.spoken || u.inactive {
+	if !u.running || u.inactive {
 		return
 	}
 	wait := u.wait
 	u.after(updateStartDelay, func() {
 		if wait == u.wait {
-			u.spoken = true
 			u.say("Updating features")
 		}
 	})
