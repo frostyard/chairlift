@@ -1554,18 +1554,16 @@ window reads the result even after a page switch; startup and background
 refreshes do not register announcements.
 
 The start of a features update is spoken as "Updating features" after the
-password dialog has closed (`updateStart`, `internal/views/update_start.go`).
+password dialog closed (`updateStart`, `internal/views/update_start.go`).
 updex's service asks for the password itself and sends one reply, at the end,
 so ChairLift is not told when the password was accepted. It follows
 `Context.WindowActive` instead: the start is spoken when the window has had the
 keyboard for one second while the update runs, counted from the start of the
 update and again from each time the window gets the keyboard back. It cannot
 tell the dialog from another window, so each return during the update says it
-again. An update that needs no password says it one second after it began. An
-update that ends first, such as one canceled in the dialog, says only its
-result; a dialog that opens after the start was spoken is heard after it. The
-job's card shows its caption from the start (`Job.Status`), so it is not spoken
-as a change.
+again. An update that ends before the second is over, such as one canceled in
+the dialog, does not speak its start. The status bar and the job's card still
+speak their own changes, which a screen reader may read before the start.
 
 ### The console (`internal/cmdlog`)
 
@@ -1645,20 +1643,15 @@ fixed paths ([ADR-0017](../adr/0017-mygo-command-center-window.md)).
 its start: the running image (`<OS name> <booted version>`), the update
 channel, the uptime, a staged image (`<version> staged`, which opens the
 Overview), and "Dry run: nothing changes" under `--dry-run`. At its end: the
-running job with the batch's progress (`Main.statusJob`; a click opens the
-console), "N updates" from `Store.UpdateCount` (opens Updates, while Updates is visible),
+running job with the batch's progress (a click opens the console), "N
+updates" from `Store.UpdateCount` (opens Updates, while Updates is visible),
 "N problems" from `Problems.Summary` (opens Problems, in the warning tone when
 a problem needs attention), the free space of the home folder's file system,
 and the shell's own Console item. The uptime and free-space inputs also
 follow Live, through memos that only change when the displayed item changes.
 The disk memo also follows `Jobs.Current`: it holds the previous status item
 while a job runs so disk activity alone does not remake the status bar and
-prompt another screen reader announcement. The uptime memo holds its text
-while a job runs for the same reason. The bar is a live region: any change of
-its text makes a screen reader read the whole bar. The running job is therefore
-hidden from assistive technology there and is not a tab stop; the rail's job
-card has it, and the Console item and Ctrl J open the console. At completion,
-including failure
+prompt another screen reader announcement. At completion, including failure
 or cancellation, it shows the latest sample without waiting for another one,
 even if the next job has started. Overview and Maintenance still follow live
 disk readings, including the Overview's low-space indicators.

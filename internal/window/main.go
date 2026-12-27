@@ -142,19 +142,27 @@ func (m *Main) View() {
 		m.Store.Live.SetVisible(page == navigation.Overview)
 		c.Announce(item.Title)
 	})
-	// Any change of the status bar's text makes a screen reader read the
-	// whole bar. Hold what moves by itself while a job runs, so the bar
-	// does not talk over what the job says.
-	uptime := heldWhileJobRuns(m.Env, func() string {
+	uptime := ui.NewMemo(func() string {
+		m.Env.Version()
 		m.Store.Live.Revision()
 		return m.Store.System.Info().Uptime
 	})
-	disk := heldWhileJobRuns(m.Env, func() diskStatus {
+	var shownDisk diskStatus
+	var lastJob *frostui.Job
+	disk := ui.NewMemo(func() diskStatus {
 		d := m.Store.Live.Disk()
-		if d.Total == 0 {
-			return diskStatus{}
+		job := m.Env.Jobs.Current()
+		// Hold only the displayed item. A different running job means the
+		// previous one ended even if the queue never went visibly idle.
+		hold := job != nil && (lastJob == nil || job == lastJob)
+		lastJob = job
+		if !hold {
+			shownDisk = diskStatus{}
+			if d.Total != 0 {
+				shownDisk = diskStatus{text: sysinfo.FormatBytes(d.Free) + " free", path: d.Path}
+			}
 		}
-		return diskStatus{text: sysinfo.FormatBytes(d.Free) + " free", path: d.Path}
+		return shownDisk
 	})
 	// Startup focuses the region without putting an action under Enter.
 	// Later, only command navigation transfers focus into the page.
@@ -215,26 +223,6 @@ func (m *Main) View() {
 		Status:      func() []frostui.StatusItem { return m.statusStart(uptime.Get()) },
 		StatusEnd:   func() []frostui.StatusItem { return m.statusEnd(disk.Get()) },
 		ConsoleData: m.Env.Console,
-	})
-}
-
-// heldWhileJobRuns is read's value as a status item shows it: while one job
-// runs it stays as it was when the job started. A different running job means
-// the previous one ended, even if the queue never went visibly idle. The two
-// items have a memo each, so that a change of one does not remake the other's
-// half of the bar.
-func heldWhileJobRuns[T comparable](env *views.Env, read func() T) *ui.Memo[T] {
-	var shown T
-	var last *frostui.Job
-	return ui.NewMemo(func() T {
-		env.Version()
-		job := env.Jobs.Current()
-		hold := job != nil && (last == nil || job == last)
-		last = job
-		if !hold {
-			shown = read()
-		}
-		return shown
 	})
 }
 
@@ -499,7 +487,8 @@ func (m *Main) statusEnd(disk diskStatus) []frostui.StatusItem {
 	m.Env.Version()
 	var items []frostui.StatusItem
 	if cur := m.Env.Jobs.Current(); cur != nil {
-		m.statusJob(cur)
+		items = append(items, frostui.StatusItem{Text: cur.Title, Progress: max(m.Env.Jobs.BatchFraction(), 0.01),
+			OnClick: func() { m.Shell.Console.SetOpen(true) }, Tooltip: "Show the console"})
 	}
 	if _, ok := navigation.Resolve(navigation.Updates, m.Items); ok {
 		n, _ := m.Store.UpdateCount()
@@ -522,24 +511,6 @@ func (m *Main) statusEnd(disk diskStatus) []frostui.StatusItem {
 			Tooltip: "Free space on " + disk.path})
 	}
 	return items
-}
-
-// statusJob draws the running job in the status bar, before the items
-// statusEnd returns: the bar calls statusEnd where it makes its items. It is
-// not a frostui.StatusItem, because an item that comes and goes changes the
-// bar's text, and a screen reader then reads the whole bar at the start and
-// the end of each job. So this one is for the eye and the pointer. The
-// rail's job card has the job for assistive technology, and the Console item
-// and Ctrl J open the console from the keyboard.
-func (m *Main) statusJob(job *frostui.Job) {
-	ui.ButtonBase().Style(s.Direction(s.Horizontal), s.Gap(6), s.Padding(2, 4), s.Radius(frostui.RadiusChip), s.Align(s.Center),
-		s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover))).
-		AccessHidden(true).TabStop(false).Tooltip("Show the console").
-		OnClick(func() { m.Shell.Console.SetOpen(true) }).
-		Children(func() {
-			ui.Text(job.Title).Style(s.FontSize(frostui.TextSize(12)), s.SingleLine(true))
-			ui.ProgressBar(max(m.Env.Jobs.BatchFraction(), 0.01)).Style(s.Width(90))
-		})
 }
 
 func plural(n int, one, many string) string {

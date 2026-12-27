@@ -535,19 +535,16 @@ func (f *Features) updateJob() *frostui.Job {
 		// An update that has started goes on in the service without its
 		// caller, so the job finishes first. It has no deadline.
 		Unstoppable: true,
-		// The caption of the job card, set here and not with Progress.Set:
-		// the card is a live region, so a change after it appears would be
-		// spoken over the password dialog.
-		Status: "Updating features",
 		Run: func(ctx context.Context, p *frostui.Progress) error {
 			ran = true
-			f.env.Post(f.started.begin)
+			p.Set(-1, "Updating features")
+			f.env.Post(func() { f.started.setRunning(true) })
 			results, updateErr = update(ctx)
 			logFeatureUpdate(results, updateErr, p.Log)
 			return updateErr
 		},
 		Done: func(err error) {
-			f.started.end()
+			f.started.setRunning(false)
 			if !ran && errors.Is(err, context.Canceled) {
 				// Dropped from the queue: the service was never called.
 				f.env.Toast("Canceled: Updating features")

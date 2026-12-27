@@ -3,23 +3,20 @@ package views
 import "time"
 
 // updateStartDelay is how long the window must have the keyboard before the
-// start of an update is spoken. The password dialog opens well within it, and
-// the answer to a dismissed one arrives well within it.
+// start of an update is spoken: time for the password dialog to open, and for
+// the answer to a dismissed one to arrive.
 const updateStartDelay = time.Second
 
-// updateStart speaks "Updating features" once the user can hear it. updex's
-// service asks for the password itself and sends nothing before its one final
-// reply, so ChairLift is not told when the password was accepted. What it can
-// see is the window: the password dialog takes the keyboard from it and gives
-// it back.
+// updateStart speaks "Updating features" after the password dialog closed.
+// updex's service asks for the password itself and sends nothing before its
+// one final reply, so ChairLift is not told when the password was accepted.
+// It follows the window instead, which loses the keyboard to the dialog and
+// gets it back.
 //
 // The start is spoken when the window has had the keyboard for
 // updateStartDelay while the update runs, counted from the start of the
-// update and again from each time the window gets the keyboard back. The
-// window cannot tell the password dialog from another window, so any return
-// during the update says it again; that also covers a dialog that comes late
-// and a window that lost the keyboard for a moment before the dialog opened.
-// An update that ends first says only its result.
+// update and again from each return of the keyboard. The window cannot tell
+// the password dialog from another window, so each return says it again.
 //
 // It belongs to the UI thread.
 type updateStart struct {
@@ -40,15 +37,10 @@ func newUpdateStart(env *Env) *updateStart {
 	}
 }
 
-// begin is called when the update runs, not while it waits in the queue.
-func (u *updateStart) begin() {
-	u.running = true
-	u.arm()
-}
-
-// end is called when the update ended.
-func (u *updateStart) end() {
-	u.running = false
+// setRunning follows the update: on when it runs, not while it waits in the
+// queue, and off when it ended.
+func (u *updateStart) setRunning(on bool) {
+	u.running = on
 	u.arm()
 }
 
@@ -58,7 +50,8 @@ func (u *updateStart) windowActive(on bool) {
 	u.arm()
 }
 
-// arm drops the current wait and, while the start can be heard, begins one.
+// arm drops the current wait and, while the update runs in a window that has
+// the keyboard, begins a new one.
 func (u *updateStart) arm() {
 	u.wait++
 	if !u.running || u.inactive {
