@@ -109,6 +109,7 @@ func (m *Main) View() {
 	c := ui.Current()
 	m.Env.SetToaster(func(t ui.Toast) { c.AddToast(t) })
 	m.Env.SetAnnouncer(c.Announce)
+	ui.Watch(c.WindowActive().Get, func(on, _ bool) { m.Env.WindowActive(on) })
 	// The shell owns the shortcut and its buttons. Watch their shared
 	// state so every route announces once without changing focus.
 	consoleOpen := ui.Untrack(m.Shell.Console.IsOpen)
