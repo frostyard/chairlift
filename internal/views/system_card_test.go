@@ -1,6 +1,8 @@
 package views
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysupdate"
+	"github.com/frostyard/frostui"
 )
 
 // The system image as the user sees it, on every kind of host: what the card
@@ -189,5 +192,68 @@ func TestSystemLookCountsInTheStageTime(t *testing.T) {
 	job.Ended = job.Started.Add(time.Minute)
 	if st, _, running := p.stage(src, job.Ended.Add(time.Hour)); running || st.Note != "1m 00s" {
 		t.Errorf("after the run: running = %v, stage time = %q, want 1m 00s", running, st.Note)
+	}
+}
+
+// The look is a step of the drawn run while its job waits and while it runs.
+// After it the step is gone. The run card and its time stay when the look
+// found out nothing, as the look is still offered then.
+func TestSystemLookIsAStepOnlyWhilePending(t *testing.T) {
+	cases := []struct {
+		name  string
+		after *sysupdate.Status
+		err   error
+		stays bool
+	}{
+		{"error", nil, errors.New("registry unreachable"), true},
+		{"no record", nil, nil, true},
+		{"failed record", sysRecord(sysRecFailed), nil, true},
+		{"current", sysRecord(sysRecCurrent2), nil, false},
+	}
+	for _, path := range sysCardPaths() {
+		for _, c := range cases {
+			t.Run(path.name+"/"+c.name, func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(""), false)
+				f.suAfter, f.stageErr = c.after, c.err
+				s, _, q, tt := sysCard(t, f)
+				wantStep := func(want string) {
+					t.Helper()
+					tt.Frame()
+					for _, state := range []string{"ready", "queued", "running", "done", "failed", "held", "skipped"} {
+						if _, ok := tt.AccessByRole(ui.RoleListItem, imageCheckLabel+", "+state); ok != (state == want) {
+							t.Errorf("step %q drawn = %v, want the state %q", state, ok, want)
+						}
+					}
+				}
+				wantStep("")
+				if tt.HasExactText("Update run") {
+					t.Error("a run card before any run")
+				}
+
+				first, look := make(chan struct{}), make(chan struct{})
+				s.Env.Jobs.Enqueue(&frostui.Job{Source: "test", Key: "first", Title: "First",
+					Run: func(context.Context, *frostui.Progress) error { <-first; return nil }})
+				job := s.System.Source().Jobs()[0]
+				run := job.Run
+				job.Run = func(ctx context.Context, p *frostui.Progress) error { <-look; return run(ctx, p) }
+				s.Env.Jobs.Enqueue(job)
+				wantStep("queued")
+				close(first)
+				q.until(t, "the look to start", func() bool { return job.State == frostui.JobRunning })
+				wantStep("running")
+				close(look)
+				q.until(t, "the run", func() bool { return !s.Env.Jobs.Busy() })
+				job.Ended = job.Started.Add(time.Minute)
+				s.Env.Changed()
+				wantStep("")
+				if got := tt.HasExactText("Update run"); got != c.stays {
+					t.Errorf("run card after the run = %v, want %v", got, c.stays)
+				}
+				if got := tt.HasExactText("1m 00s"); got != c.stays {
+					t.Errorf("time of the run drawn = %v, want %v: %q", got, c.stays, tt.Texts())
+				}
+			})
+		}
 	}
 }

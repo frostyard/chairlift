@@ -56,7 +56,7 @@ func (p *updatesPage) View(entry EntryFocus) {
 	}
 	// Keep the slot even when the run card is hidden: MyGo restores focus
 	// by position, and starting a stage must not shift the source cards.
-	ui.Show(p.env.Jobs.Busy() || updatesAnyItems(srcs), func() { p.runCard(srcs) })
+	ui.Show(p.env.Jobs.Busy() || p.anyToShow(srcs), func() { p.runCard(srcs) })
 	for _, src := range srcs {
 		p.sourceCard(src)
 	}
@@ -133,11 +133,14 @@ func (p *updatesPage) jobOf(id SourceID, key string) *frostui.Job {
 	return p.ranJob(id, key)
 }
 
-// updatesAnyItems reports whether any source lists an update.
-func updatesAnyItems(srcs []UpdateSource) bool {
+// anyToShow reports whether any source lists an update, or still offers a
+// look for one that the kept batch ran.
+func (p *updatesPage) anyToShow(srcs []UpdateSource) bool {
 	for _, src := range srcs {
-		if knownUpdates(src.Items()) > 0 {
-			return true
+		for _, it := range src.Items() {
+			if !it.Look || p.ranJob(src.ID(), it.jobKey()) != nil {
+				return true
+			}
 		}
 	}
 	return false

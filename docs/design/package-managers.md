@@ -292,8 +292,11 @@ Its exported outcomes are:
 - `SysupdateUpdateSubtitle` words the stager's record as the system image
   source's note, on bootc and native A/B hosts; `SysupdateRollbackSubtitle`
   words the previous version of a native A/B host.
-  `BootcUpdateSubtitle`, `BootcStageResultSubtitle` and
-  `SysupdateStageResultSubtitle` have no caller.
+- `BootcUpdateSubtitle` distinguishes not staged, staged without a version,
+  and staged with a version. `BootcStageResultSubtitle` returns that staged
+  text after a staged action, otherwise preserves the stage script's final
+  message when one exists and falls back to `System is up to date`. Its
+  native A/B counterpart is `SysupdateStageResultSubtitle`.
 - A system image run that staged nothing is not "up to date" by itself: the
   stager exits zero without writing a record when another job holds its
   lock, and writes `outcome=held-rollback` (exit zero) when the published
@@ -1117,7 +1120,7 @@ channel closes; there is no error event duplicating that path.
 
 Unlike bootc's own dry-run flag (not used here), ChairLift's dry-run mode is handled entirely inside `StageUpdate`: if `dryRun` is set, it never invokes `pkexec` at all — it logs the command that would run, sends a synthetic `EventMessage` + `EventComplete`, closes the channel, and returns `nil`.
 
-That part is tested in `internal/bootc/stage_test.go`. The view keeps its toast honest: `System.finishStage` (`internal/views/system.go`) re-reads the deployments after every stage job — a plain read, in both modes — and shows the toast of `actionmsg.ImageStage`, on bootc and native A/B hosts. Under dry-run that is a single, unambiguous preview string regardless of what is staged (which reflects real system state, not anything this run did); otherwise it decides from evidence, in this order: staged (also when an earlier download still waits and this run found nothing newer), a known `held-rollback` record, a fresh failed record, a fresh current record ("Already up to date"), or else an unconfirmed toast. "Fresh" means an `outcome` record with a parseable `checked_at` that differs from the record read just before the run (`sysupdate.UpdateCheck.FreshSince`); a missing, malformed, failed or unchanged old record is not evidence that this run checked, and neither are exit zero, the output or an empty staged slot. Only a fresh current sets the session's current flag; any other record, error or staged image ends it. A held-rollback record (on `bootc status` and on the file fallback alike; staged evidence wins, including a valid `update-staged` semaphore that the readable `bootc status` snapshot did not observe: it becomes the staged deployment for the source and the completion decision) shows a held item that "Update everything" skips, while the explicit Check and download button stays. Native A/B treats `held-rollback` as an unknown outcome. The system image source's note, the Overview's deployment chain and the status bar are deliberately *not* dry-run-aware: they show the live state in both modes, since they are a persistent status display, not a per-run completion claim. A dry run also records no activity entry and does not mark the image as current.
+That part is tested in `internal/bootc/stage_test.go`. The view keeps its toast honest: after a run without an error, `System.finishStage` (`internal/views/system.go`) shows the toast of `actionmsg.ImageStage`, on bootc and native A/B hosts. Under dry-run that is a single, unambiguous preview string regardless of what is staged (which reflects real system state, not anything this run did); otherwise it decides from evidence, in this order: staged (also when an earlier download still waits and this run found nothing newer), a known `held-rollback` record, a fresh failed record, a fresh current record ("Already up to date"), or else an unconfirmed toast. "Fresh" means an `outcome` record with a parseable `checked_at` that differs from the record read just before the run (`sysupdate.UpdateCheck.FreshSince`); a missing, malformed, failed or unchanged old record is not evidence that this run checked, and neither are exit zero, the output or an empty staged slot. Only a fresh current sets the session's current flag; any other record, error or staged image ends it. A held-rollback record (on `bootc status` and on the file fallback alike; staged evidence wins, including a valid `update-staged` semaphore that the readable `bootc status` snapshot did not observe: it becomes the staged deployment for the source and the completion decision) shows a held item that "Update everything" skips, while the explicit Check and download button stays. Native A/B treats `held-rollback` as an unknown outcome. The system image source's note, the Overview's deployment chain and the status bar are deliberately *not* dry-run-aware: they show the live state in both modes, since they are a persistent status display, not a per-run completion claim. A dry run also records no activity entry and does not mark the image as current.
 
 ### Operations
 
@@ -1318,11 +1321,8 @@ not show in the console.
 
 Native A/B staging is the same `System.stageJob` as bootc's (see bootc's
 "Progress UI" above), with `sysupdate.StageUpdate` as the stager. After the
-job, `readDeployments` reads `GetStatus()` and `RollbackVersion()` from real
-state (not stream output), so the source's note
-(`pageview.SysupdateUpdateSubtitle`), the rollback line, the staged slot and
-the toast (`actionmsg.ImageStage`) all come from the state files and
-partition labels. The first read (`System.loadDeployments`) runs the same
+stager ends, `readDeployments` reads `GetStatus()` and `RollbackVersion()` from
+real state (not stream output). The first read (`System.loadDeployments`) runs the same
 gates, `IsNativeABCached()` and `StageScriptAvailable()`.
 
 ## Updex (`internal/updex/updex.go`)
@@ -1529,8 +1529,8 @@ as `Env.DryRun` through `views.NewEnv`. Behavior varies by wrapper:
 | Homebrew | Skips state-changing commands, returns a mock message, logs `[DRY-RUN] Would execute: brew ...` and reports `cmdlog.DryRun` | Yes |
 | Flatpak | Skips state-changing commands, returns a mock message, logs `[DRY-RUN] Would execute: flatpak ...` and reports `cmdlog.DryRun` | Yes |
 | fwupd | `Install` validates the id, then logs `[DRY-RUN] Would execute: fwupdmgr update ...` and runs nothing; `InstallAndVerify` makes no query | Yes |
-| bootc | `StageUpdate` never invokes pkexec; `stageexec.DryRun` reports `cmdlog.DryRun`, emits synthetic `EventMessage`+`EventComplete` and returns. `System.finishStage` shows an explicit dry-run preview toast through `actionmsg.ImageStage` (string form `BootcStage(dryRun, staged)`), distinct from its staged, held and fresh-current toasts; the image source's note and the deployment chain intentionally stay live (from `bootc.GetStatus()`) in both modes | Yes |
-| sysupdate | `StageUpdate` never invokes pkexec; emits synthetic `EventMessage`+`EventComplete` and returns. The toast is `actionmsg.ImageStage`'s; the note and the rollback line stay live (from the `/run/snosi` state files and partition labels) in both modes | Yes |
+| bootc | `StageUpdate` never invokes pkexec; `stageexec.DryRun` reports `cmdlog.DryRun`, emits synthetic `EventMessage`+`EventComplete` and returns. `System.finishStage` shows an explicit dry-run preview toast through `actionmsg.ImageStage` (string form `BootcStage(dryRun, staged)`), distinct from its staged, held and fresh-current toasts; the image source's note and the deployment chain intentionally stay live in both modes | Yes |
+| sysupdate | `StageUpdate` never invokes pkexec; emits synthetic `EventMessage`+`EventComplete` and returns. The toast is `actionmsg.ImageStage`'s; the note and the rollback line stay live in both modes | Yes |
 | Updex | Skips helper execution, logs `[DRY-RUN] would execute: pkexec /usr/bin/chairlift-updex-helper ...` and reports `cmdlog.DryRun`; `UpdateFeatures` does not connect to updex's service, reports `cmdlog.DryRunCall` and returns nil results and a nil error (the features update toast is the `actionmsg.FeatureUpdate` preview); the helper binary itself (`cmd/chairlift-updex-helper`, via `internal/updexhelper`) also honors `--dry-run` for both subcommands, defense-in-depth even though `updex.runHelper` never invokes pkexec under dry-run | Yes |
 | firstrun (first-run mode) | `ApplyColorScheme` runs no `gsettings` and logs `[DRY-RUN] would execute: gsettings ...`; `Complete` writes no marker and logs `[DRY-RUN] would write first-run markers: ...`, and its `Completion` decision gives the Done step the preview text. The first run's `remote-add` and `install` go through the Flatpak wrapper's own flag (see [overview.md — First-run mode](./overview.md#first-run-mode)) | Yes |
 

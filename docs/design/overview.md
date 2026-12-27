@@ -1562,7 +1562,8 @@ The Updates page (`internal/views/updates.go`) owns no update state. Its
 header is `Env.pageHeader`, with Check now
 (`updatesPage.checkNow`: `Refresh` on every source, and it forgets the last
 run) and Update everything (disabled with a reason while jobs run or no update
-is ready). While jobs run or any source has an update, the run card draws
+is ready). While jobs run, any source has an update, or the last run
+looked for a system image and the look is still offered, the run card draws
 the update run as a `frostui.Pipeline`: one stage per source, one step per
 item, each step's state from its job (`frostui.StateOf`: queued, running with
 its time, done, failed), else held for a held item or one that waits for a
