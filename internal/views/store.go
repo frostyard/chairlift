@@ -1,6 +1,8 @@
 package views
 
 import (
+	"slices"
+
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/frostui"
 )
@@ -84,16 +86,12 @@ func (s *Store) Sources() []UpdateSource {
 	return out
 }
 
-// knownUpdates counts the items that are updates, not a look for one.
-func knownUpdates(items []UpdateItem) int {
-	n := 0
-	for _, it := range items {
-		if !it.Look {
-			n++
-		}
-	}
-	return n
+// knownItems are the items that are updates, not a look for one.
+func knownItems(items []UpdateItem) []UpdateItem {
+	return slices.DeleteFunc(slices.Clone(items), func(it UpdateItem) bool { return it.Look })
 }
+
+func knownUpdates(items []UpdateItem) int { return len(knownItems(items)) }
 
 // UpdateCount is the number of updates all sources know, held ones
 // included, and how many sources have any.

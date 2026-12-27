@@ -193,6 +193,7 @@ func TestSysupdateSubtitlesCoverEveryOutcome(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkedClock := parsed.Local().Format("15:04")
+	now := parsed.Add(time.Second)
 
 	tests := []struct {
 		name                        string
@@ -212,31 +213,37 @@ func TestSysupdateSubtitlesCoverEveryOutcome(t *testing.T) {
 		{
 			name:    "current with check time",
 			outcome: "current", checkedAt: checkedAt,
-			want: "System is up to date (checked " + checkedClock + ")",
+			want: "Up to date · checked " + checkedClock,
 		},
 		{
 			name:    "current with unparseable check time",
 			outcome: "current", checkedAt: "not-a-time",
-			want: "System is up to date",
+			want: "Not checked yet",
 		},
 		{
 			name:    "failed",
 			outcome: "failed", checkedAt: checkedAt,
-			want: "Last update check failed — use Check for Updates to retry",
+			want: "Last update check failed — Check and download tries again",
 		},
 		{
 			name: "idle fresh boot",
-			want: "Check for and download the latest system image",
+			want: "Not checked yet",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := SysupdateUpdateSubtitle(tt.outcome, tt.version, tt.checkedAt)
+			got := SysupdateUpdateSubtitle(tt.outcome, tt.version, tt.checkedAt, now)
 			if got != tt.want {
 				t.Fatalf("SysupdateUpdateSubtitle(%q, %q, %q) = %q, want %q",
 					tt.outcome, tt.version, tt.checkedAt, got, tt.want)
 			}
 		})
+	}
+
+	// A record from another day says so.
+	later := SysupdateUpdateSubtitle("current", "", checkedAt, now.Add(24*time.Hour))
+	if want := "Up to date · checked yesterday at " + checkedClock; later != want {
+		t.Errorf("a day later = %q, want %q", later, want)
 	}
 
 	resultTests := []struct {
@@ -619,7 +626,7 @@ func TestHeldAndUnconfirmedSubtitlesAreNeutral(t *testing.T) {
 	if got := HeldRollbackSubtitle("garbage"); strings.Contains(got, "last known") {
 		t.Errorf("an unparseable time is shown: %q", got)
 	}
-	if got := SysupdateUpdateSubtitle("held-rollback", "", ""); !strings.HasPrefix(got, "Held") {
+	if got := SysupdateUpdateSubtitle("held-rollback", "", "", time.Now()); !strings.HasPrefix(got, "Held") {
 		t.Errorf("SysupdateUpdateSubtitle(held-rollback) = %q", got)
 	}
 	for _, text := range []string{held, UnconfirmedSubtitle(false, ""), UnconfirmedSubtitle(true, "2026-11-10T11:00:57-05:00")} {

@@ -162,8 +162,7 @@ itself. For example, Search Homebrew takes focus directly to its search
 field. The rail keeps focus during arrow navigation. Focus restored during
 a Features redraw does not scroll. Check, retry and reload buttons dim
 and expose busy state while staying focusable and rejecting repeat activation. When
-Check and stage is offered, it stays focusable while busy; it is not added
-to the card when a system image is already offered. Check installed apps
+Check and download is offered, it stays focusable while busy. Check installed apps
 again stays present while the app inventory loads, and Check Again stays
 present while the wizard retries connectivity. The
 last two retry buttons need not remain once the failure is resolved. A
@@ -1415,14 +1414,15 @@ facts, into `SystemInfo`, which the Overview hero, the status bar, the rail's
 host card and Maintenance read.
 
 The source is available when the load found a host of an enabled group's
-kind with its stage script. Its one item, `Stage`, is offered while nothing
-is staged and nothing says the host is current: only the stage script can ask
-the registry for a newer image, and it needs root, so on bootc the item
-stands for "check for and stage the newest image" until a live run this
-session staged nothing; a native A/B host has the stager's own record of its
-last check (`sysupdate.OutcomeCurrent`). While no item is offered,
-`imageSource.Extra` draws a "Check and stage" button; on a native A/B host it
-also draws the read-only previous-version line
+kind with its stage script. Only that script can ask for a newer image, and it
+needs root, so ChairLift never knows that one exists. The source's item is a
+look for one (`UpdateItem.Look`), offered while nothing is staged and nothing
+says the host is current: it runs with Update everything, but the Updates page
+draws no row for it and nothing counts it. Only a held image has a row. The
+card's note says what the stager's record says (`System.imageNote`): "Up to
+date · checked 10:12" for a current one with a readable time, "Not checked
+yet" without a record. `imageSource.Extra` always draws the "Check and
+download" button; on a native A/B host it also draws the read-only previous-version line
 (`pageview.SysupdateRollbackSubtitle`). A staged image is the source's note
 (`pageview.StagedNote`) and the Overview's "Restart to finish" state;
 ChairLift never restarts the computer itself.
@@ -1435,10 +1435,8 @@ re-reads the deployments in both modes under `bootc.DefaultTimeout`, so the
 source and the hero show what is really staged. `System.finishStage` applies the run on the UI thread: it takes a new
 generation (the run's read is newer than any load in flight), shows the
 error (a cancel is a plain toast), or the dry-run-aware toast
-(`actionmsg.BootcStage`, `actionmsg.SysupdateStage`); after a live run that
-staged nothing on a fresh current record it keeps the script's last line as
-the source's note (`lastRunNote`; `BootcStageResultSubtitle` is no longer the
-completion path), and after a live run that staged a new image it records the activity.
+(`actionmsg.ImageStage`); after a live run that left a fresh current record
+the source's note begins with "Already up to date", and after a live run that staged a new image it records the activity.
 "Check now" re-reads the status only; it never prompts.
 
 ### Firmware updates (the firmware source)
@@ -1555,19 +1553,20 @@ features, and Homebrew's untrusted taps, or "taps" when the tap check failed or
 is turned off). Firmware says restart or shut down only for what this ChairLift
 installed since it started, and says shut down when fwupd asks for a shutdown
 and no restart. While a source checks, its last failure is not named. An item
-that only looks for an update (`UpdateItem.Look`: the system image's) keeps its
-button and runs with Update everything, but is not counted as an update and
-does not enable Update everything alone (`updatesReady`).
+that only looks for an update (`UpdateItem.Look`: the system image's) runs with
+Update everything, but is not counted or drawn as an update and does not
+enable Update everything alone (`updatesReady`).
 
 The Updates page (`internal/views/updates.go`) owns no update state. Its
 header is `Env.pageHeader`, with Check now
 (`updatesPage.checkNow`: `Refresh` on every source, and it forgets the last
 run) and Update everything (disabled with a reason while jobs run or no update
-is ready). While jobs run or any source has items, the run card draws
+is ready). While jobs run or any source has an update, the run card draws
 the update run as a `frostui.Pipeline`: one stage per source, one step per
 item, each step's state from its job (`frostui.StateOf`: queued, running with
 its time, done, failed), else held for a held item or one that waits for a
-confirmation, else ready. A stage's time adds each of its jobs once, so the
+confirmation, else ready. The look for a system image is a step only while its
+job waits or runs. A stage's time adds each of its jobs once, so the
 features that share one service call count that call's time once. Then one card per available source: its title, blurb,
 status (checking, its error, its note, when it was last checked), its
 `Extra`, "Update all" for its default jobs, and a row per item with the

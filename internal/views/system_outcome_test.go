@@ -33,6 +33,11 @@ func sysRecord(text string) *sysupdate.Status {
 	return &sysupdate.Status{Check: &c}
 }
 
+// sysClock is the local time of day of a record's check.
+func sysClock(record string) string {
+	return recordedAt(sysupdate.ParseUpdateCheck([]byte(record)).CheckedAt).Local().Format("15:04")
+}
+
 // sysRecordStaged is a record plus the reboot-pending semaphore.
 func sysRecordStaged(text string) *sysupdate.Status {
 	st := sysRecord(text)
@@ -128,7 +133,7 @@ func TestSystemPreviousCurrentThenBusyStagerProvesNothing(t *testing.T) {
 				t.Error("a run that wrote nothing set runCurrent")
 			}
 			got := sysToasts(env)
-			if len(got) != 1 || got[0].title == "System is up to date" || strings.Contains(got[0].title, "up to date") {
+			if len(got) != 1 || strings.Contains(got[0].title, "up to date") {
 				t.Errorf("toasts = %+v", got)
 			}
 			if got[0].title != actionmsg.BootcStage(false, false) || got[0].kind == "success" {
@@ -199,13 +204,13 @@ func TestSystemFreshCurrentIsPositive(t *testing.T) {
 				if !s.runCurrent {
 					t.Error("a fresh current record did not count")
 				}
-				if got := sysToasts(env); len(got) != 1 || got[0].title != "System is up to date" {
+				if got := sysToasts(env); len(got) != 1 || got[0].title != "Already up to date" {
 					t.Errorf("toasts = %+v", got)
 				}
 				if len(src.Items()) != 0 {
 					t.Errorf("items = %+v", src.Items())
 				}
-				if note := src.Status().Note; note != "Already on the newest image" {
+				if note := src.Status().Note; note != "Already up to date · checked "+sysClock(sysRecCurrent2) {
 					t.Errorf("Note = %q", note)
 				}
 				// It survives a reload while the record is the same...
@@ -282,9 +287,9 @@ func TestSystemHeldRollbackIsAHeldItem(t *testing.T) {
 					t.Errorf("Note %q implies %q", note, bad)
 				}
 			}
-			// The explicit Check and stage path stays.
-			if !ui.NewTester(src.Extra, 1000, 200).HasText("Check and stage") {
-				t.Error("no Check and stage button on a held image")
+			// The explicit Check and download path stays.
+			if !ui.NewTester(src.Extra, 1000, 200).HasText("Check and download") {
+				t.Error("no Check and download button on a held image")
 			}
 			if jobs := src.Jobs(imageItemKey); len(jobs) != 1 {
 				t.Fatalf("explicit stage jobs = %d", len(jobs))
@@ -463,8 +468,7 @@ func TestSystemMalformedCurrentAfterBusyRunStaysUnconfirmed(t *testing.T) {
 			// Control: a valid current record is positive again.
 			f.suStatus = *sysRecord(sysRecCurrent2)
 			sysReload(t, q, s)
-			// (readable bootc status never says current by itself.)
-			if items := src.Items(); len(items) != 0 && path.name != sysPaths[0].name {
+			if items := src.Items(); len(items) != 0 {
 				t.Errorf("fresh current items = %+v", items)
 			}
 		})

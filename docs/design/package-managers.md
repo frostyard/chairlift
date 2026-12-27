@@ -289,13 +289,11 @@ Its exported outcomes are:
   and always ends with `ChairLift will not restart the computer for you.`
   `FirmwareBlockedUpdate` returns the same row text for a device fwupd cannot
   flash now, appending the reason after ` · `; that item is held.
-- `BootcUpdateSubtitle` distinguishes not staged, staged without a version,
-  and staged with a version. `BootcStageResultSubtitle` returns that staged
-  text after a staged action, otherwise preserves the stage script's final
-  message when one exists and falls back to `System is up to date`. The
-  native A/B counterparts are `SysupdateUpdateSubtitle`,
-  `SysupdateStageResultSubtitle` and `SysupdateRollbackSubtitle`. The system
-  image source uses them as its note.
+- `SysupdateUpdateSubtitle` words the stager's record as the system image
+  source's note, on bootc and native A/B hosts; `SysupdateRollbackSubtitle`
+  words the previous version of a native A/B host.
+  `BootcUpdateSubtitle`, `BootcStageResultSubtitle` and
+  `SysupdateStageResultSubtitle` have no caller.
 - A system image run that staged nothing is not "up to date" by itself: the
   stager exits zero without writing a record when another job holds its
   lock, and writes `outcome=held-rollback` (exit zero) when the published
@@ -1119,7 +1117,7 @@ channel closes; there is no error event duplicating that path.
 
 Unlike bootc's own dry-run flag (not used here), ChairLift's dry-run mode is handled entirely inside `StageUpdate`: if `dryRun` is set, it never invokes `pkexec` at all — it logs the command that would run, sends a synthetic `EventMessage` + `EventComplete`, closes the channel, and returns `nil`.
 
-That part is tested in `internal/bootc/stage_test.go`. The view keeps its toast honest: `System.finishStage` (`internal/views/system.go`) re-reads the deployments after every stage job — a plain read, in both modes — and shows `actionmsg.BootcStage(dryRun, staged)`. Under dry-run that is a single, unambiguous preview string regardless of `staged` (which reflects real system state, not anything this run did); otherwise `actionmsg.ImageStage` decides from evidence: staged, a known `held-rollback` record, a fresh failed record, a fresh current record ("System is up to date"), or else an unconfirmed toast. "Fresh" means an `outcome` record with a parseable `checked_at` that differs from the record read just before the run (`sysupdate.UpdateCheck.FreshSince`); a missing, malformed, failed or unchanged old record is not evidence that this run checked, and neither are exit zero, the output or an empty staged slot. Only a fresh current sets the session's current flag; any other record, error or staged image ends it. A held-rollback record (on `bootc status` and on the file fallback alike; staged evidence wins, including a valid `update-staged` semaphore that the readable `bootc status` snapshot did not observe: it becomes the staged deployment for the source and the completion decision) shows a held item that "Update everything" skips, while the explicit Check and stage button stays. Native A/B treats `held-rollback` as an unknown outcome. The system image source's note, the Overview's deployment chain and the status bar are deliberately *not* dry-run-aware: they show the live state in both modes, since they are a persistent status display, not a per-run completion claim. A dry run also records no activity entry and does not mark the image as current.
+That part is tested in `internal/bootc/stage_test.go`. The view keeps its toast honest: `System.finishStage` (`internal/views/system.go`) re-reads the deployments after every stage job — a plain read, in both modes — and shows `actionmsg.BootcStage(dryRun, staged)`. Under dry-run that is a single, unambiguous preview string regardless of `staged` (which reflects real system state, not anything this run did); otherwise `actionmsg.ImageStage` decides from evidence: staged, a known `held-rollback` record, a fresh failed record, a fresh current record ("Already up to date"), or else an unconfirmed toast. "Fresh" means an `outcome` record with a parseable `checked_at` that differs from the record read just before the run (`sysupdate.UpdateCheck.FreshSince`); a missing, malformed, failed or unchanged old record is not evidence that this run checked, and neither are exit zero, the output or an empty staged slot. Only a fresh current sets the session's current flag; any other record, error or staged image ends it. A held-rollback record (on `bootc status` and on the file fallback alike; staged evidence wins, including a valid `update-staged` semaphore that the readable `bootc status` snapshot did not observe: it becomes the staged deployment for the source and the completion decision) shows a held item that "Update everything" skips, while the explicit Check and download button stays. Native A/B treats `held-rollback` as an unknown outcome. The system image source's note, the Overview's deployment chain and the status bar are deliberately *not* dry-run-aware: they show the live state in both modes, since they are a persistent status display, not a per-run completion claim. A dry run also records no activity entry and does not mark the image as current.
 
 ### Operations
 
@@ -1166,10 +1164,9 @@ them.
 image"), which applies when the last status read found a host of an enabled
 updates group's kind with its stage script (`System.sourceAvailable`), and
 shows as checking while the first read runs. The
-source's item, its row's `Stage` button, "Update everything" and the
-Overview's "Stage the system update" command queue `System.stageJob`; the
-image source's `Extra` adds a "Check and stage" button while it offers no
-item. A stage request while its job waits or runs does nothing
+card's "Check and download" button (the source's `Extra`, always there),
+"Update everything" and the "Check and download the system image" command queue
+`System.stageJob`. A stage request while its job waits or runs does nothing
 (`Jobs.Pending`). The job runs the fixed stager of the host's kind
 (`bootc.StageUpdate`, or `sysupdate.StageUpdate` on a native A/B host, never
 another path), sets each `EventMessage` as the job's progress status, and then
@@ -1181,8 +1178,7 @@ Overview's deployment chain, the status bar and the source's note, shows the
 toast (`actionmsg.BootcStage`/`SysupdateStage`; an error toast on failure,
 "System update canceled" when canceled), records an activity entry when a
 live run staged a new image, and marks the image as current for this session
-when a live run staged nothing (its last output line becomes the source's
-note). A staged image offers no item, so it does not count as an update. A
+when a live run left a fresh current record. A staged image offers no item, so it does not count as an update. A
 job the queue dropped before it ran changes nothing. The Overview and
 Maintenance draw the same deployments read-only (booted, staged and rollback
 images, versions and digests); staging happens only through this job.
@@ -1230,7 +1226,7 @@ The snosi stager writes two world-readable state files under `/run/snosi`
 `GetStatus()` reads both via unexported per-path seams
 (`readUpdateCheckFrom`/`readStagedUpdateFrom`); an absent file is a normal
 state reported as nil, and a read error is logged and treated as absent, so
-the system image source falls back to the idle note rather than an error.
+the system image source says "Not checked yet" rather than an error.
 `Status.Presentation()` reduces the pair to `(outcome, version, checkedAt)`
 scalars for `pageview.SysupdateUpdateSubtitle`, one row per outcome:
 semaphore present → staged with the semaphore's version (the semaphore wins
@@ -1324,8 +1320,7 @@ Native A/B staging is the same `System.stageJob` as bootc's (see bootc's
 "Progress UI" above), with `sysupdate.StageUpdate` as the stager. After the
 job, `readDeployments` reads `GetStatus()` and `RollbackVersion()` from real
 state (not stream output), so the source's note
-(`pageview.SysupdateUpdateSubtitle`, or `pageview.SysupdateStageResultSubtitle`
-after a live run that staged nothing), the rollback line, the staged slot and
+(`pageview.SysupdateUpdateSubtitle`), the rollback line, the staged slot and
 the toast (`actionmsg.SysupdateStage`) all come from the state files and
 partition labels. The first read (`System.loadDeployments`) runs the same
 gates, `IsNativeABCached()` and `StageScriptAvailable()`.

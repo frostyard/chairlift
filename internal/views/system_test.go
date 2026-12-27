@@ -303,7 +303,7 @@ func TestSystemFillsInfoFromBootcStatus(t *testing.T) {
 		items[0].Title != "Snow Linux" || items[0].Detail != "ghcr.io/frostyard/snow:stable" {
 		t.Errorf("Items() = %+v", items)
 	}
-	if note := src.Status().Note; note != pageview.BootcUpdateSubtitle(false, "") {
+	if note := src.Status().Note; note != "Not checked yet" {
 		t.Errorf("Note = %q", note)
 	}
 	if jobs := src.Jobs(); len(jobs) != 1 || jobs[0].Source != string(SourceImage) || jobs[0].Key != imageItemKey {
@@ -341,9 +341,9 @@ func TestSystemStagedImageHasNoItem(t *testing.T) {
 	if jobs := src.Jobs(); len(jobs) != 0 {
 		t.Errorf("Update everything would stage again: %+v", jobs)
 	}
-	// The old page's button stays: the source's extra offers a new check.
+	// The button stays: the source's extra offers a new check.
 	tt := ui.NewTester(src.Extra, 900, 200)
-	if !tt.HasText("Check and stage") {
+	if !tt.HasText("Check and download") {
 		t.Errorf("no stage button in the extra: %q", tt.Texts())
 	}
 }
@@ -356,7 +356,7 @@ func TestSystemCheckAndStageKeepsKeyboardFocus(t *testing.T) {
 	src := sysStart(t, env, q, f).Source()
 	page := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{src} })
 	tt := ui.NewTester(pageView(env, page), 1128, 800)
-	const label = "Check and stage"
+	const label = "Check and download"
 	if tt.HasExactText("Update run") {
 		t.Fatal("Update run should not show before a check or an offered item")
 	}
@@ -380,7 +380,7 @@ func TestSystemCheckAndStageKeepsKeyboardFocus(t *testing.T) {
 	}
 }
 
-func TestSystemOfferedImageDoesNotGainExtraDuringStage(t *testing.T) {
+func TestSystemCheckButtonStaysDuringTheRun(t *testing.T) {
 	env, q := sysEnv(t, sysConfig(sysAllGroups...), true)
 	f := newSysFake()
 	f.bootcHost, f.bootcScript, f.dryRun = true, true, true
@@ -391,20 +391,15 @@ func TestSystemOfferedImageDoesNotGainExtraDuringStage(t *testing.T) {
 		t.Fatalf("expected an offered image: %+v", items)
 	}
 	tt := ui.NewTester(func() { ui.Dynamic(func() { env.Version(); src.Extra() }) }, 900, 200)
-	wantEmpty := func() {
-		t.Helper()
-		tt.Frame()
-		if got := tt.Texts(); len(got) != 0 {
-			t.Fatalf("unexpected Extra for the offered image: %q", got)
-		}
+	const label = "Check and download"
+	if err := tt.Focus(label); err != nil {
+		t.Fatal(err)
 	}
-	wantEmpty()
+	wantBusyButtonFocus(t, tt, label, false)
 	src.Update(items[0].Key)
-	if !env.Jobs.Pending(string(SourceImage), items[0].Key) {
-		t.Fatal("image is not pending")
-	}
 	defer q.until(t, "the stage to finish", func() bool { return !env.Jobs.Busy() })
-	wantEmpty()
+	tt.Frame()
+	wantBusyButtonFocus(t, tt, label, true)
 }
 
 func TestSystemStageJobStagesAndRecords(t *testing.T) {
@@ -446,7 +441,7 @@ func TestSystemStageThatFindsNothingClearsTheItem(t *testing.T) {
 	f := newSysFake()
 	f.bootcHost, f.bootcScript = true, true
 	f.status = sysBootcStatus("2026.11.05", "", "")
-	f.stageLines = []string{"Already on the newest image"}
+	f.stageLines = []string{"Already running ghcr.io/frostyard/snow:stable; nothing to stage."}
 	// Changed: a no-op run alone no longer proves "current" (the stager
 	// exits zero without writing when its lock is held). This run wrote a
 	// fresh current record, which does.
@@ -458,10 +453,10 @@ func TestSystemStageThatFindsNothingClearsTheItem(t *testing.T) {
 	if items := src.Items(); len(items) != 0 {
 		t.Errorf("the host is current but the source offers %+v", items)
 	}
-	if note := src.Status().Note; note != "Already on the newest image" {
+	if note := src.Status().Note; note != "Already up to date · checked "+sysClock(sysRecCurrent2) {
 		t.Errorf("Note = %q", note)
 	}
-	if toasts := env.TakeToasts(); len(toasts) != 1 || toasts[0].Title != "System is up to date" {
+	if toasts := env.TakeToasts(); len(toasts) != 1 || toasts[0].Title != "Already up to date" {
 		t.Errorf("toasts = %+v", toasts)
 	}
 	if recent := env.Activity.Recent(5); len(recent) != 0 {
@@ -570,7 +565,7 @@ func TestSystemNativeABSource(t *testing.T) {
 		t.Errorf("Info() = %+v", info)
 	}
 	src := s.Source()
-	if note := src.Status().Note; note != pageview.SysupdateUpdateSubtitle("failed", "", "") {
+	if note := src.Status().Note; note != "Last update check failed — Check and download tries again" {
 		t.Errorf("Note = %q", note)
 	}
 	if items := src.Items(); len(items) != 1 {
@@ -604,7 +599,7 @@ func TestSystemNativeABCurrentOffersNothing(t *testing.T) {
 	if items := src.Items(); len(items) != 0 {
 		t.Errorf("items = %+v", items)
 	}
-	if note := src.Status().Note; !strings.HasPrefix(note, "System is up to date (checked ") {
+	if note := src.Status().Note; !strings.HasPrefix(note, "Up to date · checked ") {
 		t.Errorf("Note = %q", note)
 	}
 	// The stage button stays reachable.

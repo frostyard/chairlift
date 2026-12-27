@@ -1,0 +1,152 @@
+package views
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/frostyard/chairlift/internal/navigation"
+	"github.com/frostyard/chairlift/internal/sysupdate"
+)
+
+// The system image as the user sees it, on every kind of host: what the card
+// says comes from the stager's record, and nothing counts as an update.
+
+func sysCardPaths() []sysPath {
+	return append([]sysPath{{"native A/B", func(f *sysFake, record *sysupdate.Status, staged bool) {
+		f.nativeHost, f.nativeScript = true, true
+		if staged {
+			record = sysRecordStaged(sysRecCurrent1)
+		}
+		f.suStatus = *record
+	}}}, sysPaths...)
+}
+
+// sysCard draws Updates with the system image as its only source.
+func sysCard(t *testing.T, f *sysFake) (*Store, *overviewPage, *sysPosts, *ui.Tester) {
+	t.Helper()
+	s, p, q := ovStore(t, sysConfig(sysAllGroups...), false, f)
+	return s, p, q, ui.NewTester(pageView(s.Env, s.Page(navigation.Updates)), 1128, 800)
+}
+
+// sysCheckButton finds the one button that looks for a newer image.
+func sysCheckButton(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	if b, ok := tt.AccessByRole(ui.RoleButton, "Check and download"); !ok || b.Disabled {
+		t.Errorf("Check and download = %+v, %v; want it there", b, ok)
+	}
+	for _, text := range tt.Texts() {
+		if text == "Stage" || text == "Snow Linux, ready" {
+			t.Errorf("the card offers an update nobody reported: %q", text)
+		}
+	}
+}
+
+func sysCounts(t *testing.T, s *Store, p *overviewPage, tt *ui.Tester, want int) {
+	t.Helper()
+	if n, _ := s.UpdateCount(); n != want {
+		t.Errorf("update count = %d, want %d", n, want)
+	}
+	if n := tallyUpdates(s.Sources()).runnable; n != want {
+		t.Errorf("the Overview counts %d, want %d", n, want)
+	}
+	badge, _ := s.Page(navigation.Updates).Badge()
+	if want == 0 && badge != "" {
+		t.Errorf("badge = %q", badge)
+	}
+	b, ok := tt.AccessByRole(ui.RoleButton, "Update everything")
+	if !ok || b.Disabled != (want == 0) {
+		t.Errorf("Update everything = %+v, %v with %d updates", b, ok, want)
+	}
+	o := ui.NewTester(ovView(p), 1360, 1500)
+	if got := o.HasText("Update everything"); got != (want > 0) {
+		t.Errorf("the Overview offers Update everything = %v with %d updates", got, want)
+	}
+}
+
+func TestSystemCardSaysWhatTheRecordSays(t *testing.T) {
+	cases := []struct{ name, record, want string }{
+		{"current", sysRecCurrent1, "Up to date · checked " + sysClock(sysRecCurrent1)},
+		{"no record", "", "Not checked yet"},
+		{"no readable time", sysRecBadTime, "Not checked yet"},
+		{"unknown outcome", sysRecFuture, "Not checked yet"},
+		{"failed", sysRecFailed, "Last update check failed — Check and download tries again"},
+	}
+	for _, path := range sysCardPaths() {
+		for _, c := range cases {
+			t.Run(path.name+"/"+c.name, func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(c.record), false)
+				s, p, _, tt := sysCard(t, f)
+				if !tt.HasExactText(c.want) {
+					t.Errorf("no %q in %q", c.want, tt.Texts())
+				}
+				if c.name != "current" && tt.HasText("p to date") {
+					t.Errorf("up to date without a record of it: %q", tt.Texts())
+				}
+				sysCheckButton(t, tt)
+				sysCounts(t, s, p, tt, 0)
+			})
+		}
+	}
+}
+
+func TestSystemCardDownloadedImageWaitsForARestart(t *testing.T) {
+	for _, path := range sysCardPaths() {
+		t.Run(path.name, func(t *testing.T) {
+			f := newSysFake()
+			path.setup(f, sysRecord(sysRecCurrent1), true)
+			s, p, _, tt := sysCard(t, f)
+			ovHas(t, tt, "Restart to finish")
+			ovHas(t, ui.NewTester(ovView(p), 1360, 1500), "Restart to finish")
+			sysCheckButton(t, tt)
+			sysCounts(t, s, p, tt, 0)
+		})
+	}
+}
+
+func TestSystemCardIsNotCountedBesideAnUpdate(t *testing.T) {
+	f := newSysFake()
+	sysPaths[0].setup(f, sysRecord(""), false)
+	s, p, _, _ := sysCard(t, f)
+	ovAddReady(s)
+	tt := ui.NewTester(pageView(s.Env, s.Page(navigation.Updates)), 1128, 800)
+	sysCounts(t, s, p, tt, 1)
+	if badge, _ := s.Page(navigation.Updates).Badge(); badge != "1" {
+		t.Errorf("badge = %q, want 1", badge)
+	}
+	sysCheckButton(t, tt)
+}
+
+func TestSystemCardRunThatFindsNothing(t *testing.T) {
+	for _, path := range sysCardPaths() {
+		for name, before := range map[string]string{"no record": "", "current": sysRecCurrent1, "failed": sysRecFailed, "held": sysRecHeld} {
+			t.Run(path.name+"/"+name, func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(before), false)
+				f.suAfter = sysRecord(sysRecCurrent2)
+				s, p, q, tt := sysCard(t, f)
+				if err := tt.Click("Check and download"); err != nil {
+					t.Fatal(err)
+				}
+				q.until(t, "the run", func() bool { return !s.Env.Jobs.Busy() })
+				tt.Frame()
+				if want := "Already up to date · checked " + sysClock(sysRecCurrent2); !tt.HasExactText(want) {
+					t.Errorf("no %q in %q", want, tt.Texts())
+				}
+				said := tt.Texts()
+				toasts := sysToasts(s.Env)
+				if len(toasts) != 1 || toasts[0].title != "Already up to date" {
+					t.Errorf("toasts = %+v", toasts)
+				}
+				for _, text := range said {
+					if low := strings.ToLower(text); strings.Contains(low, "staged") || strings.Contains(low, "restart") {
+						t.Errorf("a run that found nothing says %q", text)
+					}
+				}
+				sysCheckButton(t, tt)
+				sysCounts(t, s, p, tt, 0)
+			})
+		}
+	}
+}
