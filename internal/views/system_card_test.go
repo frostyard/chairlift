@@ -3,6 +3,7 @@ package views
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/chairlift/internal/navigation"
@@ -148,5 +149,45 @@ func TestSystemCardRunThatFindsNothing(t *testing.T) {
 				sysCounts(t, s, p, tt, 0)
 			})
 		}
+	}
+}
+
+// "Update everything" looks for an image after an earlier current record where
+// `bootc status` is readable, and not where only the stager's files are.
+func TestSystemLookAfterAnEarlierCurrentRecord(t *testing.T) {
+	for _, path := range sysCardPaths() {
+		t.Run(path.name, func(t *testing.T) {
+			f := newSysFake()
+			path.setup(f, sysRecord(sysRecCurrent1), false)
+			s, _, _, _ := sysCard(t, f)
+			want := 0
+			if path.name == sysPaths[0].name {
+				want = 1
+			}
+			if jobs := s.System.Source().Jobs(); len(jobs) != want {
+				t.Errorf("Update everything runs %d image jobs, want %d", len(jobs), want)
+			}
+		})
+	}
+}
+
+func TestSystemLookCountsInTheStageTime(t *testing.T) {
+	f := newSysFake()
+	sysPaths[0].setup(f, sysRecord(""), false)
+	f.suAfter = sysRecord(sysRecCurrent2)
+	s, _, q, _ := sysCard(t, f)
+	src := s.System.Source()
+	p := newUpdatesPage(s.Env, s.Sources)
+	job := src.Jobs()[0]
+	s.Env.Jobs.Enqueue(job)
+	p.track(s.Sources())
+	if st, _, running := p.stage(src, job.Started.Add(time.Minute)); !running || st.Note != "1m 00s" {
+		t.Errorf("running = %v, stage time = %q, want 1m 00s", running, st.Note)
+	}
+	q.until(t, "the run", func() bool { return !s.Env.Jobs.Busy() })
+	p.track(s.Sources())
+	job.Ended = job.Started.Add(time.Minute)
+	if st, _, running := p.stage(src, job.Ended.Add(time.Hour)); running || st.Note != "1m 00s" {
+		t.Errorf("after the run: running = %v, stage time = %q, want 1m 00s", running, st.Note)
 	}
 }

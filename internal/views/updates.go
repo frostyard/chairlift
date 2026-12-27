@@ -396,15 +396,19 @@ func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, 
 		asks = asks || (it.Confirm && !it.Held)
 		st.Steps = append(st.Steps, step)
 	}
-	// The look for a system image is no item. While its job waits or runs it is
-	// a step; what it found is the source's status.
-	if src.ID() == SourceImage && p.env.Jobs.Pending(string(SourceImage), imageItemKey) {
-		job := p.env.Jobs.Find(string(SourceImage), imageItemKey)
-		step := frostui.Step{Title: imageCheckLabel, State: frostui.StateOf(job)}
-		if d, ok := updatesJobTime(job, now); ok {
-			step.Note, running = frostui.Duration(d), true
+	// The look for a system image is no item. Its time counts, but it is a step
+	// only while its job waits or runs; what it found is the source's status.
+	if src.ID() == SourceImage {
+		job := p.jobOf(SourceImage, imageItemKey)
+		d, ok := updatesJobTime(job, now)
+		spent += d
+		if p.env.Jobs.Pending(string(SourceImage), imageItemKey) {
+			step := frostui.Step{Title: imageCheckLabel, State: frostui.StateOf(job)}
+			if ok {
+				step.Note, running = frostui.Duration(d), true
+			}
+			st.Steps = append(st.Steps, step)
 		}
-		st.Steps = append(st.Steps, step)
 	}
 	if spent > 0 {
 		st.Note = frostui.Duration(spent)

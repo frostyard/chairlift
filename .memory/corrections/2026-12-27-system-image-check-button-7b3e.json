@@ -1,7 +1,7 @@
 {
   "date": "2026-12-27",
   "scope": "internal/views/system.go",
-  "correction": "The record of 2026-12-24 (busy-stage-eligibility) kept the check button out of Extra while the system image offered an item. That item was only a look for an update, and its row read as an update that was ready. The Updates page now draws no row for the look, and Extra always shows Check and download.",
+  "correction": "The record of 2026-12-24 (busy-stage-eligibility) kept the check button out of Extra while the system image offered an item. That item was only a look for an update, and its row read as an update that was ready. The Updates page now draws no row for the look, and Extra shows Check and download whether or not an item is offered.",
   "evidence": "TestSystemCardSaysWhatTheRecordSays and TestSystemCheckButtonStaysDuringTheRun.",
   "promoted_to": "docs/design/overview.md"
 }

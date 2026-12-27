@@ -33,9 +33,14 @@ func sysRecord(text string) *sysupdate.Status {
 	return &sysupdate.Status{Check: &c}
 }
 
-// sysClock is the local time of day of a record's check.
+// sysClock is the local time of a record's check, with the day where that is
+// not the day of sysFixedNow: the records are the next day in Asia.
 func sysClock(record string) string {
-	return recordedAt(sysupdate.ParseUpdateCheck([]byte(record)).CheckedAt).Local().Format("15:04")
+	at := recordedAt(sysupdate.ParseUpdateCheck([]byte(record)).CheckedAt).Local()
+	if at.YearDay() != sysFixedNow.YearDay() {
+		return at.Format("on Jan 2 at 15:04")
+	}
+	return at.Format("15:04")
 }
 
 // sysRecordStaged is a record plus the reboot-pending semaphore.
@@ -468,7 +473,8 @@ func TestSystemMalformedCurrentAfterBusyRunStaysUnconfirmed(t *testing.T) {
 			// Control: a valid current record is positive again.
 			f.suStatus = *sysRecord(sysRecCurrent2)
 			sysReload(t, q, s)
-			if items := src.Items(); len(items) != 0 {
+			// (an earlier record does not stop the look on a readable bootc status.)
+			if items := src.Items(); len(items) != 0 && path.name != sysPaths[0].name {
 				t.Errorf("fresh current items = %+v", items)
 			}
 		})

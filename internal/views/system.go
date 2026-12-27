@@ -579,8 +579,8 @@ func (s *System) sourceAvailable() bool {
 }
 
 // imageOffered reports whether "Update everything" also looks for a newer
-// image: one can be staged and nothing says the host is current. Only the stage
-// script can look, and it needs root, so this never means that one exists.
+// image. Only the stage script can look, and it needs root, so this never means
+// that one exists.
 func (s *System) imageOffered() bool {
 	d := s.deps
 	if d.err != "" || d.staged.Present || d.held() {
@@ -588,9 +588,11 @@ func (s *System) imageOffered() bool {
 	}
 	switch d.kind {
 	case KindBootc:
-		// An unconfirmed run proved nothing, so an old current record
-		// (kept only as last known) no longer stops the look.
-		return (d.outcome != string(sysupdate.OutcomeCurrent) || s.unconfirmed) && !s.runCurrent
+		// An old current record stops the look only where the state files
+		// are all there is to read (the rollback is unknown there), and not
+		// after an unconfirmed run, which proved nothing.
+		recorded := d.rollbackUnknown && d.outcome == string(sysupdate.OutcomeCurrent) && !s.unconfirmed
+		return !recorded && !s.runCurrent
 	case KindNativeAB:
 		switch d.outcome {
 		case string(sysupdate.OutcomeCurrent):
@@ -852,7 +854,7 @@ func (src *imageSource) Update(key string) {
 }
 
 // Extra draws the native A/B rollback line and the button that looks for a
-// newer image, which is there in every state.
+// newer image, which is there whenever the source applies to this computer.
 func (src *imageSource) Extra() {
 	sys := src.s
 	if !sys.sourceAvailable() {
