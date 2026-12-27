@@ -45,6 +45,9 @@ func TestWithoutSinkEverythingIsANoOp(t *testing.T) {
 	r.Line("ignored")
 	r.End(nil)
 	DryRun("brew", "upgrade")
+	if c := Call("org.frostyard.Updex.UpdateFeatures"); c != nil {
+		t.Fatalf("Call without a sink = %v, want nil", c)
+	}
 	if l := Launch("org.gnome.Software"); l != nil {
 		t.Fatalf("Launch without a sink = %v, want nil", l)
 	}
@@ -124,11 +127,11 @@ func TestDryRunReportsTheCommand(t *testing.T) {
 	SetSink(rec.sink)
 	t.Cleanup(func() { SetSink(nil) })
 
-	DryRun("pkexec", "/usr/bin/chairlift-updex-helper", "update")
+	DryRun("pkexec", "/usr/bin/chairlift-updex-helper", "enable-feature", "demo")
 	if len(rec.events) != 1 || rec.events[0].Kind != KindDryRun {
 		t.Fatalf("events = %+v, want one dry-run event", rec.events)
 	}
-	if got := strings.Join(rec.events[0].Argv, " "); got != "pkexec /usr/bin/chairlift-updex-helper update" {
+	if got := strings.Join(rec.events[0].Argv, " "); got != "pkexec /usr/bin/chairlift-updex-helper enable-feature demo" {
 		t.Errorf("argv = %q", got)
 	}
 }
@@ -157,6 +160,38 @@ func TestLaunchReportsAnInProcessLaunch(t *testing.T) {
 	for _, e := range rec.events[2:] {
 		if e.Launch {
 			t.Errorf("a command's event is marked Launch: %+v", e)
+		}
+	}
+}
+
+// TestCallReportsAServiceCall: a call to a system service is no command, so
+// its events carry the method alone and are marked Call, in dry run too.
+func TestCallReportsAServiceCall(t *testing.T) {
+	rec := &recorder{}
+	SetSink(rec.sink)
+	t.Cleanup(func() { SetSink(nil) })
+
+	const method = "org.frostyard.Updex.UpdateFeatures"
+	failure := errors.New("refused")
+	Call(method).End(failure)
+	DryRunCall(method)
+	Start("flatpak", "list").End(nil)
+	if len(rec.events) != 5 {
+		t.Fatalf("events = %+v, want a start and an end, a dry run, a start and an end", rec.events)
+	}
+	start, end, dry := rec.events[0], rec.events[1], rec.events[2]
+	if start.Kind != KindStart || !start.Call || start.Launch || strings.Join(start.Argv, "|") != method {
+		t.Errorf("call start = %+v, want the method marked Call", start)
+	}
+	if end.Kind != KindEnd || !end.Call || end.ID != start.ID || !errors.Is(end.Err, failure) {
+		t.Errorf("call end = %+v, want its error marked Call", end)
+	}
+	if dry.Kind != KindDryRun || !dry.Call || strings.Join(dry.Argv, "|") != method {
+		t.Errorf("dry run = %+v, want the method marked Call", dry)
+	}
+	for _, e := range rec.events[3:] {
+		if e.Call {
+			t.Errorf("a command's event is marked Call: %+v", e)
 		}
 	}
 }

@@ -111,7 +111,8 @@ grep -F "  $package" checksums.txt | sha256sum --check -
 
 Tag releases also publish the `.deb` packages to Frostyard's APT repository,
 `https://repository.frostyard.org/debian/`, for Debian 13 (`trixie`) and
-Debian 14 (`forky`). Snow Linux images install ChairLift from there.
+Debian 14 (`forky`). Snow Linux images install ChairLift from there. The debs
+need `frostyard-updex` 2.5.0 or later from the same repository.
 
 The full `frostyard-chairlift` package includes the GUI, the privileged
 helper, desktop assets, PolicyKit policies, and package-maintainer
@@ -125,7 +126,10 @@ PolicyKit authentication agent in the desktop session. Bootc staging
 additionally requires the distribution to provide its trusted implementation
 at `/usr/libexec/bootc-update-stage`; the integration package does not supply
 one. Native A/B staging uses `/usr/libexec/snosi-sysupdate-stage`, which
-ships with the OS image itself.
+ships with the OS image itself. Feature updates need updex's service, from updex
+2.5.0 or later on systemd 262 or later. The debs require that updex, and the rpm
+and apk do not. No package requires that systemd: on an older one, such as plain
+Debian 13, "Update" says that the service is not available.
 
 ### From source
 
@@ -139,7 +143,7 @@ sudo make install
 
 - `chairlift` — the main application (a MyGo production build: no inspector,
   no automation plugin)
-- `chairlift-updex-helper` — privileged helper for updex write operations
+- `chairlift-updex-helper` — privileged helper that turns updex features on and off
 - `chairlift-first-run` — pure-Go first-run gate; it loads no UI library
 
 `make install` installs binaries, desktop file, icons, PolicyKit policies, the
@@ -154,9 +158,10 @@ files only from `/usr/share/polkit-1/actions`, and `pkexec` matches the
 updex helper against the absolute path `/usr/bin/chairlift-updex-helper` in
 the policy's `org.freedesktop.policykit.exec.path` annotation. Under any other
 `PREFIX` (for example `make install PREFIX=$HOME/.local`) the policies land
-where polkit never looks, so the updex, bootc staging and sysupdate staging
-features stop working or fall back to pkexec's generic, more restrictive
-authentication. ChairLift
+where polkit never looks, so turning features on and off, bootc staging and
+sysupdate staging stop working or fall back to pkexec's generic, more
+restrictive authentication. Feature updates do not depend on `PREFIX`: they use
+updex's own socket and policy. ChairLift
 installs no passwordless PolicyKit rules. `DESTDIR` layers underneath
 `PREFIX` for staged installs (`make install DESTDIR=/path/to/stage
 PREFIX=/usr`), which is what `.goreleaser.yaml`'s nFPM packaging uses. A

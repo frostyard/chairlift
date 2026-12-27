@@ -1,6 +1,6 @@
 // chairlift-updex-helper is a privileged helper binary for updex write operations.
 // It is invoked via pkexec from the main chairlift application to perform
-// operations that require root access (enable/disable features, update).
+// operations that require root access (enable/disable features).
 package main
 
 import (
@@ -44,14 +44,6 @@ func main() {
 	case updexhelper.CommandDisableFeature:
 		result, err := client.DisableFeature(ctx, invocation.Feature, updexhelper.DisableOptions(invocation.DryRun))
 		outputJSON(result, err)
-	case updexhelper.CommandUpdate:
-		results, err := client.UpdateFeatures(ctx, updexhelper.UpdateOptions(invocation.DryRun))
-		if err := updexhelper.WriteUpdateResult(resultOut, results, err); err != nil {
-			// Results, when any, are already on stdout. The exit code tells
-			// the GUI which failure this is (see updexhelper.ExitCode).
-			fmt.Fprintln(os.Stderr, err.Error())
-			os.Exit(updexhelper.ExitCode(err))
-		}
 	}
 }
 

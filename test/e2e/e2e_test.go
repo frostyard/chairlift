@@ -247,6 +247,7 @@ func TestInstalledBundleAndHelperBoundary(t *testing.T) {
 	}{
 		{name: "missing command", wantStderr: "usage: chairlift-updex-helper"},
 		{name: "unknown command", args: []string{"unknown"}, wantStderr: "unknown command: unknown"},
+		{name: "update belongs to updex's service", args: []string{"update"}, wantStderr: "unknown command: update"},
 		{name: "missing feature", args: []string{"enable-feature"}, wantStderr: "usage: chairlift-updex-helper enable-feature"},
 	}
 

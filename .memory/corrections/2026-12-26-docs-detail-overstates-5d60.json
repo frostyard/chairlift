@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "docs",
+  "correction": "Detailed lists in the docs were believed to stay true when a new kind of case joined them. The console text listed the wording of commands only, although Varlink calls have their own; the docs index still said that every root mutation uses pkexec; and the test description said that all reply tests go through UpdateFeatures on a socket, although most call the function behind it and some use net.Pipe. Prefer a short sentence that points to the code over a list that repeats it.",
+  "evidence": "Cross-review of head ce59fd5: docs/design/overview.md, docs/README.md, docs/design/package-managers.md",
+  "promoted_to": ""
+}

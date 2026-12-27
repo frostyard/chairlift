@@ -47,7 +47,7 @@ sudo apt remove frostyard-chairlift   # a source install: sudo make uninstall
 ## Requirements
 
 - At run time: GTK 4 (4.14 or later) and Pango. ChairLift loads them when its window opens. It draws with Vulkan on a GPU; without one, GTK draws on the CPU.
-- Optional, each enabling its part: `bootc` with `/usr/libexec/bootc-update-stage`, or a native A/B image with `/usr/libexec/snosi-sysupdate-stage`; updex features; Flatpak; Homebrew; fwupd; snosi-health.
+- Optional, each enabling its part: `bootc` with `/usr/libexec/bootc-update-stage`, or a native A/B image with `/usr/libexec/snosi-sysupdate-stage`; updex features (updating them needs updex 2.5.0 and systemd 262 or later); Flatpak; Homebrew; fwupd; snosi-health.
 
 ## How it works
 

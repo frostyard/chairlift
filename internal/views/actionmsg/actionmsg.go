@@ -549,9 +549,10 @@ type FeatureUpdateDecision struct {
 	//
 	// It is true for every outcome that ran the update, errors and failures
 	// included, because a failed run can still change state in part (one
-	// feature updated, another failed). It is false only for dry-run, where no
-	// helper ran, no state changed, and the check would only report what the
-	// startup check already said.
+	// feature updated, another failed). After a lost connection the check is
+	// the only news about the update. It is false only for dry-run, where
+	// nothing was called, no state changed, and the check would only report
+	// what the startup check already said.
 	Recheck bool
 }
 
@@ -561,9 +562,11 @@ const (
 	featureUpdatedText    = "Features updated. Changes apply after reboot."
 	featureCurrentText    = "Features are already up to date."
 	featureNoneText       = "No enabled features to update."
-	featureUnreadableText = "Feature update finished, but ChairLift could not read the results. See the log for details."
+	featureUnreadableText = "ChairLift could not read the answer of the update service and does not know whether the update finished. It checks the features again now."
 	featureRebootText     = "Changes apply after reboot."
 	featureActivationText = "Extensions merged, but activation did not finish. Reboot to finish."
+	featureCanceledText   = "Canceled: Updating features. Administrator permission was not given, so nothing changed."
+	featureUnknownText    = "ChairLift lost the connection to the update service and does not know whether the update finished. It checks the features again now."
 )
 
 // FeatureUpdate decides the toast for the features update job
@@ -571,18 +574,23 @@ const (
 // results and error.
 // updex returns a nil error when the next-boot image gate or a rollback
 // record holds a feature, so the results, not the error alone, say what
-// happened. The dry-run preview comes first: updex.runHelper never invokes
-// pkexec under dry-run, so there are no results to read.
+// happened. The dry-run preview comes first: updex.UpdateFeatures calls
+// nothing under dry-run, so there are no results to read.
 //
 // Decision table, first match wins:
 //
 //	dryRun                          preview text, not persistent
+//	*NotPermittedError              "Canceled: Updating features. ...", not
+//	                                persistent: a dismissed password question is
+//	                                not a failure
+//	*NotStartedError                "Nothing was updated: <reason>.", persistent
+//	*OutcomeUnknownError            the connection was lost, or the answer could not
+//	                                be read (Unreadable): ChairLift does not know
+//	                                whether the update finished, persistent; never a
+//	                                success
 //	err, no results                 *ActivationIncompleteError: "Features merged, but
 //	                                activation did not finish. Reboot to finish.";
-//	                                *ResultsUnreadableError: "Feature update finished,
-//	                                but ChairLift could not read the results. See the
-//	                                log for details."; other: "Update failed: <err>";
-//	                                all persistent
+//	                                other: "Update failed: <err>"; both persistent
 //	nil results, nil err            the same unreadable text, persistent: the outcome
 //	                                is unknown, so it must not claim success
 //	empty results, nil err          "No enabled features to update."
@@ -592,11 +600,12 @@ const (
 //	                                image: ..." / "Held by a rollback: ..." / "Failed:
 //	                                ...", then "Changes apply after reboot." when
 //	                                something updated and activation is complete, then
-//	                                the activation sentence or "Update failed: <err>"
-//	                                (only when no feature failed); persistent when any
-//	                                feature waits, is held or failed, or err is set
+//	                                the activation sentence or "Update failed: <err>",
+//	                                which can say more than the features' reasons;
+//	                                persistent when any feature waits, is held or
+//	                                failed, or err is set
 //
-// Recheck is true on every row but the dry-run row: the update ran and may have
+// Recheck is true on every row but the dry-run row: an update that ran may have
 // changed the system in part even when it failed, so the caller must check the
 // features again to show their state after the update.
 func FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) FeatureUpdateDecision {
@@ -604,15 +613,24 @@ func FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) Featur
 		return FeatureUpdateDecision{Toast: "[DRY-RUN] Preview: features would be updated — no changes made", Recheck: false}
 	}
 
+	var notPermitted *updex.NotPermittedError
+	var notStarted *updex.NotStartedError
+	var unknown *updex.OutcomeUnknownError
+	switch {
+	case errors.As(err, &notPermitted):
+		return FeatureUpdateDecision{Toast: featureCanceledText, Recheck: true}
+	case errors.As(err, &notStarted):
+		return FeatureUpdateDecision{Toast: "Nothing was updated: " + notStarted.Reason + ".", Persistent: true, Recheck: true}
+	case errors.As(err, &unknown) && unknown.Unreadable:
+		return FeatureUpdateDecision{Toast: featureUnreadableText, Persistent: true, Recheck: true}
+	case errors.As(err, &unknown):
+		return FeatureUpdateDecision{Toast: featureUnknownText, Persistent: true, Recheck: true}
+	}
+
 	var activation *updex.ActivationIncompleteError
 	activationIncomplete := errors.As(err, &activation)
 
-	var unreadable *updex.ResultsUnreadableError
-
 	if err != nil && len(results) == 0 {
-		if errors.As(err, &unreadable) {
-			return FeatureUpdateDecision{Toast: featureUnreadableText, Persistent: true, Recheck: true}
-		}
 		if activationIncomplete {
 			return FeatureUpdateDecision{
 				Toast:      "Features merged, but activation did not finish. Reboot to finish.",
@@ -661,7 +679,7 @@ func FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) Featur
 	switch {
 	case activationIncomplete:
 		sentences = append(sentences, featureActivationText)
-	case err != nil && len(failed) == 0:
+	case err != nil:
 		sentences = append(sentences, fmt.Sprintf("Update failed: %v", err))
 	}
 

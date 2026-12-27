@@ -744,7 +744,7 @@ func TestFeatureUpdate(t *testing.T) {
 			transfer(func(u *updex.TransferUpdate) { u.Error = msg }),
 		}}
 	}
-	activation := &updex.ActivationIncompleteError{Message: "command failed (exit 3): merged"}
+	activation := &updex.ActivationIncompleteError{Message: "sysext refresh failed: merged"}
 	wrapped := &updex.Error{Message: "command failed (exit 1): boom"}
 
 	tests := []struct {
@@ -788,30 +788,50 @@ func TestFeatureUpdate(t *testing.T) {
 			wantRecheck:    true,
 		},
 		{
-			name:           "other error without results (old helper)",
+			name:           "other error without results",
 			err:            wrapped,
 			wantToast:      "Update failed: command failed (exit 1): boom",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},
 		{
+			name:        "a dismissed password question is canceled, not failed",
+			err:         fmt.Errorf("wrapped: %w", &updex.NotPermittedError{}),
+			wantToast:   "Canceled: Updating features. Administrator permission was not given, so nothing changed.",
+			wantRecheck: true,
+		},
+		{
+			name:           "no update ran",
+			err:            &updex.NotStartedError{Reason: "the updex update service is not available", Err: errors.New("no such file")},
+			wantToast:      "Nothing was updated: the updex update service is not available.",
+			wantPersistent: true,
+			wantRecheck:    true,
+		},
+		{
+			name:           "a lost connection claims neither success nor failure",
+			err:            &updex.OutcomeUnknownError{Err: errors.New("EOF")},
+			wantToast:      "ChairLift lost the connection to the update service and does not know whether the update finished. It checks the features again now.",
+			wantPersistent: true,
+			wantRecheck:    true,
+		},
+		{
 			name:           "nil results and nil error do not claim success",
-			wantToast:      "Feature update finished, but ChairLift could not read the results. See the log for details.",
+			wantToast:      "ChairLift could not read the answer of the update service and does not know whether the update finished. It checks the features again now.",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},
 		{
-			name:           "unreadable results error",
-			err:            &updex.ResultsUnreadableError{Message: "cannot read update results: boom"},
-			wantToast:      "Feature update finished, but ChairLift could not read the results. See the log for details.",
+			name:           "an unreadable answer claims neither success nor failure",
+			err:            &updex.OutcomeUnknownError{Unreadable: true, Err: errors.New("boom")},
+			wantToast:      "ChairLift could not read the answer of the update service and does not know whether the update finished. It checks the features again now.",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},
 		{
-			name:           "wrapped unreadable results error with empty results",
+			name:           "wrapped unreadable answer with empty results",
 			results:        []updex.FeatureUpdate{},
-			err:            fmt.Errorf("wrapped: %w", &updex.ResultsUnreadableError{Message: "x"}),
-			wantToast:      "Feature update finished, but ChairLift could not read the results. See the log for details.",
+			err:            fmt.Errorf("wrapped: %w", &updex.OutcomeUnknownError{Unreadable: true, Err: errors.New("x")}),
+			wantToast:      "ChairLift could not read the answer of the update service and does not know whether the update finished. It checks the features again now.",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},
@@ -854,10 +874,10 @@ func TestFeatureUpdate(t *testing.T) {
 			wantRecheck:    true,
 		},
 		{
-			name:           "failed only with the aggregate error already covered by the reasons",
+			name:           "failed features keep updex's explanation",
 			results:        []updex.FeatureUpdate{failed("f", "download failed"), failed("g", "no space")},
 			err:            wrapped,
-			wantToast:      "Failed: f (download failed); g (no space).",
+			wantToast:      "Failed: f (download failed); g (no space). Update failed: command failed (exit 1): boom",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},
@@ -875,7 +895,8 @@ func TestFeatureUpdate(t *testing.T) {
 				"Waiting for a newer OS image: c (app: needs image >= 5); d (lib: needs image >= 6). " +
 				"Held by a rollback: e (held). " +
 				"Failed: f (x); g (y). " +
-				"Changes apply after reboot.",
+				"Changes apply after reboot. " +
+				"Update failed: command failed (exit 1): boom",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},
@@ -899,6 +920,15 @@ func TestFeatureUpdate(t *testing.T) {
 			results:        []updex.FeatureUpdate{updated("a"), failed("f", "x")},
 			err:            fmt.Errorf("joined: %w", activation),
 			wantToast:      "Updated: a. Failed: f (x). Extensions merged, but activation did not finish. Reboot to finish.",
+			wantPersistent: true,
+			wantRecheck:    true,
+		},
+		{
+			name:    "a failed component does not hide that the activation did not finish",
+			results: []updex.FeatureUpdate{updated("a"), failed("f", "the disk is full")},
+			err:     &updex.Error{Message: "One or more components could not be updated, and the activation of the others did not finish."},
+			wantToast: "Updated: a. Failed: f (the disk is full). Changes apply after reboot. " +
+				"Update failed: One or more components could not be updated, and the activation of the others did not finish.",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},

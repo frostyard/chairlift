@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "docs, internal/views",
+  "correction": "ADR-0020 and code comments said that updex's service limits the time of an update, so ChairLift needs no limit. That was taken from the other repository's design, not checked: the final refresh there ran its commands outside the deadline, so a hung refresh could hold ChairLift's job queue and its window. Say what ChairLift does, and leave promises about a service to the repository that owns it.",
+  "evidence": "Cross-review of head ce59fd5: docs/adr/0020-update-extensions-through-updexs-varlink-service.md, internal/updex/service.go, internal/views/features.go",
+  "promoted_to": ""
+}

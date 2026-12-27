@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "internal/updex",
+  "correction": "The feature update client was believed to refuse unreadable replies because encoding/json reports malformed JSON. encoding/json turns a null or a missing field into a zero value without an error, so `features: [null]` read as an up-to-date feature. A first fix listed the required fields of features and results by hand, and still accepted `inactive: [null]`, a pending activation without versions, and a reply with `continues: true`, which is not the final one. Now parseEnvelope accepts only a final, well-formed reply, and decodeStrict alone checks every depth of the results from updex's own types.",
+  "evidence": "Cross-reviews of heads 0a4a56b and 1fc6b2b, with fake sockets that returned these replies and got a success; TestUpdateFeaturesChecksEveryPlaceOfTheResults and TestUpdateFeaturesRefusesAReplyThatIsNotFinal in internal/updex/service_test.go",
+  "promoted_to": "docs/design/package-managers.md"
+}

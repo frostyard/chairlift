@@ -117,7 +117,7 @@ var codeSites = map[string][]struct{ file, call string }{
 		{"internal/window/firstrun.go", "selfreport.Error(selfreport.CodeFirstRunCompleteFailed, decision.Err)"},
 	},
 	"CodeUpdexResultsUnreadable": {
-		{"internal/updex/updex.go", "selfreport.Error(selfreport.CodeUpdexResultsUnreadable, unreadable)"},
+		{"internal/updex/service.go", "selfreport.Error(selfreport.CodeUpdexResultsUnreadable, unreadable)"},
 	},
 }
 

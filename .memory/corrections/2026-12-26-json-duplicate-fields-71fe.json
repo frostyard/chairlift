@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "internal/updex",
+  "correction": "The one check of the whole update reply was believed to see everything in it. encoding/json silently keeps the last of two fields with the same name, so `continues: true` followed by `continues: false`, or `results: null` followed by `results: []`, still read as a success. A check of a decoded value cannot see this; uniqueFields reads the tokens of the message instead.",
+  "evidence": "Cross-review of head ce59fd5 with a fake socket; TestUpdateFeaturesRefusesAReplyThatIsNotFinal in internal/updex/service_test.go",
+  "promoted_to": "docs/design/package-managers.md"
+}

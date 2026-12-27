@@ -147,7 +147,6 @@ func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
 	expectedCommands := []string{
 		updexhelper.CommandEnableFeature,
 		updexhelper.CommandDisableFeature,
-		updexhelper.CommandUpdate,
 	}
 	if !reflect.DeepEqual(commands, expectedCommands) {
 		t.Fatalf("updexhelper.SupportedCommands() = %v, want %v", commands, expectedCommands)
@@ -167,13 +166,6 @@ func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
 			Message:     "Authentication is required to disable a system feature",
 			Path:        updex.HelperPath,
 			Argv1:       updexhelper.CommandDisableFeature,
-		},
-		{
-			ID:          "org.frostyard.ChairLift.updex.update",
-			Description: "Update enabled system features using updex",
-			Message:     "Authentication is required to update enabled system features",
-			Path:        updex.HelperPath,
-			Argv1:       updexhelper.CommandUpdate,
 		},
 	})
 

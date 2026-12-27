@@ -114,7 +114,7 @@ var codeHints = map[string]string{
 	selfreport.CodeConfigLoadFailed:       "ChairLift could not use its configuration file, so it turned all features off. Fix the file it names and start ChairLift again.",
 	selfreport.CodeProblemsSourceInvalid:  "ChairLift could not read the list of system problems.",
 	selfreport.CodeFirstRunCompleteFailed: "ChairLift could not record that the first-run setup finished.",
-	selfreport.CodeUpdexResultsUnreadable: "A feature update finished, but ChairLift could not read its results.",
+	selfreport.CodeUpdexResultsUnreadable: "ChairLift could not read the result of a feature update.",
 	"store.migrate_failed":                "The app could not update its stored data to the new format.",
 	"sync.apply_failed":                   "The app could not apply changes it received.",
 	"mime.parse_failed":                   "The app could not read a message.",

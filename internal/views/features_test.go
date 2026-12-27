@@ -32,7 +32,7 @@ func newFeaturesUIThread() *featuresUIThread { return &featuresUIThread{} }
 func (u *featuresUIThread) settle(*testing.T) { u.Settle(60 * time.Millisecond) }
 
 // fakeUpdex records what the Features domain asks of updex. It never runs
-// pkexec, the helper or updex itself.
+// pkexec, the helper, updex or its service.
 type fakeUpdex struct {
 	mu        sync.Mutex
 	calls     []string
@@ -200,7 +200,7 @@ func enabledFeatures() *config.Config {
 	return &config.Config{FeaturesPage: config.PageConfig{"features_group": {Enabled: true}}}
 }
 
-func TestFeaturesBackendsAreTheFixedHelperCalls(t *testing.T) {
+func TestFeaturesBackendsAreUpdexsOwn(t *testing.T) {
 	f := NewFeatures(NewEnv(enabledFeatures(), false, func(fn func()) { fn() }))
 	same := func(a, b any) bool { return reflect.ValueOf(a).Pointer() == reflect.ValueOf(b).Pointer() }
 	for name, pair := range map[string][2]any{
@@ -863,7 +863,7 @@ func TestFeaturesMaskedCannotBeToggled(t *testing.T) {
 	}
 }
 
-func TestFeaturesUpdateRunsTheHelperOnceAndRechecks(t *testing.T) {
+func TestFeaturesUpdateRunsOnceAndRechecks(t *testing.T) {
 	results := []updex.FeatureUpdate{{Feature: "docker", Results: []updex.TransferUpdate{{Component: "docker", Version: "28.5.2", Downloaded: true, Linked: true}}}}
 	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks(), results: results})
 	h.start(t)
@@ -889,7 +889,7 @@ func TestFeaturesUpdateRunsTheHelperOnceAndRechecks(t *testing.T) {
 func TestFeaturesUpdateActivationIncomplete(t *testing.T) {
 	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{
 		features: snowFeatures(), checks: snowChecks(),
-		updateErr: &updex.ActivationIncompleteError{Message: "command failed (exit 3)"},
+		updateErr: &updex.ActivationIncompleteError{Message: "sysext refresh failed"},
 	})
 	h.start(t)
 	h.f.UpdateAll()
@@ -899,6 +899,51 @@ func TestFeaturesUpdateActivationIncomplete(t *testing.T) {
 	}
 	if h.fake.count("check") != 2 {
 		t.Errorf("calls = %v, want a check after the update", h.fake.Calls())
+	}
+}
+
+// The outcomes of the service call that are neither a result nor a failed
+// update: one toast that says so, a fresh check, no second run, no activity.
+func TestFeaturesUpdateWithoutAResult(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		err   error
+		toast string
+		state frostui.JobState
+	}{
+		{"canceled", &updex.NotPermittedError{}, "info: Canceled: Updating features.", frostui.JobCanceled},
+		{"service missing", &updex.NotStartedError{Reason: "the updex update service is not available"}, "error: Nothing was updated: ", frostui.JobFailed},
+		{"connection lost", &updex.OutcomeUnknownError{Err: errors.New("EOF")}, "error: ChairLift lost the connection", frostui.JobFailed},
+		{"answer unreadable", &updex.OutcomeUnknownError{Unreadable: true, Err: errors.New("features is not a list")}, "error: ChairLift could not read the answer of the update service and does not know whether the update finished.", frostui.JobFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{
+				features: snowFeatures(), checks: snowChecks(), updateErr: tc.err,
+			})
+			activityLog, err := activity.Open("", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.env.Activity = activityLog
+			h.start(t)
+			h.f.UpdateAll()
+			h.ui.settle(t)
+			if got := h.toasts(); len(got) != 1 || !strings.HasPrefix(got[0], tc.toast) {
+				t.Errorf("toasts = %q, want one with %q", got, tc.toast)
+			}
+			if hist := h.env.Jobs.History(); len(hist) != 1 || hist[0].State != tc.state {
+				t.Errorf("job history = %+v, want one job in state %v", hist, tc.state)
+			}
+			if h.fake.count("update") != 1 || h.fake.count("check") != 2 {
+				t.Errorf("calls = %v, want one update and a check after it", h.fake.Calls())
+			}
+			if got := activityLog.Recent(10); len(got) != 0 {
+				t.Errorf("activity = %+v, want none", got)
+			}
+			if len(h.f.Source().Items()) == 0 {
+				t.Error("the update is no longer offered")
+			}
+		})
 	}
 }
 
@@ -1057,7 +1102,7 @@ func TestFeaturesUpdateRecordsOnlyARealChange(t *testing.T) {
 		{name: "held", results: feature(updex.TransferUpdate{Component: "docker", Held: true, NextActionMessage: "held at 1"})},
 		{name: "held after a download", results: feature(updex.TransferUpdate{Component: "docker", Downloaded: true, Held: true})},
 		{name: "updated", results: feature(updex.TransferUpdate{Component: "docker", Version: "28.5.2", Downloaded: true, Linked: true}), want: 1},
-		{name: "activation incomplete", err: &updex.ActivationIncompleteError{Message: "command failed (exit 3)"}, want: 1},
+		{name: "activation incomplete", err: &updex.ActivationIncompleteError{Message: "sysext refresh failed"}, want: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{
@@ -1254,9 +1299,9 @@ func TestSnapshotFeatures(t *testing.T) {
 	}
 }
 
-// A deadline on the helper would kill only pkexec and free the queue while
-// it goes on as root, so neither of its jobs has one.
-func TestFeatureHelperJobsHaveNoDeadline(t *testing.T) {
+// A deadline would end only pkexec or the connection and free the queue while
+// the work goes on as root, so neither job has one.
+func TestFeatureJobsHaveNoDeadline(t *testing.T) {
 	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
 	h.start(t)
 	toggled, toggleDeadline := false, false

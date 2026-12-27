@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "internal/updex",
+  "correction": "Tests of the inner updateFeatures, with the connection as a parameter, were believed to cover the feature update. Nothing called the exported UpdateFeatures: the views tests replace it with a fake and compare only the function pointer, so UpdateFeatures could do nothing and every test stayed green. A test must also go through the function that production calls.",
+  "evidence": "Cross-review of head 0a4a56b replaced UpdateFeatures with a no-op and the affected suites passed; TestUpdateFeaturesEntryPointCallsTheService in internal/updex/service_test.go fails for it",
+  "promoted_to": "internal/updex/service_test.go"
+}

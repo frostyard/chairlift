@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "internal/installcheck",
+  "correction": "The new check of the updex dependency looped over the nfpms entries without a subtest for each. The written rule for a check of a collection in a real file is a t.Run per entry, so that a failure names the package and the others still run.",
+  "evidence": "Cross-review of head 8c3cdf5: TestGoreleaserDebsDependOnUpdexService in internal/installcheck/goreleaser_test.go",
+  "promoted_to": "docs/design/engineering-lessons.md#check-every-collection-entry"
+}
