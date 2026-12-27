@@ -287,9 +287,9 @@ func (p *overviewPage) View(entry EntryFocus) {
 func (p *overviewPage) view(l overviewLayout, entry EntryFocus) {
 	env := p.s.Env
 	info := p.s.System.Info()
-	tally := tallyUpdates(p.sources())
-	// The staged image shows here also when its update source is off.
-	tally.facts.restart = tally.facts.restart || info.Staged.Present
+	srcs := p.sources()
+	tally := tallyUpdates(srcs)
+	tally.facts = env.pageFacts(srcs)
 	state := p.state(tally, info)
 	hero := env.Enabled("system_page", "bootc_status_group")
 	wide := l.wideCards

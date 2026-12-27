@@ -8,9 +8,9 @@ import (
 	"github.com/frostyard/chairlift/internal/views/pageview"
 )
 
-// updateFacts are what the update sources know now. They are the only input
+// updateFacts are what is known now about the updates. They are the only input
 // of the update header, which the Updates page, the Overview and the
-// Features card share, so the three cannot disagree.
+// Features card share.
 type updateFacts struct {
 	sources              int
 	checking             bool
@@ -117,14 +117,31 @@ func (f updateFacts) words(now time.Time) (lead, rest string) {
 	return strings.ToUpper(parts[0][:1]) + parts[0][1:], strings.Join(parts[1:], " · ")
 }
 
-// updateHeader is the one line that says how the updates of srcs stand.
-func updateHeader(srcs []UpdateSource, now time.Time) string {
-	lead, rest := updateFactsOf(srcs).words(now)
+// line is words as one line.
+func (f updateFacts) line(now time.Time) string {
+	lead, rest := f.words(now)
 	if rest == "" {
 		return lead
 	}
 	return lead + " · " + rest
 }
+
+// updateHeader is the one line that says how the updates of srcs stand.
+func updateHeader(srcs []UpdateSource, now time.Time) string {
+	return updateFactsOf(srcs).line(now)
+}
+
+// pageFacts are the facts of the Overview and the Updates page, so that the two
+// say the same: those of srcs, and a staged system image, which waits for a
+// restart also when its update source is off.
+func (e *Env) pageFacts(srcs []UpdateSource) updateFacts {
+	f := updateFactsOf(srcs)
+	f.restart = f.restart || (e.imageStaged != nil && e.imageStaged())
+	return f
+}
+
+// pageHeader is the header line of pageFacts, shown and spoken.
+func (e *Env) pageHeader(srcs []UpdateSource) string { return e.pageFacts(srcs).line(e.Now()) }
 
 // short is the first fact without names, for the narrow places: a stage of
 // the update run and the Overview's figure.

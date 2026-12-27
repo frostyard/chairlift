@@ -10,6 +10,7 @@ import (
 
 	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/homebrew"
+	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/chairlift/internal/updex"
 )
@@ -167,12 +168,24 @@ func TestBrewHeaderNamesTheTapsItCouldNotSee(t *testing.T) {
 			f.outdated = []homebrew.Package{{Name: "bbrew", Version: "1"}}
 		}, "1 held · could not check Homebrew (valkyrie00/bbrew)"},
 		{"the tap check failed", func(f *fakeBrew) { f.taps, f.tapsErr = nil, errors.New("boom") }, "Could not check Homebrew (taps)"},
+		{"the tap check failed beside an update", func(f *fakeBrew) {
+			f.tapsErr = errors.New("boom")
+			f.outdated = []homebrew.Package{{Name: "gh", Version: "1"}}
+		}, "1 ready · could not check Homebrew (taps)"},
 	} {
 		f := newFakeBrew()
 		f.outdated = nil
 		c.set(f)
 		h := startBrew(t, f, "brew_updates_group", "brew_trust_group")
-		if got, _, _ := strings.Cut(updateHeader([]UpdateSource{h.b.Source()}, time.Now()), " · checked"); got != c.want {
+		// Only a check that answered for everything has a time.
+		got := updateHeader([]UpdateSource{h.b.Source()}, time.Now())
+		if c.name == "trusted" {
+			var timed bool
+			if got, _, timed = strings.Cut(got, " · checked "); !timed {
+				t.Errorf("%s: header %q has no time", c.name, got)
+			}
+		}
+		if got != c.want {
 			t.Errorf("%s: header = %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -316,4 +329,30 @@ func TestHeaderWaitsForTheFirstLoads(t *testing.T) {
 		s.Start()
 		check(t, s.Source(), func() { q.until(t, "the first load", func() bool { return !s.checking }) })
 	})
+}
+
+// A staged image waits for a restart also when system updates are off: the
+// Overview and the Updates page say so alike, and speak it after a check.
+func TestOverviewAndUpdatesNameTheStagedImageWithItsSourceOff(t *testing.T) {
+	s, overview, _ := ovStore(t, sysConfig("system_page/bootc_status_group"), false, ovBootc("2026.11.08"))
+	flatpak := ovFake(SourceFlatpak, sysFixedNow)
+	s.SourcesOverride = func() []UpdateSource { return []UpdateSource{flatpak} }
+	if s.System.Source() != nil {
+		t.Fatal("the system image source is on")
+	}
+	var said []string
+	s.Env.SetAnnouncer(func(text string) { said = append(said, text) })
+	updates := s.Page(navigation.Updates).(*updatesPage)
+
+	_, rest := updateFacts{sources: 1, checkedAt: sysFixedNow}.words(sysFixedNow)
+	want := "Restart to finish · " + rest
+	if got := updates.subtitle(s.Sources()); got != want {
+		t.Errorf("Updates says %q, want %q", got, want)
+	}
+	ovHas(t, ui.NewTester(ovView(overview), 1360, 1500), "Restart to finish", rest)
+	ovHas(t, ui.NewTester(pageView(s.Env, updates), 1360, 1500), want)
+	s.CheckAll()
+	if len(said) == 0 || said[len(said)-1] != want {
+		t.Errorf("spoken %q, want %q", said, want)
+	}
 }

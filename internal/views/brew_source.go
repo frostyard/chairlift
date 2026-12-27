@@ -430,6 +430,10 @@ func (s *brewSource) Status() SourceStatus {
 	st.CheckedAt = u.checked
 	st.Unknown = !u.known
 	st.Unanswered = u.unanswered()
+	if len(st.Unanswered) > 0 {
+		// No time of a check that did not answer for everything.
+		st.CheckedAt = time.Time{}
+	}
 	items := s.Items()
 	held := 0
 	for _, it := range items {

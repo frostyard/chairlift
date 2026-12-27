@@ -178,7 +178,7 @@ func (p *updatesPage) sourcePending(src UpdateSource) bool {
 }
 
 func (p *updatesPage) subtitle(srcs []UpdateSource) string {
-	return updateHeader(srcs, p.env.Now())
+	return p.env.pageHeader(srcs)
 }
 
 func (p *updatesPage) actions(entry EntryFocus, srcs []UpdateSource) {
@@ -243,7 +243,7 @@ func (e *Env) checkUpdates(sources func() []UpdateSource) {
 	e.startUpdateCheck(updateCheck{
 		start:   updatesCheckingText,
 		sources: sources,
-		result:  func(srcs []UpdateSource) string { return updateHeader(srcs, e.Now()) },
+		result:  e.pageHeader,
 	})
 }
 

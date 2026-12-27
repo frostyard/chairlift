@@ -61,6 +61,8 @@ type Env struct {
 	toaster  func(ui.Toast)
 	navigate func(page string)
 	announce func(string)
+	// imageStaged reports a staged system image; nil where there is no System.
+	imageStaged func() bool
 	// updateChecks tracks only user-requested checks, not startup or
 	// background refreshes.
 	updateChecks []updateCheck

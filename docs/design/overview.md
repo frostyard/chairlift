@@ -1534,9 +1534,11 @@ or that is off, also when the check after it fails (`Features.load`).
 The features source's items all run as one call to updex's service
 (`Features.updateJob`), because the service updates every feature that is on.
 
-`updateHeader` (`internal/views/update_header.go`) words how the updates stand
-from the sources alone. It does not say yet that the last update failed. The
-Updates header, the Overview's headline and the Features card use it. It joins
+`updateFacts` (`internal/views/update_header.go`) words how the updates stand.
+It does not say yet that the last update failed. The Features card words its
+source's facts (`updateHeader`); the Updates header and the Overview's headline
+also count a staged system image, whose update source can be off
+(`Env.pageFacts`). It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
 held, waiting for a newer system, what could not be checked, and the time of
 the oldest check of the sources whose check worked (not while a check runs).
@@ -1558,7 +1560,7 @@ button and runs with Update everything, but is not counted as an update and
 does not enable Update everything alone (`updatesReady`).
 
 The Updates page (`internal/views/updates.go`) owns no update state. Its
-header is `updateHeader`, with Check now
+header is `Env.pageHeader`, with Check now
 (`updatesPage.checkNow`: `Refresh` on every source, and it forgets the last
 run) and Update everything (disabled with a reason while jobs run or no update
 is ready). While jobs run or any source has items, the run card draws
