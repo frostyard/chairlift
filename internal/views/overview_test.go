@@ -204,7 +204,7 @@ func TestTallyCountsHeldAndConfirmApart(t *testing.T) {
 		ovFake(SourceFeatures, recent),
 	})
 	want := updateTally{items: 6, sources: 3, runnable: 3, confirm: 1, held: 2,
-		facts: updateFacts{sources: 4, checking: true, ready: 4, held: 2, checkedAt: old}}
+		facts: updateFacts{sources: 4, checking: true, ready: 4, held: 2, checkedAt: old, undated: true}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("tally = %+v, want %+v", got, want)
 	}

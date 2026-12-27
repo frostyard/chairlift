@@ -1052,34 +1052,99 @@ func TestKeepUnanswered(t *testing.T) {
 	wait := updex.CheckResult{Component: "b", NeedsImage: "needs image >= 9"}
 	for _, c := range []struct {
 		name             string
-		transfers        []string
 		earlier, results []updex.CheckResult
 		inactive         []updex.InactiveTransfer
 		want             []updex.CheckResult
 	}{
-		{"one of two answers", []string{"a", "b"}, []updex.CheckResult{offer("a"), offer("b")}, []updex.CheckResult{current("a")}, nil,
+		{"one of two answers", []updex.CheckResult{offer("a"), offer("b")}, []updex.CheckResult{current("a")}, nil,
 			[]updex.CheckResult{current("a"), offer("b")}},
-		{"gone from the listing", []string{"a"}, []updex.CheckResult{offer("a"), offer("b")}, []updex.CheckResult{current("a")}, nil,
-			[]updex.CheckResult{current("a")}},
-		{"inactive is an answer", []string{"a", "b"}, []updex.CheckResult{offer("a"), offer("b")}, []updex.CheckResult{current("a")},
+		{"inactive is an answer", []updex.CheckResult{offer("a"), offer("b")}, []updex.CheckResult{current("a")},
 			[]updex.InactiveTransfer{{Component: "b"}}, []updex.CheckResult{current("a")}},
-		{"a wait stays", []string{"a", "b"}, []updex.CheckResult{wait}, []updex.CheckResult{current("a")}, nil,
+		{"a wait stays", []updex.CheckResult{wait}, []updex.CheckResult{current("a")}, nil,
 			[]updex.CheckResult{current("a"), wait}},
-		{"but hides no new update", []string{"a", "b"}, []updex.CheckResult{wait}, []updex.CheckResult{offer("a")}, nil,
+		{"but hides no new update", []updex.CheckResult{wait}, []updex.CheckResult{offer("a")}, nil,
 			[]updex.CheckResult{offer("a")}},
 	} {
-		if got := keepUnanswered(c.transfers, c.earlier, c.results, c.inactive); !slices.Equal(got, c.want) {
+		if got := keepUnanswered(c.earlier, c.results, c.inactive); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
 	}
 }
 
+// What a partial check did not answer for keeps the time of the last whole one.
+func TestFeaturesPartialCheckKeepsTheOlderTime(t *testing.T) {
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
+	h.start(t)
+	at := h.env.Now().AddDate(0, 0, 1)
+	h.env.Now = func() time.Time { return at }
+	refresh := func(want string, set func(*fakeUpdex)) {
+		t.Helper()
+		h.fake.set(set)
+		h.f.Refresh()
+		h.ui.settle(t)
+		srcs := []UpdateSource{ovFake(SourceFlatpak, at), h.f.Source()}
+		if got := updateHeader(srcs, at); got != want {
+			t.Errorf("header = %q, want %q", got, want)
+		}
+	}
+	refresh("1 ready · could not check Features (docker) · checked yesterday at 09:30", func(u *fakeUpdex) { u.checks = snowChecks()[1:] })
+	refresh("1 ready · could not check Features", func(u *fakeUpdex) { u.checkErr = errors.New("offline") })
+	refresh("1 ready · could not check Features (docker) · checked yesterday at 09:30", func(u *fakeUpdex) { u.checkErr = nil })
+	refresh("1 ready · checked today at 09:30", func(u *fakeUpdex) { u.checks = snowChecks() })
+}
+
+// A listing without the component ends its offer, also when the check after it
+// fails.
+func TestFeaturesListingEndsTheOfferOfAGoneComponent(t *testing.T) {
+	for name, change := range map[string]func(*updex.Feature){
+		"component gone": func(f *updex.Feature) { f.Transfers = []string{"docker-new"} },
+		"feature off":    func(f *updex.Feature) { f.Enabled = false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
+			h.start(t)
+			h.fake.set(func(u *fakeUpdex) {
+				u.checkErr = errors.New("offline")
+				u.features = snowFeatures()
+				change(&u.features[0])
+			})
+			h.f.Refresh()
+			h.ui.settle(t)
+			if items := h.f.Source().Items(); len(items) != 0 || strings.Contains(h.f.subtitle("docker"), "update") {
+				t.Errorf("still offered: %+v, %q", items, h.f.subtitle("docker"))
+			}
+			if got := h.f.groupDescription(); got != "Could not check Features" {
+				t.Errorf("description = %q", got)
+			}
+		})
+	}
+}
+
+// updex says that docker is inactive, while no other component can be checked.
+func TestFeaturesInactiveAnswerEndsAnOfferWhileOthersFail(t *testing.T) {
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
+	h.start(t)
+	h.fake.set(func(u *fakeUpdex) {
+		u.checks = []updex.FeatureCheck{{Feature: "docker", Inactive: []updex.InactiveTransfer{{Component: "docker"}}}, {Feature: "dev"}}
+	})
+	h.f.Refresh()
+	h.ui.settle(t)
+	if items := h.f.Source().Items(); len(items) != 0 {
+		t.Errorf("still offered: %+v", items)
+	}
+	if got := h.f.groupDescription(); !strings.HasPrefix(got, "Could not check Features (dev)") {
+		t.Errorf("description = %q", got)
+	}
+}
+
 func TestFeaturesSourceItemsAndJobs(t *testing.T) {
+	features := snowFeatures()
+	features[1].Transfers = []string{"dev-a", "dev-b"}
 	checks := append(snowChecks(), updex.FeatureCheck{Feature: "dev", Results: []updex.CheckResult{
 		{Component: "dev-a", CurrentVersion: "1", NewestVersion: "2", UpdateAvailable: true},
 		{Component: "dev-b", CurrentVersion: "1", NewestVersion: "3", UpdateAvailable: true},
 	}})
-	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: checks})
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: features, checks: checks})
 	h.start(t)
 	src := h.f.Source()
 
@@ -1424,8 +1489,9 @@ func TestFeaturesCompletedItemsSurviveFailedRecheck(t *testing.T) {
 			checks := make([]updex.FeatureCheck, 0, len(features))
 			for i := range features {
 				features[i].Enabled = true
+				features[i].Transfers = []string{features[i].Name}
 				checks = append(checks, updex.FeatureCheck{
-					Feature: features[i].Name, Results: []updex.CheckResult{{UpdateAvailable: true}},
+					Feature: features[i].Name, Results: []updex.CheckResult{{Component: features[i].Name, UpdateAvailable: true}},
 				})
 			}
 			h := newFeaturesHarness(t, enabledFeatures(), tc.dryRun, &fakeUpdex{features: features, checks: checks})

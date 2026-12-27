@@ -85,8 +85,10 @@ type Features struct {
 	checking     bool
 	checkFailed  bool
 	checkErr     string
-	checkedAt    time.Time
-	summary      featurestatus.Summary
+	// checkedAt is when a check last answered for every feature that is on:
+	// what a later check did not answer for is as old as that.
+	checkedAt time.Time
+	summary   featurestatus.Summary
 	// checks are the results by feature that summary comes from: the last
 	// completed check's, and earlier ones of what it did not answer for.
 	checks map[string][]updex.CheckResult
@@ -184,6 +186,12 @@ func (f *Features) load() {
 		f.loaded = true
 		f.features = make([]featureRow, 0, len(r.features))
 		f.baseSubtitles = make(map[string]string, len(r.features))
+		f.unanswered = nil
+		// An earlier result outlives the listing only for a component that
+		// it still has, of a feature that is on.
+		names, kept := make([]string, 0, len(r.features)), make([]updex.FeatureCheck, 0, len(r.features))
+		earlier := f.checks
+		f.checks = make(map[string][]updex.CheckResult, len(r.features))
 		for _, feat := range r.features {
 			row := featureRow{
 				Name:        feat.Name,
@@ -195,13 +203,14 @@ func (f *Features) load() {
 			}
 			f.features = append(f.features, row)
 			f.baseSubtitles[feat.Name] = baseSubtitle(row)
-			if !row.On {
-				// Nothing updates a feature that is off, whatever an
-				// earlier check said of it.
-				delete(f.summary.Rows, feat.Name)
-				delete(f.checks, feat.Name)
+			if row.On {
+				f.checks[row.Name] = slices.DeleteFunc(slices.Clone(earlier[row.Name]), func(res updex.CheckResult) bool {
+					return !slices.Contains(row.Transfers, res.Component)
+				})
+				names, kept = append(names, row.Name), append(kept, updex.FeatureCheck{Feature: row.Name, Results: f.checks[row.Name]})
 			}
 		}
+		f.summary = featurestatus.Summarize(names, kept)
 		if len(f.features) == 0 {
 			// Nothing to check is an answer too.
 			f.checkFeatureUpdates(f.featureCheck.Begin(), nil, nil)
@@ -286,7 +295,6 @@ func (f *Features) checkFeatureUpdates(generation uint64, checks []updex.Feature
 		return
 	}
 	f.checking = false
-	f.checkedAt = f.env.Now()
 	if err != nil {
 		// The rows keep what the last check said; only the description
 		// says that this one failed.
@@ -312,11 +320,14 @@ func (f *Features) checkFeatureUpdates(generation uint64, checks []updex.Feature
 			!featurestatus.Answered(row.Transfers, f.checks[row.Name], inactive[row.Name]) {
 			f.unanswered = append(f.unanswered, row.Name)
 			if !f.completed[row.Name] {
-				f.checks[row.Name] = keepUnanswered(row.Transfers, earlier[row.Name], f.checks[row.Name], inactive[row.Name])
+				f.checks[row.Name] = keepUnanswered(earlier[row.Name], f.checks[row.Name], inactive[row.Name])
 				// Summarize takes a feature's last entry.
 				checks = append(checks, updex.FeatureCheck{Feature: row.Name, Results: f.checks[row.Name]})
 			}
 		}
+	}
+	if len(f.unanswered) == 0 {
+		f.checkedAt = f.env.Now()
 	}
 	f.summary = featurestatus.Summarize(names, checks)
 	clear(f.completed)
@@ -328,11 +339,11 @@ func (f *Features) checkFeatureUpdates(generation uint64, checks []updex.Feature
 // component that the new check did not answer for: only an answer takes back an
 // update. An earlier wait for a newer image does not hide an update that the
 // new check offers.
-func keepUnanswered(transfers []string, earlier, results []updex.CheckResult, inactive []updex.InactiveTransfer) []updex.CheckResult {
+func keepUnanswered(earlier, results []updex.CheckResult, inactive []updex.InactiveTransfer) []updex.CheckResult {
 	offered := slices.ContainsFunc(results, func(r updex.CheckResult) bool { return r.UpdateAvailable })
 	out := slices.Clone(results)
 	for _, r := range earlier {
-		if slices.Contains(transfers, r.Component) && (r.NeedsImage == "" || !offered) &&
+		if (r.NeedsImage == "" || !offered) &&
 			!featurestatus.Answered([]string{r.Component}, results, inactive) {
 			out = append(out, r)
 		}
@@ -705,7 +716,8 @@ func (s *featureSource) Blurb() string {
 func (s *featureSource) Status() SourceStatus {
 	f := s.f
 	st := SourceStatus{
-		Available: f.available(),
+		// Until the first load knows better, the features count as being checked.
+		Available: f.available() || f.enabled() && !f.probed && f.loading,
 		Checking:  f.loading || f.checking,
 		CheckedAt: f.checkedAt,
 	}

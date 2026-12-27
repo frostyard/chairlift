@@ -19,8 +19,11 @@ type updateFacts struct {
 	// unanswered names each source that cannot show that its last check
 	// covered everything.
 	unanswered []string
-	// checkedAt is the oldest completed check, so it holds for every source.
+	// checkedAt is the oldest CheckedAt of the sources whose check worked.
 	checkedAt time.Time
+	// undated is whether something counted here is from an earlier check than
+	// checkedAt can tell: then the header names no time.
+	undated bool
 }
 
 func updateFactsOf(srcs []UpdateSource) updateFacts {
@@ -34,6 +37,7 @@ func updateFactsOf(srcs []UpdateSource) updateFacts {
 		f.checking = f.checking || st.Checking
 		f.restart = f.restart || st.Restart
 		f.shutdown = f.shutdown || st.Shutdown
+		before := f.ready + f.held + f.waiting
 		f.held += st.Held
 		f.waiting += st.Waiting
 		for _, it := range src.Items() {
@@ -44,7 +48,11 @@ func updateFactsOf(srcs []UpdateSource) updateFacts {
 				f.ready++
 			}
 		}
-		if st.Err != "" || st.Unknown || st.CheckedAt.IsZero() {
+		failed := st.Err != "" || st.Unknown || updatesUnchecked(st)
+		if (failed || st.CheckedAt.IsZero()) && f.ready+f.held+f.waiting > before {
+			f.undated = true
+		}
+		if failed {
 			// A running check replaces what the last one could not say.
 			if !st.Checking {
 				f.unanswered = append(f.unanswered, src.Title())
@@ -54,7 +62,7 @@ func updateFactsOf(srcs []UpdateSource) updateFacts {
 		if len(st.Unanswered) > 0 && !st.Checking {
 			f.unanswered = append(f.unanswered, src.Title()+" ("+strings.Join(st.Unanswered, ", ")+")")
 		}
-		if f.checkedAt.IsZero() || st.CheckedAt.Before(f.checkedAt) {
+		if !st.CheckedAt.IsZero() && (f.checkedAt.IsZero() || st.CheckedAt.Before(f.checkedAt)) {
 			f.checkedAt = st.CheckedAt
 		}
 	}
@@ -103,7 +111,7 @@ func (f updateFacts) words(now time.Time) (lead, rest string) {
 	default:
 		parts = []string{"everything is up to date"}
 	}
-	if !f.checking && !f.checkedAt.IsZero() {
+	if !f.checking && !f.undated && !f.checkedAt.IsZero() {
 		parts = append(parts, strings.TrimPrefix(pageview.LastChecked(f.checkedAt, now, time.Local), "Last "))
 	}
 	return strings.ToUpper(parts[0][:1]) + parts[0][1:], strings.Join(parts[1:], " · ")

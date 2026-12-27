@@ -276,8 +276,8 @@ func (s *System) DeploymentsError() string { return s.deps.err }
 func (s *System) DeploymentsRefreshError() string { return s.deps.refreshErr }
 
 // Source is the system image update source (bootc or native A/B), nil when
-// neither updates group is enabled. Its status is unavailable until a load
-// found a host of the group's kind with its stage script.
+// neither updates group is enabled. Its status is unavailable when the last
+// load found no host of the group's kind with its stage script.
 func (s *System) Source() UpdateSource {
 	if !s.env.Enabled("updates_page", "bootc_updates_group") && !s.env.Enabled("updates_page", "sysupdate_updates_group") {
 		return nil
@@ -780,8 +780,12 @@ func (src *imageSource) Blurb() string {
 
 func (src *imageSource) Status() SourceStatus {
 	s := src.s
-	st := SourceStatus{Available: s.sourceAvailable(), Checking: s.checking, CheckedAt: s.checkedAt, Note: s.imageNote(),
-		Restart: s.deps.staged.Present}
+	st := SourceStatus{
+		// Until the first load knows better, the image counts as being checked.
+		Available: s.sourceAvailable() || s.DeploymentsLoading(),
+		Checking:  s.checking, CheckedAt: s.checkedAt, Note: s.imageNote(),
+		Restart: s.deps.staged.Present,
+	}
 	// Only the stager's record says how its last check ended, and when.
 	switch {
 	case s.runCurrent, s.deps.held():

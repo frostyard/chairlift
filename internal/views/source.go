@@ -66,7 +66,8 @@ type SourceStatus struct {
 	Checking bool
 	// Err is the last check's failure, "" when it worked.
 	Err string
-	// CheckedAt is when the last check ended, zero before one did.
+	// CheckedAt is when the last check ended, zero before one did. For
+	// Features it is the last check that answered for every feature.
 	CheckedAt time.Time
 	// Note is one line under the source's title, as "Staged 2026.11.08 ·
 	// applies on restart". It may be empty.

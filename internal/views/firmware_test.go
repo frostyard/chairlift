@@ -395,6 +395,35 @@ func TestFirmwareInstallOutcomes(t *testing.T) {
 	}
 }
 
+// The header names what the device needs, in the toast's order of the flags.
+func TestFirmwareHeaderSaysRestartOrShutDown(t *testing.T) {
+	for _, c := range []struct {
+		result           fwupd.InstallResult
+		reboot, shutdown bool
+		want             string
+	}{
+		{fwupd.InstallFlashed, false, false, "Everything is up to date"},
+		{fwupd.InstallFlashed, true, false, "Restart to finish"},
+		{fwupd.InstallFlashed, false, true, "Shut down to finish"},
+		{fwupd.InstallFlashed, true, true, "Restart to finish"},
+		{fwupd.InstallStaged, false, false, "Restart to finish"},
+		{fwupd.InstallStaged, true, false, "Restart to finish"},
+		{fwupd.InstallStaged, false, true, "Shut down to finish"},
+		{fwupd.InstallStaged, true, true, "Restart to finish"},
+	} {
+		env, q := updEnv(t, false, "firmware_updates_group")
+		device := fwDbx
+		device.NeedsReboot, device.NeedsShutdown = c.reboot, c.shutdown
+		fw, ff := fwLoaded(t, env, q, device)
+		ff.setReport(fwupd.InstallReport{Result: c.result})
+		fwAsk(t, env, fw, device.DeviceID, "Install")
+		q.RunUntil(t, func() bool { return !env.Jobs.Busy() })
+		if got, _, _ := strings.Cut(updateHeader([]UpdateSource{fw.Source()}, env.Now()), " · "); got != c.want {
+			t.Errorf("%v, restart %v, shutdown %v: header = %q, want %q", c.result, c.reboot, c.shutdown, got, c.want)
+		}
+	}
+}
+
 func TestFirmwareDryRunChangesNothing(t *testing.T) {
 	env, q := updEnv(t, true, "firmware_updates_group")
 	fw, ff := fwLoaded(t, env, q, fwDbx, fwDock)

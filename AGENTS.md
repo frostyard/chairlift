@@ -491,17 +491,15 @@ An agent must not break these:
   (`brewKeepRows`); only a list that loaded resets them.
 - **Update counts have one owner per source.** Each update source
   (`views.UpdateSource`: system image, features, Flatpak, Homebrew, firmware)
-  owns its items; the Updates badge, the Overview figure and the status bar
-  read `Store.UpdateCount()`, the sum over the sources that apply, held items
-  included. A live success removes its item before any reload; a failed
-  reload keeps the last known items. Features retire only `ClassUpdated`
-  outcomes of a successful live run; a failed or dry run retires nothing.
-  Their completion markers survive failed checks and reset only on a
-  successful current-generation check. Do not keep a separate counter. The
-  announcement for a user-requested check uses the finished Updates header
-  or the Features result, even if the user has moved to another page. All
-  manual update-check entry points share this tracker; automatic refreshes
-  do not register announcements.
+  owns its items, held items included. A live success removes its item before
+  any reload; a failed reload keeps the last known items. Features retire
+  only `ClassUpdated` outcomes of a successful live run; a failed or dry run
+  retires nothing. Their completion markers survive failed checks and reset
+  only on a successful current-generation check. Do not keep a separate
+  counter. The announcement for a user-requested check uses the finished
+  Updates header or the Features result, even if the user has moved to
+  another page. All manual update-check entry points share this tracker;
+  automatic refreshes do not register announcements.
 - **Config-driven visibility is real.** Any group can be disabled in config
   (`config.IsGroupEnabled(page, group)`), so its widgets may never be
   constructed. Code that runs after an async action must not assume a widget

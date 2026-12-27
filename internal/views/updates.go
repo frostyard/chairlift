@@ -197,10 +197,10 @@ func (p *updatesPage) actions(entry EntryFocus, srcs []UpdateSource) {
 	}
 }
 
-// updatesUnchecked reports whether a source has no completed check to
-// speak for it: none ended (CheckedAt is zero) and it did not fail.
+// updatesUnchecked reports whether a source has no check to speak for it: none
+// answered (CheckedAt is zero), not even in part, and none failed.
 func updatesUnchecked(st SourceStatus) bool {
-	return st.CheckedAt.IsZero() && st.Err == ""
+	return st.CheckedAt.IsZero() && st.Err == "" && len(st.Unanswered) == 0
 }
 
 func updatesChecking(srcs []UpdateSource) bool {
@@ -618,8 +618,7 @@ func (p *updatesPage) Commands() []frostui.Command {
 	return cmds
 }
 
-// Badge is the number of updates every source knows, held ones included, as
-// Store.UpdateCount counts them.
+// Badge is the number of updates every source knows, held ones included.
 func (p *updatesPage) Badge() (string, frostui.Tone) {
 	n := 0
 	for _, src := range p.sources() {

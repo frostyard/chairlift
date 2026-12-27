@@ -85,7 +85,7 @@ func (f *Firmware) enabled() bool {
 func (f *Firmware) Start() { f.load() }
 
 // Source is the firmware update source, nil when its group is disabled.
-// It is unavailable until fwupdmgr is found.
+// It is unavailable when the first load found no fwupdmgr.
 func (f *Firmware) Source() UpdateSource {
 	if !f.enabled() {
 		return nil
@@ -110,7 +110,6 @@ func (f *Firmware) load() {
 			})
 			return
 		}
-		// Show the source, checking, while the list loads.
 		post(func() { f.probed, f.found = true, true })
 		updates, err := list()
 		if err != nil {
@@ -327,13 +326,14 @@ func (f *Firmware) finishInstall(u fwupd.Update, out *firmwareOutcome, gated boo
 	}
 	if out.err == nil && !out.dryRun {
 		name := firmwareName(u)
+		// As the confirmation and the toast do, a restart wins over a shutdown.
+		shutdown := u.NeedsShutdown && !u.NeedsReboot
 		switch out.report.Result {
 		case fwupd.InstallFlashed:
-			f.restart = f.restart || u.NeedsReboot
-			f.shutdown = f.shutdown || (u.NeedsShutdown && !u.NeedsReboot)
+			f.restart, f.shutdown = f.restart || u.NeedsReboot, f.shutdown || shutdown
 			f.env.Record(string(SourceFirmware), "Installed firmware for "+name, firmwareVersions(u))
 		case fwupd.InstallStaged:
-			f.restart = true
+			f.restart, f.shutdown = f.restart || !shutdown, f.shutdown || shutdown
 			f.env.Record(string(SourceFirmware), "Staged firmware for "+name, firmwareVersions(u)+" · restart to finish")
 		}
 	}
@@ -352,7 +352,8 @@ func (s *firmwareSource) Blurb() string {
 func (s *firmwareSource) Status() SourceStatus {
 	f := s.f
 	st := SourceStatus{
-		Available: f.enabled() && f.found,
+		// Until the first load knows better, the firmware counts as being checked.
+		Available: f.enabled() && (f.found || !f.probed && f.loads > 0),
 		Checking:  f.loads > 0,
 		Err:       f.err,
 		CheckedAt: f.checkedAt,

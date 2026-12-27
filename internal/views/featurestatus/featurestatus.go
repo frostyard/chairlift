@@ -42,8 +42,7 @@
 //
 // Summarize applies Feature to a whole check at once: it keeps the rows whose
 // feature the page has and ignores a check entry for any other feature. A name
-// it has no result for is deliberately absent from what it returns, so the
-// caller can give that row its base subtitle back.
+// it has no result for is deliberately absent from what it returns.
 //
 // The package is separate from internal/views so the decisions are plain,
 // table-tested functions, like internal/views/actionmsg, internal/views/trustmsg
@@ -100,9 +99,8 @@ type Status struct {
 //
 // The second return value is false when results is empty: the check reported
 // nothing about this feature, so the caller must not derive a status from it
-// and must not count the feature (Summarize leaves it out of Rows, and the
-// Features page gives the row its base subtitle back). The returned Status is
-// then meaningless and is not part of the caller contract.
+// and must not count the feature (Summarize leaves it out of Rows). The
+// returned Status is then meaningless and is not part of the caller contract.
 func Feature(name string, results []updex.CheckResult) (Status, bool) {
 	if len(results) == 0 {
 		return Status{}, false
@@ -289,9 +287,8 @@ type Summary struct {
 // from Rows, so the caller can tell it apart from a feature whose check said
 // something.
 //
-// The caller must give such a name its base subtitle back: a name that is not
-// in Rows keeps whatever the row already shows otherwise. To keep what an
-// earlier check said of a component, the caller passes its result again.
+// To keep what an earlier check said of a component, the caller passes its
+// result again.
 //
 // When several check entries name one feature, the last one wins.
 func Summarize(names []string, checks []updex.FeatureCheck) Summary {

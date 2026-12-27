@@ -41,6 +41,10 @@ func TestUpdateHeaderSaysEveryTruePartInOrder(t *testing.T) {
 		{"shut down", []UpdateSource{src("a", func(s *ovSource) { s.st.Restart, s.st.Shutdown = true, true })}, "Shut down to finish · checked today at 10:12"},
 		{"a look for an update is none", []UpdateSource{src("a", nil, look...)}, "Everything is up to date · checked today at 10:12"},
 		{"failed", []UpdateSource{src("a", nil), src("b", func(s *ovSource) { s.st.Err = "offline" })}, "Could not check b · checked today at 10:12"},
+		{"an offer older than the failed check", []UpdateSource{src("a", nil), src("b", func(s *ovSource) { s.st.Err = "offline" }, ready...)}, "3 ready · could not check b"},
+		{"an offer of a source that never answered whole", []UpdateSource{src("a", nil), src("b", func(s *ovSource) {
+			s.st.CheckedAt, s.st.Unanswered = time.Time{}, []string{"x"}
+		}, ready...)}, "3 ready · could not check b (x)"},
 		{"cannot tell", []UpdateSource{src("a", func(s *ovSource) { s.st.Unknown = true })}, "Could not check a"},
 		{"never checked", []UpdateSource{src("a", func(s *ovSource) { s.st.CheckedAt = time.Time{} })}, "Could not check a"},
 		{"in part", []UpdateSource{src("a", func(s *ovSource) { s.st.Unanswered = []string{"x", "y"} })}, "Could not check a (x, y) · checked today at 10:12"},
@@ -96,9 +100,9 @@ func TestFeaturesHeaderNamesWhatDidNotAnswer(t *testing.T) {
 		want   string
 	}{
 		{"every feature answered", []updex.FeatureCheck{current("docker"), current("dev")}, "Everything is up to date" + at},
-		{"one is left out", []updex.FeatureCheck{current("dev")}, "Could not check Features (docker)" + at},
-		{"one has no result", []updex.FeatureCheck{{Feature: "docker"}, current("dev")}, "Could not check Features (docker)" + at},
-		{"left out beside an update", []updex.FeatureCheck{snowChecks()[0]}, "1 ready · could not check Features (dev)" + at},
+		{"one is left out", []updex.FeatureCheck{current("dev")}, "Could not check Features (docker)"},
+		{"one has no result", []updex.FeatureCheck{{Feature: "docker"}, current("dev")}, "Could not check Features (docker)"},
+		{"left out beside an update", []updex.FeatureCheck{snowChecks()[0]}, "1 ready · could not check Features (dev)"},
 		{"an inactive component is an answer", []updex.FeatureCheck{current("docker"),
 			{Feature: "dev", Inactive: []updex.InactiveTransfer{{Component: "dev"}}}}, "Everything is up to date" + at},
 		{"needs a newer system", []updex.FeatureCheck{current("docker"),
@@ -273,4 +277,43 @@ func TestUpdatesPageDrawsTheHeader(t *testing.T) {
 	if tt.HasText("Up to date") || !tt.HasText(updateHeader([]UpdateSource{part}, env.Now())) {
 		t.Errorf("the page says %q", tt.Texts())
 	}
+}
+
+// A source whose first load still runs may have an update, so nothing is "up
+// to date" yet. When that load finds that the source does not apply, it goes.
+func TestHeaderWaitsForTheFirstLoads(t *testing.T) {
+	check := func(t *testing.T, src UpdateSource, finish func()) {
+		t.Helper()
+		now := time.Now()
+		srcs := []UpdateSource{ovFake(SourceFlatpak, now), src}
+		if got := updateHeader(srcs, now); got != "Checking…" {
+			t.Errorf("header during the first load = %q", got)
+		}
+		if len(src.Items()) != 0 {
+			t.Error("a source offers something before its first load ended")
+		}
+		finish()
+		if got := updateHeader(srcs, now); !strings.HasPrefix(got, "Everything is up to date") {
+			t.Errorf("header without the source = %q", got)
+		}
+	}
+	t.Run("features", func(t *testing.T) {
+		h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{missing: true})
+		h.f.Start()
+		check(t, h.f.Source(), func() { h.ui.settle(t) })
+	})
+	t.Run("firmware", func(t *testing.T) {
+		env, q := updEnv(t, false, "firmware_updates_group")
+		fw := NewFirmware(env)
+		(&fwFake{}).wire(fw)
+		fw.Start()
+		check(t, fw.Source(), func() { q.RunUntil(t, func() bool { return fw.loads == 0 }) })
+	})
+	t.Run("system image", func(t *testing.T) {
+		env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
+		s := NewSystem(env)
+		newSysFake().install(s)
+		s.Start()
+		check(t, s.Source(), func() { q.until(t, "the first load", func() bool { return !s.checking }) })
+	})
 }

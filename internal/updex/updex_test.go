@@ -226,23 +226,28 @@ func TestPartitionFeatureChecksRetainsSuccessfulComponents(t *testing.T) {
 	}
 }
 
-// Offline, every component fails. That is a failed check, never a check that
-// found nothing.
-func TestPartitionFeatureChecksFailsWhenNothingAnswered(t *testing.T) {
+func TestPartitionFeatureChecksPreservesAllFailedV1Behavior(t *testing.T) {
+	aggregateErr := errors.New("one or more components failed to check")
+	inactive := []InactiveTransfer{{Component: "drivers"}}
 	checks := []FeatureCheck{{
-		Feature: "desktop",
+		Feature:  "desktop",
+		Inactive: inactive,
 		Results: []CheckResult{
 			{Component: "shell", Error: "manifest unavailable"},
 			{Component: "theme", Error: "signature invalid"},
 		},
 	}}
 
-	got, failures, err := partitionFeatureChecks(checks, errors.New("one or more components failed to check"))
-	if err == nil || err.Error() != "manifest unavailable" {
-		t.Errorf("partitionFeatureChecks error = %v, want the first component's reason", err)
+	got, failures, err := partitionFeatureChecks(checks, aggregateErr)
+	if err != nil {
+		t.Fatalf("partitionFeatureChecks returned aggregate error: %v", err)
 	}
-	if got != nil || len(failures) != 2 {
-		t.Errorf("checks = %+v, failures = %+v; want no checks and both failures", got, failures)
+	want := []FeatureCheck{{Feature: "desktop", Inactive: inactive, Results: []CheckResult{}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("filtered checks = %+v, want v1-compatible empty feature results %+v", got, want)
+	}
+	if len(failures) != 2 {
+		t.Fatalf("component failure count = %d, want 2", len(failures))
 	}
 }
 

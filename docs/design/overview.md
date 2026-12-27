@@ -131,8 +131,8 @@ existed), shows the configuration error once as a toast that stays
 binds the shortcuts, and calls `Shell.View` with a `frostui.Frame`:
 
 - the rail: each visible page's title, icon, Alt+number hint and
-  `Page.Badge()` (Updates: `Store.UpdateCount`; Features: features with an
-  update; Problems: problems shown);
+  `Page.Badge()` (Features: features with an update; Problems: problems
+  shown);
 - the top bar: the palette field, the Check for updates button
   (`Store.CheckAll`, dimmed and still focusable while busy, with repeat
   activation blocked) and the main menu
@@ -1446,10 +1446,9 @@ completion path), and after a live run that staged a new image it records the ac
 `internal/fwupd` wraps the unprivileged `fwupdmgr` client of the Linux Vendor
 Firmware Service. `Firmware` (`internal/views/firmware.go`) holds its devices
 and the firmware update source of `updates_page`'s `firmware_updates_group`.
-`Firmware.load` checks `fwupd.IsInstalledCached()` on a goroutine; without
-`fwupdmgr` the source stays unavailable, so a host without fwupd never sees
-it. Otherwise the source shows as checking, `fwupdmgr get-updates --json`
-runs, and `Firmware.applyLoad` publishes the list under a `RefreshGate`
+`Firmware.load` checks `fwupd.IsInstalledCached()` on a goroutine, while the
+source shows as checking; without `fwupdmgr` the source then goes away.
+Otherwise `fwupdmgr get-updates --json` runs, and `Firmware.applyLoad` publishes the list under a `RefreshGate`
 generation, so a stale query cannot replace a newer list. `Firmware.publish`
 is the only writer of the rows: it replaces the whole list. A query that
 exits 2 ("no updatable devices") is an empty list, not an error; any other
@@ -1511,14 +1510,12 @@ actions authorize the daemon — which is decision record
 ### The Updates page and the update counts
 
 The update counts have one owner per source: each `UpdateSource` owns its
-items, and nothing keeps a separate counter. `Store.UpdateCount` sums the
-items of every available source, held ones included, and counts the sources
-that have any; the Updates rail badge (`updatesPage.Badge`), the Overview's
-Updates figure and the status bar's "N updates" all read it. The system
-image's item only looks for an update, so it adds nothing, unless the image is
-held: that one counts. A staged one shows as "Restart to finish" in the header
-instead. A firmware device that fwupd will not flash now is a held item, so it
-counts.
+items, and nothing keeps a separate counter. `Store.UpdateCount` sums the items
+of every available source, held ones included, and counts the sources that have
+any. The system image's item only looks for an update, so it adds nothing,
+unless the image is held: that one counts. A staged one shows as "Restart to
+finish" in the header instead. A firmware device that fwupd will not flash now
+is a held item, so it counts.
 
 Each domain keeps its items known: a live success removes its item before any
 reload (Homebrew's `finishUpgrade`, Flatpak's `finishUpdate`, Features'
@@ -1532,6 +1529,8 @@ and unreported features keep their items; failed runs and dry runs retire
 nothing. Only a successful, current-generation check clears these completion
 markers and replaces the summary; when it answers for only some features, the
 others keep their earlier items (`keepUnanswered`), except the completed ones.
+A new listing ends the items of a component or a feature that it no longer has,
+or that is off, also when the check after it fails (`Features.load`).
 The features source's items all run as one call to updex's service
 (`Features.updateJob`), because the service updates every feature that is on.
 
@@ -1540,19 +1539,23 @@ from the sources alone. It does not say yet that the last update failed. The
 Updates header, the Overview's headline and the Features card use it. It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
 held, waiting for a newer system, what could not be checked, and the time of
-the oldest check (not while a check runs). "Everything is up to date" shows
-only when none but the time is true. A source is named as not checked when it
-was never checked, when its check failed (`SourceStatus.Err`), when its check
-cannot say that nothing newer exists (`Unknown`: a system image, staged or
-not, without the stager's record of a check that worked, or Homebrew with its
-outdated check turned off), or, with the parts, when some did not answer
-(`Unanswered`: features, and Homebrew's untrusted taps, or "taps" when the tap
-check failed or is turned off). Firmware says restart or shut down only for
-what this ChairLift installed since it started. While a source checks, its
-last failure is not named. An item that only looks for an update
-(`UpdateItem.Look`: the system image's) keeps its button and runs with Update
-everything, but is not counted as an update and does not enable Update
-everything alone (`updatesReady`).
+the oldest check of the sources whose check worked (not while a check runs).
+For Features that is the last check that answered for every feature. No time
+shows when a source still counts something although its check failed or never
+answered for everything. "Everything is up to date" shows only when none but the time is true. A source
+that applies, or whose first load does not know yet, counts; during that load
+it is checking. A source is named as not checked when it was never checked,
+when its check failed (`SourceStatus.Err`), when its check cannot say that
+nothing newer exists (`Unknown`: a system image, staged or not, without the
+stager's record of a check that worked, or Homebrew with its outdated check
+turned off), or, with the parts, when some did not answer (`Unanswered`:
+features, and Homebrew's untrusted taps, or "taps" when the tap check failed or
+is turned off). Firmware says restart or shut down only for what this ChairLift
+installed since it started, and says shut down when fwupd asks for a shutdown
+and no restart. While a source checks, its last failure is not named. An item
+that only looks for an update (`UpdateItem.Look`: the system image's) keeps its
+button and runs with Update everything, but is not counted as an update and
+does not enable Update everything alone (`updatesReady`).
 
 The Updates page (`internal/views/updates.go`) owns no update state. Its
 header is `updateHeader`, with Check now
