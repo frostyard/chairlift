@@ -626,6 +626,9 @@ func TestOverviewCommands(t *testing.T) {
 	if stage == nil || stage.Disabled {
 		t.Fatalf("stage-system-image = %+v", stage)
 	}
+	if got, want := stage.Hint, "bootc image upgrade"; got != want {
+		t.Errorf("stage-system-image hint = %q, want %q", got, want)
+	}
 	stage.Run()
 	if cur := s.Env.Jobs.Current(); cur == nil || cur.Key != imageItemKey {
 		t.Fatalf("the stage command queued %+v", cur)

@@ -319,7 +319,7 @@ reads no state, and hands the result back with `Env.Post` (MyGo's
 gen := s.refreshGate.Begin() // on the UI thread
 Go(s.env, func() deployments {
     // a goroutine: backend calls only, no state
-    return s.readDeployments(ctx, wantBootc, wantNative)
+    return s.readDeployments(ctx)
 }, func(d deployments) {
     // the UI thread again
     if !s.refreshGate.IsCurrent(gen) {
