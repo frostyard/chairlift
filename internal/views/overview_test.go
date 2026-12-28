@@ -21,6 +21,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/activity"
+	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysinfo"
@@ -207,6 +208,39 @@ func TestTallyCountsHeldAndConfirmApart(t *testing.T) {
 		facts: updateFacts{sources: 4, checking: true, ready: 4, held: 2, checkedAt: old, undated: true}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("tally = %+v, want %+v", got, want)
+	}
+}
+
+func TestOverviewRollbackPresentation(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		bootcHost bool
+		rollback  *bootc.Deployment
+		err       error
+		want      string
+	}{
+		{name: "no readable deployment status", want: "Not reported"},
+		{name: "confirmed empty", bootcHost: true, want: "No previous version"},
+		{name: "present without version or digest", bootcHost: true, rollback: &bootc.Deployment{}, want: "Not reported"},
+		{name: "status read fails", bootcHost: true, err: errors.New("bootc status timed out")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSysFake()
+			f.bootcHost, f.bootcScript = tc.bootcHost, true
+			f.status, f.statusErr = sysBootcStatus("2026.11.05", "", ""), tc.err
+			f.status.Status.Rollback = tc.rollback
+			_, p, _ := ovStore(t, sysConfig("system_page/bootc_status_group"), false, f)
+			tt := ui.NewTester(ovView(p), 1360, 900)
+			if tc.err != nil {
+				ovHas(t, tt, "Error: "+tc.err.Error())
+				ovHasNot(t, tt, "Rollback", "No previous version", "Not reported")
+				return
+			}
+			ovHas(t, tt, "Rollback", tc.want)
+			if _, ok := tt.AccessNamed("Rollback: " + tc.want); !ok {
+				t.Errorf("rollback chip does not announce %q", tc.want)
+			}
+		})
 	}
 }
 

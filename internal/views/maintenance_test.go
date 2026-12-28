@@ -505,6 +505,32 @@ func TestMaintenanceDeploymentsCardFollowsItsGroup(t *testing.T) {
 	}
 }
 
+func TestMaintenanceRollbackDoesNotPromiseAPreviousVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		unknown bool
+		want    string
+	}{
+		{name: "no readable deployment status", unknown: true, want: "Not reported"},
+		{name: "confirmed empty", want: "No previous version"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := maintConfig()
+			cfg.SystemPage["bootc_status_group"] = config.GroupConfig{Enabled: true}
+			f := newMaintFixture(t, cfg, false)
+			f.info = SystemInfo{
+				Kind:            KindBootc,
+				Booted:          Deployment{Present: true, Version: "2026.11.05"},
+				RollbackUnknown: tc.unknown,
+			}
+			f.start()
+			tt := f.tester()
+			ovHas(t, tt, "Rollback", tc.want)
+			ovHasNot(t, tt, "Rollback · in the boot menu", "bootc keeps the version before this one, ready to boot")
+		})
+	}
+}
+
 func TestMaintenanceHeaderAndGaugeShowTheDisk(t *testing.T) {
 	f := newMaintFixture(t, maintConfig(), false)
 	f.start()

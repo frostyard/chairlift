@@ -373,7 +373,7 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 
 // fromSnosiBootc reads a bootc host from the snosi stager's state files,
 // for when `bootc status` is root-only: the image, the running version, and
-// what is staged. The rollback is unknown there.
+// what is staged. This fallback does not establish whether a rollback exists.
 func (d *deployments) fromSnosiBootc(st sysupdate.Status) {
 	d.outcome, d.stagedVersion, d.checkedAt = st.Presentation()
 	d.check = st.Check
@@ -483,7 +483,7 @@ func (s *System) compose() {
 		Booted:   d.booted,
 		Staged:   d.staged,
 		Rollback: d.rollback,
-		// the snosi state files say nothing of the rollback slot
+		// Keep an unreported slot distinct from a confirmed empty one.
 		RollbackUnknown: d.rollbackUnknown,
 		Hostname:        f.hostname,
 		Kernel:          f.kernel,

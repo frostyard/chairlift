@@ -666,7 +666,7 @@ func TestSystemReadsBootcFromSnosiWhenStatusNeedsRoot(t *testing.T) {
 	if !info.Staged.Present || info.Staged.Version != "20261110150546" || info.Staged.Digest == "" {
 		t.Errorf("staged = %+v", info.Staged)
 	}
-	if info.Rollback.Present || !info.RollbackUnknown || rollbackEmpty(info) != "unknown" {
+	if info.Rollback.Present || !info.RollbackUnknown {
 		t.Errorf("rollback = %+v (unknown %v), want unknown", info.Rollback, info.RollbackUnknown)
 	}
 	src := s.Source()

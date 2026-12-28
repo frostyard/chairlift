@@ -1181,6 +1181,13 @@ when a live run left a fresh current record and nothing is staged. A staged imag
 job the queue dropped before it ran changes nothing. The Overview and
 Maintenance draw the same deployments read-only (booted, staged and rollback
 images, versions and digests); staging happens only through this job.
+The shared rollback placeholder says “No previous version” when readable
+bootc status confirms an empty rollback slot and “Not reported” when
+ChairLift falls back to stager data. Overview also says “Not reported”
+if the rollback is present but has no version or digest to show. Empty
+stager records after first boot or any other reboot do not prove an empty
+rollback slot. A deployment read error still replaces the chain in Overview,
+or appears alongside the last known chain when a refresh fails.
 
 ## Bootc stager records (`internal/sysupdate/`)
 
