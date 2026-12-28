@@ -108,7 +108,7 @@ grep -F "  $package" checksums.txt | sha256sum --check -
 Tag releases also publish the `.deb` packages to Frostyard's APT repository,
 `https://repository.frostyard.org/debian/`, for Debian 13 (`trixie`) and
 Debian 14 (`forky`). Snow Linux images install ChairLift from there. The debs
-need `frostyard-updex` 2.6.0 or later from the same repository.
+need `frostyard-updex` 2.6.1 or later from the same repository.
 
 The full `frostyard-chairlift` package includes the GUI, desktop assets, PolicyKit policy, and package-maintainer
 configuration. For distributions that install the GUI through a user-scoped
@@ -122,7 +122,7 @@ additionally requires the distribution to provide its trusted implementation
 at `/usr/libexec/bootc-update-stage`; the integration package does not supply
 one. Updating features needs updex's service from updex
 2.5.0 or later, and turning them on and off from 2.6.0 or later, both on systemd 262
-or later. The debs require updex 2.6.0, and the rpm and apk require none. No package requires that systemd: on an older one, such as plain
+or later. The debs require updex 2.6.1 or later, and the rpm and apk require none. No package requires that systemd: on an older one, such as plain
 Debian 13, ChairLift says that this needs a newer system.
 
 ### From source

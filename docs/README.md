@@ -118,7 +118,7 @@ are listed in [org-adrs.md](org-adrs.md).
   in part)
 - [adr/0021-change-features-through-updexs-varlink-service.md](adr/0021-change-features-through-updexs-varlink-service.md)
   — turning features on and off uses the same service; ChairLift's root helper
-  and its policy are gone; the debs need updex 2.6.0 (amends ADR-0001, 0002,
+  and its policy are gone; the debs need updex 2.6.1 (amends ADR-0001, 0002,
   0006 and 0020 in part)
 
 ### Design

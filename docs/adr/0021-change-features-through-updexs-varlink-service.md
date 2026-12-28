@@ -22,7 +22,8 @@ The helper had no other command left.
    before; "Update features" downloads.
 3. The helper `/usr/bin/chairlift-updex-helper`, its parser and ChairLift's
    updex policy are removed. There is no fallback to them.
-4. The debs depend on `frostyard-updex (>= 2.6.0)`. The systemd requirement of
+4. The debs depend on `frostyard-updex (>= 2.6.1)`, the first updex deb that
+   tries to start the service's socket on install. The systemd requirement of
    ADR-0020 now covers these operations too. When ChairLift cannot connect to
    the socket and the running systemd says that it is older than 262, it says
    that this needs a newer system.
