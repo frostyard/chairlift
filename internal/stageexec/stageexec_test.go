@@ -61,6 +61,42 @@ exit 4
 	}
 }
 
+func TestRunDistinguishesPkexecPromptCancellation(t *testing.T) {
+	for _, tc := range []struct {
+		name, command, status, want string
+		canceled                    bool
+	}{
+		{"dismissed prompt", "pkexec", "126", "Administrator authentication was canceled", true},
+		{"authorization failure", "pkexec", "127", "update staging failed (exit 127): stage output", false},
+		{"non-pkexec failure", "stage", "126", "update staging failed (exit 126): stage output", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			script := writeScript(t, "echo stage output >&2\nexit "+tc.status+"\n")
+			dir := filepath.Dir(script)
+			if err := os.Rename(script, filepath.Join(dir, tc.command)); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir)
+			var traced error
+			cmdlog.SetSink(func(e cmdlog.Event) {
+				if e.Kind == cmdlog.KindEnd {
+					traced = e.Err
+				}
+			})
+			t.Cleanup(func() { cmdlog.SetSink(nil) })
+
+			ch, done := startRun(context.Background(), tc.command)
+			assertNoCompletion(t, collectEvents(ch))
+			err := waitErr(t, done)
+			for _, got := range []error{err, traced} {
+				if got == nil || got.Error() != tc.want || errors.Is(got, context.Canceled) != tc.canceled {
+					t.Errorf("end error = %v, want %q (canceled: %v)", got, tc.want, tc.canceled)
+				}
+			}
+		})
+	}
+}
+
 func TestRunKeepsResultTagsInRawEventsOnly(t *testing.T) {
 	const tag = "[snosi-result=busy]"
 	const line = "Last status [snosi-result=new] [snosi-result=unlocked]"

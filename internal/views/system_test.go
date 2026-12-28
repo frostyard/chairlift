@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -642,6 +643,31 @@ func TestSystemUpdateQueuesOneStageAtATime(t *testing.T) {
 		t.Errorf("Jobs() while a stage runs = %+v", jobs)
 	}
 	q.until(t, "the stage to end", func() bool { return !env.Jobs.Busy() })
+}
+
+func TestSystemDismissedPasswordPromptCancelsStaging(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pkexec"), []byte("#!/bin/sh\nexit 126\n"), 0o755); err != nil { //nolint:gosec // a test stand-in
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
+	f := newSysFake()
+	f.bootcHost, f.bootcScript = true, true
+	f.status = sysBootcStatus("2026.11.05", "", "")
+	s := sysStart(t, env, q, f)
+	s.bootcStage = bootc.StageUpdate
+	s.Source().Update(imageItemKey)
+	q.until(t, "the stage to end", func() bool { return !env.Jobs.Busy() })
+	if history := env.Jobs.History(); len(history) != 1 || history[0].State != frostui.JobCanceled {
+		t.Errorf("job history = %+v, want one canceled job", history)
+	}
+	if toasts := env.TakeToasts(); len(toasts) != 1 || toasts[0].Type != "info" || toasts[0].Title != "System update canceled" {
+		t.Errorf("toasts = %+v, want one plain cancellation", toasts)
+	}
+	if s.stageErr != "" || len(env.Activity.Recent(1)) != 0 {
+		t.Errorf("canceled stage recorded a failure or success: error %q, activity %+v", s.stageErr, env.Activity.Recent(1))
+	}
 }
 
 func TestSystemReadsBootcFromSnosiWhenStatusNeedsRoot(t *testing.T) {

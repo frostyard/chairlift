@@ -436,6 +436,46 @@ func TestMaintenanceFailuresKeepAnErrorToast(t *testing.T) {
 	}
 }
 
+func TestMaintenanceDismissedPasswordPromptCancelsCleanup(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pkexec"), []byte("#!/bin/sh\nexit 126\n"), 0o755); err != nil { //nolint:gosec // a test stand-in
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	var mu sync.Mutex
+	var traced error
+	cmdlog.SetSink(func(e cmdlog.Event) {
+		if e.Kind == cmdlog.KindEnd {
+			mu.Lock()
+			traced = e.Err
+			mu.Unlock()
+		}
+	})
+	t.Cleanup(func() { cmdlog.SetSink(nil) })
+
+	f := newMaintFixture(t, maintConfig(), false)
+	f.m.runCommand = runMaintenanceCommand
+	f.start()
+	tt := f.tester()
+	f.click(tt, "Clean: Clean old downloads")
+	f.click(tt, "Run cleanup")
+	f.settle()
+	if r := f.m.Result("script:0"); r.Outcome != cleanupCanceled || r.Err != "" {
+		t.Errorf("cleanup result = %+v, want canceled without an error", r)
+	}
+	if history := f.env.Jobs.History(); len(history) != 1 || history[0].State != frostui.JobCanceled {
+		t.Errorf("job history = %+v, want one canceled job", history)
+	}
+	if toasts := maintToasts(f.env); len(toasts) != 0 {
+		t.Errorf("canceled cleanup showed toasts: %+v", toasts)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !errors.Is(traced, context.Canceled) || traced.Error() != "Administrator authentication was canceled" {
+		t.Errorf("trace ended with %v, want plain cancellation", traced)
+	}
+}
+
 func TestMaintenanceCleanEverythingAsksOnceAndQueuesAll(t *testing.T) {
 	f := newMaintFixture(t, maintConfig(), false)
 	f.start()
