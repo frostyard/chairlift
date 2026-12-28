@@ -23,7 +23,7 @@ const USAGE = `Usage:
   node scripts/changelog.mjs render --manifest PATH --stream NAME --base REF --end REF --version VERSION --date YYYY-MM-DD [--output PATH] [--manifest-output PATH]
 
 check is advisory: missing/exempt/out-of-scope findings never fail it. --strict
-returns 1 for an invalid fragment or manifest. render returns 2 for malformed
+returns 1 for an invalid fragment. render returns 2 for malformed
 input and writes nothing then.`;
 
 class ChangelogError extends Error {}

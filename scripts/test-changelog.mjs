@@ -269,6 +269,17 @@ test("a supplied invalid fragment fails only the strict check", () => {
   assert.ok(payload.diagnostics.some((diagnostic) => diagnostic.line === 1));
 });
 
+test("the help names the exit codes of an invalid fragment and manifest truly", () => {
+  const help = spawnSync(process.execPath, [script, "--help"], { encoding: "utf8" });
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /--strict\s+returns 1 for an invalid fragment\./);
+
+  const repo1 = newRepo();
+  commit(repo1.root, "docs: break the manifest", { ".github/changelog.json": "{\n" });
+  const strict = check(repo1.root, repo1.base, ["--strict"]);
+  assert.equal(strict.status, 2, strict.stdout + strict.stderr);
+});
+
 test("filename, duplicate id and Git mode are validated", () => {
   const repo1 = newRepo();
   commit(repo1.root, "feat: bad names", {
