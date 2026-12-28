@@ -413,7 +413,8 @@ func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, 
 	case updatesUnchecked(status) && !status.Restart:
 		st.Empty = "Not checked yet"
 	case src.ID() == SourceFirmware && facts.current() && status.Note != "":
-		st.Empty = status.Note
+		// The single-line stage chip has less room than the source card.
+		st.Empty = "None found"
 	}
 	var spent time.Duration
 	counted := map[int]bool{} // items that share a job count its time once

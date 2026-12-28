@@ -378,13 +378,19 @@ func TestUpdatesEmptyFirmwareCheckDoesNotClaimUpToDate(t *testing.T) {
 	updIcons(t)
 	env, q := updEnv(t, false, "firmware_updates_group")
 	fw, _ := fwLoaded(t, env, q)
-	// Another source has updates, so both the pipeline and firmware card show.
-	_, _, _, brew := updFakes(env)
-	p := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{brew, fw.Source()} })
+	// Render all five stages, with other sources' updates keeping the run visible.
+	image, features, flat, brew := updFakes(env)
+	p := newUpdatesPage(env, func() []UpdateSource {
+		return []UpdateSource{image, features, flat, brew, fw.Source()}
+	})
 	tt := ui.NewTester(pageView(env, p), 1128, 3000)
 	tt.Frame()
-	if !tt.HasText("No firmware updates found") || tt.HasText("Up to date") || tt.HasText("Firmware is up to date") {
-		t.Errorf("empty firmware check: %q", tt.Texts())
+	texts := tt.Texts()
+	if run, card := slices.Index(texts, "None found"), slices.Index(texts, "No firmware updates found"); run < 0 || card <= run {
+		t.Errorf("want short firmware text in the run and full text on the card: %q", texts)
+	}
+	if tt.HasText("Up to date") || tt.HasText("Firmware is up to date") {
+		t.Errorf("empty firmware check must not claim devices are up to date: %q", texts)
 	}
 }
 

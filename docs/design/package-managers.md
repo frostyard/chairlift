@@ -283,8 +283,9 @@ Its exported outcomes are:
   "update available" text otherwise, and `Error checking firmware updates:
   <err>` when the query failed; the firmware source shows its text as its note
   or its error, and does not use the `Expandable` field. An empty list does not
-  tell ChairLift whether fwupd found any devices it could check, so the firmware
-  card and update run use the note instead of saying `Up to date`.
+  tell ChairLift whether fwupd found any devices it could check. The firmware
+  card uses the full note instead of saying `Up to date`; `updatesPage.stage`
+  uses the shorter `None found` in the Update run's single-line stage chip.
   `FirmwareInstallConfirmation` returns the confirmation dialog's heading and
   body; the body always carries the power warning, then the restart sentence,
   the shutdown sentence, or the "some devices restart or disconnect" sentence,
