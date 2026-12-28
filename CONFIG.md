@@ -66,7 +66,7 @@ dialog (F1), not a page: it is always reachable, and with
   model, kernel, Secure Boot, uptime, image) and the fields of
   `/etc/os-release`
 - `bootc_status_group`: The system image hero with the deployment chain
-  (rollback, booted, staged) on a bootc or native A/B host, and the
+  (rollback, booted, staged) on a bootc host, and the
   read-only deployment chain on the Maintenance page
 - `health_group`: The live processor and memory chart and the button that
   opens the system monitor
@@ -83,13 +83,15 @@ tool applies, and "Update everything" runs every source except firmware.
 
 - `bootc_updates_group`: The system image on bootc installs, staged for the
   next restart
-- `sysupdate_updates_group`: The system image on native A/B (systemd-sysupdate) installs, staged for the next restart; shown only on native A/B installs
 - `flatpak_updates_group`: Available Flatpak application updates (user and system)
 - `brew_updates_group`: Outdated Homebrew packages, and the update of Homebrew itself
 - `brew_trust_group`: Untrusted Homebrew taps with installed packages (Homebrew 6 tap trust), as banners on the Homebrew card; only shown when there is something to trust
 - `firmware_updates_group`: Device firmware updates from the Linux Vendor
   Firmware Service (fwupd), installed one device at a time after a
   confirmation; only shown when the `fwupdmgr` client is installed
+
+Existing configurations may still contain `updates_page.sysupdate_updates_group`.
+ChairLift ignores this key.
 
 ### Applications Page (`applications_page`): the Apps page
 

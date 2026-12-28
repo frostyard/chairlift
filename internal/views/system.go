@@ -21,11 +21,8 @@ import (
 	"github.com/frostyard/frostui"
 )
 
-// The kinds of image-based hosts, as SystemInfo.Kind names them.
-const (
-	KindBootc    = "bootc"
-	KindNativeAB = "native A/B"
-)
+// KindBootc identifies a bootc host in SystemInfo.Kind.
+const KindBootc = "bootc"
 
 // imageItemKey is the key of the system image source's look for an update and
 // of the job that looks. A held image has a key of its own, so that what the
@@ -61,33 +58,21 @@ type systemBackends struct {
 	bootcStage          func(ctx context.Context, ch chan<- bootc.ProgressEvent) error
 	bootcDryRun         func() bool
 
-	// native A/B: the marker gate, the stager's presence, the /run/snosi
-	// state files, the rollback slot and the fixed
-	// `pkexec /usr/libexec/snosi-sysupdate-stage`.
-	nativeAB                func() bool
-	sysupdateStageAvailable func() bool
-	sysupdateStatus         func() sysupdate.Status
-	sysupdateRollback       func(ctx context.Context) (string, bool)
-	sysupdateStage          func(ctx context.Context, ch chan<- sysupdate.ProgressEvent) error
-	sysupdateDryRun         func() bool
+	// Unprivileged status records from the stager.
+	sysupdateStatus func() sysupdate.Status
 }
 
 func defaultSystemBackends() systemBackends {
 	return systemBackends{
-		readFile:                os.ReadFile,
-		hostname:                os.Hostname,
-		kernel:                  sysinfo.Kernel,
-		bootcBooted:             bootc.IsBootcBootedCached,
-		bootcStageAvailable:     bootc.StageScriptAvailable,
-		bootcStatus:             bootc.GetStatus,
-		bootcStage:              bootc.StageUpdate,
-		bootcDryRun:             bootc.IsDryRun,
-		nativeAB:                sysupdate.IsNativeABCached,
-		sysupdateStageAvailable: sysupdate.StageScriptAvailable,
-		sysupdateStatus:         sysupdate.GetStatus,
-		sysupdateRollback:       sysupdate.RollbackVersion,
-		sysupdateStage:          sysupdate.StageUpdate,
-		sysupdateDryRun:         sysupdate.IsDryRun,
+		readFile:            os.ReadFile,
+		hostname:            os.Hostname,
+		kernel:              sysinfo.Kernel,
+		bootcBooted:         bootc.IsBootcBootedCached,
+		bootcStageAvailable: bootc.StageScriptAvailable,
+		bootcStatus:         bootc.GetStatus,
+		bootcStage:          bootc.StageUpdate,
+		bootcDryRun:         bootc.IsDryRun,
+		sysupdateStatus:     sysupdate.GetStatus,
 	}
 }
 
@@ -105,8 +90,7 @@ type hostFacts struct {
 	uptimeOK    bool
 }
 
-// deployments are what one status read found: bootc's deployments, or the
-// native A/B state files and slots.
+// deployments are what one status read found from bootc or the stager's records.
 type deployments struct {
 	kind      string
 	stageable bool   // the stage script is installed
@@ -125,11 +109,10 @@ type deployments struct {
 	// before it.
 	stagedID string
 
-	// native A/B: the state files' presentation and the running version
+	// The state files' presentation and the running version
 	// the stager saw.
 	outcome, stagedVersion, checkedAt string
 	runningVersion                    string
-	rollbackVersion                   string
 
 	// check is the stager's update-check record as read (nil when absent),
 	// on every read path that has one. It is evidence only through
@@ -277,11 +260,10 @@ func (s *System) DeploymentsError() string { return s.deps.err }
 // after a good one: the deployments shown are the last known.
 func (s *System) DeploymentsRefreshError() string { return s.deps.refreshErr }
 
-// Source is the system image update source (bootc or native A/B), nil when
-// neither updates group is enabled. Its status is unavailable when the last
-// load found no host of the group's kind with its stage script.
+// Source is nil when the bootc updates group is disabled. Its status is
+// unavailable when the last load found no bootc host with its stage script.
 func (s *System) Source() UpdateSource {
-	if !s.env.Enabled("updates_page", "bootc_updates_group") && !s.env.Enabled("updates_page", "sysupdate_updates_group") {
+	if !s.env.Enabled("updates_page", "bootc_updates_group") {
 		return nil
 	}
 	return s.src
@@ -294,13 +276,10 @@ func (s *System) now() time.Time {
 	return time.Now()
 }
 
-// wantsDeployments says which status reads the configuration asks for:
-// bootc's for the hero (bootc_status_group) or the bootc updates group,
-// native A/B's for the hero or the sysupdate updates group.
-func (s *System) wantsDeployments() (wantBootc, wantNative bool) {
-	hero := s.env.Enabled("system_page", "bootc_status_group")
-	return hero || s.env.Enabled("updates_page", "bootc_updates_group"),
-		hero || s.env.Enabled("updates_page", "sysupdate_updates_group")
+// wantsDeployments reports whether either the hero or the bootc updates group
+// needs deployment status.
+func (s *System) wantsDeployments() bool {
+	return s.env.Enabled("system_page", "bootc_status_group") || s.env.Enabled("updates_page", "bootc_updates_group")
 }
 
 func (s *System) readTrimmed(path string) string {
@@ -342,8 +321,7 @@ func (s *System) applyFacts(f hostFacts) {
 // loadDeployments starts a status read, unless the configuration wants
 // none. A newer read wins over an older one still running.
 func (s *System) loadDeployments() {
-	wantBootc, wantNative := s.wantsDeployments()
-	if !wantBootc && !wantNative {
+	if !s.wantsDeployments() {
 		return
 	}
 	gen := s.refreshGate.Begin()
@@ -351,7 +329,7 @@ func (s *System) loadDeployments() {
 	Go(s.env, func() deployments {
 		ctx, cancel := context.WithTimeout(context.Background(), bootc.DefaultTimeout)
 		defer cancel()
-		return s.readDeployments(ctx, wantBootc, wantNative)
+		return s.readDeployments(ctx)
 	}, func(d deployments) {
 		if !s.refreshGate.IsCurrent(gen) {
 			return
@@ -362,13 +340,12 @@ func (s *System) loadDeployments() {
 	})
 }
 
-// readDeployments reads bootc's status on bootc hosts and the native A/B
-// state on native A/B hosts; the two gates never both hold. It runs on a
+// readDeployments reads bootc status or the stager's records. It runs on a
 // goroutine and reads no state.
-func (s *System) readDeployments(ctx context.Context, wantBootc, wantNative bool) deployments {
+func (s *System) readDeployments(ctx context.Context) deployments {
 	var d deployments
 	switch {
-	case wantBootc && s.bootcBooted():
+	case s.bootcBooted():
 		d.kind = KindBootc
 		d.stageable = s.bootcStageAvailable()
 		status, err := s.bootcStatus(ctx)
@@ -378,16 +355,11 @@ func (s *System) readDeployments(ctx context.Context, wantBootc, wantNative bool
 		}
 		d.fromBootc(status)
 		d.fromRecord(s.sysupdateStatus())
-	case wantNative && s.nativeAB():
-		d.kind = KindNativeAB
-		d.stageable = s.sysupdateStageAvailable()
-		d.rollbackVersion, _ = s.sysupdateRollback(ctx)
-		d.fromSysupdate(s.sysupdateStatus())
-	case wantBootc && !s.nativeAB() && s.bootcStageAvailable():
+	case s.bootcStageAvailable():
 		// Newer bootc answers `bootc status` only as root, so the
 		// unprivileged boot gate reads false on a bootc host. The snosi
-		// stager records what it checked and staged in /run/snosi on bootc
-		// hosts too: read the deployments from there, or nothing.
+		// stager records what it checked and staged in /run/snosi:
+		// read the deployments from there.
 		// After a reboot /run/snosi is empty until the stager's timer
 		// runs: the host is still a bootc host with its stager (core
 		// ADR-0005), so Stage stays offered and the booted version comes
@@ -455,34 +427,6 @@ func bootcDeployment(dep *bootc.Deployment) Deployment {
 		return Deployment{}
 	}
 	return Deployment{Present: true, Version: dep.Version(), Digest: pageview.ShortDigest(dep.Digest()), Pinned: dep.Pinned}
-}
-
-func (d *deployments) fromSysupdate(status sysupdate.Status) {
-	d.outcome, d.stagedVersion, d.checkedAt = status.Presentation()
-	if d.outcome == string(sysupdate.OutcomeHeldRollback) {
-		// bootc-only: native A/B treats it as an unknown outcome.
-		d.outcome, d.checkedAt = "", ""
-	}
-	d.check = status.Check
-	if status.Check != nil {
-		d.imageRef, d.runningVersion = status.Check.Image, status.Check.RunningVersion
-	}
-	d.booted = Deployment{Present: true}
-	if status.IsStaged() {
-		d.staged = Deployment{Present: true, Version: d.stagedVersion}
-		if st := status.Staged; st != nil {
-			if d.imageRef == "" {
-				d.imageRef = st.Image
-			}
-			d.staged.Digest = pageview.ShortDigest(st.Digest)
-			d.stagedID = st.Version + st.Digest + st.StagedAt
-		} else {
-			d.stagedID = d.stagedVersion
-		}
-	}
-	if d.rollbackVersion != "" {
-		d.rollback = Deployment{Present: true, Version: d.rollbackVersion}
-	}
 }
 
 func (s *System) applyDeployments(d deployments) {
@@ -565,17 +509,10 @@ func (s *System) compose() {
 	s.info = info
 }
 
-// sourceAvailable reports whether the image source applies here: the last
-// load found a host of an enabled updates group's kind with its stage
-// script, as the old Updates page's gates did.
+// sourceAvailable reports whether the group is enabled and the last read
+// found a bootc host with its stage script.
 func (s *System) sourceAvailable() bool {
-	switch s.deps.kind {
-	case KindBootc:
-		return s.deps.stageable && s.env.Enabled("updates_page", "bootc_updates_group")
-	case KindNativeAB:
-		return s.deps.stageable && s.env.Enabled("updates_page", "sysupdate_updates_group")
-	}
-	return false
+	return s.deps.kind == KindBootc && s.deps.stageable && s.env.Enabled("updates_page", "bootc_updates_group")
 }
 
 // imageOffered reports whether "Update everything" also looks for a newer
@@ -586,23 +523,14 @@ func (s *System) imageOffered() bool {
 	if d.err != "" || d.staged.Present || d.held() {
 		return false
 	}
-	switch d.kind {
-	case KindBootc:
-		// An old current record stops the look only where the state files
-		// are all there is to read (the rollback is unknown there), and not
-		// after an unconfirmed run, which proved nothing.
-		recorded := d.rollbackUnknown && d.outcome == string(sysupdate.OutcomeCurrent) && !s.unconfirmed
-		return !recorded && !s.runCurrent
-	case KindNativeAB:
-		switch d.outcome {
-		case string(sysupdate.OutcomeCurrent):
-			return false
-		case "":
-			return !s.runCurrent
-		}
-		return true
+	if d.kind != KindBootc {
+		return false
 	}
-	return false
+	// An old current record stops the look only where the state files
+	// are all there is to read (the rollback is unknown there), and not
+	// after an unconfirmed run, which proved nothing.
+	recorded := d.rollbackUnknown && d.outcome == string(sysupdate.OutcomeCurrent) && !s.unconfirmed
+	return !recorded && !s.runCurrent
 }
 
 // imageNote says what is known of the system image: what waits for a restart,
@@ -645,21 +573,16 @@ type stageResult struct {
 	before *sysupdate.UpdateCheck
 }
 
-// stageJob runs the fixed stage script of the host's kind through pkexec
-// (bootc.StageUpdate or sysupdate.StageUpdate; never another path), shows
+// stageJob runs the fixed bootc stage script through pkexec, shows
 // its lines as the job's status, then re-reads the status so the source
 // and the hero show what is staged now.
 func (s *System) stageJob() *frostui.Job {
-	kind := s.deps.kind
 	before := s.deps.stagedID
 	name := s.info.OSName
 	if name == "" {
 		name = "the system"
 	}
 	stage, dryRun := s.bootcStage, s.bootcDryRun
-	if kind == KindNativeAB {
-		stage, dryRun = s.sysupdateStage, s.sysupdateDryRun
-	}
 	res := &stageResult{}
 	// The stage script runs as root through pkexec: a cancel or a deadline
 	// could signal only the unprivileged parent while the stage goes on, so
@@ -684,7 +607,7 @@ func (s *System) stageJob() *frostui.Job {
 		// what is really staged rather than a guess from the output.
 		readCtx, readCancel := context.WithTimeout(context.Background(), bootc.DefaultTimeout)
 		defer readCancel()
-		res.deps = s.readDeployments(readCtx, kind == KindBootc, kind == KindNativeAB)
+		res.deps = s.readDeployments(readCtx)
 		res.ran = true
 		return err
 	}
@@ -745,8 +668,7 @@ func (s *System) finishStage(name, before string, res stageResult, err error, dr
 	}
 }
 
-// imageSource is the "System image" update source: the image a bootc or
-// native A/B host boots next. It is a view on System.
+// imageSource is the "System image" update source. It is a view on System.
 type imageSource struct{ s *System }
 
 func (src *imageSource) ID() SourceID  { return SourceImage }
@@ -853,19 +775,12 @@ func (src *imageSource) Update(key string) {
 	}
 }
 
-// Extra draws the native A/B rollback line and the button that looks for a
-// newer image, which is there whenever the source applies to this computer.
+// Extra draws the button that looks for a newer image whenever the source
+// applies to this computer.
 func (src *imageSource) Extra() {
 	sys := src.s
 	if !sys.sourceAvailable() {
 		return
-	}
-	if sys.deps.kind == KindNativeAB {
-		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
-			frostui.Icon("document-revert").Style(s.TextColor(s.Palette.TextMuted))
-			frostui.Muted("Previous version").Style(s.Width(120))
-			frostui.Body(pageview.SysupdateRollbackSubtitle(sys.deps.rollbackVersion)).Style(s.Grow(1))
-		})
 	}
 	busy := func() bool { return sys.env.Jobs.Pending(string(SourceImage), imageItemKey) }
 	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {

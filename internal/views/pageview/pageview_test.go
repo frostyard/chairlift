@@ -245,61 +245,6 @@ func TestSysupdateSubtitlesCoverEveryOutcome(t *testing.T) {
 	if want := "Up to date · checked yesterday at " + checkedClock; later != want {
 		t.Errorf("a day later = %q, want %q", later, want)
 	}
-
-	resultTests := []struct {
-		name        string
-		staged      bool
-		version     string
-		lastMessage string
-		want        string
-	}{
-		{
-			name:   "staged with version",
-			staged: true, version: "20260810200801", lastMessage: "ignored",
-			want: "Update 20260810200801 staged — restart to apply",
-		},
-		{
-			name:        "current with script message",
-			lastMessage: "No newer version available.",
-			want:        "No newer version available.",
-		},
-		{
-			name: "current without script message",
-			want: "System is up to date",
-		},
-	}
-	for _, tt := range resultTests {
-		t.Run("stage result/"+tt.name, func(t *testing.T) {
-			got := SysupdateStageResultSubtitle(tt.staged, tt.version, tt.lastMessage)
-			if got != tt.want {
-				t.Fatalf("SysupdateStageResultSubtitle(%v, %q, %q) = %q, want %q",
-					tt.staged, tt.version, tt.lastMessage, got, tt.want)
-			}
-		})
-	}
-
-	rollbackTests := []struct {
-		name    string
-		version string
-		want    string
-	}{
-		{
-			name:    "older slot version available",
-			version: "20260801000000",
-			want:    "Version 20260801000000 is on the inactive slot — choose it in the boot menu at restart to roll back",
-		},
-		{
-			name: "no rollback candidate",
-			want: "No previous version on disk",
-		},
-	}
-	for _, tt := range rollbackTests {
-		t.Run("rollback/"+tt.name, func(t *testing.T) {
-			if got := SysupdateRollbackSubtitle(tt.version); got != tt.want {
-				t.Fatalf("SysupdateRollbackSubtitle(%q) = %q, want %q", tt.version, got, tt.want)
-			}
-		})
-	}
 }
 
 func TestFeatureRow(t *testing.T) {
