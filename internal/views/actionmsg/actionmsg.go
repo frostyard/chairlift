@@ -467,10 +467,9 @@ func MaintenanceScript(dryRun bool, title string) ScriptDecision {
 // after a call to updex.EnableFeature or DisableFeature (Features.toggled in
 // internal/views/features.go).
 type FeatureToggleDecision struct {
-	// Confirm is true only when updex saved the setting: the switch then shows
-	// the new state until the next listing. A dry run, an error and an unknown
-	// outcome leave the switch as it is.
-	Confirm bool
+	// Record is true only when updex reports a successful change. The switch
+	// always follows the listing, not this reply.
+	Record bool
 	// Toast is the message to show.
 	Toast string
 	// Persistent is true when the message must stay on screen (an error toast).
@@ -482,19 +481,17 @@ type FeatureToggleDecision struct {
 
 // FeatureToggle decides what follows from turning a feature on (enable) or off
 // with the error err. The texts say what was asked for and what the service
-// answered: a saved setting installs or removes nothing, and another setting
-// can override it. The service does not say whether a restart is needed, so
-// neither does the toast; the next check shows a pending one in the feature's
-// row.
+// answered. Enable requests installation and activation; disable only saves
+// the setting. The reply does not prove that the setting took effect, that an
+// extension is active, or that a restart is needed. The next read shows the
+// effective state instead.
 func FeatureToggle(dryRun bool, enable bool, name string, err error) FeatureToggleDecision {
 	if dryRun {
-		verb := "enabled"
-		if !enable {
-			verb = "set to off"
+		change := fmt.Sprintf("%s would be set to off", name)
+		if enable {
+			change = fmt.Sprintf("would turn on %s and try to install and activate its extensions", name)
 		}
-		return FeatureToggleDecision{
-			Toast: fmt.Sprintf("[DRY-RUN] Preview: %s would be %s — no changes made", name, verb),
-		}
+		return FeatureToggleDecision{Toast: "[DRY-RUN] Preview: " + change + " — no changes made"}
 	}
 	state := "off"
 	if enable {
@@ -523,14 +520,18 @@ func FeatureToggle(dryRun bool, enable bool, name string, err error) FeatureTogg
 			Recheck:    true,
 		}
 	case err != nil:
-		return FeatureToggleDecision{Toast: fmt.Sprintf("Could not set %s to %s: %v", name, state, err), Persistent: true, Recheck: true}
+		toast := fmt.Sprintf("Could not set %s to off: %v", name, err)
+		if enable {
+			toast = fmt.Sprintf("Could not finish turning on %s: %v", name, err)
+		}
+		return FeatureToggleDecision{Toast: toast, Persistent: true, Recheck: true}
 	}
 
 	toast := fmt.Sprintf("%s set to off. No files were removed. An administrator setting can keep it on.", name)
 	if enable {
-		toast = fmt.Sprintf("%s set to on. Update the features to install it. An administrator setting can keep it off.", name)
+		toast = fmt.Sprintf("Saved the on setting for %s. Checking its current state.", name)
 	}
-	return FeatureToggleDecision{Confirm: true, Toast: toast, Recheck: true}
+	return FeatureToggleDecision{Record: true, Toast: toast, Recheck: true}
 }
 
 // FeatureUpdateDecision is the result of deciding what the Features page's

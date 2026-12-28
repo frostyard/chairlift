@@ -423,7 +423,7 @@ app passes to `views.NewEnv`.
   - `FirmwareInstallDecision{Toast string; IsError bool; RestoreControl bool; PublishList bool; CompletedLabel string}` + `FirmwareInstall(dryRun bool, installErr error, report fwupd.InstallReport, name string, needsReboot, needsShutdown bool) FirmwareInstallDecision` — `Firmware.installJob` builds it on the job's goroutine and `Firmware.finishInstall` applies it, from the device's own report rather than from an exit status or the shape of the update offer. Decision table: an install error gives `Firmware install failed: <err>` with an error toast and the button restored; dry-run gives the `[DRY-RUN] Preview: firmware for <device> would be installed — no changes made` preview with the button restored; a flashed install gives the completion text naming the restart, the shutdown, or nothing afterwards; a staged install gives `Firmware for <name> is ready. Restart the computer to finish.`; a not-applied install gives `Firmware for <name> was not installed: <reason>` with an error toast; an unverified install gives `fwupdmgr finished for <name>, but ChairLift could not check the result: <reason>` with an error toast. `PublishList` is true for every live result whose `report.ListErr` is nil. With a failed list the old items stay, so a flashed or staged install sets `CompletedLabel` (`Installed` or `Restart required`), which holds its item and keeps the install from being offered again, while a not-applied or unverified result restores the button
   - `ProblemDismissDecision{Persist bool; Hide bool; Toast string; Log string}` + `ProblemDismiss(dryRun bool, id, title string) ProblemDismissDecision` — `Problems.dismiss`: under dry-run nothing is written or hidden, the toast is `[DRY-RUN] Preview: dismiss <title> — no changes made` and the log line `[DRY-RUN] would dismiss problem <id>`; live, the page writes the dismissal and hides the card only after the write succeeds (`Dismissed: <title>`). `ProblemDismissFailed(title, err)` is the error toast of a failed write, which keeps the card, and `ProblemDetailsCopied(title)` the toast of "Copy details" (ADR-0015)
   - `ReportDecision` + `Report(dryRun bool, kind string)`, `ReportFailed(kind string, err error)`, and `ConsentDecision` + `ReportingConsent(dryRun, enabled bool, mode string)` — the Report dialog's send (`Problems.sendDialogReport`) and the consent switch (`Problems.applyReportingConsent` and the first-run Reporting step); see [specs/problem-reporting.md](../specs/problem-reporting.md)
-  - `FeatureToggleDecision{Confirm bool; Toast string; Persistent bool; Recheck bool}` + `FeatureToggle(dryRun, enable bool, name string, err error) FeatureToggleDecision` — `Features.toggled`: `Confirm` decides whether the feature's row and tile take the new state (and an activity entry follows) or keep the listing, `Persistent` whether the toast is an error toast, and `Recheck` whether the page lists the features again (c5)
+  - `FeatureToggleDecision{Record bool; Toast string; Persistent bool; Recheck bool}` + `FeatureToggle(dryRun, enable bool, name string, err error) FeatureToggleDecision` — `Features.toggled`: `Record` decides whether to record the saved setting in activity, `Persistent` whether the toast is an error toast, and `Recheck` whether the page lists and checks the features again. The switches always follow the listing (c5)
   - `FeatureUpdateDecision{Toast string; Persistent bool; Recheck bool}` + `FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) FeatureUpdateDecision` — `Features.updated`: the features update's toast, whether it persists as an error toast, and whether the caller must run the update check again. `Recheck` is true for every outcome — errors and failures included, because a failed run can still change state in part — and false only for the dry-run preview, where nothing ran (see the `featurestatus` section's re-check paragraph). It reads the per-feature results because updex returns a nil error when a feature is held (see the Updex section's "Update results"). Decision table: dry-run gives the preview; `*updex.NotPermittedError` gives "Canceled: Updating features. Administrator permission was not given, so nothing changed." (not persistent); `*updex.NotStartedError` gives "Nothing was updated: <reason>." and `*updex.OutcomeUnknownError` gives "ChairLift lost the connection to the update service and does not know whether the update finished. It checks the features again now." or, with `Unreadable`, "ChairLift could not read the answer of the update service and does not know ..." (all persistent); an error with no results gives "Features merged, but activation did not finish. Reboot to finish." for `*updex.ActivationIncompleteError` or "Update failed: <err>" for any other error (both persistent); nil results with a nil error give the same unreadable text; empty results give "No enabled features to update."; only updated (and current) features give "Features updated.", with "Changes apply after reboot." after it only when updex advises a reboot (`UpdateSummary.RestartPending`); only current features give "Features are already up to date."; any other results give one sentence for each outcome. There, too, "Changes apply after reboot." needs a nil error, no failed feature and that advice. With a failed feature or an error, the advice gives "A restart may finish activation." instead, or nothing for `*updex.ActivationIncompleteError`, whose own sentence covers it.
 
   The plain-`string` functions (`BundleDump`, `Cleanup`, `Install`, `Uninstall`, `Pin`, `Upgrade`, `Update`, `SelfUpdate`, `BootcStage`) select toast wording only. Where an application action also changes row controls or requests an inventory refresh, the separate tested `actionstate` decision owns that effect. The decision-struct functions in `actionmsg` exist because their call sites have no wrapper- or `actionstate`-level gate for the *second* effect: script execution has no wrapper package; a bundle must distinguish a real completion from a dry-run wrapper success; a tap's removal from the untrusted list and a feature's new state are view-local state that the wrapper's own dry-run skip does not touch; the features update toast must read the per-feature results to tell a real update from a held one; a firmware install must publish a verified device list only when fwupd's own verification reported a real outcome; a Problems dismissal must hide its card only after a real write; and a report or a consent change must send or persist nothing in a dry run.
@@ -1247,14 +1247,17 @@ Type aliases to `github.com/frostyard/updex/v2/updex`:
 | `IsInstalledCached()` | Cached `IsInstalled()` | Direct | — | `sync.Once`, runs check at most once |
 | `ListFeatures()` | Go library: `client.Features()` | Direct | 5min | Returns `[]Feature` |
 | `CheckFeatures()` | Go library: `client.CheckFeatures()` | Direct | 5min | Preserves successful components when v2 reports structured partial failures, logs failed-component metadata, and returns `[]FeatureCheck`; true request failures still return an error |
-| `EnableFeature(ctx, name)` | `org.frostyard.Updex.EnableFeature` on the same socket | Varlink call | caller's ctx; the job gives it no deadline | Saves the setting only (see "Change results") |
+| `EnableFeature(ctx, name)` | `org.frostyard.Updex.EnableFeature` on the same socket | Varlink call | caller's ctx; the job gives it no deadline | Saves the setting and asks updex to install and activate the feature (see "Change results") |
 | `DisableFeature(ctx, name)` | `org.frostyard.Updex.DisableFeature` on the same socket | Varlink call | caller's ctx; the job gives it no deadline | Saves the setting only (see "Change results") |
 | `UpdateFeatures(ctx)` | `org.frostyard.Updex.UpdateFeatures` on `/run/frostyard/org.frostyard.Updex` | Varlink call | caller's ctx; the job gives it no deadline | Updates enabled features; returns `([]FeatureUpdate, error)` (see "Update results") |
 
 ### Change results
 
 `EnableFeature` and `DisableFeature` send one request with `feature` and
-`allowInteractiveAuthentication`, without `now`, and never repeat it.
+`allowInteractiveAuthentication`, and never repeat it. Enable also sends
+`now: true`: `org.frostyard.Updex.change-features` authorizes the drop-in,
+download, link and refresh in that call, not a separate `UpdateFeatures` call.
+Disable does not send `now` or `force`.
 
 | Reply | Result |
 |-------|--------|
@@ -1264,7 +1267,12 @@ Type aliases to `github.com/frostyard/updex/v2/updex`:
 | the connection ends | `*OutcomeUnknownError`: the change may have happened |
 
 The errors that are not about a change (no permission, busy, no connection)
-read as in the table under "Update results".
+read as in the table under "Update results". An install or refresh can fail
+after the enable setting was saved. Even without an error, a skipped step
+(for example due to the image gate or a hold) and administrator overrides can
+leave the effective state different from what was requested. After a live
+call the page lists and checks again rather than inferring an installed,
+active or pending-restart state from the reply.
 
 ### Update results
 
@@ -1299,9 +1307,9 @@ ChairLift reads neither `last_ok` nor `StaleFeatures`.
 Since updex v2.3.1, the vacuum after an install also removes old staged images
 of other suites (for a transfer whose target pattern holds `%w`), and a
 `ProtectVersion=` with an empty specifier stops the vacuum of that transfer
-with a warning. ChairLift sends no `now` parameter
-and no `SuiteSwitchOnly`, so disable removes no file and the
-suite-switch run of updex's boot unit is not part of ChairLift. Disable writes
+with a warning. ChairLift requests neither `now` on disable nor a
+suite-switch-only run. Disable removes no file, and the suite-switch run of
+updex's boot unit is not part of ChairLift. Disable writes
 the feature's setting in updex's own drop-in, which an administrator's drop-in
 can override, so the "Turn off" confirmation, toast and activity entry say what
 was asked for (set to off), not that the feature is off or that its updates
@@ -1461,11 +1469,11 @@ every domain; each is described with its caller above:
   (`TestFlatpakUninstallRetiresAnUpdateCheckInFlight`).
 - **Features** — `Features.toggled` computes
   `decision := actionmsg.FeatureToggle(f.env.DryRun, on, name, err)` once after
-  the `updex.EnableFeature`/`DisableFeature` job and changes the
-  feature's state only when `decision.Confirm` is true; under dry-run
-  nothing was called and the row and tile keep the listing. A feature's switch and tile never
-  change before the job ran: `AskToggle` asks first, and the job's result
-  decides. After an `*updex.OutcomeUnknownError` the toggle's job ends without an
+  the `updex.EnableFeature`/`DisableFeature` job. `AskToggle` asks first;
+  the job result decides the toast and what is recorded, while the switch
+  and tile take their state from the next listing and check. Under dry-run
+  nothing was called and the row and tile keep the listing. After an
+  `*updex.OutcomeUnknownError` the toggle's job ends without an
   error and with a title
   that ends in "result unknown", because the queue
   would show an error as a failed change. `Features.updated` computes

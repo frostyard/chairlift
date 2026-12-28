@@ -562,7 +562,7 @@ func TestMaintenanceScript(t *testing.T) {
 	}
 }
 
-// TestFeatureToggle: only a saved setting confirms the switch, every message
+// TestFeatureToggle: only a successful change is recorded, every message
 // says what is known, and only a dry run skips the new listing.
 func TestFeatureToggle(t *testing.T) {
 	for _, tt := range []struct {
@@ -574,15 +574,15 @@ func TestFeatureToggle(t *testing.T) {
 	}{
 		{
 			name: "on", enable: true,
-			want: FeatureToggleDecision{Confirm: true, Recheck: true, Toast: "docker set to on. Update the features to install it. An administrator setting can keep it off."},
+			want: FeatureToggleDecision{Record: true, Recheck: true, Toast: "Saved the on setting for docker. Checking its current state."},
 		},
 		{
 			name: "off",
-			want: FeatureToggleDecision{Confirm: true, Recheck: true, Toast: "docker set to off. No files were removed. An administrator setting can keep it on."},
+			want: FeatureToggleDecision{Record: true, Recheck: true, Toast: "docker set to off. No files were removed. An administrator setting can keep it on."},
 		},
 		{
 			name: "dry run on", dryRun: true, enable: true,
-			want: FeatureToggleDecision{Toast: "[DRY-RUN] Preview: docker would be enabled — no changes made"},
+			want: FeatureToggleDecision{Toast: "[DRY-RUN] Preview: would turn on docker and try to install and activate its extensions — no changes made"},
 		},
 		{
 			name: "dry run off", dryRun: true,

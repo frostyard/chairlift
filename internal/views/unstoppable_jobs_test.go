@@ -148,7 +148,7 @@ func TestFeatureToggleHoldsTheWindowAndKeepsItsResult(t *testing.T) {
 	h.ui.RunUntil(t, func() bool { return !h.env.Jobs.Busy() })
 	h.ui.settle(t)
 
-	if got := h.toasts(); !slices.Contains(got, "info: incus set to on. Update the features to install it. An administrator setting can keep it off.") {
+	if got := h.toasts(); !slices.Contains(got, "info: Saved the on setting for incus. Checking its current state.") {
 		t.Errorf("toasts = %q, want the change's own result", got)
 	}
 	if h.fake.count("enable incus") != 1 || h.fake.count("update") != 0 {

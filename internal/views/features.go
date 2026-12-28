@@ -458,8 +458,8 @@ func (f *Features) Refresh() {
 }
 
 // AskToggle asks whether to turn a feature on (on true) or off, and queues
-// the change when the user agrees. Nothing changes before: the switch and
-// the tile show the listing until the job ran.
+// the change when the user agrees. The switch and tile follow the listing,
+// not the requested setting.
 func (f *Features) AskToggle(name string, on bool) {
 	f.askToggle(name, on, nil)
 }
@@ -474,11 +474,11 @@ func (f *Features) askToggle(name string, on bool, onClose func()) {
 	body := fmt.Sprintf("This asks to set %s to off. An administrator setting can keep it on. No files are removed now.", name)
 	if on {
 		verb = "on"
-		body = fmt.Sprintf("This asks to set %s to on. The next feature update can then download it and merge it into /usr. An administrator setting can keep it off.", name)
+		body = fmt.Sprintf("Turning on %s asks updex to download and activate its extensions now. This can also apply other pending extension changes. An administrator setting can keep the feature off.", name)
 	}
 	note := "Needs administrator authentication."
 	if f.env.DryRun {
-		note = "Dry run: ChairLift only logs the command it would run."
+		note = "Dry run: ChairLift only logs the request it would make."
 	}
 	closed := func() {
 		delete(f.asking, name)
@@ -570,21 +570,16 @@ func (f *Features) toggled(name, title string, on bool, err error) {
 	} else {
 		f.env.Toast(decision.Toast)
 	}
-	if decision.Confirm {
-		for i := range f.features {
-			if f.features[i].Name == name {
-				f.features[i].On = on
-			}
-		}
-		// The setting is what was asked for: another one can override it.
+	if decision.Record {
+		// A saved drop-in is not proof of the effective setting.
 		action := "Set to off: "
 		if on {
-			action = "Set to on: "
+			action = "Saved on setting: "
 		}
 		f.env.Record(string(SourceFeatures), action+title, decision.Toast)
 	}
-	// The listing and the check say what the change did, also after a lost
-	// connection.
+	// Only a fresh listing and check can show the effective setting and
+	// extension status, including after a partial failure or lost reply.
 	if decision.Recheck {
 		f.load()
 	}

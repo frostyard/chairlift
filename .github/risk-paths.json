@@ -68,6 +68,21 @@
       "why": "publication: the selector of the release notes that the release job passes to GoReleaser"
     },
     {
+      "glob": "internal/updex/service.go",
+      "level": "L1",
+      "why": "auth: selects the feature operations and options requested of updex's root service"
+    },
+    {
+      "glob": "internal/views/features.go",
+      "level": "L1",
+      "why": "auth: confirms and queues requests to updex's root service"
+    },
+    {
+      "glob": "internal/views/features_page.go",
+      "level": "L1",
+      "why": "auth: routes the UI controls to the confirmed feature operations"
+    },
+    {
       "glob": "data/*.policy",
       "level": "L1",
       "why": "auth: the PolicyKit actions that pkexec authorizes"

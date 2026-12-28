@@ -152,7 +152,11 @@ Feature operations (enable, disable, update) require administrator
 authentication through PolicyKit. updex's own service does the work; it needs
 systemd 262 or later, and updex 2.5.0 or later to update or 2.6.0 or later to
 enable and disable. Without them, ChairLift says that it cannot make the change.
-ChairLift installs no passwordless authorization rule.
+Turning a feature on also asks updex to download and activate its extensions
+under the same authorization. This can also apply other pending extension
+changes. Turning it off saves the setting without removing files. ChairLift
+reads the feature state back after the operation and installs no passwordless
+authorization rule.
 
 ### Problems Page (`problems_page`): the Problems page
 
