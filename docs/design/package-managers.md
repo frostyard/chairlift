@@ -1167,8 +1167,7 @@ them.
 image"), which applies when the last status read found a host of an enabled
 updates group's kind with its stage script (`System.sourceAvailable`), and
 shows as checking while the first read runs. The
-card's "Check and download" button (the source's `Extra`, there while the source is available),
-"Update everything" and the "Check and download the system image" command queue
+card's "Check and download" button (the source's `Extra`, there while the source is available) and the "Check and download the system image" command queue
 `System.stageJob`. A stage request while its job waits or runs does nothing
 (`Jobs.Pending`). The job runs the fixed stager of the host's kind
 (`bootc.StageUpdate`, or `sysupdate.StageUpdate` on a native A/B host, never

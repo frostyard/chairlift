@@ -1418,7 +1418,7 @@ kind with its stage script. Only that script can ask for a newer image, and it
 needs root, so ChairLift never knows that one exists. The source's item is a
 look for one (`UpdateItem.Look`).
 It runs with Update
-everything, but the Updates page draws no row for it and nothing counts it. Only a held image has a row. While the source is available, `imageSource.Extra`
+everything, but the Updates page draws no row for it. Only a held image has a row. While the source is available, `imageSource.Extra`
 draws the "Check and download" button; on a native A/B host it also draws the read-only previous-version line
 (`pageview.SysupdateRollbackSubtitle`). A staged image is the source's note
 (`pageview.StagedNote`) and the Overview's "Restart to finish" state;
