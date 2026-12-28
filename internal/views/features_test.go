@@ -1022,6 +1022,65 @@ func TestUpdatesRunLeavesOutFeatureToggles(t *testing.T) {
 	}
 }
 
+// The run card shows progress only while an update waits or runs. A switch that
+// queued before, after or between updates changes nothing in it.
+func TestUpdatesRunCardBesideFeatureToggles(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		jobs []string // "switch", or how an update ends
+		want []string // the card while each job runs, then after the last
+	}{
+		{"switch alone", []string{"switch"}, []string{"", ""}},
+		{"update alone", []string{"done"}, []string{"Job 1 of 1 0%", "Last run: 1 done"}},
+		{"failed then done", []string{"failed", "done"}, []string{"Job 1 of 2 0%", "Job 2 of 2 50%", "Last run: 1 done · 1 failed"}},
+		{"switch before done", []string{"switch", "done"}, []string{"Job 1 of 1 0%", "Job 1 of 1 0%", "Last run: 1 done"}},
+		{"switch before failed", []string{"switch", "failed"}, []string{"Job 1 of 1 0%", "Job 1 of 1 0%", "Last run: 1 failed"}},
+		{"switch after done", []string{"done", "switch"}, []string{"Job 1 of 1 0%", "Last run: 1 done", "Last run: 1 done"}},
+		{"switch after failed", []string{"failed", "switch"}, []string{"Job 1 of 1 0%", "Last run: 1 failed", "Last run: 1 failed"}},
+		{"switch between", []string{"failed", "switch", "done"}, []string{"Job 1 of 2 0%", "Job 2 of 2 50%", "Job 2 of 2 50%", "Last run: 1 done · 1 failed"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			env, q, p, _, _, _, _ := updSetup(t)
+			card := func() string {
+				var out []string
+				for _, text := range ui.NewTester(pageView(env, p), 1128, 1780).Texts() {
+					if strings.HasPrefix(text, "Job ") || strings.HasSuffix(text, "%") || strings.HasPrefix(text, "Last run: ") {
+						out = append(out, text)
+					}
+				}
+				return strings.Join(out, " ")
+			}
+			var jobs []*frostui.Job
+			var release []chan struct{}
+			for i, kind := range c.jobs {
+				key, hold := fmt.Sprintf("update-%d", i), make(chan struct{})
+				if kind == "switch" {
+					key = featureToggleKey + "incus"
+				}
+				release = append(release, hold)
+				jobs = append(jobs, &frostui.Job{Source: string(SourceFeatures), Key: key, Run: func(context.Context, *frostui.Progress) error {
+					<-hold
+					if kind == "failed" {
+						return errors.New("no network")
+					}
+					return nil
+				}})
+			}
+			env.Jobs.Enqueue(jobs...)
+			for i, job := range jobs {
+				if got := card(); got != c.want[i] {
+					t.Errorf("while job %d runs the card shows %q, want %q", i+1, got, c.want[i])
+				}
+				close(release[i])
+				q.RunUntil(t, func() bool { return job.State.Ended() })
+			}
+			if got := card(); got != c.want[len(jobs)] {
+				t.Errorf("after the run the card shows %q, want %q", got, c.want[len(jobs)])
+			}
+		})
+	}
+}
+
 // updex's answer to a change does not say whether a restart is needed, so the
 // page claims none; its check does say so, and the row shows it.
 func TestFeaturesToggleShowsARestartOnlyFromUpdex(t *testing.T) {

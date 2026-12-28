@@ -361,7 +361,6 @@ func (p *updatesPage) updateSource(src UpdateSource) {
 
 // runCard makes the update run: one pipeline stage per source.
 func (p *updatesPage) runCard(srcs []UpdateSource) {
-	q := p.env.Jobs
 	confirm, ticking := false, false
 	stages := make([]frostui.Stage, 0, len(srcs))
 	now := p.env.Now()
@@ -383,7 +382,7 @@ func (p *updatesPage) runCard(srcs []UpdateSource) {
 	}
 	frostui.Card().Key("run").Children(func() {
 		frostui.CardHeader("Update run", sub, func() {
-			if done, total, frac := p.progress(); q.Busy() && total > 0 {
+			if done, total, frac := p.progress(); done < total {
 				ui.Column().Style(s.Gap(6), s.Align(s.End)).Children(func() {
 					ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
 						frostui.Caption(fmt.Sprintf("Job %d of %d", min(done+1, total), total)).Style(s.SingleLine(true))

@@ -1602,7 +1602,7 @@ Who reports: `homebrew.runBrewCommandAt` and its dry-run skip, Flatpak's
 `runFlatpakCommandAt` and its dry-run skip, the Homebrew and Flatpak
 `IsInstalled` version probes, fwupd's `runCommandAt`, `bootc.GetStatus`,
 `updex.callService` (a service call, not a command: `cmdlog.Call` and
-`cmdlog.DryRunCall`, shown as `Varlink call to <method>`),
+`cmdlog.DryRunCall`),
 `stageexec.Run` and `stageexec.DryRun` (both stage scripts),
 `views.runMaintenanceCommand` (the configured maintenance scripts),
 sysupdate's `runLsblk` (the rollback slot read) and the Problems page's
