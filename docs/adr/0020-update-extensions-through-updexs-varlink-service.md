@@ -1,6 +1,6 @@
 # 0020 — Update extensions through updex's Varlink service
 
-- **Status:** Accepted; amended in part by [0021](0021-change-features-through-updexs-varlink-service.md) (turning features on and off uses the service too; the debs need updex 2.6.0)
+- **Status:** Accepted; amended in part by [0021](0021-change-features-through-updexs-varlink-service.md) (turning features on and off uses the service too; the debs need updex 2.6.0, and on an older systemd ChairLift says that this needs a newer system)
 - **Date:** 2026-12-26
 
 ## Context
