@@ -122,8 +122,7 @@ additionally requires the distribution to provide its trusted implementation
 at `/usr/libexec/bootc-update-stage`; the integration package does not supply
 one. Updating features needs updex's service from updex
 2.5.0 or later, and turning them on and off from 2.6.0 or later, both on systemd 262
-or later. The debs require updex 2.6.1 or later, and the rpm and apk require none. No package requires that systemd: on an older one, such as plain
-Debian 13, ChairLift says that this needs a newer system.
+or later. The debs require updex 2.6.1 or later, and the rpm and apk require none. No package requires that systemd.
 
 ### From source
 
