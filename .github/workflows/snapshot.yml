@@ -27,8 +27,7 @@ jobs:
     permissions:
       contents: write
     # Only run if the Tests workflow succeeded on a push. The branches filter
-    # matches the head branch, so a pull request whose head is named main
-    # (for example main into mygo-1.0) would match it too.
+    # alone does not distinguish pull requests from pushes.
     if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
     steps:
       - name: Checkout
