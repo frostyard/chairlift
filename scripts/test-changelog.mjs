@@ -24,6 +24,19 @@ after(() => {
   for (const directory of temporary) rmSync(directory, { recursive: true, force: true });
 });
 
+// Every git below, also the one the scripts under test start, inherits this
+// environment. Without it the user's settings apply: commit.gpgsign with no
+// signer fails each fixture commit. The two core settings replace the ignore
+// and attributes files that git reads from the home directory by default.
+const settings = mkdtempSync(join(tmpdir(), "changelog-git-settings-"));
+temporary.push(settings);
+writeFileSync(join(settings, "config"), "[core]\n\texcludesFile = /dev/null\n\tattributesFile = /dev/null\n");
+for (const name of Object.keys(process.env)) {
+  if (name.startsWith("GIT_CONFIG")) delete process.env[name];
+}
+process.env.GIT_CONFIG_GLOBAL = join(settings, "config");
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 function git(root, ...args) {
   return execFileSync("git", ["-C", root, ...args], {
     encoding: "utf8",
@@ -33,7 +46,6 @@ function git(root, ...args) {
       GIT_AUTHOR_EMAIL: "fixture@example.test",
       GIT_COMMITTER_NAME: "Fixture",
       GIT_COMMITTER_EMAIL: "fixture@example.test",
-      GIT_CONFIG_NOSYSTEM: "1",
     },
   });
 }
@@ -49,7 +61,6 @@ function gitAt(root, date, ...args) {
       GIT_COMMITTER_NAME: "Fixture",
       GIT_COMMITTER_EMAIL: "fixture@example.test",
       GIT_COMMITTER_DATE: date,
-      GIT_CONFIG_NOSYSTEM: "1",
     },
   });
 }

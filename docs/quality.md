@@ -16,6 +16,7 @@ collects those read-only sources and their interpretation boundaries.
 | Nightly compliance | Daily full CI, E2E, and known-vulnerability scan results for the default branch | [GitHub Actions](https://github.com/frostyard/chairlift/actions/workflows/nightly-compliance.yml) |
 | Issue triage | Deterministic labels applied from structured issue titles and bodies | [GitHub Actions](https://github.com/frostyard/chairlift/actions/workflows/triage.yml) |
 | Pull request checks | Gate results attached to each proposed change, including reruns and logs | Open a pull request and select its **Checks** tab |
+| Changelog advisory | Whether a pull request that changes a path in the scope of `.github/changelog.json` adds a [changelog fragment](../changelog.d/README.md); advisory, not a required status | [GitHub Actions](https://github.com/frostyard/chairlift/actions/workflows/changelog.yml) |
 | PR acceptance | Accepted and closed pull request counts over a rolling 90-day cohort | [Metric definition and reproducible query](metrics.md) |
 | Coverage | Line coverage produced by tests under `internal/...` | [Codecov](https://app.codecov.io/gh/frostyard/chairlift) |
 | Build artifacts | Seven-day Linux binaries for the workflow's amd64 and arm64 matrix | Open a successful workflow run and view **Artifacts** |
@@ -39,7 +40,8 @@ The repository's `Tests` workflow runs on pushes and pull requests targeting
 - **Verify** — `make ci` with the PR base: tidy-module, `go vet`, `gofmt`,
   the pinned lint, the template gate (instruction aliases, the `docs/README.md`
   index, risk paths, corrections, vendored files), the unit tests, the
-  corrections record check, the race detector and the build matrix.
+  corrections record check, the changelog tool's fixture suite
+  (`make test-changelog`), the race detector and the build matrix.
 - **Build** — Linux builds for amd64 and arm64.
 
 `make ci` mirrors those credential-free checks locally in fail-fast order
