@@ -5,7 +5,7 @@ Living design document (formerly `yeti/OVERVIEW.md`; folded into `docs/` per
 
 ## Purpose
 
-ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management GUI written in Go on [MyGo](https://mygo.egoist.dev) (`github.com/egoist/mygo`, 1.0), which draws its own widgets on GTK 4 loaded at run time with purego — no CGO ([ADR-0017](../adr/0017-mygo-command-center-window.md)). One window manages the OS image (staged via the snow `bootc-update-stage` script), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups. The window is a command center: a top bar with a command palette, a left rail of six pages (Overview, Updates, Apps, Features, Problems, Maintenance), a console that streams the commands ChairLift runs and their output (see [The console](#the-console-internalcmdlog) for the few that bypass it), and a status bar; Help is a dialog. The UI is YAML-configuration-driven: every card sits behind its configuration group, which makes ChairLift portable to other Linux distributions by toggling groups off. A separate first-run mode (`chairlift --first-run`, started by the pure-Go `chairlift-first-run` gate) replaces SNOW First Setup on images that ship its trigger; see [First-run mode](#first-run-mode). The Problems page shows the problems that the system checks, the user's crashes and frostyard apps recorded on this computer, and sends nothing until the user opts in to reporting; see [Problems page](#problems-page). The UI kit the window is drawn with is a module of its own, `github.com/frostyard/frostui`; see [frostui.md](./frostui.md).
+ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management GUI written in Go on [MyGo](https://mygo.egoist.dev) (`github.com/egoist/mygo`, 1.0), which draws its own widgets on GTK 4 loaded at run time with purego — no CGO ([ADR-0017](../adr/0017-mygo-command-center-window.md)). One window manages the OS image (staged via the snow `bootc-update-stage` script), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups. The window is a command center: a top bar with a command palette, a left rail of six pages (Overview, Updates, Apps, Features, Problems, Maintenance), a console that shows commands and human-readable output (see [The console](#the-console-internalcmdlog) for the few that bypass it), and a status bar; Help is a dialog. The UI is YAML-configuration-driven: every card sits behind its configuration group, which makes ChairLift portable to other Linux distributions by toggling groups off. A separate first-run mode (`chairlift --first-run`, started by the pure-Go `chairlift-first-run` gate) replaces SNOW First Setup on images that ship its trigger; see [First-run mode](#first-run-mode). The Problems page shows the problems that the system checks, the user's crashes and frostyard apps recorded on this computer, and sends nothing until the user opts in to reporting; see [Problems page](#problems-page). The UI kit the window is drawn with is a module of its own, `github.com/frostyard/frostui`; see [frostui.md](./frostui.md).
 
 ## Architecture
 
@@ -1362,23 +1362,21 @@ to `internal/stageexec`:
    a step/percent model because the stage script's own output is unstructured
    log lines, not a structured progress protocol. Failures return as errors;
    they are not duplicated into the event stream.
-4. `stageexec.Run` owns merged stdout/stderr, non-zero exits with the last output
-   line, deadline/cancellation classification, missing bare-name or absolute-path
-   executables, direct-child kill/reap, the single success completion, and
+4. `stageexec.Run` owns merged stdout/stderr, non-zero exits with the last
+   displayable output line (if any), deadline/cancellation classification,
+   missing executables, direct-child kill/reap, the single success completion, and
    channel closure. `stageexec.DryRun` owns the synthetic preview/completion and
    closure without constructing an `exec.Cmd`.
-5. `System.stageJob` (`internal/views/system.go`) reads events on
-   its job's goroutine: each
-   `EventMessage` becomes the job's status line (`Progress.Set`), and the
-   job's `Done` applies the result on the UI thread. The script's output
-   reaches the console through `stageexec.Run`'s `cmdlog` trace.
+5. `System.stageJob` shows `EventMessage` progress with `DisplayMessage`.
+   The same filter keeps trailing `snosi-result` tags out of the console
+   trace and exit errors without removing them from the raw event.
 
 **Caller-visible outcomes.** The adapter returns `bootc.Error` or
 `bootc.NotFoundError` while carrying the executor's message and any cause. Both context-taking bootc functions classify failures with
 `errors.Is` against the context sentinels, and `bootc.Error` has an `Err error`
 field plus `Unwrap() error` so callers can tell them apart:
 
-- `StageUpdate` — deadline: `*Error` "Update staging timed out" unwrapping to `context.DeadlineExceeded`; cancellation: `*Error` "Update staging was canceled" unwrapping to `context.Canceled`; non-zero exit: `*Error` "update staging failed (exit N): <last output line>" matching neither sentinel; missing `pkexec`: `*NotFoundError`.
+- `StageUpdate` — deadline: `*Error` "Update staging timed out" unwrapping to `context.DeadlineExceeded`; cancellation: `*Error` "Update staging was canceled" unwrapping to `context.Canceled`; non-zero exit: `*Error` with the exit code and any last displayable line, matching neither sentinel; missing `pkexec`: `*NotFoundError`.
 - `GetStatus` — deadline: `*Error` "bootc status timed out" unwrapping to `context.DeadlineExceeded`; cancellation: `*Error` "bootc status was canceled" unwrapping to `context.Canceled`; non-zero exit: `*Error` "bootc status failed (exit N): <stderr>" matching neither sentinel; missing `bootc`: `*NotFoundError`. `GetStatus(ctx)` is `return getStatusFrom(ctx, bootcCommand)`; the unexported `getStatusFrom` seam exists so tests exercise all of these against a fake script without a real `bootc`.
 
 The deadline and cancellation messages differ in both functions, and neither ever surfaces as `signal: killed`.
@@ -1520,14 +1518,15 @@ source's facts (`updateHeader`); the Updates header and the Overview's headline
 also count a staged system image, whose update source can be off
 (`Env.pageFacts`). It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
-held, waiting for a newer system, what could not be checked, and the time of
-the oldest check of the sources whose check worked (not while a check runs).
+held, waiting for a newer system, what could not be checked, what was not
+checked yet, and the oldest successful check time (not while a check runs).
 For Features that is the last check that answered for every feature. No time
 shows when a source still counts something although its check failed or never
 answered for everything. "Everything is up to date" shows only when none but the time is true. A source
 that applies, or whose first load does not know yet, counts; during that load
-it is checking. A source is named as not checked when it was never checked,
-when its check failed (`SourceStatus.Err`), when its check cannot say that
+it is checking. The image with no stage, check record or known attempt says
+"Not checked yet" when it is the only source. "Could not check" covers failed
+checks (`SourceStatus.Err`), sources without an answer to whether
 nothing newer exists (`Unknown`: a system image, staged or not, without the
 stager's record of a check that worked, or Homebrew with its outdated check
 turned off), or, with the parts, when some did not answer (`Unanswered`:

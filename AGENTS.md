@@ -271,7 +271,8 @@ An agent must not break these:
   leaf package that owns the progress event contract, merged stdout/stderr
   streaming, direct-child cancellation, error classification, completion event,
   and channel closure for bootc staging. `internal/bootc` retains its fixed
-  path, host detection, dry-run logging, and error adapters.
+  path, host detection, dry-run logging, and error adapters. Stager result tags
+  stay in the raw progress events, not in display text.
 - **System-integration split.** The
   `frostyard-chairlift-system-integration` nFPM package contains the fixed-path
   updex helper, the bootc and updex PolicyKit policies, and package-maintainer
