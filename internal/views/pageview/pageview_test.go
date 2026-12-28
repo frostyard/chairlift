@@ -455,7 +455,7 @@ func TestFirmwareUpdateSubtitleStates(t *testing.T) {
 		wantSubtitle   string
 		wantExpandable bool
 	}{
-		{name: "none", count: 0, wantSubtitle: "Firmware is up to date"},
+		{name: "none found", count: 0, wantSubtitle: "No firmware updates found"},
 		{name: "one", count: 1, wantSubtitle: "1 firmware update available", wantExpandable: true},
 		{name: "several", count: 3, wantSubtitle: "3 firmware updates available", wantExpandable: true},
 		{

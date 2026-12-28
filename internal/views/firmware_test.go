@@ -196,7 +196,7 @@ func TestFirmwareFailedCheckKeepsTheRows(t *testing.T) {
 	ff.setList(nil, nil)
 	fw.Source().Refresh()
 	q.RunUntil(t, func() bool { return fw.loads == 0 })
-	if st := fw.Source().Status(); st.Err != "" || st.Note != "Firmware is up to date" || len(fw.Source().Items()) != 0 {
+	if st := fw.Source().Status(); st.Err != "" || st.Note != "No firmware updates found" || len(fw.Source().Items()) != 0 {
 		t.Errorf("after an empty list: %+v %+v", st, fw.Source().Items())
 	}
 }

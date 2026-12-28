@@ -374,6 +374,20 @@ func TestUpdatesRowsAndButtons(t *testing.T) {
 	}
 }
 
+func TestUpdatesEmptyFirmwareCheckDoesNotClaimUpToDate(t *testing.T) {
+	updIcons(t)
+	env, q := updEnv(t, false, "firmware_updates_group")
+	fw, _ := fwLoaded(t, env, q)
+	// Another source has updates, so both the pipeline and firmware card show.
+	_, _, _, brew := updFakes(env)
+	p := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{brew, fw.Source()} })
+	tt := ui.NewTester(pageView(env, p), 1128, 3000)
+	tt.Frame()
+	if !tt.HasText("No firmware updates found") || tt.HasText("Up to date") || tt.HasText("Firmware is up to date") {
+		t.Errorf("empty firmware check: %q", tt.Texts())
+	}
+}
+
 func TestUpdatesFirmwareRowAsksFirst(t *testing.T) {
 	updIcons(t)
 	env, q, p, _, _, _, ff := updSetup(t)
