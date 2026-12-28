@@ -226,7 +226,8 @@ An agent must not break these:
   with the script path from the configuration
   (`pageview.MaintenanceCommand`), under PolicyKit's default `pkexec` action
   and its administrator authentication (see "Known limits" in
-  `docs/design/overview.md`). Do not widen it.
+  `docs/design/overview.md`). Do not widen it. The config loader skips the
+  retired `/usr/libexec/bls-gc` maintenance action.
 - **First-run mode stays user-level, pure at its gate, and opt-in per image**
   ([ADR-0014](docs/adr/0014-first-run-mode.md)). `cmd/chairlift-first-run`
   imports no UI toolkit (no MyGo, no frostui, no GTK binding;

@@ -130,14 +130,9 @@ shows its command and, as it runs, its output in the console.
 
 `maintenance_cleanup_group` supports:
 
-- `actions` — list of scripts to offer:
-
-```yaml
-actions:
-  - title: "Clean Up Boot Old Entries"
-    script: "/usr/libexec/bls-gc"
-    sudo: true
-```
+- `actions` — list of scripts to offer. There are no default scripts.
+  Existing configuration files can still name `/usr/libexec/bls-gc`, but
+  ChairLift ignores that action.
 
 Each action has:
 

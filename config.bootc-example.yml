@@ -45,11 +45,7 @@ applications_page:
 
 maintenance_page:
   maintenance_cleanup_group:
-    enabled: true  # Show cleanup tools
-    actions:
-      - title: Clean Up Boot Entries  # Display title for the action
-        script: /usr/libexec/bls-gc  # Path to the script to execute
-        sudo: true  # Whether the script requires administrator privileges
+    enabled: false
 
 features_page:
   features_group:

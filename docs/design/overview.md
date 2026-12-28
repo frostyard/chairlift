@@ -489,7 +489,7 @@ pointer means the file omitted (or explicitly nulled) that key, so
 `defaultConfig()`'s value survives; a non-nil pointer means the file set that
 key — including to an empty string or empty slice — so it replaces the
 default outright. This is why `maintenance_cleanup_group` stays disabled
-overall (and keeps its default `actions` entry) when a config file mentions
+overall when a config file mentions
 the group only to flip an unrelated field. When every search candidate is
 absent, `Load()` returns `defaultConfig()`. An authoritative file that cannot
 be read or validated instead returns `disabledConfig()`: the same defaults
