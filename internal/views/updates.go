@@ -73,7 +73,8 @@ func (p *updatesPage) track(srcs []UpdateSource) {
 }
 
 // noteBatch keeps the update jobs of the batch the queue runs, if any; other
-// pages' jobs (a cleanup, a bundle) are not the Updates page's to show.
+// pages' jobs (a cleanup, a bundle, a feature's switch) are not the Updates
+// page's to show.
 func (p *updatesPage) noteBatch() {
 	if !p.env.Jobs.Busy() {
 		return
@@ -82,7 +83,9 @@ func (p *updatesPage) noteBatch() {
 	for _, j := range p.env.Jobs.BatchJobs() {
 		switch SourceID(j.Source) {
 		case SourceImage, SourceFeatures, SourceFlatpak, SourceBrew, SourceFirmware:
-			p.run = append(p.run, j)
+			if !strings.HasPrefix(j.Key, featureToggleKey) {
+				p.run = append(p.run, j)
+			}
 		}
 	}
 }

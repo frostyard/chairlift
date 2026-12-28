@@ -226,6 +226,11 @@ func TestInstalledBundle(t *testing.T) {
 		}
 	}
 
+	policies, err := filepath.Glob(filepath.Join(stage, "usr/share/polkit-1/actions/*"))
+	if err != nil || len(policies) != 2 {
+		t.Errorf("staged install has the policies %q (error %v), want exactly the two above", policies, err)
+	}
+
 	if _, err := os.Stat(filepath.Join(stage, "etc/chairlift/config.yml")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("staged install created administrator-owned /etc/chairlift/config.yml: %v", err)
 	}

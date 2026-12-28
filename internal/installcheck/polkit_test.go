@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
+	"slices"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/sysupdate"
@@ -152,17 +154,73 @@ func TestPolkitPasswordlessRulesAreAbsent(t *testing.T) {
 }
 
 // updex's service changes and updates the features under updex's own polkit
-// actions (ADR-0021): ChairLift has no policy and no root helper for them.
-func TestNoUpdexPolicyOrHelper(t *testing.T) {
-	for _, path := range []string{
-		filepath.Join("data", "org.frostyard.ChairLift.updex.policy"),
-		filepath.Join("cmd", "chairlift-updex-helper"),
-	} {
-		if _, err := os.Stat(filepath.Join(RepoRoot(), path)); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("os.Stat(%q) error = %v, want it absent", path, err)
+// actions (ADR-0021), so ChairLift has exactly the two OS staging policies, no
+// root helper, and nothing else in its packages and archives.
+func TestExactPoliciesProgramsAndPackageContents(t *testing.T) {
+	equal := func(what string, got, want []string) {
+		t.Helper()
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s = %q, want exactly %q", what, got, want)
 		}
 	}
-	if config := readRepoFile(t, ".goreleaser.yaml"); strings.Contains(config, "chairlift-updex-helper") || strings.Contains(config, "ChairLift.updex.policy") {
-		t.Error(".goreleaser.yaml still names the updex helper or its policy")
+	glob := func(pattern string) (names []string) {
+		t.Helper()
+		paths, err := filepath.Glob(filepath.Join(RepoRoot(), pattern))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range paths {
+			names = append(names, filepath.Base(path))
+		}
+		return names
 	}
+	equal("policies in data", glob("data/*.policy"), []string{"org.frostyard.ChairLift.bootc.policy", "org.frostyard.ChairLift.sysupdate.policy"})
+	equal("programs in cmd", glob("cmd/*"), []string{"chairlift", "chairlift-first-run"})
+
+	var cfg struct {
+		Builds []struct {
+			ID string `yaml:"id"`
+		} `yaml:"builds"`
+		Archives []struct {
+			Files []string `yaml:"files"`
+		} `yaml:"archives"`
+	}
+	if err := yaml.Unmarshal([]byte(readRepoFile(t, ".goreleaser.yaml")), &cfg); err != nil {
+		t.Fatalf("parsing .goreleaser.yaml: %v", err)
+	}
+	var builds []string
+	for _, build := range cfg.Builds {
+		builds = append(builds, build.ID)
+	}
+	equal("builds", builds, []string{"chairlift", "chairlift-first-run"})
+	if len(cfg.Archives) != 1 {
+		t.Fatalf("found %d archives entries, want 1", len(cfg.Archives))
+	}
+	equal("archive files", cfg.Archives[0].Files, []string{
+		"README.md",
+		"LICENSE",
+		"config.yml",
+		"data/chairlift-wrapper.sh",
+		"data/org.frostyard.ChairLift.desktop",
+		"data/icons/**/*",
+		"data/org.frostyard.ChairLift.bootc.policy",
+		"data/org.frostyard.ChairLift.sysupdate.policy",
+	})
+
+	// TestGoreleaserPublishesSystemPackage has the integration package's set.
+	var contents []string
+	for _, content := range nfpmByPackageName(t, loadGoreleaserConfig(t), fullPackageName).Contents {
+		contents = append(contents, content.Dst)
+	}
+	equal(fullPackageName+" contents", contents, []string{
+		"/usr/bin/chairlift-wrapper",
+		"/usr/share/applications/org.frostyard.ChairLift.desktop",
+		"/usr/share/chairlift/config.yml",
+		"/usr/share/icons/hicolor/scalable/apps/org.frostyard.ChairLift.svg",
+		"/usr/share/icons/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg",
+		filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.bootc.policy"),
+		filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.sysupdate.policy"),
+	})
 }

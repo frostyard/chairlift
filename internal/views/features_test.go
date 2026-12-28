@@ -950,6 +950,60 @@ func TestFeaturesToggleSaysWhatHappened(t *testing.T) {
 	}
 }
 
+// A panic in the call must not read as a saved setting.
+func TestFeaturesTogglePanicIsNoSuccess(t *testing.T) {
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
+	activityLog, err := activity.Open("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.env.Activity = activityLog
+	h.start(t)
+	h.f.enable = func(context.Context, string) error { panic("boom") }
+	h.f.toggle("incus", "Incus", true)
+	h.ui.settle(t)
+	if got := h.toasts(); len(got) != 1 || !strings.HasPrefix(got[0], "error: ") || !strings.Contains(got[0], "boom") {
+		t.Errorf("toasts = %q, want one error that names the panic", got)
+	}
+	if got := activityLog.Recent(1); len(got) != 0 {
+		t.Errorf("recorded %+v, want nothing", got)
+	}
+	if row, _ := h.f.row("incus"); row.On {
+		t.Error("incus shows on after a panic")
+	}
+	if h.fake.count("list") != 2 {
+		t.Errorf("calls = %v, want a second list", h.fake.Calls())
+	}
+}
+
+// A switch is no update: the Updates page, open while the change runs, must
+// not count its lost reply as a failed update, but it still counts an update.
+func TestUpdatesRunLeavesOutFeatureToggles(t *testing.T) {
+	hold := make(chan struct{})
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{
+		features: snowFeatures(), checks: snowChecks(), hold: hold,
+		toggleErr: &updex.OutcomeUnknownError{Err: errors.New("EOF")},
+	})
+	h.start(t)
+	srcs := []UpdateSource{h.f.Source()}
+	updates := newUpdatesPage(h.env, func() []UpdateSource { return srcs })
+	h.f.toggle("incus", "Incus", true)
+	if !h.f.busy("incus") {
+		t.Error("the change does not show as running")
+	}
+	updates.track(srcs)
+	if len(updates.run) != 0 {
+		t.Errorf("the run holds %v, want no job of a switch", updKeys(updates.run))
+	}
+	h.f.UpdateAll()
+	updates.track(srcs)
+	close(hold)
+	h.ui.settle(t)
+	if s := frostui.RunSummary(updates.run); s != "1 done" {
+		t.Errorf("run summary = %q, want only the update", s)
+	}
+}
+
 // updex's answer to a change does not say whether a restart is needed, so the
 // page claims none; its check does say so, and the row shows it.
 func TestFeaturesToggleShowsARestartOnlyFromUpdex(t *testing.T) {

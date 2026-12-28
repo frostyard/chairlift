@@ -27,6 +27,10 @@ const (
 // .feature file, which never holds a slash.
 const featuresUpdateKey = "/update"
 
+// featureToggleKey, then the feature's name, is the Key of a job that turns a
+// feature on or off. The Updates page leaves those jobs out of its run.
+const featureToggleKey = "/toggle/"
+
 // featureRow is one feature of the last listing, copied from updex's
 // FeatureInfo.
 type featureRow struct {
@@ -427,7 +431,7 @@ func (f *Features) available() bool {
 
 // busy reports whether a job for the feature waits or runs.
 func (f *Features) busy(name string) bool {
-	return f.env.Jobs.Pending(string(SourceFeatures), name)
+	return f.env.Jobs.Pending(string(SourceFeatures), featureToggleKey+name)
 }
 
 // updating reports whether the features update waits or runs.
@@ -515,27 +519,24 @@ func (f *Features) toggle(name, title string, on bool) {
 		change = "turning on " + title
 		jobTitle = "Turning on " + title
 	}
-	// Run writes these on its goroutine; Done reads them on the UI thread
-	// after the queue posted the job's end.
-	var (
-		ran       bool
-		toggleErr error
-	)
+	// Run writes it on its goroutine; Done reads it on the UI thread after the
+	// queue posted the job's end.
+	var ran bool
 	// A change that has started goes on in the service without its caller, so
 	// the job is Unstoppable, has no deadline and finishes first.
 	job := &frostui.Job{
-		Source: string(SourceFeatures), Key: name, Title: jobTitle, Unstoppable: true,
+		Source: string(SourceFeatures), Key: featureToggleKey + name, Title: jobTitle, Unstoppable: true,
 	}
 	job.Run = func(ctx context.Context, _ *frostui.Progress) error {
 		ran = true
-		toggleErr = run(ctx, name)
+		err := run(ctx, name)
 		var unknown *updex.OutcomeUnknownError
-		if errors.As(toggleErr, &unknown) {
+		if errors.As(err, &unknown) {
 			// The queue logs "<title> failed" for this error, but the change
 			// may have finished: what failed is reading the answer.
 			f.env.Post(func() { job.Title = "Reading the answer about " + change })
 		}
-		return toggleErr
+		return err
 	}
 	job.Done = func(err error) {
 		if !ran && errors.Is(err, context.Canceled) {
@@ -545,7 +546,7 @@ func (f *Features) toggle(name, title string, on bool) {
 			f.load()
 			return
 		}
-		f.toggled(name, title, on, toggleErr)
+		f.toggled(name, title, on, err)
 	}
 	f.env.Jobs.Enqueue(job)
 }

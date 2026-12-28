@@ -1356,7 +1356,7 @@ Type aliases to `github.com/frostyard/updex/v2/updex`:
 | Reply | Result |
 |-------|--------|
 | success whose `steps` name the saved file (`drop_in`) and no `failed` step | nil error: updex saved the setting |
-| any other success, or a reply that is not JSON, not final or malformed | `*OutcomeUnknownError` with `Unreadable` |
+| any other success, or a reply that is not JSON or not final | `*OutcomeUnknownError` with `Unreadable` |
 | `org.frostyard.Updex.FeatureChangeFailed` | `*Error` with the service's `message` |
 | the connection ends | `*OutcomeUnknownError`: the change may have happened |
 
