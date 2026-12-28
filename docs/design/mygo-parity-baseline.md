@@ -190,11 +190,10 @@ Two mutually exclusive nFPM shapes come from one GoReleaser run
 | `frostyard-chairlift` (self-contained) | `chairlift`, `chairlift-first-run` | desktop entry, both icons, `/usr/share/chairlift/config.yml`, the bootc policy | `conflicts: frostyard-chairlift-system-integration` |
 | `frostyard-chairlift-system-integration` (GUI-less companion for a cask-style user install) | none (`meta: true`) | `/usr/share/chairlift/config.yml` and the bootc policy; no GUI, no desktop assets | `conflicts: frostyard-chairlift` |
 
-Both ship `deb`, `rpm` and `apk`, and both depend on the system's pkexec
-provider (`pkexec` for deb, `/usr/bin/pkexec` for rpm, `polkit` for apk). Only
-the `frostyard-chairlift` deb declares the UI libraries: `libgtk-4-1 (>= 4.14)`
-and `libpangocairo-1.0-0`. Users of the GUI through a cask, rpm or apk need
-GTK 4 (4.14 or later) and Pango with cairo on the host.
+Both ship only as `.deb` packages and depend on `pkexec`. Only the
+`frostyard-chairlift` deb declares the UI libraries: `libgtk-4-1 (>= 4.14)`
+and `libpangocairo-1.0-0`. Users of the Homebrew cask need GTK 4 (4.14 or
+later) and Pango with cairo on the host.
 
 Fixed installed paths (`Makefile` `install`, `.goreleaser.yaml` contents):
 
@@ -272,10 +271,10 @@ Outstanding on #289 and still open:
 - The runtime dependency check for the shipped images raised in the issue's
   cross-owner note. For current builds, verify GTK 4 (4.14 or later) and
   Pango with cairo rather than using the issue's older library list.
-- The Homebrew-cask, rpm and apk host-library note (M9) and the release-note
-  edits for `v0.16.0` or the next release. The issue still tracks both: as its
-  2026-11-17 report says, the drafts exist and no checklist box was ticked at
-  that time.
+- The host-library note (M9) and the release-note edits for `v0.16.0` or the
+  next release. The issue still tracks both: as its 2026-11-17 report says,
+  the drafts exist and no checklist box was ticked at that time. The
+  host-library note now applies to the Homebrew cask.
 - Real-GPU GL, a real window manager, and a Wayland session.
 
 None of the checks on this page replace those: a passing E2E run is Xvfb with

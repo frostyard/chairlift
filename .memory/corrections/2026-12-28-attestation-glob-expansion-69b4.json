@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "ChairLift release attestation and APT publication",
+  "correction": "An unmatched RPM or APK glob does not fail the attestation step when other globs still match files. The pinned action expands the list together and rejects an empty result. If the subject set omits a released Debian package, apt-publisher rejects it for missing provenance even when the attestation step succeeded.",
+  "evidence": "actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d, src/subject.ts:110-154; frostyard/apt-publisher@e1fd6f1f7bbf, scripts/fetch-release.sh:39-51 and config/producers.tsv:61.",
+  "promoted_to": "docs/design/engineering-lessons.md"
+}

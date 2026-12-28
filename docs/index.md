@@ -89,21 +89,17 @@ one, GTK draws with its Cairo renderer on the CPU.
 ## Installation
 
 Each [ChairLift release](https://github.com/frostyard/chairlift/releases)
-provides ready-to-install packages for 64-bit Intel/AMD and Arm systems:
-
-| Distribution family | Full-package filename | Install command |
-|---|---|---|
-| Debian/Ubuntu | `frostyard-chairlift_<version>_<arch>.deb` (`amd64` or `arm64`) | `sudo apt install ./<downloaded-filename>` |
-| Fedora/RHEL | `frostyard-chairlift-<version>-1.<arch>.rpm` (`x86_64` or `aarch64`) | `sudo dnf install ./<downloaded-filename>` |
-| Alpine | `frostyard-chairlift_<version>_<arch>.apk` (`x86_64` or `aarch64`) | `sudo apk add --allow-untrusted ./<downloaded-filename>` |
-
-Download `checksums.txt` from the same release and verify the selected package
-before installing it:
+provides `frostyard-chairlift_<version>_<arch>.deb` for `amd64` and `arm64`.
+Download `checksums.txt` from the same release and verify the package before
+installing it:
 
 ```bash
 package='<downloaded-package-filename>'
-grep -F "  $package" checksums.txt | sha256sum --check -
+grep -F "  $package" checksums.txt | sha256sum --check - && sudo apt install "./$package"
 ```
+
+For other Linux distributions, use the Homebrew cask or
+[build from source](#from-source).
 
 Tag releases also publish the `.deb` packages to Frostyard's APT repository,
 `https://repository.frostyard.org/debian/`, for Debian 13 (`trixie`) and
@@ -113,7 +109,7 @@ need `frostyard-updex` 2.6.1 or later from the same repository.
 The full `frostyard-chairlift` package includes the GUI, desktop assets, PolicyKit policy, and package-maintainer
 configuration. For distributions that install the GUI through a user-scoped
 Homebrew cask, releases also provide a `frostyard-chairlift-system-integration`
-deb/rpm/apk. It installs the PolicyKit policy and
+`.deb`. It installs the PolicyKit policy and
 maintainer configuration without installing the GUI. It intentionally
 conflicts with the self-contained `frostyard-chairlift` package. Both packages
 depend on the system's pkexec provider. Privileged actions also need a running
@@ -122,7 +118,7 @@ additionally requires the distribution to provide its trusted implementation
 at `/usr/libexec/bootc-update-stage`; the integration package does not supply
 one. Updating features needs updex's service from updex
 2.5.0 or later, and turning them on and off from 2.6.0 or later, both on systemd 262
-or later. The debs require updex 2.6.1 or later, and the rpm and apk require none. No package requires that systemd.
+or later. The debs do not require that version of systemd.
 
 ### From source
 

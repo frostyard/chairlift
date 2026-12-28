@@ -134,13 +134,11 @@ nfpms:
       - frostyard-chairlift-system-integration
     # The libraries MyGo loads at run time with purego: GTK 4 (4.14 or
     # later; libgtk-4-1 in Debian trixie and forky) and Pango with cairo.
-    # Vulkan is optional and WebKitGTK is not needed. Package names differ
-    # between families, so only the deb declares them; the rpm, the apk and
-    # the system-integration package carry no UI dependency. Each format also
-    # requires the package or file that supplies pkexec. Features are
-    # changed and updated through updex's service (ADR-0020, ADR-0021). updex
-    # 2.6.0 is the first release that can do both, and the 2.6.1 deb is the first
-    # that tries to start the service's socket on install. Only the debs declare it.
+    # Vulkan is optional and WebKitGTK is not needed. The system-integration
+    # package carries no UI dependency. Both packages require pkexec. Features
+    # are changed and updated through updex's service (ADR-0020, ADR-0021).
+    # updex 2.6.0 is the first release that can do both, and the 2.6.1 deb is
+    # the first that tries to start the service's socket on install.
     # The service needs systemd 262, but no package requires that: the same deb
     # goes to Debian trixie, which is older.
     overrides:
@@ -150,12 +148,6 @@ nfpms:
           - libpangocairo-1.0-0
           - pkexec
           - frostyard-updex (>= 2.6.1)
-      rpm:
-        dependencies:
-          - /usr/bin/pkexec
-      apk:
-        dependencies:
-          - polkit
     contents:
       # Wrapper script
       - src: ./data/chairlift-wrapper.sh
@@ -182,8 +174,6 @@ nfpms:
           mode: 0644
     formats:
       - deb
-      - rpm
-      - apk
 
   # Root-owned companion for a user-scoped app installation such as the
   # Homebrew cask. It intentionally retains the fixed PolicyKit path.
@@ -206,12 +196,6 @@ nfpms:
         dependencies:
           - pkexec
           - frostyard-updex (>= 2.6.1)
-      rpm:
-        dependencies:
-          - /usr/bin/pkexec
-      apk:
-        dependencies:
-          - polkit
     contents:
       - src: ./config.yml
         dst: /usr/share/chairlift/config.yml
@@ -223,8 +207,6 @@ nfpms:
           mode: 0644
     formats:
       - deb
-      - rpm
-      - apk
 
 release:
   footer: |

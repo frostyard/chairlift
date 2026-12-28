@@ -90,7 +90,7 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   the self-contained `frostyard-chairlift` package and the mutually exclusive
   `frostyard-chairlift-system-integration` companion for user-scoped GUI
   installs; every nFPM entry must retain the same fixed policy
-  path. Both packages depend on the system's pkexec provider; a desktop
+  path. Both ship only as `.deb` packages and depend on `pkexec`; a desktop
   session must supply a PolicyKit authentication agent.
 
 Every Makefile target is a command, not a file, so every target is declared

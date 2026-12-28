@@ -48,7 +48,8 @@ are listed in [org-adrs.md](org-adrs.md).
 - [adr/0006-split-system-integration-package-with-mutual-conflicts.md](adr/0006-split-system-integration-package-with-mutual-conflicts.md)
   — self-contained `frostyard-chairlift` vs GUI-less
   `frostyard-chairlift-system-integration`, conflicting both ways, for
-  user-scoped GUI installs such as the Homebrew cask
+  user-scoped GUI installs such as the Homebrew cask (amended in part by
+  ADR-0021 and ADR-0022)
 - [adr/0007-pure-leaf-packages-route-around-untestable-gtk.md](adr/0007-pure-leaf-packages-route-around-untestable-gtk.md)
   — puregotk-importing packages stay test-free; all decidable logic lives in
   headless leaf packages with wiring tests proving the page builders use them
@@ -120,6 +121,9 @@ are listed in [org-adrs.md](org-adrs.md).
   — turning features on and off uses the same service; ChairLift's root helper
   and its policy are gone; the debs need updex 2.6.1 (amends ADR-0001, 0002,
   0006 and 0020 in part)
+- [adr/0022-publish-only-debian-packages.md](adr/0022-publish-only-debian-packages.md)
+  — tagged and nightly builds keep both Debian packages and retire RPM and
+  APK; release archives and the Homebrew cask stay (amends ADR-0006 in part)
 
 ### Design
 

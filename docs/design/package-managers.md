@@ -1439,7 +1439,7 @@ every domain; each is described with its caller above:
 ## Install-path consistency (`internal/installcheck`)
 
 The source `make install` path (Makefile, `PREFIX` defaulting to `/usr`) and
-the two packaged nFPM (deb/rpm/apk) layouts GoReleaser builds from
+the two `.deb` package layouts GoReleaser builds with nFPM from
 `.goreleaser.yaml` ship this repository's privileged surface and maintainer
 configuration. They are hand-maintained text — a Makefile recipe and YAML
 blocks — with no shared code path, so nothing stops them from silently
@@ -1466,6 +1466,8 @@ user-scoped app installation. The two package names conflict to prevent
 simultaneous ownership of the same fixed system files. The companion does not
 ship `/usr/libexec/bootc-update-stage`. This split is decision
 record [ADR-0006](../adr/0006-split-system-integration-package-with-mutual-conflicts.md).
+[ADR-0022](../adr/0022-publish-only-debian-packages.md) limits both shapes
+to Debian packages.
 Both package names must be registered for `frostyard/chairlift` in
 frostyard/apt-publisher's `config/producers.tsv`: apt-publisher publishes every
 `.deb` of a tag release and refuses the whole release if one carries an
@@ -1514,7 +1516,8 @@ installed layout itself:
   full package and one integration package, verifies their build filters,
   mutual conflicts, unique IDs, and the integration package's exact two
   content mappings. This prevents the companion from accidentally acquiring
-  the GUI binary or losing one of the root-owned integration files.
+  the GUI binary or losing one of the root-owned integration files. The test
+  also requires every nFPM entry to build only `.deb`.
 
 These tests fail — not skip — when the Makefile's `PREFIX` default or
 `.goreleaser.yaml`'s `nfpms` block moves a file away from this layout. The package imports no UI package, directly or transitively,
@@ -1542,7 +1545,7 @@ specifically to give `yaml.Unmarshal` somewhere to put these two values;
 without those struct fields yaml.v3 silently drops them and the test would
 pass vacuously regardless of what the YAML says. This test exists so an
 edit that sets any other license in either location fails the gate instead
-of shipping mislabeled deb/rpm/apk package metadata again.
+of shipping mislabeled package metadata again.
 
 A fourth and fifth regression test guard the same class of drift for the
 **repository URL**. `.goreleaser.yaml`'s `metadata.homepage`
@@ -1606,8 +1609,7 @@ The window's own release build and runtime libraries are pinned the same way:
   updates through the APT repository only.
 - **`TestGoreleaserDebDeclaresUIDependencies`** pins the GUI package's deb
   dependencies (`libgtk-4-1 (>= 4.14)` and `libpangocairo-1.0-0`, which MyGo
-  loads at run time with purego) and keeps them off
-  every other format and off the system-integration package.
-- **`TestGoreleaserPackagesDependOnPkexec`** checks the pkexec dependency for
-  every nFPM package and format: `pkexec` for deb, `/usr/bin/pkexec` for rpm,
-  and `polkit` for apk.
+  loads at run time with purego) and keeps them off the system-integration
+  package.
+- **`TestGoreleaserPackagesDependOnPkexec`** checks that each nFPM entry has
+  only a Debian override and that it depends on `pkexec`.
