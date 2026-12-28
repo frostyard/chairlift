@@ -50,8 +50,8 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
 - `make ci` — runs `make verify`, then the corrections check against `BASE`
   when it is set (`make ci BASE=origin/main`; `make corrections-base` fails
   when `BASE` does not resolve to a commit, and skips only a base that
-  predates `scripts/check-corrections.mjs`), the race detector and the
-  build: every **host-independent** CI gate, in fail-fast order.
+  predates `scripts/check-corrections.mjs`), the changelog fixtures
+  (`make test-changelog`), the race detector and the build: every **host-independent** CI gate, in fail-fast order.
   The build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into
   `build/ci-linux-<arch>/`, then rebuilds natively, so a cross-arch-only
   compile failure cannot pass locally and break CI. Run it before pushing;

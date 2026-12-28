@@ -817,8 +817,7 @@ test("advisory workflow limits label events and keeps meaningful checks", () => 
   assert.match(workflow, /Run strict changelog fixtures \(advisory, non-blocking\)/);
   assert.match(workflow, /scripts\/test-changelog-ci\.sh/);
   const makefile = readFileSync(join(repo, "Makefile"), "utf8");
-  assert.match(makefile, /changelog fixtures \(strict, non-blocking\)/);
-  assert.match(makefile, /changelog fixtures FAILED \(non-blocking/);
+  assert.match(makefile, /\n\t\$\(MAKE\) --no-print-directory test-changelog\n/);
 });
 
 test("hosted fixture wrapper reports a forced failure without failing", () => {

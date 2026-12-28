@@ -5,9 +5,8 @@
 #
 # The suite is strict; a failure is printed, copied to the GitHub step summary
 # and annotated as a warning, but this wrapper always exits 0 so the distinct
-# Changelog advisory job reports success and core triage is not tripped. The
-# local `make ci` path reports the same suite through its own non-blocking
-# step; `make test-changelog` stays the strict gate for a developer.
+# Changelog advisory job reports success and core triage is not tripped.
+# `make ci` runs the same suite as a gate.
 set -u
 
 test_file=${1:-scripts/test-changelog.mjs}

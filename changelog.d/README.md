@@ -1,8 +1,8 @@
 # Changelog fragments
 
 A fragment is a release note for the people who use ChairLift. There is one
-stream, `stable`, declared in `.github/changelog.json` with the paths whose
-changes need a note: what the packages ship.
+stream, `stable`, declared in `.github/changelog.json` with the paths the check
+covers.
 
 ## Grammar
 

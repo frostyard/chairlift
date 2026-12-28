@@ -249,9 +249,9 @@ test-changelog:
 # One command mirrors CI's host-independent gates. It runs verify (the
 # go.mod tidy diff, go vet, the gofmt check, the pinned golangci-lint, the
 # template gate and the unit tests), then the corrections check against BASE
-# (corrections-base), then the changelog steps, which cannot fail it, then the
-# race detector, then the build matrix, in
-# fail-fast order. The GTK/Xvfb-dependent E2E job runs separately through
+# (corrections-base), then the changelog fragment advice, which cannot fail it,
+# then the changelog fixtures, which can, then the race detector, then the
+# build matrix, in fail-fast order. The GTK/Xvfb-dependent E2E job runs separately through
 # `make e2e`.
 #
 # The build step reproduces CI's GOOS/GOARCH matrix (linux/amd64 and
@@ -262,10 +262,8 @@ ci: verify
 	$(MAKE) --no-print-directory corrections-base
 	@echo "==> changelog fragments (advisory)"
 	$(MAKE) --no-print-directory changelog-advisory
-	@echo "==> changelog fixtures (strict, non-blocking)"
-	@if $(MAKE) --no-print-directory test-changelog; then \
-		echo "changelog fixtures passed"; \
-	else echo "changelog fixtures FAILED (non-blocking; see output)"; fi
+	@echo "==> changelog fixtures"
+	$(MAKE) --no-print-directory test-changelog
 	@echo "==> race detector"
 	CGO_ENABLED=1 $(GOTEST) -race -short ./internal/... -run "^Test[^I]" -skip "Integration"
 	@echo "==> build"
