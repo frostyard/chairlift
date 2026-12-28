@@ -886,7 +886,7 @@ func (p *overviewPage) Commands() []frostui.Command {
 		cmds = append(cmds, cmd)
 	}
 	if src := p.s.System.Source(); src != nil && src.Status().Available && len(src.Items()) > 0 {
-		cmd := frostui.Command{ID: "stage-system-image", Title: "Stage the system update", Group: "Actions", Icon: "drive-harddisk-system",
+		cmd := frostui.Command{ID: "stage-system-image", Title: "Check and download the system image", Group: "Actions", Icon: "drive-harddisk-system",
 			Hint: "bootc sysupdate image upgrade", Run: func() { src.Update(imageItemKey) }}
 		if env.Jobs.Pending(string(SourceImage), imageItemKey) {
 			cmd.Disabled, cmd.Reason = true, "staging"

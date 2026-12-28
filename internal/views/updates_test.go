@@ -620,7 +620,7 @@ func TestUpdatesCommands(t *testing.T) {
 			t.Errorf("%q binds keys %v", c.Title, c.Keys)
 		}
 	}
-	for _, want := range []string{"Update everything", "Stage the system update", "Update features", "Update Flatpak apps",
+	for _, want := range []string{"Update everything", "Check and download the system image", "Update features", "Update Flatpak apps",
 		"Update Homebrew packages", "Install firmware for UEFI dbx", "Install firmware for Thunderbolt 4 Dock"} {
 		if _, ok := byTitle[want]; !ok {
 			t.Errorf("no command %q", want)

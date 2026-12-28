@@ -27,9 +27,16 @@ const (
 	KindNativeAB = "native A/B"
 )
 
-// imageItemKey is the key of the system image source's one item and of
-// its stage job.
-const imageItemKey = "image"
+// imageItemKey is the key of the system image source's look for an update and
+// of the job that looks. A held image has a key of its own, so that what the
+// job did never shows on it.
+const (
+	imageItemKey = "image"
+	imageHeldKey = "held-image"
+)
+
+// imageCheckLabel names the button that runs that job, and its step.
+const imageCheckLabel = "Check and download"
 
 // The fixed files System reads. They are never configuration.
 const (
@@ -173,9 +180,9 @@ func recordedAt(checkedAt string) time.Time {
 	return t
 }
 
-// fromRecord adds the stager's record to a readable `bootc status`: only a
-// hold or a failure shows from it (bootc's own status never says current),
-// and only when nothing is staged by either source.
+// fromRecord adds the stager's record to a readable `bootc status`, which
+// itself says nothing of a check: how the last one ended shows only when
+// nothing is staged by either source.
 func (d *deployments) fromRecord(st sysupdate.Status) {
 	d.check = st.Check
 	if d.staged.Present {
@@ -187,9 +194,7 @@ func (d *deployments) fromRecord(st sysupdate.Status) {
 		d.stageFromRecord(st)
 		return
 	}
-	if st.Check != nil && (st.Check.Outcome == sysupdate.OutcomeHeldRollback || st.Check.Outcome == sysupdate.OutcomeFailed) {
-		d.outcome, d.checkedAt = string(st.Check.Outcome), st.Check.CheckedAt
-	}
+	d.outcome, _, d.checkedAt = st.Presentation()
 }
 
 // System holds the deployments, the system image update source and the
@@ -206,14 +211,11 @@ type System struct {
 	deps        deployments
 	depsLoaded  bool
 	checking    bool
-	checkedAt   time.Time
 	refreshGate actionstate.RefreshGate
 
-	// The last live stage run of this session that staged nothing: the
-	// image was current then. Its result line is the source's note until
-	// the next run.
+	// The last live stage run of this session found nothing newer, until
+	// another record or run.
 	runCurrent bool
-	lastRun    string
 	// unconfirmed: the last live run staged nothing and left no
 	// affirmative record, so it proved nothing. runMark is the record when
 	// runCurrent or unconfirmed was set: another record ends both.
@@ -490,7 +492,7 @@ func (s *System) applyDeployments(d deployments) {
 		kept.refreshErr = d.err
 		d = kept
 	}
-	s.deps, s.depsLoaded, s.checkedAt = d, true, s.now()
+	s.deps, s.depsLoaded = d, true
 	if d.staged.Present || ((s.runCurrent || s.unconfirmed) && !sameCheck(s.runMark, s.deps.check)) {
 		// A replacement current record with no valid check time is no
 		// affirmative evidence: it cannot end an unconfirmed attempt.
@@ -501,15 +503,6 @@ func (s *System) applyDeployments(d deployments) {
 		}
 	}
 	s.compose()
-}
-
-// lastRunNote is the note after a run with a fresh current record: the
-// stager's last line when it said one, else the record's own time.
-func lastRunNote(last, checkedAt string) string {
-	if last != "" {
-		return last
-	}
-	return pageview.SysupdateUpdateSubtitle(string(sysupdate.OutcomeCurrent), "", checkedAt)
 }
 
 // sameCheck reports whether two records are the same (both absent is the
@@ -585,12 +578,9 @@ func (s *System) sourceAvailable() bool {
 	return false
 }
 
-// imageOffered reports whether the source offers its item: an image can
-// be staged and nothing says the host is current. The stage script is the
-// only check bootc has (it needs root), so on bootc the item stands for
-// "check for and stage the newest image" until a run this session found
-// nothing newer. Native A/B hosts have the stager's own record of its
-// last check.
+// imageOffered reports whether "Update everything" also looks for a newer
+// image. Only the stage script can look, and it needs root, so this never means
+// that one exists.
 func (s *System) imageOffered() bool {
 	d := s.deps
 	if d.err != "" || d.staged.Present || d.held() {
@@ -598,11 +588,11 @@ func (s *System) imageOffered() bool {
 	}
 	switch d.kind {
 	case KindBootc:
-		// The snosi state (when bootc status is root-only) may say the
-		// host is current; bootc's own status never does.
-		// An unconfirmed run proved nothing, so an old current record
-		// (kept only as last known) no longer hides the item.
-		return (d.outcome != string(sysupdate.OutcomeCurrent) || s.unconfirmed) && !s.runCurrent
+		// An old current record stops the look only where the state files
+		// are all there is to read (the rollback is unknown there), and not
+		// after an unconfirmed run, which proved nothing.
+		recorded := d.rollbackUnknown && d.outcome == string(sysupdate.OutcomeCurrent) && !s.unconfirmed
+		return !recorded && !s.runCurrent
 	case KindNativeAB:
 		switch d.outcome {
 		case string(sysupdate.OutcomeCurrent):
@@ -615,8 +605,9 @@ func (s *System) imageOffered() bool {
 	return false
 }
 
-// imageNote is the line under the image source's title: the old Updates
-// page's expander subtitle.
+// imageNote says what is known of the system image: what waits for a restart,
+// or how and when the stager's last check ended. Nothing here can tell that a
+// newer image exists.
 func (s *System) imageNote() string {
 	d := s.deps
 	if d.staged.Present {
@@ -634,22 +625,14 @@ func (s *System) imageNote() string {
 		}
 		return pageview.UnconfirmedSubtitle(known, at)
 	}
-	switch d.kind {
-	case KindBootc:
-		if s.runCurrent {
-			return s.lastRun
-		}
-		if d.failed() {
-			return pageview.SysupdateUpdateSubtitle(string(sysupdate.OutcomeFailed), "", d.checkedAt)
-		}
-		return pageview.BootcUpdateSubtitle(false, "")
-	case KindNativeAB:
-		if d.outcome == "" && s.runCurrent {
-			return s.lastRun
-		}
-		return pageview.SysupdateUpdateSubtitle(d.outcome, d.stagedVersion, d.checkedAt)
+	if d.kind == "" || d.err != "" {
+		return "" // Nothing was read; Status shows the error.
 	}
-	return ""
+	note := pageview.SysupdateUpdateSubtitle(d.outcome, d.stagedVersion, d.checkedAt, s.now())
+	if rest, ok := strings.CutPrefix(note, "Up to date"); ok && s.runCurrent {
+		return "Already up to date" + rest
+	}
+	return note
 }
 
 // stageResult is what a stage job's goroutine hands its Done.
@@ -658,7 +641,6 @@ type stageResult struct {
 	// nothing happened and deps is empty.
 	ran  bool
 	deps deployments
-	last string
 	// before is the stager's record read just before the run.
 	before *sysupdate.UpdateCheck
 }
@@ -682,7 +664,7 @@ func (s *System) stageJob() *frostui.Job {
 	// The stage script runs as root through pkexec: a cancel or a deadline
 	// could signal only the unprivileged parent while the stage goes on, so
 	// the job is Unstoppable, has no deadline and finishes first.
-	job := &frostui.Job{Source: string(SourceImage), Key: imageItemKey, Title: "Staging the " + name + " image", Unstoppable: true}
+	job := &frostui.Job{Source: string(SourceImage), Key: imageItemKey, Title: "Checking for a newer " + name + " image", Unstoppable: true}
 	job.Run = func(ctx context.Context, p *frostui.Progress) error {
 		p.Set(-1, "Checking for updates…")
 		res.before = s.sysupdateStatus().Check
@@ -692,7 +674,6 @@ func (s *System) stageJob() *frostui.Job {
 		for ev := range events {
 			switch ev.Type {
 			case bootc.EventMessage:
-				res.last = ev.Message
 				p.Set(-1, ev.Message)
 			case bootc.EventComplete:
 				p.Set(1, "Complete")
@@ -753,9 +734,6 @@ func (s *System) finishStage(name, before string, res stageResult, err error, dr
 		s.runCurrent = decision.Current
 		s.unconfirmed = !decision.Current && !res.deps.held() && (!fresh || after.Outcome != sysupdate.OutcomeFailed)
 		s.runMark = s.deps.check
-		if decision.Current {
-			s.lastRun = lastRunNote(res.last, after.CheckedAt)
-		}
 	}
 	if decision.Success {
 		s.env.ToastSuccess(decision.Toast)
@@ -775,7 +753,7 @@ func (src *imageSource) ID() SourceID  { return SourceImage }
 func (src *imageSource) Title() string { return "System image" }
 func (src *imageSource) Icon() string  { return "drive-harddisk-system" }
 func (src *imageSource) Blurb() string {
-	return "Downloads and stages the newest system image; it applies when the computer restarts"
+	return "The operating system itself, updated as one image"
 }
 
 func (src *imageSource) Status() SourceStatus {
@@ -783,7 +761,7 @@ func (src *imageSource) Status() SourceStatus {
 	st := SourceStatus{
 		// Until the first load knows better, the image counts as being checked.
 		Available: s.sourceAvailable() || s.DeploymentsLoading(),
-		Checking:  s.checking, CheckedAt: s.checkedAt, Note: s.imageNote(),
+		Checking:  s.checking, Note: s.imageNote(),
 		Restart: s.deps.staged.Present,
 	}
 	// Only the stager's record says how its last check ended, and when.
@@ -795,8 +773,9 @@ func (src *imageSource) Status() SourceStatus {
 	default:
 		st.Unknown = s.unconfirmed || !s.deps.currentKnown()
 	}
-	if c := s.deps.check; !st.Unknown && c != nil {
-		// When the stager checked, not when its record was read.
+	if c := s.deps.check; c != nil {
+		// When the stager checked, not when its record was read: without a
+		// record nothing did.
 		st.CheckedAt = recordedAt(c.CheckedAt)
 	}
 	switch {
@@ -828,9 +807,8 @@ func (src *imageSource) Items() []UpdateItem {
 	}
 	item := UpdateItem{Key: imageItemKey, Title: title, Detail: detail, From: s.info.Booted.Version, Action: "Stage", Look: !held}
 	if held {
-		// Never ready or current, and left out of Update everything; the
-		// explicit Check and stage button stays (Extra).
-		item.Held, item.HeldWhy = true, pageview.HeldRollbackWhy
+		// Never ready or current, and left out of Update everything.
+		item.Key, item.Held, item.HeldWhy = imageHeldKey, true, pageview.HeldRollbackWhy
 	}
 	return []UpdateItem{item}
 }
@@ -875,9 +853,8 @@ func (src *imageSource) Update(key string) {
 	}
 }
 
-// Extra draws the native A/B rollback line, and the old page's
-// always-there stage button while the source offers no item (an image is
-// staged, or the last check found nothing newer).
+// Extra draws the native A/B rollback line and the button that looks for a
+// newer image, which is there whenever the source applies to this computer.
 func (src *imageSource) Extra() {
 	sys := src.s
 	if !sys.sourceAvailable() {
@@ -890,12 +867,9 @@ func (src *imageSource) Extra() {
 			frostui.Body(pageview.SysupdateRollbackSubtitle(sys.deps.rollbackVersion)).Style(s.Grow(1))
 		})
 	}
-	if sys.imageOffered() {
-		return
-	}
 	busy := func() bool { return sys.env.Jobs.Pending(string(SourceImage), imageItemKey) }
 	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
-		frostui.Muted("The update check runs as administrator and stages a newer image when there is one.").Style(s.Grow(1))
-		BusyButton(frostui.LabeledButton("view-refresh", "Check and stage", false), busy, func() { src.Update(imageItemKey) })
+		frostui.Muted("The check runs as administrator and downloads a newer image when there is one.").Style(s.Grow(1))
+		BusyButton(frostui.LabeledButton("view-refresh", imageCheckLabel, false), busy, func() { src.Update(imageItemKey) })
 	})
 }
