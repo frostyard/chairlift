@@ -986,6 +986,22 @@ func TestFeaturesTogglePanicIsNoSuccess(t *testing.T) {
 	}
 }
 
+func TestUpdatesFeatureOfferDoesNotPromiseARestart(t *testing.T) {
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
+	h.start(t)
+	updates := newUpdatesPage(h.env, func() []UpdateSource { return []UpdateSource{h.f.Source()} })
+	tt := ui.NewTester(pageView(h.env, updates), 1128, 1600)
+	if !tt.HasText("One update covers all features that are on. Changes can take effect right away.") {
+		t.Errorf("feature update offer should explain live activation; page shows %q", tt.Texts())
+	}
+	for _, text := range tt.Texts() {
+		lower := strings.ToLower(text)
+		if strings.Contains(lower, "restart") || strings.Contains(lower, "reboot") {
+			t.Errorf("feature update offer mentions a restart without an update result: %q", text)
+		}
+	}
+}
+
 // A switch is no update: the Updates page counts it neither in the progress of
 // the run nor in its summary, but it still counts an update beside it.
 func TestUpdatesRunLeavesOutFeatureToggles(t *testing.T) {

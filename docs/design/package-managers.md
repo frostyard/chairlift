@@ -583,6 +583,11 @@ a stale check cannot restore completed items.
 check generations; `TestFeaturesUpdatedSourceOffersNoRepeatJob` runs the queued
 update and verifies that a failed re-check offers no repeat job.
 
+On the Updates page, `featureSource.Extra` explains that one update covers all
+enabled features and can take effect immediately. Enabling a feature here only
+saves its setting; the separate feature update can merge extensions into the
+running system. The offer itself does not predict a restart.
+
 The startup check is not the only one: `Features.updated` runs the check again whenever `actionmsg.FeatureUpdate` sets `Recheck`, which is every outcome but the dry-run preview. Without it the rows kept the startup check's subtitles forever, because before an update nothing is staged, so that check read "update available"; the update then stages the image and updex links nothing of it while its `UPDEX_MIN_IMAGE_VERSION` is above the image that boots next (updex ADR-0016), so the row went on saying "update available" while the real state was "waiting for a newer OS image". With the re-check, `Summarize` reports the wait and the row says so; a feature with no wait and no update reads `changes apply after reboot` only when a component's result reports `PendingReboot`, which updex leaves false for a linked version when the merged version is `unknown`; a version that updex already merged does not get that subtitle. A failed run re-checks too, because it can change state in part. `featurestatus/wiring_test.go` (`TestFeaturesPageUsesSummarizeAndRechecks`) reads `features.go` and requires the generation guard before every publication in `checkFeatureUpdates`, the `Summarize` call, the base-subtitle fallback and the `if decision.Recheck` re-check, and rejects a per-entry `featurestatus.Feature(` call in the Features domain; `features_test.go` (`TestFeaturesCheckGenerationGate`, `TestFeaturesUpdateRunsOnceAndRechecks`, `TestFeaturesUpdateDryRunDoesNotRecheck`) proves the behavior.
 
 ## Flatpak (`internal/flatpak/flatpak.go`)
