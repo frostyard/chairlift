@@ -333,24 +333,6 @@ func BootcStage(dryRun bool, staged bool) string {
 	return unconfirmedStageToast
 }
 
-// SysupdateStage returns the toast text for a click of the Updates page's
-// native A/B "Check for Updates" stage button, after sysupdate.StageUpdate's
-// wg.Wait() returns. It follows BootcStage's contract exactly: under
-// dry-run, sysupdate.StageUpdate never invokes pkexec and staged reflects a
-// re-read of real system state rather than anything this click did, so the
-// dry-run branch returns a single unambiguous preview string regardless of
-// staged.
-func SysupdateStage(dryRun bool, staged bool) string {
-	if dryRun {
-		return "[DRY-RUN] Preview: no changes made — system state was not checked or modified by this click"
-	}
-	if staged {
-		return "System update staged. Restart to apply."
-	}
-	// Nothing staged is not proof of "up to date": see ImageStage.
-	return unconfirmedStageToast
-}
-
 const (
 	stagedStageToast      = "System update staged. Restart to apply."
 	currentStageToast     = "Already up to date"

@@ -90,7 +90,7 @@ func sysConfig(enabled ...string) *config.Config {
 // sysAllGroups are the groups the System domain and the Overview read.
 var sysAllGroups = []string{
 	"system_page/system_info_group", "system_page/bootc_status_group", "system_page/health_group",
-	"updates_page/bootc_updates_group", "updates_page/sysupdate_updates_group",
+	"updates_page/bootc_updates_group",
 }
 
 var sysFixedNow = time.Date(2026, 11, 10, 14, 30, 0, 0, time.Local)
@@ -130,9 +130,7 @@ type sysFake struct {
 	statusErr              error
 	statusReads            int
 
-	nativeHost, nativeScript bool
-	suStatus                 sysupdate.Status
-	rollback                 string
+	suStatus sysupdate.Status
 
 	stageLines []string
 	stageErr   error
@@ -176,16 +174,7 @@ func (f *sysFake) install(s *System) {
 	}
 	s.bootcDryRun = func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.dryRun }
 	s.bootcStage = func(_ context.Context, ch chan<- bootc.ProgressEvent) error { return f.stage(ch) }
-	s.nativeAB = func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.nativeHost }
-	s.sysupdateStageAvailable = func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.nativeScript }
 	s.sysupdateStatus = func() sysupdate.Status { f.mu.Lock(); defer f.mu.Unlock(); return f.suStatus }
-	s.sysupdateRollback = func(context.Context) (string, bool) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		return f.rollback, f.rollback != ""
-	}
-	s.sysupdateDryRun = s.bootcDryRun
-	s.sysupdateStage = func(_ context.Context, ch chan<- sysupdate.ProgressEvent) error { return f.stage(ch) }
 }
 
 // stage acts as the stage script: it prints its lines, and a live run that
@@ -538,80 +527,7 @@ func TestSystemBootcStatusErrorIsShown(t *testing.T) {
 	}
 }
 
-func sysNativeStatus(outcome sysupdate.CheckOutcome, staged string) sysupdate.Status {
-	st := sysupdate.Status{Check: &sysupdate.UpdateCheck{
-		Outcome: outcome, CheckedAt: "2026-11-10T13:05:00Z", Image: "ghcr.io/frostyard/snow-native:stable",
-		RunningVersion: "20261105101952",
-	}}
-	if staged != "" {
-		st.Staged = &sysupdate.StagedUpdate{Image: "ghcr.io/frostyard/snow-native:stable", Version: staged, StagedAt: "2026-11-10T13:05:00Z"}
-	}
-	return st
-}
-
-func TestSystemNativeABSource(t *testing.T) {
-	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
-	f := newSysFake()
-	f.nativeHost, f.nativeScript = true, true
-	f.suStatus = sysNativeStatus(sysupdate.OutcomeFailed, "")
-	f.rollback = "20261020000000"
-	f.suAfter = &sysupdate.Status{}
-	*f.suAfter = sysNativeStatus(sysupdate.OutcomeStaged, "20261108000000")
-	s := sysStart(t, env, q, f)
-
-	info := s.Info()
-	if info.Kind != KindNativeAB || info.Channel != "stable" || info.Booted.Version != "20261105101952" ||
-		info.Rollback.Version != "20261020000000" || info.Staged.Present {
-		t.Errorf("Info() = %+v", info)
-	}
-	src := s.Source()
-	if note := src.Status().Note; note != "Last update check failed — Check and download tries again" {
-		t.Errorf("Note = %q", note)
-	}
-	if items := src.Items(); len(items) != 1 {
-		t.Fatalf("a failed check offers no stage: %+v", items)
-	}
-	tt := ui.NewTester(src.Extra, 1000, 200)
-	if !tt.HasText(pageview.SysupdateRollbackSubtitle("20261020000000")) {
-		t.Errorf("no rollback line: %q", tt.Texts())
-	}
-
-	sysRunJobs(t, env, q, src.Jobs())
-	if got := s.Info().Staged; !got.Present || got.Version != "20261108000000" {
-		t.Errorf("Staged = %+v", got)
-	}
-	if toasts := env.TakeToasts(); len(toasts) != 1 || toasts[0].Title != actionmsg.SysupdateStage(false, true) {
-		t.Errorf("toasts = %+v", toasts)
-	}
-	if recent := env.Activity.Recent(1); len(recent) != 1 || recent[0].Title != "Staged Snow Linux 20261108000000" {
-		t.Errorf("activity = %+v", recent)
-	}
-}
-
-func TestSystemNativeABCurrentOffersNothing(t *testing.T) {
-	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
-	f := newSysFake()
-	f.nativeHost, f.nativeScript = true, true
-	f.suStatus = sysNativeStatus(sysupdate.OutcomeCurrent, "")
-	s := sysStart(t, env, q, f)
-
-	src := s.Source()
-	if items := src.Items(); len(items) != 0 {
-		t.Errorf("items = %+v", items)
-	}
-	if note := src.Status().Note; !strings.HasPrefix(note, "Up to date · checked ") {
-		t.Errorf("Note = %q", note)
-	}
-	// The stage button stays reachable.
-	if jobs := src.Jobs(imageItemKey); len(jobs) != 1 {
-		t.Errorf("Jobs(image) = %+v", jobs)
-	}
-	if jobs := src.Jobs(); len(jobs) != 0 {
-		t.Errorf("Update everything would stage: %+v", jobs)
-	}
-}
-
-func TestSystemNeitherKindIsUnavailable(t *testing.T) {
+func TestSystemPlainHostIsUnavailable(t *testing.T) {
 	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
 	s := sysStart(t, env, q, newSysFake())
 
@@ -638,7 +554,7 @@ func TestSystemGroupsGateTheSource(t *testing.T) {
 		f.status = sysBootcStatus("2026.11.05", "", "")
 		s := sysStart(t, env, q, f)
 		if s.Source() != nil {
-			t.Error("Source() is not nil with both updates groups off")
+			t.Error("Source() is not nil with the bootc updates group off")
 		}
 		if !s.Info().Booted.Present {
 			t.Error("the hero's group did not read the deployments")
@@ -655,16 +571,6 @@ func TestSystemGroupsGateTheSource(t *testing.T) {
 		}
 		if info := s.Info(); info.Booted.Present || info.Hostname == "" {
 			t.Errorf("Info() = %+v", info)
-		}
-	})
-	t.Run("the other kind's group", func(t *testing.T) {
-		env, q := sysEnv(t, sysConfig("updates_page/sysupdate_updates_group"), false)
-		f := newSysFake()
-		f.bootcHost, f.bootcScript = true, true
-		f.status = sysBootcStatus("2026.11.05", "", "")
-		s := sysStart(t, env, q, f)
-		if src := s.Source(); src == nil || src.Status().Available || len(src.Items()) != 0 {
-			t.Errorf("a bootc host offers a stage under the native group")
 		}
 	})
 	t.Run("no stage script", func(t *testing.T) {

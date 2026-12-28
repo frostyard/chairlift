@@ -416,12 +416,11 @@ func repoRoot() string {
 // (ADR-0013), is enabled by default.
 func TestUpdatesPageDefaultGroupSetIsExact(t *testing.T) {
 	want := map[string]bool{
-		"bootc_updates_group":     true,
-		"sysupdate_updates_group": true,
-		"firmware_updates_group":  true,
-		"flatpak_updates_group":   true,
-		"brew_updates_group":      true,
-		"brew_trust_group":        true,
+		"bootc_updates_group":    true,
+		"firmware_updates_group": true,
+		"flatpak_updates_group":  true,
+		"brew_updates_group":     true,
+		"brew_trust_group":       true,
 	}
 
 	got := defaultConfig().UpdatesPage

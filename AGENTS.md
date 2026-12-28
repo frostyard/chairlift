@@ -201,9 +201,7 @@ An agent must not break these:
 - **Privilege boundary.** State-changing operations that require root, except
   the updex update below, go through `pkexec` (PolicyKit) with fixed, installed
   polkit policies and fixed helper binaries only: `pkexec /usr/libexec/bootc-update-stage` (action
-  `org.frostyard.ChairLift.bootc.stage`), `pkexec
-  /usr/libexec/snosi-sysupdate-stage` (`internal/sysupdate.StageScriptPath`,
-  action `org.frostyard.ChairLift.sysupdate.stage`, native A/B hosts), and
+  `org.frostyard.ChairLift.bootc.stage`), and
   `pkexec /usr/bin/chairlift-updex-helper` (`internal/updex.HelperPath`, actions
   `org.frostyard.ChairLift.updex.{enable-feature,disable-feature}`) —
   always that fixed absolute path, matching the
@@ -275,19 +273,16 @@ An agent must not break these:
 - **OS staging execution has one owner.** `internal/stageexec` is the pure-Go
   leaf package that owns the progress event contract, merged stdout/stderr
   streaming, direct-child cancellation, error classification, completion event,
-  and channel closure for both `internal/bootc` and `internal/sysupdate`.
-  Provider packages retain their fixed paths, host detection, dry-run logging,
-  and public error adapters; do not copy the process loop back into either one.
+  and channel closure for bootc staging. `internal/bootc` retains its fixed
+  path, host detection, dry-run logging, and error adapters.
 - **System-integration split.** The
   `frostyard-chairlift-system-integration` nFPM package contains the fixed-path
-  updex helper, all three PolicyKit policies, and package-maintainer config,
-  but not the GUI or an OS staging implementation. Distributions pairing it
+  updex helper, the bootc and updex PolicyKit policies, and package-maintainer
+  config, but not the GUI or an OS staging implementation. Distributions pairing it
   with a user-scoped ChairLift install must provide their trusted stage helper
-  at `/usr/libexec/bootc-update-stage` before enabling `bootc_updates_group`;
-  native A/B hosts ship `/usr/libexec/snosi-sysupdate-stage` (and the
-  `/usr/lib/snosi/native-ab` marker) with the OS image, which
-  `sysupdate_updates_group` requires. Do not make the privileged path
-  configurable from ChairLift's user-writable configuration.
+  at `/usr/libexec/bootc-update-stage` before enabling `bootc_updates_group`.
+  Do not make the privileged path configurable from ChairLift's user-writable
+  configuration.
 - **UI-thread safety.** Views and every state struct in `internal/views`
   and `internal/window` belong to the UI thread. All external tool calls run
   in goroutines that copy their inputs first, never read state, and hand
