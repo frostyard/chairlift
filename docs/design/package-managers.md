@@ -1528,7 +1528,7 @@ installed layout itself:
   `/etc/chairlift/config.yml`.
 - **`TestGoreleaserPublishesSystemPackage`** requires exactly one
   full package and one integration package, verifies their build filters,
-  mutual conflicts, unique IDs, and the integration package's exact four
+  mutual conflicts, unique IDs, and the integration package's exact three
   content mappings. This prevents the companion from accidentally acquiring
   the GUI binary or losing one of the root-owned integration files.
 
