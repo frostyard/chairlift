@@ -25,9 +25,10 @@
 // all. BundleInstall decides whether its row becomes permanently installed
 // or resets after a dry-run preview. TapTrust decides whether the Untrusted
 // Homebrew Taps view removes a row, changes group visibility, and refreshes.
-// FeatureToggle decides whether a feature switch confirms its new visual
-// state and what the page says about the change. FeatureUpdate decides the toast text and whether it persists from
-// the update's per-feature results. FirmwareInstall decides whether the page
+// FeatureToggle decides the toast, whether to record the saved setting in
+// Recent activity, and whether to recheck. The switch follows the listing.
+// FeatureUpdate decides the toast text and whether it persists from the
+// update's per-feature results. FirmwareInstall decides whether the page
 // publishes a verified device list, restores the install button, and shows an
 // error toast, from fwupd's own verification of the install. ProblemDismiss
 // decides whether the Problems page writes a dismissal and hides its row
