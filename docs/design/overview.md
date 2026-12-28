@@ -1524,8 +1524,7 @@ For Features that is the last check that answered for every feature. No time
 shows when a source still counts something although its check failed or never
 answered for everything. "Everything is up to date" shows only when none but the time is true. A source
 that applies, or whose first load does not know yet, counts; during that load
-it is checking. The image with no stage, check record or known attempt says
-"Not checked yet" when it is the only source. "Could not check" covers failed
+it is checking. The image with no stage, check record or known attempt is never listed under "Could not check". "Could not check" covers failed
 checks (`SourceStatus.Err`), sources without an answer to whether
 nothing newer exists (`Unknown`: a system image, staged or not, without the
 stager's record of a check that worked, or Homebrew with its outdated check
