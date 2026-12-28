@@ -2503,8 +2503,8 @@ the marker names.
 Writing it (`writeLegacyMarker` in `internal/firstrun/markers.go`) ends no
 earlier than 90 days after the first snosi main image without first-setup
 publishes. The change that removes the write records that date and the
-ChairLift release that drops it here. Status: the write is active; the end
-date is not set yet.
+ChairLift release that drops it here. Status: the write is active; the earliest
+end date is 2027-02-03.
 
 ### Translations
 
