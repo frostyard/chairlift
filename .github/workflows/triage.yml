@@ -36,7 +36,6 @@ jobs:
             const acmmCriterion = /\*\*Criterion ID:\*\*\s*`acmm:[^`]+`/i.test(body);
             if (acmmTitle && acmmCriterion) {
               labels.add('acmm');
-              labels.add('ai-fix-requested');
             }
 
             const guideIssue = /^\[guide\]\s+/i.test(title) ||

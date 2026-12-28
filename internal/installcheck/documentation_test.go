@@ -6,8 +6,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"gopkg.in/yaml.v3"
 )
 
 func readRepoFile(t *testing.T, relative string) string {
@@ -134,63 +132,4 @@ func TestCurrentDocumentationMatchesSourceFacts(t *testing.T) {
 			}
 		}
 	})
-}
-
-func TestAIFixRequestedWorkflowIsLabelScoped(t *testing.T) {
-	path := filepath.Join(".github", "workflows", "ai-fix-requested.yml")
-	workflow := readRepoFile(t, path)
-
-	var document yaml.Node
-	if err := yaml.Unmarshal([]byte(workflow), &document); err != nil {
-		t.Fatalf("parse %s: %v", path, err)
-	}
-
-	for _, required := range []string{
-		"issues:",
-		"types: [labeled]",
-		"issues: write",
-		"github.event.issue.state == 'open'",
-		"github.event.label.name == 'ai-fix-requested'",
-		"<!-- ai-fix-requested:${issueNumber} -->",
-		"comments.some((comment) => comment.body?.includes(marker))",
-		"@copilot Please implement",
-	} {
-		if !strings.Contains(workflow, required) {
-			t.Errorf("%s does not contain required contract %q", path, required)
-		}
-	}
-
-	for _, unsafe := range []string{
-		"pull_request_target:",
-		"actions/checkout@",
-		"github.event.issue.body",
-		"github.event.issue.title",
-		"context.payload.issue.body",
-		"context.payload.issue.title",
-		"contents: write",
-		"\n        run:",
-	} {
-		if strings.Contains(workflow, unsafe) {
-			t.Errorf("%s contains unsafe or unnecessary workflow surface %q", path, unsafe)
-		}
-	}
-
-	// The action by name at a full commit SHA, never a SHA written here (core
-	// ADR-0088); TestWorkflowActionsUseImmutableCommitSHAs checks its comment
-	// and that it is the action's only SHA across the workflows.
-	const githubScript = "actions/github-script"
-	scripts := usesOf(&document, githubScript)
-	if len(scripts) != 1 {
-		t.Errorf("%s has %d %s steps, want 1", path, len(scripts), githubScript)
-	}
-	for _, uses := range scripts {
-		if m := actionPin.FindStringSubmatch(uses.Value); m == nil || m[1] != githubScript {
-			t.Errorf("%s:%d: uses %q, want %s at a full 40-hex commit SHA", path, uses.Line, uses.Value, githubScript)
-		}
-	}
-
-	quality := readRepoFile(t, filepath.Join("docs", "quality.md"))
-	if !strings.Contains(quality, "`.github/workflows/ai-fix-requested.yml`") {
-		t.Error("docs/quality.md does not document the AI-fix-requested workflow")
-	}
 }
