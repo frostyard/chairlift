@@ -1527,7 +1527,7 @@ that applies, or whose first load does not know yet, counts; during that load
 it is checking. "Could not check" covers failed
 checks (`SourceStatus.Err`), sources without an answer to whether
 nothing newer exists (`Unknown`: a system image, staged or not, without the
-stager's record of a check that worked, or Homebrew with its outdated check
+stager's record of a check that worked (unless it is named as not checked yet, `SourceStatus.NotChecked`), or Homebrew with its outdated check
 turned off), or, with the parts, when some did not answer (`Unanswered`:
 features, and Homebrew's untrusted taps, or "taps" when the tap check failed or
 is turned off). Firmware says restart or shut down only for what this ChairLift
