@@ -397,7 +397,7 @@ func TestFeaturesKeepFocusWithoutScrollingOnRedraw(t *testing.T) {
 	}
 }
 
-func TestFeaturesToggleAsksBeforeItRuns(t *testing.T) {
+func TestFeaturesEnableAsksThenShowsTheInstalledFeatureWithoutAnUpdate(t *testing.T) {
 	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
 	h.start(t)
 	tt := ui.NewTester(h.view, 1360, 2000)
@@ -425,6 +425,14 @@ func TestFeaturesToggleAsksBeforeItRuns(t *testing.T) {
 	if err := tt.Click("incus"); err != nil {
 		t.Fatal(err)
 	}
+	// The service installs and activates the extension during Enable. These
+	// are the state reads after it returns; no UpdateFeatures call is needed.
+	h.fake.set(func(u *fakeUpdex) {
+		u.features[2] = fakeFeature("incus", "Incus", true, "6.0.1")
+		u.checks = append(u.checks, updex.FeatureCheck{Feature: "incus", Results: []updex.CheckResult{
+			{Component: "incus", CurrentVersion: "6.0.1", NewestVersion: "6.0.1"},
+		}})
+	})
 	if err := tt.Click("Turn on"); err != nil {
 		t.Fatal(err)
 	}
@@ -433,12 +441,60 @@ func TestFeaturesToggleAsksBeforeItRuns(t *testing.T) {
 	if h.fake.count("enable incus") != 1 {
 		t.Fatalf("calls = %v, want one enable incus", h.fake.Calls())
 	}
-	if got := h.toasts(); len(got) != 1 || got[0] != "info: incus set to on. Update the features to install it. An administrator setting can keep it off." {
+	if got := h.toasts(); len(got) != 1 || got[0] != "info: Saved the on setting for incus. Checking its current state." {
 		t.Errorf("toasts = %q", got)
 	}
 	// After the change the page lists and checks again.
 	if h.fake.count("list") != 2 || h.fake.count("check") != 2 {
 		t.Errorf("calls = %v, want a second list and check", h.fake.Calls())
+	}
+	if h.fake.count("update") != 0 {
+		t.Errorf("enable called the bulk update: %v", h.fake.Calls())
+	}
+	row, _ := h.f.row("incus")
+	if !row.On || row.Version != "6.0.1" || !tt.HasText("On · 6.0.1") {
+		t.Errorf("new feature not shown as on at 6.0.1: row %+v, view %q", row, tt.Texts())
+	}
+	if h.f.rowOffersUpdate(row) || slices.ContainsFunc(h.f.updatable(), func(r featureRow) bool { return r.Name == row.Name }) {
+		t.Errorf("just-installed incus offered as an update: %s", h.f.subtitle(row.Name))
+	}
+}
+
+func TestFeaturesEnableWaitsForTheEffectiveSetting(t *testing.T) {
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
+	h.start(t)
+	// Even a clean reply only confirms the save. An administrator override
+	// still leaves the feature off, both before and after the listing.
+	h.f.toggled("incus", "Incus", true, nil)
+	if row, _ := h.f.row("incus"); row.On {
+		t.Fatal("incus flipped before the effective setting was read")
+	}
+	h.ui.settle(t)
+	if row, _ := h.f.row("incus"); row.On {
+		t.Error("incus shows on even though its effective setting is off")
+	}
+}
+
+func TestFeaturesEnableFailureCanLeaveTheSettingOn(t *testing.T) {
+	failure := &updex.Error{Message: "The extensions could not be installed."}
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks(), toggleErr: failure})
+	h.start(t)
+	h.fake.set(func(u *fakeUpdex) {
+		u.features[2].Enabled = true
+		u.features[2].Transfers = []string{"incus"}
+	})
+	h.f.toggle("incus", "Incus", true)
+	h.ui.settle(t)
+	row, _ := h.f.row("incus")
+	if !row.On || row.Version != "" {
+		t.Errorf("partial change must show the effective setting but no installed version: %+v", row)
+	}
+	want := []string{"error: Could not finish turning on incus: " + failure.Message}
+	if got := h.toasts(); !slices.Equal(got, want) {
+		t.Errorf("toasts = %q, want %q", got, want)
+	}
+	if h.fake.count("enable incus") != 1 || h.fake.count("update") != 0 {
+		t.Errorf("enable was retried or followed by a bulk update: %v", h.fake.Calls())
 	}
 }
 
@@ -818,7 +874,7 @@ func TestFeaturesToggleDryRunChangesNothing(t *testing.T) {
 
 	h.f.AskToggle("incus", true)
 	tt := ui.NewTester(h.view, 1360, 2000)
-	if !tt.HasText("Dry run: ChairLift only logs the command it would run.") {
+	if !tt.HasText("Dry run: ChairLift only logs the request it would make.") {
 		t.Errorf("the dry-run confirmation says %q", tt.Texts())
 	}
 	if err := tt.Click("Turn on"); err != nil {
@@ -828,7 +884,7 @@ func TestFeaturesToggleDryRunChangesNothing(t *testing.T) {
 	if row, _ := h.f.row("incus"); row.On {
 		t.Error("a dry run turned incus on")
 	}
-	if got := h.toasts(); len(got) != 1 || got[0] != "info: [DRY-RUN] Preview: incus would be enabled — no changes made" {
+	if got := h.toasts(); len(got) != 1 || got[0] != "info: [DRY-RUN] Preview: would turn on incus and try to install and activate its extensions — no changes made" {
 		t.Errorf("toasts = %q", got)
 	}
 	if h.fake.count("list") != 1 {
@@ -879,7 +935,7 @@ func TestFeaturesToggleSaysWhatHappened(t *testing.T) {
 	}{
 		"the service's own text": {
 			&updex.Error{Message: "This system has no feature with this name. Nothing was changed."},
-			"error: Could not set incus to on: This system has no feature with this name. Nothing was changed.",
+			"error: Could not finish turning on incus: This system has no feature with this name. Nothing was changed.",
 			failed, frostui.JobFailed,
 		},
 		"no permission": {
@@ -1109,7 +1165,7 @@ func TestFeaturesToggleShowsARestartOnlyFromUpdex(t *testing.T) {
 	h.start(t)
 	h.f.AskToggle("incus", true)
 	tt := ui.NewTester(h.view, 1360, 2000)
-	const body = "This asks to set incus to on. The next feature update can then download it and merge it into /usr. An administrator setting can keep it off."
+	const body = "Turning on incus asks updex to download and activate its extensions now. This can also apply other pending extension changes. An administrator setting can keep the feature off."
 	if !tt.HasText(body) {
 		t.Errorf("the confirmation says %q, want %q", tt.Texts(), body)
 	}

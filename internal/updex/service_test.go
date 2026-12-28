@@ -560,9 +560,9 @@ func useService(t *testing.T, path string) {
 	t.Cleanup(func() { serviceSocket = real })
 }
 
-// One change is one call, so polkit asks at most once. The call says nothing
-// about "now": only the setting is saved.
-func TestFeatureChangeIsOneCallThatSavesTheSetting(t *testing.T) {
+// One change is one call, so polkit asks at most once. Only enabling asks
+// to download and activate extensions; disabling still saves the setting only.
+func TestFeatureChangeIsOneCallAndOnlyEnableRequestsNow(t *testing.T) {
 	for _, change := range changes {
 		t.Run(change.name, func(t *testing.T) {
 			service := startFakeService(t, reply(`{"parameters":{"steps":{"drop_in":"/etc/updex/demo.feature.d/00-updex.conf"}}}`))
@@ -578,10 +578,11 @@ func TestFeatureChangeIsOneCallThatSavesTheSetting(t *testing.T) {
 			if err := json.Unmarshal([]byte(calls[0]), &got); err != nil {
 				t.Fatal(err)
 			}
-			want := map[string]any{
-				"method":     change.method,
-				"parameters": map[string]any{"feature": "demo", "allowInteractiveAuthentication": true},
+			parameters := map[string]any{"feature": "demo", "allowInteractiveAuthentication": true}
+			if change.name == "enable" {
+				parameters["now"] = true
 			}
+			want := map[string]any{"method": change.method, "parameters": parameters}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("request = %v, want %v", got, want)
 			}
@@ -611,6 +612,11 @@ func TestFeatureChangeReadsEveryReply(t *testing.T) {
 			name:    "setting not saved",
 			reply:   reply(`{"error":"org.frostyard.Updex.FeatureChangeFailed","parameters":{"steps":{"failed":["save"]},"message":"The setting of the feature could not be saved."}}`),
 			outcome: "failed", text: "The setting of the feature could not be saved.",
+		},
+		{
+			name:    "install failed after saving",
+			reply:   reply(`{"error":"org.frostyard.Updex.FeatureChangeFailed","parameters":{"steps":{"drop_in":"/etc/x","failed":["install"]},"message":"The extensions could not be installed."}}`),
+			outcome: "failed", text: "The extensions could not be installed.",
 		},
 		{name: "failed without parameters", reply: reply(`{"error":"org.frostyard.Updex.FeatureChangeFailed"}`), outcome: "failed", text: "gave no reason"},
 		{name: "busy", reply: reply(`{"error":"org.frostyard.Updex.OperationInProgress","parameters":{}}`), outcome: "not started", text: "another updex operation is running"},

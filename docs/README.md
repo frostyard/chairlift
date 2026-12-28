@@ -124,6 +124,9 @@ are listed in [org-adrs.md](org-adrs.md).
 - [adr/0022-publish-only-debian-packages.md](adr/0022-publish-only-debian-packages.md)
   — tagged and nightly builds keep both Debian packages and retire RPM and
   APK; release archives and the Homebrew cask stay (amends ADR-0006 in part)
+- [adr/0023-install-a-feature-when-turning-it-on.md](adr/0023-install-a-feature-when-turning-it-on.md)
+  — enabling requests installation in the same authorized call; the page
+  reads back the effective setting and extension status (amends ADR-0021)
 
 ### Design
 

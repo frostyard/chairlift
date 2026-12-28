@@ -161,29 +161,26 @@ func updateFeatures(ctx context.Context, dial dialFunc) (results []FeatureUpdate
 	return results, err
 }
 
-// EnableFeature saves the setting that turns the feature on. It downloads and
-// merges nothing: a feature update does that. A nil error means that updex
-// saved the setting, not that the feature is on, because another drop-in can
-// override it.
+// EnableFeature asks updex to save the on setting, install the feature's
+// applicable extensions and refresh them in one authorized operation. A nil
+// error confirms the saved setting, not that it took effect or that an
+// extension is active. The service can skip steps without an error.
 //
-// The service asks for the administrator password itself, and the call has no
+// The service asks for administrator permission itself, and the call has no
 // deadline of its own. The errors are *NotPermittedError, *NotStartedError,
 // *OutcomeUnknownError, and *Error with the service's own text when the change
-// failed. Under dry-run nothing is called and the error is nil.
+// failed, possibly after saving the setting. Under dry-run nothing is called
+// and the error is nil.
 func EnableFeature(ctx context.Context, name string) error {
-	return changeFeature(ctx, dialSocket(serviceSocket), enableMethod, name)
+	parameters := map[string]any{"feature": name, "now": true}
+	return callService(ctx, dialSocket(serviceSocket), enableMethod, parameters, parseChangeReply)
 }
 
-// DisableFeature saves the setting that turns the feature off. It unmerges and
-// removes nothing. The rest is as for EnableFeature.
+// DisableFeature only saves the off setting. It does not request an unmerge
+// or remove any files. The authorization, errors and dry-run behavior are as
+// for EnableFeature.
 func DisableFeature(ctx context.Context, name string) error {
-	return changeFeature(ctx, dialSocket(serviceSocket), disableMethod, name)
-}
-
-// changeFeature calls EnableFeature or DisableFeature. It leaves out the
-// parameter "now", so the service only saves the setting.
-func changeFeature(ctx context.Context, dial dialFunc, method, name string) error {
-	return callService(ctx, dial, method, map[string]any{"feature": name}, parseChangeReply)
+	return callService(ctx, dialSocket(serviceSocket), disableMethod, map[string]any{"feature": name}, parseChangeReply)
 }
 
 // callService shows the call in the console, makes it and gives the reply to
