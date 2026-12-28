@@ -867,39 +867,40 @@ func TestFeaturesToggleFailureKeepsTheState(t *testing.T) {
 func TestFeaturesToggleSaysWhatHappened(t *testing.T) {
 	const (
 		failed     = "Turning on Incus failed: "
-		unanswered = "Reading the answer about turning on Incus failed: "
+		canceled   = "Canceled: Turning on Incus"
+		unanswered = "✓ Turning on Incus: result unknown"
 	)
 	for name, tc := range map[string]struct {
 		err   error
 		toast string
-		// console starts the line that ends the job in the console; "" is
-		// for a job that did not fail.
+		// console starts the line that ends the job in the console.
 		console string
+		state   frostui.JobState
 	}{
 		"the service's own text": {
 			&updex.Error{Message: "This system has no feature with this name. Nothing was changed."},
 			"error: Could not set incus to on: This system has no feature with this name. Nothing was changed.",
-			failed,
+			failed, frostui.JobFailed,
 		},
 		"no permission": {
 			&updex.NotPermittedError{},
 			"info: Canceled: incus was not set to on. Administrator permission was not given, so nothing changed.",
-			"",
+			canceled, frostui.JobCanceled,
 		},
 		"not started": {
 			&updex.NotStartedError{Reason: "the updex service is not available"},
 			"error: Nothing was changed: the updex service is not available.",
-			failed,
+			failed, frostui.JobFailed,
 		},
 		"connection lost": {
 			&updex.OutcomeUnknownError{Err: errors.New("EOF")},
 			"error: ChairLift lost the connection to the updex service and does not know whether incus was set to on. It lists the features again now.",
-			unanswered,
+			unanswered, frostui.JobDone,
 		},
 		"unreadable answer": {
 			&updex.OutcomeUnknownError{Err: errors.New("not JSON"), Unreadable: true},
 			"error: ChairLift could not read the answer of the updex service and does not know whether incus was set to on. It lists the features again now.",
-			unanswered,
+			unanswered, frostui.JobDone,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -915,14 +916,18 @@ func TestFeaturesToggleSaysWhatHappened(t *testing.T) {
 			if got := h.toasts(); !slices.Equal(got, []string{tc.toast}) {
 				t.Errorf("toasts = %q, want %q", got, tc.toast)
 			}
-			var ended []string
-			for _, line := range h.env.Console.Lines(nil, "") {
-				if strings.Contains(line.Text, " failed: ") {
-					ended = append(ended, line.Text)
-				}
+			if hist := h.env.Jobs.History(); len(hist) != 1 || hist[0].State != tc.state {
+				t.Errorf("job history = %+v, want one job in state %v", hist, tc.state)
 			}
-			if tc.console == "" && len(ended) != 0 || tc.console != "" && (len(ended) != 1 || !strings.HasPrefix(ended[0], tc.console)) {
-				t.Errorf("console says %q, want %q", ended, tc.console)
+			var said []string
+			for _, line := range h.env.Console.Lines(nil, "") {
+				said = append(said, line.Text)
+			}
+			if !slices.ContainsFunc(said, func(line string) bool { return strings.HasPrefix(line, tc.console) }) {
+				t.Errorf("console says %q, want %q", said, tc.console)
+			}
+			if tc.state != frostui.JobFailed && strings.Contains(strings.Join(said, "\n"), "failed") {
+				t.Errorf("console says %q, want no failure", said)
 			}
 			if got := activityLog.Recent(1); len(got) != 0 {
 				t.Errorf("recorded %+v, want nothing", got)
@@ -976,8 +981,8 @@ func TestFeaturesTogglePanicIsNoSuccess(t *testing.T) {
 	}
 }
 
-// A switch is no update: the Updates page, open while the change runs, must
-// not count its lost reply as a failed update, but it still counts an update.
+// A switch is no update: the Updates page counts it neither in the progress of
+// the run nor in its summary, but it still counts an update beside it.
 func TestUpdatesRunLeavesOutFeatureToggles(t *testing.T) {
 	hold := make(chan struct{})
 	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{
@@ -995,8 +1000,21 @@ func TestUpdatesRunLeavesOutFeatureToggles(t *testing.T) {
 	if len(updates.run) != 0 {
 		t.Errorf("the run holds %v, want no job of a switch", updKeys(updates.run))
 	}
+	jobs := func() (out []string) {
+		for _, text := range ui.NewTester(pageView(h.env, updates), 1128, 3000).Texts() {
+			if strings.HasPrefix(text, "Job ") || strings.HasSuffix(text, "%") {
+				out = append(out, text)
+			}
+		}
+		return out
+	}
+	if got := jobs(); len(got) != 0 {
+		t.Errorf("a switch alone shows the progress %q, want none", got)
+	}
 	h.f.UpdateAll()
-	updates.track(srcs)
+	if got := jobs(); !slices.Equal(got, []string{"Job 1 of 1", "0%"}) {
+		t.Errorf("a switch and one update show the progress %q, want only the update", got)
+	}
 	close(hold)
 	h.ui.settle(t)
 	if s := frostui.RunSummary(updates.run); s != "1 done" {

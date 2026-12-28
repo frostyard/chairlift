@@ -3,6 +3,8 @@ package installcheck
 import (
 	"encoding/xml"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -179,13 +181,16 @@ func TestExactPoliciesProgramsAndPackageContents(t *testing.T) {
 	equal("policies in data", glob("data/*.policy"), []string{"org.frostyard.ChairLift.bootc.policy", "org.frostyard.ChairLift.sysupdate.policy"})
 	equal("programs in cmd", glob("cmd/*"), []string{"chairlift", "chairlift-first-run"})
 
+	keys := func(m map[string]any, except ...string) []string {
+		return slices.DeleteFunc(slices.Sorted(maps.Keys(m)), func(key string) bool { return slices.Contains(except, key) })
+	}
+
 	var cfg struct {
 		Builds []struct {
 			ID string `yaml:"id"`
 		} `yaml:"builds"`
-		Archives []struct {
-			Files []string `yaml:"files"`
-		} `yaml:"archives"`
+		Archives []map[string]any `yaml:"archives"`
+		Nfpms    []map[string]any `yaml:"nfpms"`
 	}
 	if err := yaml.Unmarshal([]byte(readRepoFile(t, ".goreleaser.yaml")), &cfg); err != nil {
 		t.Fatalf("parsing .goreleaser.yaml: %v", err)
@@ -198,7 +203,12 @@ func TestExactPoliciesProgramsAndPackageContents(t *testing.T) {
 	if len(cfg.Archives) != 1 {
 		t.Fatalf("found %d archives entries, want 1", len(cfg.Archives))
 	}
-	equal("archive files", cfg.Archives[0].Files, []string{
+	equal("archive settings", keys(cfg.Archives[0]), []string{"files"})
+	var files []string
+	for _, file := range cfg.Archives[0]["files"].([]any) {
+		files = append(files, fmt.Sprint(file))
+	}
+	equal("archive files", files, []string{
 		"README.md",
 		"LICENSE",
 		"config.yml",
@@ -209,18 +219,51 @@ func TestExactPoliciesProgramsAndPackageContents(t *testing.T) {
 		"data/org.frostyard.ChairLift.sysupdate.policy",
 	})
 
-	// TestGoreleaserPublishesSystemPackage has the integration package's set.
-	var contents []string
-	for _, content := range nfpmByPackageName(t, loadGoreleaserConfig(t), fullPackageName).Contents {
-		contents = append(contents, content.Dst)
+	// What each package ships in each format: its builds, its contents, and any
+	// setting that is not known to add no file.
+	const mode0644, mode0755 = " file_info=map[mode:420]", " file_info=map[mode:493]"
+	common := []string{
+		"./config.yml -> /usr/share/chairlift/config.yml" + mode0644,
+		"./data/org.frostyard.ChairLift.bootc.policy -> " + polkitActionsDir + "/org.frostyard.ChairLift.bootc.policy" + mode0644,
+		"./data/org.frostyard.ChairLift.sysupdate.policy -> " + polkitActionsDir + "/org.frostyard.ChairLift.sysupdate.policy" + mode0644,
 	}
-	equal(fullPackageName+" contents", contents, []string{
-		"/usr/bin/chairlift-wrapper",
-		"/usr/share/applications/org.frostyard.ChairLift.desktop",
-		"/usr/share/chairlift/config.yml",
-		"/usr/share/icons/hicolor/scalable/apps/org.frostyard.ChairLift.svg",
-		"/usr/share/icons/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg",
-		filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.bootc.policy"),
-		filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.sysupdate.policy"),
-	})
+	want := map[string][]string{
+		integrationPackageName: append([]string{"meta=true"}, common...),
+		fullPackageName: append([]string{
+			"ids=[chairlift chairlift-first-run]",
+			"./data/chairlift-wrapper.sh -> /usr/bin/chairlift-wrapper" + mode0755,
+			"./data/org.frostyard.ChairLift.desktop -> /usr/share/applications/org.frostyard.ChairLift.desktop",
+			"./data/icons/hicolor/scalable/apps/org.frostyard.ChairLift.svg -> /usr/share/icons/hicolor/scalable/apps/org.frostyard.ChairLift.svg",
+			"./data/icons/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg -> /usr/share/icons/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg",
+		}, common...),
+	}
+	if len(cfg.Nfpms) != len(want) {
+		t.Errorf("found %d nfpms entries, want %d", len(cfg.Nfpms), len(want))
+	}
+	for _, nfpm := range cfg.Nfpms {
+		name := fmt.Sprint(nfpm["package_name"])
+		overrides, _ := nfpm["overrides"].(map[string]any)
+		for _, format := range nfpm["formats"].([]any) {
+			// GoReleaser replaces each setting that overrides.<format> has.
+			built := maps.Clone(nfpm)
+			override, _ := overrides[fmt.Sprint(format)].(map[string]any)
+			maps.Copy(built, override)
+
+			var ships []string
+			for _, key := range keys(built, "id", "file_name_template", "package_name", "bindir", "description",
+				"license", "conflicts", "dependencies", "overrides", "formats", "contents") {
+				ships = append(ships, fmt.Sprintf("%s=%v", key, built[key]))
+			}
+			contents, _ := built["contents"].([]any)
+			for _, entry := range contents {
+				content := entry.(map[string]any)
+				line := fmt.Sprintf("%v -> %v", content["src"], content["dst"])
+				for _, key := range keys(content, "src", "dst") {
+					line += fmt.Sprintf(" %s=%v", key, content[key])
+				}
+				ships = append(ships, line)
+			}
+			equal(fmt.Sprintf("%s %v", name, format), ships, slices.Clone(want[name]))
+		}
+	}
 }

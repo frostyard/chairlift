@@ -1563,7 +1563,9 @@ every domain; each is described with its caller above:
   feature's state only when `decision.Confirm` is true; under dry-run
   nothing was called and the row and tile keep the listing. A feature's switch and tile never
   change before the job ran: `AskToggle` asks first, and the job's result
-  decides. `Features.updated` computes
+  decides. After an `*updex.OutcomeUnknownError` the toggle's job ends without an
+  error and with the title "Turning on X: result unknown", because the queue
+  would show an error as a failed change. `Features.updated` computes
   `decision := actionmsg.FeatureUpdate(f.env.DryRun, results, err)` and shows
   `decision.Toast` as an error toast when `decision.Persistent`, else as a
   plain toast; the job logs the error and every feature and transfer outcome

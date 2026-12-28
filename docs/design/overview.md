@@ -1562,8 +1562,11 @@ the update run as a `frostui.Pipeline`: one stage per source, one step per
 item, each step's state from its job (`frostui.StateOf`: queued, running with
 its time, done, failed), else held for a held item or one that waits for a
 confirmation, else ready. The look for a system image is a step only while its
-job waits or runs. A stage's time adds each of its jobs once, so the
-features that share one service call count that call's time once. Then one card per available source: its title, blurb,
+job waits or runs. The card's "Job 1 of 3" and its percentage are the queue's,
+without the jobs that turn a feature on or off (`updatesPage.progress`); the
+summary of the last run leaves those out too. A stage's time adds each of its
+jobs once, so the features that share one service call count that call's time
+once. Then one card per available source: its title, blurb,
 status (checking, its error, its note, when it was last checked), its
 `Extra`, "Update all" for its default jobs, and a row per item with the
 versions and its button or what its job did. The page keeps the last batch

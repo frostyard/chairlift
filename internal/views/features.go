@@ -512,16 +512,17 @@ func (f *Features) toggle(name, title string, on bool) {
 		return
 	}
 	run := f.disable
-	change := "turning off " + title
 	jobTitle := "Turning off " + title
 	if on {
 		run = f.enable
-		change = "turning on " + title
 		jobTitle = "Turning on " + title
 	}
-	// Run writes it on its goroutine; Done reads it on the UI thread after the
-	// queue posted the job's end.
-	var ran bool
+	// Run writes these on its goroutine; Done reads them on the UI thread after
+	// the queue posted the job's end.
+	var (
+		ran        bool
+		unanswered error
+	)
 	// A change that has started goes on in the service without its caller, so
 	// the job is Unstoppable, has no deadline and finishes first.
 	job := &frostui.Job{
@@ -532,9 +533,13 @@ func (f *Features) toggle(name, title string, on bool) {
 		err := run(ctx, name)
 		var unknown *updex.OutcomeUnknownError
 		if errors.As(err, &unknown) {
-			// The queue logs "<title> failed" for this error, but the change
-			// may have finished: what failed is reading the answer.
-			f.env.Post(func() { job.Title = "Reading the answer about " + change })
+			// The change may have finished, and the queue has no state for an
+			// unknown result. An error would make the job a failed one, so it
+			// ends without one, as a system image update without a result
+			// does, and its title and message say what is unknown.
+			unanswered = err
+			f.env.Post(func() { job.Title = jobTitle + ": result unknown" })
+			return nil
 		}
 		return err
 	}
@@ -545,6 +550,9 @@ func (f *Features) toggle(name, title string, on bool) {
 			f.env.Toast("Canceled: " + jobTitle)
 			f.load()
 			return
+		}
+		if err == nil {
+			err = unanswered
 		}
 		f.toggled(name, title, on, err)
 	}
