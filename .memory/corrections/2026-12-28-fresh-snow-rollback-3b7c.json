@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Overview and Maintenance rollback status",
+  "correction": "A fresh Snow install is not a confirmed empty rollback slot from ChairLift's point of view. Bootc requires root for status on a booted Snow host, and the stager's record does not establish that the slot is empty. With no readable bootc status, ChairLift shows Not reported, not No previous version.",
+  "evidence": "Snow install rehearsal fault 20 follow-up; bootc v1.17.5 crates/lib/src/status.rs (get_host) and crates/lib/src/bootc_composefs/status.rs (composefs_deployment_status_from); snosi b0557c38 bootc-update-stage (write_check, read_stage_status).",
+  "promoted_to": "docs/design/package-managers.md"
+}

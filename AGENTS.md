@@ -268,6 +268,10 @@ An agent must not break these:
   failed user Flathub setup blocks starter installs here. Only successful
   live install commands write Recent activity, not app recheck skips (see
   [design](docs/design/overview.md#default-apps-after-setup)).
+- **Rollback absence needs evidence.** Overview and Maintenance say “No
+  previous version” only when readable bootc status reports an empty rollback
+  slot. The `/run/snosi` fallback does not establish absence; show “Not
+  reported” instead. Keep deployment read and refresh errors visible.
 - **OS staging execution has one owner.** `internal/stageexec` is the pure-Go
   leaf package that owns the progress event contract, merged stdout/stderr
   streaming, direct-child cancellation, error classification, completion event,

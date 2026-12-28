@@ -692,7 +692,7 @@ func TestSystemReadsBootcFromSnosiWhenStatusNeedsRoot(t *testing.T) {
 	if !info.Staged.Present || info.Staged.Version != "20261110150546" || info.Staged.Digest == "" {
 		t.Errorf("staged = %+v", info.Staged)
 	}
-	if info.Rollback.Present || !info.RollbackUnknown || rollbackEmpty(info) != "unknown" {
+	if info.Rollback.Present || !info.RollbackUnknown {
 		t.Errorf("rollback = %+v (unknown %v), want unknown", info.Rollback, info.RollbackUnknown)
 	}
 	src := s.Source()
@@ -708,15 +708,18 @@ func TestSystemReadsBootcFromSnosiWhenStatusNeedsRoot(t *testing.T) {
 		t.Errorf("a current host: kind %q items %+v", s2.Info().Kind, s2.Source().Items())
 	}
 
-	// No state files, as after a reboot: still a bootc host with its
-	// stager, so Stage stays offered and the booted version comes from
-	// os-release.
+	// No state files, as on a fresh install or after a reboot: still a bootc
+	// host with its stager, so Stage stays offered and the booted version
+	// comes from os-release. An absent record does not confirm rollback absence.
 	f.suStatus = sysupdate.Status{}
 	env3, q3 := sysEnv(t, sysConfig(sysAllGroups...), false)
 	s3 := sysStart(t, env3, q3, f)
 	info3 := s3.Info()
 	if info3.Kind != KindBootc || !info3.Booted.Present || info3.Booted.Version == "" || info3.Staged.Present {
 		t.Errorf("after a reboot: %+v", info3)
+	}
+	if info3.Rollback.Present || !info3.RollbackUnknown {
+		t.Errorf("without stager records: rollback = %+v (unknown %v), want unknown", info3.Rollback, info3.RollbackUnknown)
 	}
 	if src := s3.Source(); src == nil || !src.Status().Available || len(src.Items()) != 1 {
 		t.Errorf("after a reboot the image source offers %+v", src.Items())

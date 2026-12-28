@@ -1071,7 +1071,7 @@ staging adapter). There is no separate CLI helper binary or Go client library;
 status parsing uses `os/exec`, while stage execution delegates to
 `internal/stageexec`.
 
-### `GetStatus` (unprivileged)
+### `GetStatus` (no elevation)
 
 `GetStatus(ctx)` runs `bootc status --format json` with **no** `pkexec` — this is a plain read, safe to call from any goroutine (`internal/bootc/bootc.go`). Output is unmarshaled into `Status{Spec, Status: {Booted, Staged, Rollback}}`, where each of `Booted`/`Staged`/`Rollback` is a `*Deployment` (nil-safe accessors: `ImageRef()`, `Version()`, `Timestamp()`, `Digest()`).
 
@@ -1115,7 +1115,7 @@ The deadline and cancellation messages differ, and neither surfaces as
 fixed-path dry-run adapter without a real `pkexec` or `bootc`.
 
 The direct-child cancellation rationale is owned by `internal/stageexec` above.
-`getStatusFrom` is separate: `bootc status` is unprivileged and short-lived, so
+`getStatusFrom` is separate: ChairLift does not elevate `bootc status`, so
 `exec.CommandContext`'s default direct-child kill suffices.
 
 **Why a stage script instead of `bootc upgrade`:** upstream `bootc upgrade`'s registry-transport pull fails on snow's composefs images. The stage script works around this by using `podman pull` (whose pull path works) to fetch the image into containers-storage, then running `bootc switch --transport containers-storage` to stage the already-pulled image — `podman` does the pull, `bootc` does the switch. This keeps the actual workaround logic in one place (the snow-shipped script, source of truth in the snosi project) instead of duplicating pull/switch orchestration inside ChairLift. The script is idempotent: it exits 0 without staging anything when the deployment is already current, so `StageUpdate` doubles as both "check for update" and "apply update".
@@ -1196,6 +1196,29 @@ when a live run left a fresh current record and nothing is staged. A staged imag
 job the queue dropped before it ran changes nothing. The Overview and
 Maintenance draw the same deployments read-only (booted, staged and rollback
 images, versions and digests); staging happens only through this job.
+The shared rollback placeholder says “No previous version” when readable
+bootc status confirms an empty rollback slot and “Not reported” when
+ChairLift falls back to stager data. Overview also says “Not reported”
+if the rollback is present but has no version or digest to show. A
+deployment read error still replaces the chain in Overview, or appears
+alongside the last known chain when a refresh fails.
+
+A fresh Snow install therefore shows **Rollback: Not reported**: Snow’s
+`bootc status` needs administrator rights, and ChairLift does not elevate
+a status read. There is no reliable unprivileged substitute on this path:
+
+- Snow’s `/run/snosi/update-check` and `update-staged` describe a check
+  and a staged update, not the current rollback slot. Both can be absent
+  after any boot. An empty `rollback_version` can also mean missing image
+  metadata or a failed status read; `rollback_queued=false` means no
+  rollback was queued, not that none was available.
+- Native composefs boots do not use `/run/ostree-booted`. The composefs
+  marker `/run/composefs/staged-deployment` describes only the staged slot.
+- On Snow’s systemd-boot setup, bootc matches deployment metadata under
+  `/sysroot/state/deploy` against ordered boot entries on the EFI System
+  Partition (ESP), excluding the booted and staged deployments. Neither
+  a count of deployment directories nor an empty `/boot/loader/entries`
+  listing is that inventory: the ESP can be unmounted or root-only.
 
 ## Bootc stager records (`internal/sysupdate/`)
 

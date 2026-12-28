@@ -31,6 +31,10 @@ when you click them.
 | **Problems** | Problems recorded on this computer — Snow's system checks (`snosi-health`), crashes of your programs, and frostyard app problems — each with a hint, Copy details, Dismiss and Report…. Reporting is opt-in and off by default; then each report is either shown before it is sent or sent automatically, at most 20 a day plus one weekly count ([ADR-0015](adr/0015-problems-page-and-opt-in-reporting.md), [specs/problem-reporting.md](specs/problem-reporting.md)). |
 | **Maintenance** | Clean up Homebrew, remove unused Flatpak runtimes, and run the configured maintenance scripts, one at a time or with Clean everything; the free space and the deployments. |
 
+On a fresh Snow install, **Rollback** shows **Not reported** in Overview and
+Maintenance. `bootc status` requires administrator rights on Snow, so
+ChairLift cannot tell whether a previous version is available.
+
 A page is omitted when all of its groups are disabled; the Overview always
 shows, so the window always has a page. **Help** is a dialog (F1, the main
 menu or the palette) with links to the project website and issue tracker by

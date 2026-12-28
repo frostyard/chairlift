@@ -419,7 +419,7 @@ func (p *overviewPage) deploymentChain(info SystemInfo) {
 		return
 	}
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Role(ui.RoleList).Label("Deployments").Children(func() {
-		deploymentChip("Rollback", "document-revert", info.Rollback, false, rollbackEmpty(info)).Key("rollback")
+		deploymentChip("Rollback", "document-revert", info.Rollback, false, rollbackPlaceholder(info)).Key("rollback")
 		frostui.Icon("go-next").Style(s.TextColor(s.Palette.TextMuted)).Key("arrow1")
 		deploymentChip("Booted", "object-select", info.Booted, true, "unknown").Key("booted")
 		frostui.Icon("go-next").Style(s.TextColor(s.Palette.TextMuted)).Key("arrow2")

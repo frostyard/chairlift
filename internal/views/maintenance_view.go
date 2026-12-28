@@ -145,16 +145,16 @@ func maintFreeSpaceCard(d sysinfo.Disk) {
 // maintDeploymentsCard draws the deployment chain, read-only: staged, booted,
 // rollback.
 func maintDeploymentsCard(info SystemInfo) {
-	sub := "The image running now, the one for the next boot and the one before"
-	if info.Kind == "bootc" {
-		sub = "bootc keeps the version before this one, ready to boot"
+	rollback := "Rollback"
+	if info.Rollback.Present {
+		rollback = "Rollback · in the boot menu"
 	}
 	frostui.Card().Children(func() {
-		frostui.CardHeader("Deployments", sub, nil)
+		frostui.CardHeader("Deployments", "Running, staged and previous versions", nil)
 		ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {
 			maintDeploymentRow("Staged · next boot", "nothing yet", "folder-download", info.Staged, false)
 			maintDeploymentRow("Booted · running now", "", "object-select", info.Booted, true)
-			maintDeploymentRow("Rollback · in the boot menu", rollbackEmpty(info), "document-revert", info.Rollback, false)
+			maintDeploymentRow(rollback, rollbackPlaceholder(info), "document-revert", info.Rollback, false)
 		})
 	})
 }

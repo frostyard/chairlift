@@ -238,11 +238,11 @@ type AppsStatus struct {
 	Err       string
 }
 
-// rollbackEmpty is what an empty rollback slot says: "none", or "unknown"
-// when the source cannot tell.
-func rollbackEmpty(info SystemInfo) string {
-	if info.RollbackUnknown {
-		return "unknown"
+// rollbackPlaceholder distinguishes a confirmed empty slot from missing
+// rollback information, including a present deployment with no version or digest.
+func rollbackPlaceholder(info SystemInfo) string {
+	if info.RollbackUnknown || info.Rollback.Present {
+		return "Not reported"
 	}
-	return "none"
+	return "No previous version"
 }
