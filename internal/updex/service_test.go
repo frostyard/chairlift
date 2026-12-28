@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -63,6 +65,20 @@ func (s *fakeService) calls() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.requests...)
+}
+
+// useSystemd puts a fake systemctl in place for this test. It runs script only
+// for the question about the running systemd's version.
+func useSystemd(t *testing.T, script string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "systemctl")
+	text := "#!/bin/sh\n[ \"$*\" = 'show --property=Version --value' ] || exit 9\n" + script + "\n"
+	if err := os.WriteFile(path, []byte(text), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	real := systemctlPath
+	systemctlPath = path
+	t.Cleanup(func() { systemctlPath = real })
 }
 
 func reply(text string) func(net.Conn) {
@@ -419,6 +435,7 @@ func TestUpdateFeaturesRefusesAReplyThatIsNotFinal(t *testing.T) {
 }
 
 func TestUpdateFeaturesWithoutTheService(t *testing.T) {
+	useSystemd(t, "echo 262.1-1")
 	t.Chdir(t.TempDir())
 	const stopped = "stopped"
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: stopped, Net: "unix"})
@@ -641,13 +658,72 @@ func TestFeatureChangeReadsEveryReply(t *testing.T) {
 	}
 }
 
-func TestFeatureChangeWithoutTheService(t *testing.T) {
-	t.Chdir(t.TempDir())
-	useService(t, "missing")
-	for _, change := range changes {
-		if err := change.call(context.Background(), "demo"); outcome(err) != "not started" || !strings.Contains(err.Error(), "not available") {
-			t.Errorf("%s = %v, want the service not available", change.name, err)
+// Only a running systemd that says it is older than 262 makes this an old
+// system. A lost socket on a newer one, or no readable version, does not.
+func TestMissingServiceNamesAnOldSystem(t *testing.T) {
+	const (
+		old     = "this needs a newer system, with systemd 262 or later"
+		missing = "the updex service is not available"
+	)
+	calls := map[string]func() error{
+		"enable":  func() error { return EnableFeature(context.Background(), "demo") },
+		"disable": func() error { return DisableFeature(context.Background(), "demo") },
+		"update":  func() error { _, err := UpdateFeatures(context.Background()); return err },
+	}
+	for name, tt := range map[string]struct{ systemctl, want string }{
+		"Debian 13":         {"echo 257.13-1~deb13u1", old},
+		"the last too old":  {"echo 261", old},
+		"the first":         {"echo 262", missing},
+		"a candidate":       {"echo 262~rc1-1", missing},
+		"newer":             {"echo 263.2-1.fc46", missing},
+		"no answer":         {"exit 1", missing},
+		"old, but an error": {"echo 257; exit 1", missing},
+		"an empty answer":   {"echo", missing},
+		"no version":        {"echo unknown 257", missing},
+	} {
+		for method, call := range calls {
+			t.Run(name+"/"+method, func(t *testing.T) {
+				useSystemd(t, tt.systemctl)
+				t.Chdir(t.TempDir())
+				useService(t, "missing")
+				err := call()
+				var notStarted *NotStartedError
+				if !errors.As(err, &notStarted) || notStarted.Reason != tt.want {
+					t.Fatalf("= %v, want %q", err, tt.want)
+				}
+				if tt.want == old && err.Error() != old {
+					t.Errorf("error = %q, want the reason alone", err)
+				}
+			})
 		}
+	}
+	t.Run("no systemctl", func(t *testing.T) {
+		useSystemd(t, "")
+		systemctlPath += "-missing"
+		t.Chdir(t.TempDir())
+		useService(t, "missing")
+		if err := EnableFeature(context.Background(), "demo"); err == nil || !strings.Contains(err.Error(), missing) {
+			t.Errorf("= %v, want %q", err, missing)
+		}
+	})
+}
+
+// A connection that is lost after the request is an unknown result, whatever
+// the version of systemd.
+func TestLostConnectionIsNotAnOldSystem(t *testing.T) {
+	useSystemd(t, "echo 257")
+	service := startFakeService(t, func(net.Conn) {})
+	useService(t, service.path)
+	if err := EnableFeature(context.Background(), "demo"); outcome(err) != "connection lost" {
+		t.Errorf("= %v, want a lost connection", err)
+	}
+}
+
+// Homebrew's shellenv puts its own programs first in PATH, and the cask runs
+// ChairLift with it.
+func TestSystemctlDoesNotComeFromPath(t *testing.T) {
+	if systemctlPath != "/usr/bin/systemctl" {
+		t.Errorf("systemctl = %q, want the system's own", systemctlPath)
 	}
 }
 

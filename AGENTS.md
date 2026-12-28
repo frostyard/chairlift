@@ -185,7 +185,7 @@ control is hand-written Go, YAML, and data assets.
   `TestGoreleaserDebsDependOnUpdexService` pins updex). Feature changes and updates need
   systemd 262 (ADR-0020), which trixie does not have, but do not add a systemd
   version to `Depends`: Snow is built from trixie with systemd from forky, and
-  on an older systemd ChairLift says that the updex service is not available.
+  on an older systemd ChairLift says that this needs a newer system.
   Before a change to those `Depends` merges, install the package and start its dry-run window on
   each codename; a name that differs between them needs `~deb13` and `~deb14`
   builds instead.

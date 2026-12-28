@@ -1418,7 +1418,7 @@ waits for the one reply. It never repeats a call. The reply decides the result:
 | `org.varlink.service.PermissionDenied` | `*NotPermittedError`: the user dismissed the password question or may not update. It is a `context.Canceled`, so the job queue shows the job as canceled |
 | `org.frostyard.Updex.OperationInProgress`, `io.systemd.InteractiveAuthenticationRequired`, any other `org.varlink.service.*` error | `*NotStartedError` |
 | any other error | `*Error` with the error's name |
-| no connection, or the request was not taken | `*NotStartedError` |
+| no connection, or the request was not taken | `*NotStartedError`; without a connection, the reason is `NeedsNewerSystem` when the running systemd says that it is older than 262 |
 | the connection ends, or the reply is not JSON, not final or malformed | `*OutcomeUnknownError`: the update may still run |
 
 `parseEnvelope` refuses a reply that is not final or not well formed.

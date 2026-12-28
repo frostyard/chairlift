@@ -892,6 +892,11 @@ func TestFeaturesToggleSaysWhatHappened(t *testing.T) {
 			"error: Nothing was changed: the updex service is not available.",
 			failed, frostui.JobFailed,
 		},
+		"old system": {
+			&updex.NotStartedError{Reason: updex.NeedsNewerSystem},
+			"error: Nothing was changed: this needs a newer system, with systemd 262 or later.",
+			failed, frostui.JobFailed,
+		},
 		"connection lost": {
 			&updex.OutcomeUnknownError{Err: errors.New("EOF")},
 			"error: ChairLift lost the connection to the updex service and does not know whether incus was set to on. It lists the features again now.",

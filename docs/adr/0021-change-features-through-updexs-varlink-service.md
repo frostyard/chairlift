@@ -23,7 +23,9 @@ The helper had no other command left.
 3. The helper `/usr/bin/chairlift-updex-helper`, its parser and ChairLift's
    updex policy are removed. There is no fallback to them.
 4. The debs depend on `frostyard-updex (>= 2.6.0)`. The systemd requirement of
-   ADR-0020 now covers these operations too.
+   ADR-0020 now covers these operations too. When ChairLift cannot connect to
+   the socket and the running systemd says that it is older than 262, it says
+   that this needs a newer system.
 5. ADR-0020's rules for a call hold: one call, no time limit, and an unknown
    result when no readable answer comes back. ChairLift then lists the features
    again.

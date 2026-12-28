@@ -9,8 +9,11 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os/exec"
 	"reflect"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/frostyard/chairlift/internal/cmdlog"
 	"github.com/frostyard/chairlift/internal/selfreport"
@@ -38,6 +41,44 @@ const (
 // serviceSocket is where systemd listens for updex's service. It is a variable
 // only so that the tests can put a fake service behind the exported functions.
 var serviceSocket = "/run/frostyard/org.frostyard.Updex"
+
+// NeedsNewerSystem is the reason of a NotStartedError when the running systemd
+// is older than updex's service needs.
+const NeedsNewerSystem = "this needs a newer system, with systemd 262 or later"
+
+// minSystemd is the version in the condition of updex's socket unit.
+const minSystemd = 262
+
+// systemctlPath is absolute because PATH can name another systemd first, such
+// as Homebrew's. It is a variable only for the tests.
+var systemctlPath = "/usr/bin/systemctl"
+
+// systemdTooOld reports whether the running systemd is older than minSystemd.
+// It asks the service manager for its version, not the installed program. It is
+// false when there is no readable answer, so that an unknown version never
+// reads as an old system.
+func systemdTooOld(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	args := []string{"show", "--property=Version", "--value"}
+	var out bytes.Buffer
+	trace := cmdlog.Start(systemctlPath, args...)
+	cmd := exec.CommandContext(ctx, systemctlPath, args...)
+	cmd.Stdout, cmd.Stderr = trace.Stdout(&out), trace.Stderr(nil)
+	err := cmd.Run()
+	trace.End(err)
+	if err != nil {
+		return false
+	}
+	// For example "257.13-1~deb13u1".
+	version := strings.TrimSpace(out.String())
+	end := strings.IndexFunc(version, func(r rune) bool { return r < '0' || r > '9' })
+	if end < 0 {
+		end = len(version)
+	}
+	major, err := strconv.Atoi(version[:end])
+	return err == nil && major < minSystemd
+}
 
 // NotStartedError is returned when the operation did not run, so nothing
 // changed: the service is missing, it refused the call, or updex is busy.
@@ -172,6 +213,10 @@ func exchange(ctx context.Context, dial dialFunc, method string, parameters map[
 	}
 	conn, err := dial(ctx)
 	if err != nil {
+		if systemdTooOld(ctx) {
+			log.Printf("updex service: %v", err)
+			return nil, &NotStartedError{Reason: NeedsNewerSystem}
+		}
 		return nil, &NotStartedError{Reason: "the updex service is not available", Err: err}
 	}
 	defer func() { _ = conn.Close() }()

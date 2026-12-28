@@ -128,7 +128,7 @@ one. Native A/B staging uses `/usr/libexec/snosi-sysupdate-stage`, which
 ships with the OS image itself. Updating features needs updex's service from updex
 2.5.0 or later, and turning them on and off from 2.6.0 or later, both on systemd 262
 or later. The debs require updex 2.6.0, and the rpm and apk require none. No package requires that systemd: on an older one, such as plain
-Debian 13, ChairLift says that the service is not available.
+Debian 13, ChairLift says that this needs a newer system.
 
 ### From source
 
