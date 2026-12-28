@@ -112,27 +112,10 @@ func TestLoadAbsentFileFallsBackToDefaultConfig(t *testing.T) {
 
 // TestMaintenanceCleanupGroupDefaultConsistentAcrossAbsentAndOmitted pins
 // down that maintenance_cleanup_group resolves to the identical
-// GroupConfig{Enabled:false, Actions:[bls-gc entry]} whether the config file
-// is entirely absent or present but silent about maintenance_cleanup_group
-// specifically (while still mentioning maintenance_page and another of its
-// groups).
+// disabled group with no actions whether the config file is absent or silent
+// about maintenance_cleanup_group.
 func TestMaintenanceCleanupGroupDefaultConsistentAcrossAbsentAndOmitted(t *testing.T) {
-	wantGroup := GroupConfig{
-		Enabled: false,
-		Actions: []ActionConfig{
-			{
-				Title:  "Clean Up Boot Old Entries",
-				Script: "/usr/libexec/bls-gc",
-				Sudo:   true,
-			},
-		},
-	}
-
-	// Sanity: wantGroup must match defaultConfig()'s actual value, not a
-	// hand-duplicated guess that could drift from the real default.
-	if actual := defaultConfig().MaintenancePage["maintenance_cleanup_group"]; !reflect.DeepEqual(actual, wantGroup) {
-		t.Fatalf("test setup assumption violated: defaultConfig() maintenance_cleanup_group is %+v, want %+v", actual, wantGroup)
-	}
+	wantGroup := GroupConfig{Enabled: false}
 
 	// Absent-file case.
 	withConfigPaths(t, []string{filepath.Join(t.TempDir(), "does-not-exist.yml")})
@@ -155,7 +138,7 @@ func TestMaintenanceCleanupGroupDefaultConsistentAcrossAbsentAndOmitted(t *testi
 }
 
 // defaultBearingGroups lists every group in defaultConfig() that defines a
-// non-Enabled default field (AppID, Website/Issues/Chat, Actions,
+// non-Enabled default field (AppID, Website/Issues/Chat,
 // BundlesPaths, or AppsPath). Enabled-only-overlay coverage loops over all of them, not
 // just one, per docs/design/engineering-lessons.md
 // #check-every-collection-entry.
@@ -166,7 +149,6 @@ var defaultBearingGroups = []struct {
 	{"system_page", "health_group"},
 	{"applications_page", "applications_installed_group"},
 	{"help_page", "help_resources_group"},
-	{"maintenance_page", "maintenance_cleanup_group"},
 	{"applications_page", "brew_bundles_group"},
 	{"first_run_page", "first_run_apps_group"},
 }

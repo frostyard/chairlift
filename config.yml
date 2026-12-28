@@ -49,10 +49,6 @@ applications_page:
 maintenance_page:
   maintenance_cleanup_group:
     enabled: false
-    actions:
-      - title: Clean Up Boot Old Entries
-        script: /usr/libexec/bls-gc
-        sudo: true
   maintenance_brew_group:
     enabled: true
   maintenance_flatpak_group:
