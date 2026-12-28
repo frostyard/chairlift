@@ -1030,13 +1030,13 @@ bootc staging adapter. `bootc` exposes aliases for `ProgressEvent`,
 `Run(ctx, progressCh, name, args...)` owns the complete live process contract:
 successful exit emits exactly one `EventComplete`; trimmed non-empty stdout and
 stderr lines share one ordered `EventMessage` stream; non-zero exit includes the
-exit code and last output line and emits no completion; deadline and
+exit code and any last displayable line and emits no completion; deadline and
 cancellation return distinct errors matching their context sentinels without
 leaking `signal: killed`; missing bare names and explicit paths return
 `*stageexec.NotFoundError`; and every path closes the channel. `Run` reports
-the command through `cmdlog.Start`, each merged output line through the
-trace's `Line`, and its end through `End`, so a stage script's output reaches
-the console as it runs. `DryRun` reports `cmdlog.DryRun(scriptPath)`, emits
+the command through `cmdlog.Start`, displayable output through `Line`, and
+its end through `End`. Trailing stager result tags remain in `EventMessage`
+but are not displayed. `DryRun` reports `cmdlog.DryRun(scriptPath)`, emits
 the synthetic preview plus completion, closes the channel, and constructs no
 `exec.Cmd`. `stageexec_test.go` covers each outcome once against local scripts;
 the bootc stage tests cover the fixed path and the dry-run adapter.
@@ -1088,7 +1088,7 @@ Failures classify into exactly four distinct outcomes, checked in this order —
 |-----------|--------|
 | The context deadline expired | `*Error`, message `Update staging timed out`, unwrapping to `context.DeadlineExceeded` |
 | The context was cancelled by its owner | `*Error`, message `Update staging was canceled`, unwrapping to `context.Canceled` |
-| The script exited non-zero | `*Error`, message `update staging failed (exit N): <last output line>`, unwrapping to the `*exec.ExitError` — matching neither context sentinel |
+| The script exited non-zero | `*Error` with the exit code and any last displayable line, unwrapping to the `*exec.ExitError` — matching neither context sentinel |
 | `pkexec` itself is missing | `*NotFoundError` (`pkexec not found`) |
 
 The deadline and cancellation messages differ, and neither surfaces as

@@ -5,7 +5,7 @@
 
 **The command center of Snow Linux.**
 
-ChairLift is a desktop app for people who run [Snow Linux](https://github.com/frostyard/snosi) that keeps the system image, features, apps, packages and firmware up to date and the computer tidy, from one window. It shows the commands it runs, with their output, and makes one change at a time.
+ChairLift is a desktop app for people who run [Snow Linux](https://github.com/frostyard/snosi) that keeps the system image, features, apps, packages and firmware up to date and the computer tidy, from one window. It shows the commands it runs and makes one change at a time.
 
 **Status:** in production. Snow Linux images install it from Frostyard's APT repository.
 

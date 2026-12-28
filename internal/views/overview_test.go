@@ -260,7 +260,7 @@ func TestOverviewFollowsTheTextSize(t *testing.T) {
 	var c *ui.Context
 	tt := ui.NewTester(func() { c = ui.Current(); view() }, 1360, 1500)
 	tt.Frame()
-	texts := []string{"Overview", "Could not check System image", "nothing yet"}
+	texts := []string{"Overview", "Not checked yet", "nothing yet"}
 	before := map[string]ui.Rect{}
 	for _, text := range texts {
 		r, ok := tt.Find(text)

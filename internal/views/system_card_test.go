@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/frostui"
@@ -74,6 +75,11 @@ func TestSystemCardSaysWhatTheRecordSays(t *testing.T) {
 				s, p, _, tt := sysCard(t, f)
 				if !tt.HasExactText(c.want) {
 					t.Errorf("no %q in %q", c.want, tt.Texts())
+				}
+				if c.name == "no record" {
+					o := ui.NewTester(ovView(p), 1360, 1500)
+					ovHas(t, o, "Not checked yet")
+					ovHasNot(t, o, "Could not check System image")
 				}
 				if c.name != "current" && tt.HasText("p to date") {
 					t.Errorf("up to date without a record of it: %q", tt.Texts())
@@ -161,6 +167,28 @@ func TestSystemLookAfterAnEarlierCurrentRecord(t *testing.T) {
 				t.Errorf("Update everything runs %d image jobs, want %d", len(jobs), want)
 			}
 		})
+	}
+}
+
+func TestSystemStageProgressHidesResultTags(t *testing.T) {
+	s, _, q, _ := sysCard(t, ovBootc(""))
+	const text = "Update staged; it will apply at the next reboot."
+	release := make(chan struct{})
+	t.Cleanup(func() {
+		close(release)
+		q.until(t, "the stage to finish", func() bool { return !s.Env.Jobs.Busy() })
+	})
+	s.System.bootcStage = func(_ context.Context, ch chan<- bootc.ProgressEvent) error {
+		defer close(ch)
+		ch <- bootc.ProgressEvent{Type: bootc.EventMessage, Message: text + " [snosi-result=new] [snosi-result=unlocked]"}
+		<-release
+		return nil
+	}
+	job := s.System.stageJob()
+	s.Env.Jobs.Enqueue(job)
+	q.until(t, "the stager's progress line", func() bool { return strings.HasPrefix(job.Status, text) })
+	if job.Status != text {
+		t.Errorf("progress = %q, want %q", job.Status, text)
 	}
 }
 

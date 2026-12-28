@@ -82,6 +82,8 @@ type SourceStatus struct {
 	// Unknown is true when no check failed and still none says whether
 	// something newer exists.
 	Unknown bool
+	// NotChecked distinguishes a missing check from an inconclusive one.
+	NotChecked bool
 	// Unanswered names the parts the last check did not answer for, when it
 	// answered for others. Err says that the check as a whole failed.
 	Unanswered []string

@@ -597,7 +597,9 @@ func (s *System) stageJob() *frostui.Job {
 		for ev := range events {
 			switch ev.Type {
 			case bootc.EventMessage:
-				p.Set(-1, ev.Message)
+				if text := ev.DisplayMessage(); text != "" {
+					p.Set(-1, text)
+				}
 			case bootc.EventComplete:
 				p.Set(1, "Complete")
 			}
@@ -710,6 +712,7 @@ func (src *imageSource) Status() SourceStatus {
 	case s.deps.failed():
 		st.Err = "The last update check failed"
 	}
+	st.NotChecked = st.Unknown && st.Err == "" && !st.Restart && s.deps.check == nil && !s.unconfirmed
 	return st
 }
 
