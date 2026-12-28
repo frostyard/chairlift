@@ -158,7 +158,7 @@ control is hand-written Go, YAML, and data assets.
   together. Until its v1 a minor version may change its API: after a bump,
   read the `API changes` section of its `docs/design/frostui.md`.
 - **Internal dependencies** (`go.mod`): `github.com/frostyard/updex/v2`
-  (direct, feature SDK and the helper's engine) and `github.com/frostyard/std`
+  (direct, feature SDK) and `github.com/frostyard/std`
   (direct since ADR-0015: its `problems` package writes ChairLift's own
   problem records and reads the user journal's records; updex also uses its
   `reporter`). Take versions from `go.mod`, never from

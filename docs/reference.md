@@ -156,8 +156,8 @@ Each action has:
 
 Feature operations (enable, disable, update) require administrator
 authentication through PolicyKit. updex's own service does the work; it needs
-updex 2.6.0 and systemd 262 or later. Without it, ChairLift says that the service
-is not available.
+systemd 262 or later, and updex 2.5.0 or later to update or 2.6.0 or later to
+enable and disable. Without them, ChairLift says that it cannot make the change.
 ChairLift installs no passwordless authorization rule.
 
 ### Problems Page (`problems_page`): the Problems page

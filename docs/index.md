@@ -125,9 +125,9 @@ PolicyKit authentication agent in the desktop session. Bootc staging
 additionally requires the distribution to provide its trusted implementation
 at `/usr/libexec/bootc-update-stage`; the integration package does not supply
 one. Native A/B staging uses `/usr/libexec/snosi-sysupdate-stage`, which
-ships with the OS image itself. Changing or updating features needs updex's service,
-from updex 2.6.0 or later on systemd 262 or later. The debs require that updex, and the rpm
-and apk do not. No package requires that systemd: on an older one, such as plain
+ships with the OS image itself. Updating features needs updex's service from updex
+2.5.0 or later, and turning them on and off from 2.6.0 or later, both on systemd 262
+or later. The debs require updex 2.6.0, and the rpm and apk require none. No package requires that systemd: on an older one, such as plain
 Debian 13, ChairLift says that the service is not available.
 
 ### From source

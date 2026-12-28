@@ -865,29 +865,41 @@ func TestFeaturesToggleFailureKeepsTheState(t *testing.T) {
 // lost connection or an unreadable answer it says that it does not know, claims
 // and records nothing, and reads the state again: the change can have finished.
 func TestFeaturesToggleSaysWhatHappened(t *testing.T) {
+	const (
+		failed     = "Turning on Incus failed: "
+		unanswered = "Reading the answer about turning on Incus failed: "
+	)
 	for name, tc := range map[string]struct {
 		err   error
 		toast string
+		// console starts the line that ends the job in the console; "" is
+		// for a job that did not fail.
+		console string
 	}{
 		"the service's own text": {
 			&updex.Error{Message: "This system has no feature with this name. Nothing was changed."},
 			"error: Could not set incus to on: This system has no feature with this name. Nothing was changed.",
+			failed,
 		},
 		"no permission": {
 			&updex.NotPermittedError{},
 			"info: Canceled: incus was not set to on. Administrator permission was not given, so nothing changed.",
+			"",
 		},
 		"not started": {
 			&updex.NotStartedError{Reason: "the updex service is not available"},
 			"error: Nothing was changed: the updex service is not available.",
+			failed,
 		},
 		"connection lost": {
 			&updex.OutcomeUnknownError{Err: errors.New("EOF")},
 			"error: ChairLift lost the connection to the updex service and does not know whether incus was set to on. It lists the features again now.",
+			unanswered,
 		},
 		"unreadable answer": {
 			&updex.OutcomeUnknownError{Err: errors.New("not JSON"), Unreadable: true},
 			"error: ChairLift could not read the answer of the updex service and does not know whether incus was set to on. It lists the features again now.",
+			unanswered,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -902,6 +914,15 @@ func TestFeaturesToggleSaysWhatHappened(t *testing.T) {
 			h.ui.settle(t)
 			if got := h.toasts(); !slices.Equal(got, []string{tc.toast}) {
 				t.Errorf("toasts = %q, want %q", got, tc.toast)
+			}
+			var ended []string
+			for _, line := range h.env.Console.Lines(nil, "") {
+				if strings.Contains(line.Text, " failed: ") {
+					ended = append(ended, line.Text)
+				}
+			}
+			if tc.console == "" && len(ended) != 0 || tc.console != "" && (len(ended) != 1 || !strings.HasPrefix(ended[0], tc.console)) {
+				t.Errorf("console says %q, want %q", ended, tc.console)
 			}
 			if got := activityLog.Recent(1); len(got) != 0 {
 				t.Errorf("recorded %+v, want nothing", got)
@@ -936,6 +957,15 @@ func TestFeaturesToggleShowsARestartOnlyFromUpdex(t *testing.T) {
 	h.start(t)
 	h.f.AskToggle("incus", true)
 	tt := ui.NewTester(h.view, 1360, 2000)
+	const body = "This asks to set incus to on. The next feature update can then download it and merge it into /usr. An administrator setting can keep it off."
+	if !tt.HasText(body) {
+		t.Errorf("the confirmation says %q, want %q", tt.Texts(), body)
+	}
+	for _, text := range tt.Texts() {
+		if strings.Contains(strings.ToLower(text), "reboot") || strings.Contains(strings.ToLower(text), "restart") {
+			t.Errorf("%q claims a restart before updex named one", text)
+		}
+	}
 	if err := tt.Click("Turn on"); err != nil {
 		t.Fatal(err)
 	}

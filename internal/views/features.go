@@ -508,9 +508,11 @@ func (f *Features) toggle(name, title string, on bool) {
 		return
 	}
 	run := f.disable
+	change := "turning off " + title
 	jobTitle := "Turning off " + title
 	if on {
 		run = f.enable
+		change = "turning on " + title
 		jobTitle = "Turning on " + title
 	}
 	// Run writes these on its goroutine; Done reads them on the UI thread
@@ -521,24 +523,31 @@ func (f *Features) toggle(name, title string, on bool) {
 	)
 	// A change that has started goes on in the service without its caller, so
 	// the job is Unstoppable, has no deadline and finishes first.
-	f.env.Jobs.Enqueue(&frostui.Job{
+	job := &frostui.Job{
 		Source: string(SourceFeatures), Key: name, Title: jobTitle, Unstoppable: true,
-		Run: func(ctx context.Context, _ *frostui.Progress) error {
-			ran = true
-			toggleErr = run(ctx, name)
-			return toggleErr
-		},
-		Done: func(err error) {
-			if !ran && errors.Is(err, context.Canceled) {
-				// Dropped from the queue: the service was never called. Read
-				// back what the system has now.
-				f.env.Toast("Canceled: " + jobTitle)
-				f.load()
-				return
-			}
-			f.toggled(name, title, on, toggleErr)
-		},
-	})
+	}
+	job.Run = func(ctx context.Context, _ *frostui.Progress) error {
+		ran = true
+		toggleErr = run(ctx, name)
+		var unknown *updex.OutcomeUnknownError
+		if errors.As(toggleErr, &unknown) {
+			// The queue logs "<title> failed" for this error, but the change
+			// may have finished: what failed is reading the answer.
+			f.env.Post(func() { job.Title = "Reading the answer about " + change })
+		}
+		return toggleErr
+	}
+	job.Done = func(err error) {
+		if !ran && errors.Is(err, context.Canceled) {
+			// Dropped from the queue: the service was never called. Read
+			// back what the system has now.
+			f.env.Toast("Canceled: " + jobTitle)
+			f.load()
+			return
+		}
+		f.toggled(name, title, on, toggleErr)
+	}
+	f.env.Jobs.Enqueue(job)
 }
 
 // toggled applies a finished toggle job on the UI thread.
