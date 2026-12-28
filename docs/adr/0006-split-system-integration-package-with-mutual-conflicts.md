@@ -1,6 +1,6 @@
 # 0006 — Publish a GUI-less system-integration package that conflicts with the full package
 
-- **Status:** Accepted
+- **Status:** Accepted; amended in part by [0021](0021-change-features-through-updexs-varlink-service.md) (neither package has the updex helper or its policy)
 - **Date:** 2026-08-12
 
 ## Context

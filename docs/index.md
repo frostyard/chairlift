@@ -108,23 +108,21 @@ grep -F "  $package" checksums.txt | sha256sum --check -
 Tag releases also publish the `.deb` packages to Frostyard's APT repository,
 `https://repository.frostyard.org/debian/`, for Debian 13 (`trixie`) and
 Debian 14 (`forky`). Snow Linux images install ChairLift from there. The debs
-need `frostyard-updex` 2.5.0 or later from the same repository.
+need `frostyard-updex` 2.6.1 or later from the same repository.
 
-The full `frostyard-chairlift` package includes the GUI, the privileged
-helper, desktop assets, PolicyKit policies, and package-maintainer
+The full `frostyard-chairlift` package includes the GUI, desktop assets, PolicyKit policy, and package-maintainer
 configuration. For distributions that install the GUI through a user-scoped
 Homebrew cask, releases also provide a `frostyard-chairlift-system-integration`
-deb/rpm/apk. It installs the fixed-path updex helper, PolicyKit policies, and
+deb/rpm/apk. It installs the PolicyKit policy and
 maintainer configuration without installing the GUI. It intentionally
 conflicts with the self-contained `frostyard-chairlift` package. Both packages
 depend on the system's pkexec provider. Privileged actions also need a running
 PolicyKit authentication agent in the desktop session. Bootc staging
 additionally requires the distribution to provide its trusted implementation
 at `/usr/libexec/bootc-update-stage`; the integration package does not supply
-one. Feature updates need updex's service, from updex
-2.5.0 or later on systemd 262 or later. The debs require that updex, and the rpm
-and apk do not. No package requires that systemd: on an older one, such as plain
-Debian 13, "Update" says that the service is not available.
+one. Updating features needs updex's service from updex
+2.5.0 or later, and turning them on and off from 2.6.0 or later, both on systemd 262
+or later. The debs require updex 2.6.1 or later, and the rpm and apk require none. No package requires that systemd.
 
 ### From source
 
@@ -133,28 +131,24 @@ make build
 sudo make install
 ```
 
-`make build` produces three binaries in `build/`, all built with
+`make build` produces two binaries in `build/`, both built with
 `CGO_ENABLED=0`:
 
 - `chairlift` — the main application (a MyGo production build: no inspector,
   no automation plugin)
-- `chairlift-updex-helper` — privileged helper that turns updex features on and off
 - `chairlift-first-run` — pure-Go first-run gate; it loads no UI library
 
-`make install` installs binaries, desktop file, icons, PolicyKit policies, the
-updex helper, and maintainer configuration defaults to `PREFIX`
+`make install` installs binaries, desktop file, icons, PolicyKit policy, and maintainer configuration defaults to `PREFIX`
 (default `/usr`), and no autostart entry. The maintainer configuration is installed at
 `/usr/share/chairlift/config.yml`; `/etc/chairlift/config.yml` is reserved for
 administrator overrides and is never created or overwritten by ChairLift's
 source or nFPM packages.
 
 PolicyKit integration requires the default prefix: `polkitd` reads `.policy`
-files only from `/usr/share/polkit-1/actions`, and `pkexec` matches the
-updex helper against the absolute path `/usr/bin/chairlift-updex-helper` in
-the policy's `org.freedesktop.policykit.exec.path` annotation. Under any other
-`PREFIX` (for example `make install PREFIX=$HOME/.local`) the policies land
-outside the system actions directory. Feature updates do not depend on
-`PREFIX`: they use updex's own socket and policy. ChairLift installs no
+files only from `/usr/share/polkit-1/actions`. Under any other
+`PREFIX` (for example `make install PREFIX=$HOME/.local`) the policy lands
+outside the system actions directory. Feature changes and updates do not depend
+on `PREFIX`: they use updex's own socket and policy. ChairLift installs no
 passwordless PolicyKit rules. `DESTDIR` layers underneath
 `PREFIX` for staged installs (`make install DESTDIR=/path/to/stage
 PREFIX=/usr`), which is what `.goreleaser.yaml`'s nFPM packaging uses. A

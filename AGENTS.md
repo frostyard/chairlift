@@ -15,8 +15,8 @@ YAML-configuration-driven; every card sits behind its configuration group.
 
 The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
 
-- `make build` — builds `build/chairlift`, `build/chairlift-updex-helper`
-  and `build/chairlift-first-run` (all `CGO_ENABLED=0`). The window is a MyGo
+- `make build` — builds `build/chairlift` and
+  `build/chairlift-first-run` (both `CGO_ENABLED=0`). The window is a MyGo
   production build (`-tags mygo_noinspector`, `-X
   github.com/egoist/mygo.production=1`): no inspector, no automation plugin.
   `make build-automation` builds `build/chairlift-automation`, which
@@ -60,11 +60,11 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   the Verify job of `.github/workflows/ci.yml` runs it. Codecov's remote project status
   additionally rejects coverage regressions greater than one percentage point;
   it has no fixed coverage target and cannot be mirrored locally.
-- `make e2e` — builds the three executables, checks the application's real
+- `make e2e` — builds the two executables, checks the application's real
   `--help` surface (including `--first-run`), starts the dry-run window
   under a private D-Bus/Xvfb session, stages `make install` (which must hold
-  `usr/bin/chairlift-first-run` and no autostart path), and executes the
-  installed privileged helper's rejection paths. It also checks
+  `usr/bin/chairlift-first-run`, no autostart path and none of the former
+  updex helper). It also checks
   `chairlift-first-run --help`, runs `--mark-done` and the gate against
   temporary homes (as `nobody` when the test runs as root), and starts
   `chairlift --first-run --dry-run` until it logs `first-run: window
@@ -84,16 +84,15 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   runtime dependencies explicitly because ordinary unit-test hosts carry only
   Pango and cairo for the Tester.
 - `make install`'s default `PREFIX` is `/usr` — the only prefix under which
-  the installed PolicyKit policy files land where `polkitd` reads them
-  (`/usr/share/polkit-1/actions`) and the updex helper's installed
-  path matches its fixed `pkexec` exec-path annotation (see the privilege
+  the installed PolicyKit policy file lands where `polkitd` reads them
+  (`/usr/share/polkit-1/actions`; see the privilege
   boundary invariant below). It installs maintainer defaults at
   `/usr/share/chairlift/config.yml` and must never install or overwrite the
   administrator-owned `/etc/chairlift/config.yml`. GoReleaser publishes both
   the self-contained `frostyard-chairlift` package and the mutually exclusive
   `frostyard-chairlift-system-integration` companion for user-scoped GUI
-  installs; every nFPM entry carrying policies must retain the same fixed
-  paths. Both packages depend on the system's pkexec provider; a desktop
+  installs; every nFPM entry must retain the same fixed policy
+  path. Both packages depend on the system's pkexec provider; a desktop
   session must supply a PolicyKit authentication agent.
 
 Every Makefile target is a command, not a file, so every target is declared
@@ -159,7 +158,7 @@ control is hand-written Go, YAML, and data assets.
   together. Until its v1 a minor version may change its API: after a bump,
   read the `API changes` section of its `docs/design/frostui.md`.
 - **Internal dependencies** (`go.mod`): `github.com/frostyard/updex/v2`
-  (direct, feature SDK and the helper's engine) and `github.com/frostyard/std`
+  (direct, feature SDK) and `github.com/frostyard/std`
   (direct since ADR-0015: its `problems` package writes ChairLift's own
   problem records and reads the user journal's records; updex also uses its
   `reporter`). Take versions from `go.mod`, never from
@@ -183,10 +182,9 @@ control is hand-written Go, YAML, and data assets.
   `Depends` name packages that both codenames have, from Debian or from
   Frostyard's own repository (`TestGoreleaserDebDeclaresUIDependencies` pins
   the UI libraries, `TestGoreleaserPackagesDependOnPkexec` checks `pkexec`, and
-  `TestGoreleaserDebsDependOnUpdexService` pins updex). Feature updates need
+  `TestGoreleaserDebsDependOnUpdexService` pins updex). Feature changes and updates need
   systemd 262 (ADR-0020), which trixie does not have, but do not add a systemd
-  version to `Depends`: Snow is built from trixie with systemd from forky, and
-  on an older systemd ChairLift says that the update service is not available.
+  version to `Depends`: Snow is built from trixie with systemd from forky.
   Before a change to those `Depends` merges, install the package and start its dry-run window on
   each codename; a name that differs between them needs `~deb13` and `~deb14`
   builds instead.
@@ -196,20 +194,17 @@ control is hand-written Go, YAML, and data assets.
 An agent must not break these:
 
 - **Privilege boundary.** State-changing operations that require root, except
-  the updex update below, go through `pkexec` (PolicyKit) with fixed, installed
-  polkit policies and fixed helper binaries only: `pkexec /usr/libexec/bootc-update-stage` (action
-  `org.frostyard.ChairLift.bootc.stage`), and
-  `pkexec /usr/bin/chairlift-updex-helper` (`internal/updex.HelperPath`, actions
-  `org.frostyard.ChairLift.updex.{enable-feature,disable-feature}`) —
+  the updex operations below, go through `pkexec` (PolicyKit) with a fixed, installed
+  polkit policy and a fixed helper only: `pkexec /usr/libexec/bootc-update-stage` (action
+  `org.frostyard.ChairLift.bootc.stage`) —
   always that fixed absolute path, matching the
-  `org.freedesktop.policykit.exec.path` annotation, with the updex subcommand
-  matching `org.freedesktop.policykit.exec.argv1`. The helper must strictly
-  reject unsupported argv because PolicyKit does not validate arguments after
-  action selection. The updex update is a Varlink call to updex's own root
+  `org.freedesktop.policykit.exec.path` annotation. Turning an updex feature on
+  or off and updating the features are Varlink calls to updex's own root
   service (`internal/updex/service.go`,
-  [ADR-0020](docs/adr/0020-update-extensions-through-updexs-varlink-service.md)):
-  updex's polkit action authorizes it, so add no helper command, policy or
-  fallback for it, and never repeat the call after a lost connection.
+  [ADR-0020](docs/adr/0020-update-extensions-through-updexs-varlink-service.md),
+  [ADR-0021](docs/adr/0021-change-features-through-updexs-varlink-service.md)):
+  updex's polkit actions authorize them, so add no helper, policy or
+  fallback for them, and never repeat a call after a lost connection.
   ChairLift ships no passwordless PolicyKit rules; normal
   administrator authentication applies. Homebrew tap trust (`brew trust`) is
   deliberately per-user and does **not** use pkexec. Firmware installs are the
@@ -274,9 +269,9 @@ An agent must not break these:
   and channel closure for bootc staging. `internal/bootc` retains its fixed
   path, host detection, dry-run logging, and error adapters.
 - **System-integration split.** The
-  `frostyard-chairlift-system-integration` nFPM package contains the fixed-path
-  updex helper, the bootc and updex PolicyKit policies, and package-maintainer
-  config, but not the GUI or an OS staging implementation. Distributions pairing it
+  `frostyard-chairlift-system-integration` nFPM package contains the bootc
+  PolicyKit policy and package-maintainer config, but no binary: not the GUI and
+  not an OS staging implementation. Distributions pairing it
   with a user-scoped ChairLift install must provide their trusted stage helper
   at `/usr/libexec/bootc-update-stage` before enabling `bootc_updates_group`.
   Do not make the privileged path configurable from ChairLift's user-writable
@@ -617,9 +612,8 @@ secrets or personal data because the directory is version-controlled.
   by ADR-0078): schema version 2, where each entry is a glob with a level, and
   `default_level` (L3) covers a path that no glob matches. The governance files
   (`Makefile`, workflows, the template gate, the risk list) are L2; the tool
-  pins, `.svu.yml`, `.goreleaser.yaml`, the PolicyKit policies
-  (`data/*.policy`), the installed wrapper script and the root helper
-  (`cmd/chairlift-updex-helper/`, `internal/updexhelper/`) are L1. The
+  pins, `.svu.yml`, `.goreleaser.yaml`, the PolicyKit policy
+  (`data/*.policy`) and the installed wrapper script are L1. The
   `risk-paths.yml` caller, workflow name `PR triage`, runs core's
   `pr-triage.yml` on every pull request (core ADR-0077, ADR-0078). It adds one
   level label `level:L1` to `level:L4`, from the list at the base, and

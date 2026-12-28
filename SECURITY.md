@@ -2,18 +2,18 @@
 
 ChairLift is a system-management application (a MyGo window on GTK 4). It runs with
 the rights of the user who started it. It reaches root only with
-administrator authentication. `pkexec` and the PolicyKit policies in `data/`
+administrator authentication. `pkexec` and the PolicyKit policy in `data/`
 cover:
 
-- the updex helper at the fixed path `/usr/bin/chairlift-updex-helper`
-  (actions `org.frostyard.ChairLift.updex.*`), which ChairLift ships;
 - the OS staging script `/usr/libexec/bootc-update-stage` (action
   `org.frostyard.ChairLift.bootc.stage`);
 - a maintenance action marked `sudo: true` in the administrator's
   configuration, under PolicyKit's default `pkexec` action.
 
-Extension updates go to updex's root service over a local socket, under
-updex's own PolicyKit action `org.frostyard.Updex.update-features`. Firmware
+Turning extensions on or off and updating them goes to updex's root service
+over a local socket, under updex's own PolicyKit actions
+`org.frostyard.Updex.change-features` and
+`org.frostyard.Updex.update-features`. Firmware
 updates use fwupd's own PolicyKit actions. Problem reports leave the
 host only after the user opts in.
 

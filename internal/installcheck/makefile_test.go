@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/frostyard/chairlift/internal/updex"
 )
 
 // PolicyKit's polkitd is compiled with fixed actions/rules directories and
@@ -61,24 +59,26 @@ func TestRunMakeInstallDryRunSkipsWithoutMake(t *testing.T) {
 }
 
 // assertInstallsPackageLayout checks that a `make -n install` dry-run's
-// output places the updex helper binary at DESTDIR+updex.HelperPath (cross-
-// referencing internal/updex.HelperPath as the single source of truth for
-// both the helper's installed directory and file name, per c1) and both
-// PolicyKit policies under DESTDIR + the fixed polkit-1 actions directory. It
-// also requires removal of legacy passwordless rules, the package-owned
+// output places the bootc PolicyKit policy under DESTDIR + the fixed polkit-1
+// actions directory. It also requires removal of the legacy passwordless rules
+// and of the former updex helper with its policy and the retired sysupdate policy, the package-owned
 // maintainer config under /usr/share, and rejection of the administrator-owned
 // /etc path.
 func assertInstallsPackageLayout(t *testing.T, output, destDir string) {
 	t.Helper()
 
-	wantHelper := filepath.Join("build", filepath.Base(updex.HelperPath)) +
-		" " + filepath.Join(destDir, updex.HelperPath)
-	if !strings.Contains(output, wantHelper) {
-		t.Errorf("make -n install output does not install the updex helper at DESTDIR+HelperPath\nwant substring: %q\noutput:\n%s", wantHelper, output)
+	for _, rel := range []string{
+		"/usr/bin/chairlift-updex-helper",
+		filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.updex.policy"),
+		filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.sysupdate.policy"),
+	} {
+		legacy := filepath.Join(destDir, rel)
+		if want := "rm -f " + legacy + "\n"; !strings.Contains(output, want) || strings.Count(output, legacy) != 1 {
+			t.Errorf("make install does not only remove %q\noutput:\n%s", legacy, output)
+		}
 	}
 
 	for _, rel := range []string{
-		filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.updex.policy"),
 		filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.bootc.policy"),
 	} {
 		want := filepath.Join(destDir, rel)
@@ -112,10 +112,9 @@ func assertInstallsPackageLayout(t *testing.T, output, destDir string) {
 }
 
 // TestMakefileInstallUsesUsrPrefix is a real, gated consistency check
-// between the Makefile's install recipe and internal/updex.HelperPath: it
-// fails if either changes without the other, or if the Makefile's PREFIX
-// default (or an explicit PREFIX=/usr) stops deriving the helper and
-// policy destinations from /usr.
+// of the Makefile's install recipe: it fails if the Makefile's PREFIX default
+// (or an explicit PREFIX=/usr) stops deriving the policy destinations from
+// /usr.
 func TestMakefileInstallUsesUsrPrefix(t *testing.T) {
 	t.Run("default PREFIX", func(t *testing.T) {
 		destDir := t.TempDir()

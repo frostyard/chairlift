@@ -22,7 +22,6 @@ cmd/chairlift ──► internal/app ──► internal/window/main.go      comm
                                └─► internal/window/firstrun*.go  first-run wizard
                                    internal/views, navigation, config, firstrun
 cmd/chairlift-first-run ────────► internal/firstrun.Gate ──► exec /usr/bin/chairlift --first-run
-cmd/chairlift-updex-helper ─────► turns updex features on and off under PolicyKit
 ```
 
 ## Design
@@ -188,8 +187,8 @@ Two mutually exclusive nFPM shapes come from one GoReleaser run
 
 | Shape | Build ids | Contents beyond binaries | Declares |
 | --- | --- | --- | --- |
-| `frostyard-chairlift` (self-contained) | `chairlift`, `chairlift-updex-helper`, `chairlift-first-run` | desktop entry, both icons, `/usr/share/chairlift/config.yml`, the bootc and updex policies | `conflicts: frostyard-chairlift-system-integration` |
-| `frostyard-chairlift-system-integration` (GUI-less companion for a cask-style user install) | `chairlift-updex-helper` | `/usr/share/chairlift/config.yml` and the bootc and updex policies; no GUI, no desktop assets | `conflicts: frostyard-chairlift` |
+| `frostyard-chairlift` (self-contained) | `chairlift`, `chairlift-first-run` | desktop entry, both icons, `/usr/share/chairlift/config.yml`, the bootc policy | `conflicts: frostyard-chairlift-system-integration` |
+| `frostyard-chairlift-system-integration` (GUI-less companion for a cask-style user install) | none (`meta: true`) | `/usr/share/chairlift/config.yml` and the bootc policy; no GUI, no desktop assets | `conflicts: frostyard-chairlift` |
 
 Both ship `deb`, `rpm` and `apk`, and both depend on the system's pkexec
 provider (`pkexec` for deb, `/usr/bin/pkexec` for rpm, `polkit` for apk). Only
@@ -203,15 +202,13 @@ Fixed installed paths (`Makefile` `install`, `.goreleaser.yaml` contents):
 | --- | --- |
 | `/usr/bin/chairlift`, `/usr/bin/chairlift-wrapper` | GUI package |
 | `/usr/bin/chairlift-first-run` | GUI package only, never the companion |
-| `/usr/bin/chairlift-updex-helper` | both, the same privileged file |
 | `/usr/share/applications/org.frostyard.ChairLift.desktop` | GUI package |
 | `/usr/share/chairlift/config.yml` | both; the administrator-owned `/etc/chairlift/config.yml` is never installed or overwritten |
 | `/usr/share/icons/hicolor/{scalable,symbolic}/apps/org.frostyard.ChairLift*.svg` | GUI package |
-| `/usr/share/polkit-1/actions/org.frostyard.ChairLift.{bootc,updex}.policy` | both |
+| `/usr/share/polkit-1/actions/org.frostyard.ChairLift.bootc.policy` | both |
 
 `PREFIX=/usr` is the only supported prefix (ADR-0002): polkitd reads actions
-only from `/usr/share/polkit-1/actions`, and pkexec matches the helper's
-absolute path.
+only from `/usr/share/polkit-1/actions`.
 
 Desktop entries and autostart. The packages carry exactly one desktop entry,
 `data/org.frostyard.ChairLift.desktop`: `Exec=chairlift-wrapper`,
@@ -223,20 +220,17 @@ trigger: snosi ships
 `Exec=/usr/bin/chairlift-first-run` (ADR-0014 decision 6), so nothing starts on
 its own on another distribution.
 
-PolicyKit boundaries. ChairLift's own staging and updex root actions run
-through `pkexec` at the fixed paths below (ADR-0001). The updex helper
-re-validates its full argv. The updex update has no action here: it calls
-updex's own service (ADR-0020):
+PolicyKit boundaries. ChairLift's own staging action runs through `pkexec`
+at the fixed path below (ADR-0001). Changing and updating updex features has no
+action here: both call updex's own service (ADR-0020, ADR-0021):
 
-| Action | `exec.path` | `exec.argv1` | Who runs it |
-| --- | --- | --- | --- |
-| `org.frostyard.ChairLift.updex.enable-feature` | `/usr/bin/chairlift-updex-helper` | `enable-feature` | the GUI through pkexec |
-| `org.frostyard.ChairLift.updex.disable-feature` | `/usr/bin/chairlift-updex-helper` | `disable-feature` | the GUI through pkexec |
-| `org.frostyard.ChairLift.bootc.stage` | `/usr/libexec/bootc-update-stage` | — | image script, not shipped here |
+| Action | `exec.path` | Origin |
+| --- | --- | --- |
+| `org.frostyard.ChairLift.bootc.stage` | `/usr/libexec/bootc-update-stage` | image script, not shipped here |
 
 The command center can also run a configured `sudo: true` maintenance
-script through `pkexec` under its default policy, not one of ChairLift's
-fixed-path policies.
+script through `pkexec` under its default policy, not ChairLift's
+fixed-path policy.
 
 Firmware installs and system Flatpak changes do not go through `pkexec`.
 The unprivileged `fwupdmgr update --no-reboot-check` uses fwupd's own
@@ -303,7 +297,7 @@ Run these commands from the repository root. The window tests need GTK 4
 
 | Command | What it proves |
 | --- | --- |
-| `make build` | Builds `build/chairlift`, `build/chairlift-updex-helper` and `build/chairlift-first-run` pure-Go, with the production MyGo flags |
+| `make build` | Builds `build/chairlift` and `build/chairlift-first-run` pure-Go, with the production MyGo flags |
 | `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestApplicationStartsInDryRun$'` | Dry-run startup of the command center: the four readiness markers, one second of stability, and a window whose `WM_CLASS` instance is `org.frostyard.ChairLift`; the pass line names every window instance it read |
 | `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestFirstRunStartsInDryRun$'` | First-run dry-run **Welcome-only startup**: `first-run: window presented`, a window whose `WM_CLASS` instance is `org.frostyard.ChairLift.FirstRun`, and — at that moment, before Progress — no marker file and no marker directory under either the given config home or `$HOME/.config`; the pass lines say `startup` and name the instance and both untouched locations. It stops at Welcome, so it does not exercise the completion marker gate |
 | `go test -v -count=1 ./internal/window -run '^TestFirstRunDryRunWritesNoMarkers$'` | **The completion marker gate**: the fixture walks to Done in dry-run; it writes no marker, creates no config home, logs `[DRY-RUN] would write first-run markers: …`, and its pass line names the absent config home |

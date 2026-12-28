@@ -32,7 +32,7 @@ func newFeaturesUIThread() *featuresUIThread { return &featuresUIThread{} }
 func (u *featuresUIThread) settle(*testing.T) { u.Settle(60 * time.Millisecond) }
 
 // fakeUpdex records what the Features domain asks of updex. It never runs
-// pkexec, the helper, updex or its service.
+// updex or its service.
 type fakeUpdex struct {
 	mu        sync.Mutex
 	calls     []string
@@ -73,8 +73,8 @@ func (u *fakeUpdex) count(call string) int {
 	return n
 }
 
-// wait holds a change until hold closes or the job is canceled, as the
-// helper's process is killed with its context.
+// wait holds a change until hold closes or the job is canceled, as the real
+// client returns when its context ends.
 func (u *fakeUpdex) wait(ctx context.Context) error {
 	if u.hold == nil {
 		return nil
@@ -433,7 +433,7 @@ func TestFeaturesToggleAsksBeforeItRuns(t *testing.T) {
 	if h.fake.count("enable incus") != 1 {
 		t.Fatalf("calls = %v, want one enable incus", h.fake.Calls())
 	}
-	if got := h.toasts(); len(got) != 1 || got[0] != "info: incus enabled. Update to download, reboot to apply." {
+	if got := h.toasts(); len(got) != 1 || got[0] != "info: incus set to on. Update the features to install it. An administrator setting can keep it off." {
 		t.Errorf("toasts = %q", got)
 	}
 	// After the change the page lists and checks again.
@@ -474,7 +474,7 @@ func TestFeatureSwitchRegainsKeyboardFocusAfterConfirmation(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	wantSwitch(false)
 	tt.Key(0, ui.KeyEnter)
-	tt.Key(0, ui.KeyEnter) // Confirm; the fake helper waits for the authentication result.
+	tt.Key(0, ui.KeyEnter) // Confirm; the fake service waits for the authentication result.
 	wantSwitch(true)
 	tt.SetWindowActive(false) // Simulate the authentication agent becoming active.
 	h.fake.set(func(u *fakeUpdex) { u.features = []updex.Feature{{Name: name, Enabled: true}} })
@@ -647,10 +647,10 @@ func TestFeaturesCanceledJobs(t *testing.T) {
 	if h.fake.count("update") != 0 {
 		t.Error("the dropped update ran")
 	}
-	// The toggle runs the root helper through pkexec: a stop cannot stop
-	// it, so it finishes first and the queue stays busy until it does.
+	// The service goes on without its client: a stop cannot stop the toggle,
+	// so it finishes first and the queue stays busy until it does.
 	if !h.f.busy("incus") || !h.env.Jobs.Busy() || !h.env.Jobs.Stopping() {
-		t.Fatalf("busy %v queue %v stopping %v: the queue freed while the helper runs",
+		t.Fatalf("busy %v queue %v stopping %v: the queue freed while the toggle runs",
 			h.f.busy("incus"), h.env.Jobs.Busy(), h.env.Jobs.Stopping())
 	}
 	release()
@@ -853,11 +853,273 @@ func TestFeaturesToggleFailureKeepsTheState(t *testing.T) {
 	if sw := featureSwitches(tt, "docker, Docker Containers"); len(sw) != 2 || !sw[0].Checked || !sw[1].Checked {
 		t.Errorf("docker tile and switch = %+v; want them on again", sw)
 	}
-	if got := h.toasts(); len(got) != 1 || got[0] != "error: Failed to update docker: not authorized" {
+	if got := h.toasts(); len(got) != 1 || got[0] != "error: Could not set docker to off: not authorized" {
 		t.Errorf("toasts = %q", got)
 	}
-	if h.fake.count("list") != 1 {
-		t.Errorf("a failure listed again: %v", h.fake.Calls())
+	if h.fake.count("list") != 2 {
+		t.Errorf("calls = %v, want a second list to show the real state", h.fake.Calls())
+	}
+}
+
+// What the page says after a change comes from the service's answer. After a
+// lost connection or an unreadable answer it says that it does not know, claims
+// and records nothing, and reads the state again: the change can have finished.
+func TestFeaturesToggleSaysWhatHappened(t *testing.T) {
+	const (
+		failed     = "Turning on Incus failed: "
+		canceled   = "Canceled: Turning on Incus"
+		unanswered = "✓ Turning on Incus: result unknown"
+	)
+	for name, tc := range map[string]struct {
+		err   error
+		toast string
+		// console starts the line that ends the job in the console.
+		console string
+		state   frostui.JobState
+	}{
+		"the service's own text": {
+			&updex.Error{Message: "This system has no feature with this name. Nothing was changed."},
+			"error: Could not set incus to on: This system has no feature with this name. Nothing was changed.",
+			failed, frostui.JobFailed,
+		},
+		"no permission": {
+			&updex.NotPermittedError{},
+			"info: Canceled: incus was not set to on. Administrator permission was not given, so nothing changed.",
+			canceled, frostui.JobCanceled,
+		},
+		"not started": {
+			&updex.NotStartedError{Reason: "the updex service is not available"},
+			"error: Nothing was changed: the updex service is not available.",
+			failed, frostui.JobFailed,
+		},
+		"old system": {
+			&updex.NotStartedError{Reason: updex.NeedsNewerSystem},
+			"error: Nothing was changed: this needs a newer system, with systemd 262 or later.",
+			failed, frostui.JobFailed,
+		},
+		"connection lost": {
+			&updex.OutcomeUnknownError{Err: errors.New("EOF")},
+			"error: ChairLift lost the connection to the updex service and does not know whether incus was set to on. It lists the features again now.",
+			unanswered, frostui.JobDone,
+		},
+		"unreadable answer": {
+			&updex.OutcomeUnknownError{Err: errors.New("not JSON"), Unreadable: true},
+			"error: ChairLift could not read the answer of the updex service and does not know whether incus was set to on. It lists the features again now.",
+			unanswered, frostui.JobDone,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks(), toggleErr: tc.err})
+			activityLog, err := activity.Open("", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.env.Activity = activityLog
+			h.start(t)
+			h.f.toggle("incus", "Incus", true)
+			h.ui.settle(t)
+			if got := h.toasts(); !slices.Equal(got, []string{tc.toast}) {
+				t.Errorf("toasts = %q, want %q", got, tc.toast)
+			}
+			if hist := h.env.Jobs.History(); len(hist) != 1 || hist[0].State != tc.state {
+				t.Errorf("job history = %+v, want one job in state %v", hist, tc.state)
+			}
+			var said []string
+			for _, line := range h.env.Console.Lines(nil, "") {
+				said = append(said, line.Text)
+			}
+			if !slices.ContainsFunc(said, func(line string) bool { return strings.HasPrefix(line, tc.console) }) {
+				t.Errorf("console says %q, want %q", said, tc.console)
+			}
+			if tc.state != frostui.JobFailed && strings.Contains(strings.Join(said, "\n"), "failed") {
+				t.Errorf("console says %q, want no failure", said)
+			}
+			if got := activityLog.Recent(1); len(got) != 0 {
+				t.Errorf("recorded %+v, want nothing", got)
+			}
+			if row, _ := h.f.row("incus"); row.On {
+				t.Error("incus shows on, but updex lists it as off")
+			}
+			if h.fake.count("enable incus") != 1 || h.fake.count("list") != 2 {
+				t.Errorf("calls = %v, want one enable and a second list", h.fake.Calls())
+			}
+
+			// The change did finish: the listing shows it.
+			h.fake.set(func(u *fakeUpdex) {
+				u.features = snowFeatures()
+				for i := range u.features {
+					u.features[i].Enabled = u.features[i].Enabled || u.features[i].Name == "incus"
+				}
+			})
+			h.f.toggle("incus", "Incus", true)
+			h.ui.settle(t)
+			if row, _ := h.f.row("incus"); !row.On {
+				t.Error("incus shows off, but updex lists it as on")
+			}
+		})
+	}
+}
+
+// A panic in the call must not read as a saved setting.
+func TestFeaturesTogglePanicIsNoSuccess(t *testing.T) {
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
+	activityLog, err := activity.Open("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.env.Activity = activityLog
+	h.start(t)
+	h.f.enable = func(context.Context, string) error { panic("boom") }
+	h.f.toggle("incus", "Incus", true)
+	h.ui.settle(t)
+	if got := h.toasts(); len(got) != 1 || !strings.HasPrefix(got[0], "error: ") || !strings.Contains(got[0], "boom") {
+		t.Errorf("toasts = %q, want one error that names the panic", got)
+	}
+	if got := activityLog.Recent(1); len(got) != 0 {
+		t.Errorf("recorded %+v, want nothing", got)
+	}
+	if row, _ := h.f.row("incus"); row.On {
+		t.Error("incus shows on after a panic")
+	}
+	if h.fake.count("list") != 2 {
+		t.Errorf("calls = %v, want a second list", h.fake.Calls())
+	}
+}
+
+// A switch is no update: the Updates page counts it neither in the progress of
+// the run nor in its summary, but it still counts an update beside it.
+func TestUpdatesRunLeavesOutFeatureToggles(t *testing.T) {
+	hold := make(chan struct{})
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{
+		features: snowFeatures(), checks: snowChecks(), hold: hold,
+		toggleErr: &updex.OutcomeUnknownError{Err: errors.New("EOF")},
+	})
+	h.start(t)
+	srcs := []UpdateSource{h.f.Source()}
+	updates := newUpdatesPage(h.env, func() []UpdateSource { return srcs })
+	h.f.toggle("incus", "Incus", true)
+	if !h.f.busy("incus") {
+		t.Error("the change does not show as running")
+	}
+	updates.track(srcs)
+	if len(updates.run) != 0 {
+		t.Errorf("the run holds %v, want no job of a switch", updKeys(updates.run))
+	}
+	jobs := func() (out []string) {
+		for _, text := range ui.NewTester(pageView(h.env, updates), 1128, 3000).Texts() {
+			if strings.HasPrefix(text, "Job ") || strings.HasSuffix(text, "%") {
+				out = append(out, text)
+			}
+		}
+		return out
+	}
+	if got := jobs(); len(got) != 0 {
+		t.Errorf("a switch alone shows the progress %q, want none", got)
+	}
+	h.f.UpdateAll()
+	if got := jobs(); !slices.Equal(got, []string{"Job 1 of 1", "0%"}) {
+		t.Errorf("a switch and one update show the progress %q, want only the update", got)
+	}
+	close(hold)
+	h.ui.settle(t)
+	if s := frostui.RunSummary(updates.run); s != "1 done" {
+		t.Errorf("run summary = %q, want only the update", s)
+	}
+}
+
+// The run card shows progress only while an update waits or runs. A switch that
+// queued before, after or between updates changes nothing in it.
+func TestUpdatesRunCardBesideFeatureToggles(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		jobs []string // "switch", or how an update ends
+		want []string // the card while each job runs, then after the last
+	}{
+		{"switch alone", []string{"switch"}, []string{"", ""}},
+		{"update alone", []string{"done"}, []string{"Job 1 of 1 0%", "Last run: 1 done"}},
+		{"failed then done", []string{"failed", "done"}, []string{"Job 1 of 2 0%", "Job 2 of 2 50%", "Last run: 1 done · 1 failed"}},
+		{"switch before done", []string{"switch", "done"}, []string{"Job 1 of 1 0%", "Job 1 of 1 0%", "Last run: 1 done"}},
+		{"switch before failed", []string{"switch", "failed"}, []string{"Job 1 of 1 0%", "Job 1 of 1 0%", "Last run: 1 failed"}},
+		{"switch after done", []string{"done", "switch"}, []string{"Job 1 of 1 0%", "Last run: 1 done", "Last run: 1 done"}},
+		{"switch after failed", []string{"failed", "switch"}, []string{"Job 1 of 1 0%", "Last run: 1 failed", "Last run: 1 failed"}},
+		{"switch between", []string{"failed", "switch", "done"}, []string{"Job 1 of 2 0%", "Job 2 of 2 50%", "Job 2 of 2 50%", "Last run: 1 done · 1 failed"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			env, q, p, _, _, _, _ := updSetup(t)
+			card := func() string {
+				var out []string
+				for _, text := range ui.NewTester(pageView(env, p), 1128, 1780).Texts() {
+					if strings.HasPrefix(text, "Job ") || strings.HasSuffix(text, "%") || strings.HasPrefix(text, "Last run: ") {
+						out = append(out, text)
+					}
+				}
+				return strings.Join(out, " ")
+			}
+			var jobs []*frostui.Job
+			var release []chan struct{}
+			for i, kind := range c.jobs {
+				key, hold := fmt.Sprintf("update-%d", i), make(chan struct{})
+				if kind == "switch" {
+					key = featureToggleKey + "incus"
+				}
+				release = append(release, hold)
+				jobs = append(jobs, &frostui.Job{Source: string(SourceFeatures), Key: key, Run: func(context.Context, *frostui.Progress) error {
+					<-hold
+					if kind == "failed" {
+						return errors.New("no network")
+					}
+					return nil
+				}})
+			}
+			env.Jobs.Enqueue(jobs...)
+			for i, job := range jobs {
+				if got := card(); got != c.want[i] {
+					t.Errorf("while job %d runs the card shows %q, want %q", i+1, got, c.want[i])
+				}
+				close(release[i])
+				q.RunUntil(t, func() bool { return job.State.Ended() })
+			}
+			if got := card(); got != c.want[len(jobs)] {
+				t.Errorf("after the run the card shows %q, want %q", got, c.want[len(jobs)])
+			}
+		})
+	}
+}
+
+// updex's answer to a change does not say whether a restart is needed, so the
+// page claims none; its check does say so, and the row shows it.
+func TestFeaturesToggleShowsARestartOnlyFromUpdex(t *testing.T) {
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures()})
+	h.start(t)
+	h.f.AskToggle("incus", true)
+	tt := ui.NewTester(h.view, 1360, 2000)
+	const body = "This asks to set incus to on. The next feature update can then download it and merge it into /usr. An administrator setting can keep it off."
+	if !tt.HasText(body) {
+		t.Errorf("the confirmation says %q, want %q", tt.Texts(), body)
+	}
+	for _, text := range tt.Texts() {
+		if strings.Contains(strings.ToLower(text), "reboot") || strings.Contains(strings.ToLower(text), "restart") {
+			t.Errorf("%q claims a restart before updex named one", text)
+		}
+	}
+	if err := tt.Click("Turn on"); err != nil {
+		t.Fatal(err)
+	}
+	h.ui.settle(t)
+	for _, toast := range h.toasts() {
+		if strings.Contains(strings.ToLower(toast), "reboot") || strings.Contains(strings.ToLower(toast), "restart") {
+			t.Errorf("toast %q claims a restart that updex did not name", toast)
+		}
+	}
+
+	h.fake.set(func(u *fakeUpdex) {
+		u.checks = []updex.FeatureCheck{{Feature: "docker", Results: []updex.CheckResult{{Component: "docker", CurrentVersion: "1", NewestVersion: "1", PendingReboot: true}}}}
+	})
+	h.f.toggle("docker", "Docker", false)
+	h.ui.settle(t)
+	tt.Frame()
+	if !tt.HasText("Changes apply after reboot") {
+		t.Errorf("page shows %q, want the restart that updex reports", tt.Texts())
 	}
 }
 
@@ -1428,8 +1690,8 @@ func TestSnapshotFeatures(t *testing.T) {
 	}
 }
 
-// A deadline would end only pkexec or the connection and free the queue while
-// the work goes on as root, so neither job has one.
+// A deadline would end only the connection and free the queue while the work
+// goes on as root, so neither job has one.
 func TestFeatureJobsHaveNoDeadline(t *testing.T) {
 	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
 	h.start(t)

@@ -562,76 +562,56 @@ func TestMaintenanceScript(t *testing.T) {
 	}
 }
 
-// TestFeatureToggle covers both dry-run states and both enable/disable for
-// a feature switch toggle, asserting both the switch-confirmation gate
-// (Confirm) and the Toast text. Confirm is the criterion that directly
-// proves the switch does not visually imply a state change after a
-// dry-run preview, since updex.EnableFeature/DisableFeature's underlying
-// pkexec call never actually runs under dry-run.
+// TestFeatureToggle: only a saved setting confirms the switch, every message
+// says what is known, and only a dry run skips the new listing.
 func TestFeatureToggle(t *testing.T) {
-	tests := []struct {
-		name         string
-		dryRun       bool
-		enable       bool
-		featName     string
-		wantConfirm  bool
-		wantToast    string
-		wantContains []string
+	for _, tt := range []struct {
+		name   string
+		dryRun bool
+		enable bool
+		err    error
+		want   FeatureToggleDecision
 	}{
 		{
-			name:        "live enable confirms the switch",
-			dryRun:      false,
-			enable:      true,
-			featName:    "docker",
-			wantConfirm: true,
-			wantToast:   "docker enabled. Update to download, reboot to apply.",
+			name: "on", enable: true,
+			want: FeatureToggleDecision{Confirm: true, Recheck: true, Toast: "docker set to on. Update the features to install it. An administrator setting can keep it off."},
 		},
 		{
-			name:        "live disable confirms the switch",
-			dryRun:      false,
-			enable:      false,
-			featName:    "docker",
-			wantConfirm: true,
-			wantToast:   "docker set to off. No files were removed. An administrator setting can keep it on.",
+			name: "off",
+			want: FeatureToggleDecision{Confirm: true, Recheck: true, Toast: "docker set to off. No files were removed. An administrator setting can keep it on."},
 		},
 		{
-			name:         "dry-run enable previews without confirming the switch",
-			dryRun:       true,
-			enable:       true,
-			featName:     "docker",
-			wantConfirm:  false,
-			wantContains: []string{"docker", "enabled", "no changes made"},
+			name: "dry run on", dryRun: true, enable: true,
+			want: FeatureToggleDecision{Toast: "[DRY-RUN] Preview: docker would be enabled — no changes made"},
 		},
 		{
-			name:         "dry-run disable previews without confirming the switch",
-			dryRun:       true,
-			enable:       false,
-			featName:     "docker",
-			wantConfirm:  false,
-			wantContains: []string{"docker", "set to off", "no changes made"},
+			name: "dry run off", dryRun: true,
+			want: FeatureToggleDecision{Toast: "[DRY-RUN] Preview: docker would be set to off — no changes made"},
 		},
-	}
-
-	for _, tt := range tests {
+		{
+			name: "failed", err: &updex.Error{Message: "The setting of the feature could not be saved."},
+			want: FeatureToggleDecision{Persistent: true, Recheck: true, Toast: "Could not set docker to off: The setting of the feature could not be saved."},
+		},
+		{
+			name: "no permission", err: &updex.NotPermittedError{},
+			want: FeatureToggleDecision{Recheck: true, Toast: "Canceled: docker was not set to off. Administrator permission was not given, so nothing changed."},
+		},
+		{
+			name: "not started", err: &updex.NotStartedError{Reason: "busy", Err: errors.New("detail for the log")},
+			want: FeatureToggleDecision{Persistent: true, Recheck: true, Toast: "Nothing was changed: busy."},
+		},
+		{
+			name: "connection lost", err: &updex.OutcomeUnknownError{Err: errors.New("EOF")},
+			want: FeatureToggleDecision{Persistent: true, Recheck: true, Toast: "ChairLift lost the connection to the updex service and does not know whether docker was set to off. It lists the features again now."},
+		},
+		{
+			name: "unreadable answer", enable: true, err: &updex.OutcomeUnknownError{Err: errors.New("bad"), Unreadable: true},
+			want: FeatureToggleDecision{Persistent: true, Recheck: true, Toast: "ChairLift could not read the answer of the updex service and does not know whether docker was set to on. It lists the features again now."},
+		},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got := FeatureToggle(tt.dryRun, tt.enable, tt.featName)
-
-			if got.Confirm != !tt.dryRun {
-				t.Errorf("FeatureToggle(%v, %v, %q).Confirm = %v, want %v", tt.dryRun, tt.enable, tt.featName, got.Confirm, !tt.dryRun)
-			}
-			if got.Confirm != tt.wantConfirm {
-				t.Errorf("FeatureToggle(%v, %v, %q).Confirm = %v, want %v", tt.dryRun, tt.enable, tt.featName, got.Confirm, tt.wantConfirm)
-			}
-			if tt.wantToast != "" && got.Toast != tt.wantToast {
-				t.Errorf("FeatureToggle(%v, %v, %q).Toast = %q, want %q", tt.dryRun, tt.enable, tt.featName, got.Toast, tt.wantToast)
-			}
-			if tt.dryRun && !strings.Contains(got.Toast, "Preview") && !strings.Contains(got.Toast, "[DRY-RUN]") {
-				t.Errorf("FeatureToggle(%v, %v, %q).Toast = %q, want it to contain %q or %q", tt.dryRun, tt.enable, tt.featName, got.Toast, "Preview", "[DRY-RUN]")
-			}
-			for _, want := range tt.wantContains {
-				if !strings.Contains(got.Toast, want) {
-					t.Errorf("FeatureToggle(%v, %v, %q).Toast = %q, want it to contain %q", tt.dryRun, tt.enable, tt.featName, got.Toast, want)
-				}
+			if got := FeatureToggle(tt.dryRun, tt.enable, "docker", tt.err); got != tt.want {
+				t.Errorf("= %+v\nwant %+v", got, tt.want)
 			}
 		})
 	}

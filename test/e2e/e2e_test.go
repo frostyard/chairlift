@@ -169,10 +169,27 @@ func TestApplicationStartsInDryRun(t *testing.T) {
 	}
 }
 
-func TestInstalledBundleAndHelperBoundary(t *testing.T) {
+func TestInstalledBundle(t *testing.T) {
 	root := repoRoot(t)
 	buildDir := e2eBuildDir(t)
 	stage := t.TempDir()
+
+	// An earlier source install left ChairLift's root helper, its policy
+	// and the policy for native A/B staging.
+	former := []string{
+		"usr/bin/chairlift-updex-helper",
+		"usr/share/polkit-1/actions/org.frostyard.ChairLift.updex.policy",
+		"usr/share/polkit-1/actions/org.frostyard.ChairLift.sysupdate.policy",
+	}
+	for _, path := range former {
+		path = filepath.Join(stage, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	cmd := exec.Command(
 		"make",
@@ -190,7 +207,6 @@ func TestInstalledBundleAndHelperBoundary(t *testing.T) {
 	executables := []string{
 		"usr/bin/chairlift",
 		"usr/bin/chairlift-wrapper",
-		"usr/bin/chairlift-updex-helper",
 		"usr/bin/chairlift-first-run",
 	}
 	for _, path := range executables {
@@ -203,13 +219,17 @@ func TestInstalledBundleAndHelperBoundary(t *testing.T) {
 		"usr/share/icons/hicolor/scalable/apps/org.frostyard.ChairLift.svg",
 		"usr/share/icons/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg",
 		"usr/share/polkit-1/actions/org.frostyard.ChairLift.bootc.policy",
-		"usr/share/polkit-1/actions/org.frostyard.ChairLift.updex.policy",
 	} {
 		if info, err := os.Stat(filepath.Join(stage, path)); err != nil {
 			t.Errorf("staged install is missing %s: %v", path, err)
 		} else if !info.Mode().IsRegular() {
 			t.Errorf("staged install path %s has mode %s, want regular file", path, info.Mode())
 		}
+	}
+
+	policies, err := filepath.Glob(filepath.Join(stage, "usr/share/polkit-1/actions/*"))
+	if err != nil || len(policies) != 1 {
+		t.Errorf("staged install has the policies %q (error %v), want exactly the one above", policies, err)
 	}
 
 	if _, err := os.Stat(filepath.Join(stage, "etc/chairlift/config.yml")); !errors.Is(err, os.ErrNotExist) {
@@ -238,38 +258,11 @@ func TestInstalledBundleAndHelperBoundary(t *testing.T) {
 		t.Fatalf("walk staged install: %v", err)
 	}
 
-	helper := filepath.Join(stage, "usr/bin/chairlift-updex-helper")
-	tests := []struct {
-		name       string
-		args       []string
-		wantStderr string
-	}{
-		{name: "missing command", wantStderr: "usage: chairlift-updex-helper"},
-		{name: "unknown command", args: []string{"unknown"}, wantStderr: "unknown command: unknown"},
-		{name: "update belongs to updex's service", args: []string{"update"}, wantStderr: "unknown command: update"},
-		{name: "missing feature", args: []string{"enable-feature"}, wantStderr: "usage: chairlift-updex-helper enable-feature"},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			cmd := exec.Command(helper, test.args...)
-			var stdout bytes.Buffer
-			var stderr bytes.Buffer
-			cmd.Stdout = &stdout
-			cmd.Stderr = &stderr
-			err := cmd.Run()
-
-			var exitErr *exec.ExitError
-			if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
-				t.Fatalf("%s %s error = %v, want exit status 1", helper, strings.Join(test.args, " "), err)
-			}
-			if stdout.Len() != 0 {
-				t.Errorf("%s %s wrote unexpected stdout %q", helper, strings.Join(test.args, " "), stdout.String())
-			}
-			if !strings.Contains(stderr.String(), test.wantStderr) {
-				t.Errorf("%s %s stderr = %q, want substring %q", helper, strings.Join(test.args, " "), stderr.String(), test.wantStderr)
-			}
-		})
+	// updex's service changes the features (ADR-0021).
+	for _, path := range former {
+		if _, err := os.Stat(filepath.Join(stage, path)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the install kept the former %s: %v", path, err)
+		}
 	}
 }
 

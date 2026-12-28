@@ -3,7 +3,7 @@
 Living design document (formerly `yeti/package-managers.md`; folded into
 `docs/` per [frostyard/core ADR-0025](https://github.com/frostyard/core/blob/main/docs/adr/0025-consolidate-repository-docs-into-docs.md)).
 
-Each wrapper lives in its own package under `internal/` and follows a consistent pattern: module-level dry-run flag, availability check with cached variant (`IsInstalledCached()` using `sync.Once`), and context-based timeouts in two classes — 30s for read-only commands, 30m for state-changing ones, selected per invocation by each package's `commandTimeout(args)` helper from its `stateChangingCommands` map. `internal/fwupd` needs no selector: each of its two read commands passes a 60s constant, and its one state-changing command, a firmware install, has no deadline (see its section below). The other jobs a cancel cannot stop have none either: the OS stage and the updex helper run as root through `pkexec`, and the updex update runs in updex's service, so a deadline would end only the client and free the job queue while the work goes on. The Homebrew and Flatpak mutations keep their 30-minute deadline, which kills the command's whole process group, but their jobs are `Unstoppable` too: `runBrewCommand` and `runFlatpakCommand` run from `context.Background()`, never the job's context, so Stop cannot end them and the window stays open while one runs. All are called from the domain structs of `internal/views` (`Brew`, `Flatpak`, `Firmware`, `System`, `Features`, `Maintenance`), always on a worker goroutine — a loader started with `views.Go`, or a `frostui.Job`'s `Run` on the serial job queue — never on the UI thread. Every command a wrapper starts is reported through `internal/cmdlog`: `cmdlog.Start` announces it, its stdout and stderr are teed line by line through the returned trace, `End` reports its error and run time, and `cmdlog.DryRun` reports a command that dry-run mode skipped; the window streams these events into its console. Each runner's subsection below says where. The cached availability check matters because the domains look for their tool on a goroutine at startup and gate their cards and update sources on the answer: several goroutines may ask about the same tool, and the result should only be computed once.
+Each wrapper lives in its own package under `internal/` and follows a consistent pattern: module-level dry-run flag, availability check with cached variant (`IsInstalledCached()` using `sync.Once`), and context-based timeouts in two classes — 30s for read-only commands, 30m for state-changing ones, selected per invocation by each package's `commandTimeout(args)` helper from its `stateChangingCommands` map. `internal/fwupd` needs no selector: each of its two read commands passes a 60s constant, and its one state-changing command, a firmware install, has no deadline (see its section below). The other jobs a cancel cannot stop have none either: the OS stage runs as root through `pkexec`, and the updex changes and updates run in updex's service, so a deadline would end only the client and free the job queue while the work goes on. The Homebrew and Flatpak mutations keep their 30-minute deadline, which kills the command's whole process group, but their jobs are `Unstoppable` too: `runBrewCommand` and `runFlatpakCommand` run from `context.Background()`, never the job's context, so Stop cannot end them and the window stays open while one runs. All are called from the domain structs of `internal/views` (`Brew`, `Flatpak`, `Firmware`, `System`, `Features`, `Maintenance`), always on a worker goroutine — a loader started with `views.Go`, or a `frostui.Job`'s `Run` on the serial job queue — never on the UI thread. Every command a wrapper starts is reported through `internal/cmdlog`: `cmdlog.Start` announces it, its stdout and stderr are teed line by line through the returned trace, `End` reports its error and run time, and `cmdlog.DryRun` reports a command that dry-run mode skipped; the window streams these events into its console. Each runner's subsection below says where. The cached availability check matters because the domains look for their tool on a goroutine at startup and gate their cards and update sources on the answer: several goroutines may ask about the same tool, and the result should only be computed once.
 
 ## Homebrew (`internal/homebrew/homebrew.go`)
 
@@ -420,7 +420,7 @@ app passes to `views.NewEnv`.
   - `FirmwareInstallDecision{Toast string; IsError bool; RestoreControl bool; PublishList bool; CompletedLabel string}` + `FirmwareInstall(dryRun bool, installErr error, report fwupd.InstallReport, name string, needsReboot, needsShutdown bool) FirmwareInstallDecision` — `Firmware.installJob` builds it on the job's goroutine and `Firmware.finishInstall` applies it, from the device's own report rather than from an exit status or the shape of the update offer. Decision table: an install error gives `Firmware install failed: <err>` with an error toast and the button restored; dry-run gives the `[DRY-RUN] Preview: firmware for <device> would be installed — no changes made` preview with the button restored; a flashed install gives the completion text naming the restart, the shutdown, or nothing afterwards; a staged install gives `Firmware for <name> is ready. Restart the computer to finish.`; a not-applied install gives `Firmware for <name> was not installed: <reason>` with an error toast; an unverified install gives `fwupdmgr finished for <name>, but ChairLift could not check the result: <reason>` with an error toast. `PublishList` is true for every live result whose `report.ListErr` is nil. With a failed list the old items stay, so a flashed or staged install sets `CompletedLabel` (`Installed` or `Restart required`), which holds its item and keeps the install from being offered again, while a not-applied or unverified result restores the button
   - `ProblemDismissDecision{Persist bool; Hide bool; Toast string; Log string}` + `ProblemDismiss(dryRun bool, id, title string) ProblemDismissDecision` — `Problems.dismiss`: under dry-run nothing is written or hidden, the toast is `[DRY-RUN] Preview: dismiss <title> — no changes made` and the log line `[DRY-RUN] would dismiss problem <id>`; live, the page writes the dismissal and hides the card only after the write succeeds (`Dismissed: <title>`). `ProblemDismissFailed(title, err)` is the error toast of a failed write, which keeps the card, and `ProblemDetailsCopied(title)` the toast of "Copy details" (ADR-0015)
   - `ReportDecision` + `Report(dryRun bool, kind string)`, `ReportFailed(kind string, err error)`, and `ConsentDecision` + `ReportingConsent(dryRun, enabled bool, mode string)` — the Report dialog's send (`Problems.sendDialogReport`) and the consent switch (`Problems.applyReportingConsent` and the first-run Reporting step); see [specs/problem-reporting.md](../specs/problem-reporting.md)
-  - `FeatureToggleDecision{Confirm bool; Toast string}` + `FeatureToggle(dryRun, enable bool, name string) FeatureToggleDecision` — `Features.toggled`: `Confirm` decides whether the feature's row and tile take the new state (and an activity entry and a reload follow) or keep the listing (c5)
+  - `FeatureToggleDecision{Confirm bool; Toast string; Persistent bool; Recheck bool}` + `FeatureToggle(dryRun, enable bool, name string, err error) FeatureToggleDecision` — `Features.toggled`: `Confirm` decides whether the feature's row and tile take the new state (and an activity entry follows) or keep the listing, `Persistent` whether the toast is an error toast, and `Recheck` whether the page lists the features again (c5)
   - `FeatureUpdateDecision{Toast string; Persistent bool; Recheck bool}` + `FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) FeatureUpdateDecision` — `Features.updated`: the features update's toast, whether it persists as an error toast, and whether the caller must run the update check again. `Recheck` is true for every outcome — errors and failures included, because a failed run can still change state in part — and false only for the dry-run preview, where nothing ran (see the `featurestatus` section's re-check paragraph). It reads the per-feature results because updex returns a nil error when a feature is held (see the Updex section's "Update results"). Decision table: dry-run gives the preview; `*updex.NotPermittedError` gives "Canceled: Updating features. Administrator permission was not given, so nothing changed." (not persistent); `*updex.NotStartedError` gives "Nothing was updated: <reason>." and `*updex.OutcomeUnknownError` gives "ChairLift lost the connection to the update service and does not know whether the update finished. It checks the features again now." or, with `Unreadable`, "ChairLift could not read the answer of the update service and does not know ..." (all persistent); an error with no results gives "Features merged, but activation did not finish. Reboot to finish." for `*updex.ActivationIncompleteError` or "Update failed: <err>" for any other error (both persistent); nil results with a nil error give the same unreadable text; empty results give "No enabled features to update."; only updated (and current) features give "Features updated.", with "Changes apply after reboot." after it only when updex advises a reboot (`UpdateSummary.RestartPending`); only current features give "Features are already up to date."; any other results give one sentence for each outcome. There, too, "Changes apply after reboot." needs a nil error, no failed feature and that advice. With a failed feature or an error, the advice gives "A restart may finish activation." instead, or nothing for `*updex.ActivationIncompleteError`, whose own sentence covers it.
 
   The plain-`string` functions (`BundleDump`, `Cleanup`, `Install`, `Uninstall`, `Pin`, `Upgrade`, `Update`, `SelfUpdate`, `BootcStage`) select toast wording only. Where an application action also changes row controls or requests an inventory refresh, the separate tested `actionstate` decision owns that effect. The decision-struct functions in `actionmsg` exist because their call sites have no wrapper- or `actionstate`-level gate for the *second* effect: script execution has no wrapper package; a bundle must distinguish a real completion from a dry-run wrapper success; a tap's removal from the untrusted list and a feature's new state are view-local state that the wrapper's own dry-run skip does not touch; the features update toast must read the per-feature results to tell a real update from a held one; a firmware install must publish a verified device list only when fwupd's own verification reported a real outcome; a Problems dismissal must hide its card only after a real write; and a report or a consent change must send or persist nothing in a dry run.
@@ -1187,7 +1187,7 @@ logged. The staged semaphore takes precedence over the check outcome.
 
 ## Updex (`internal/updex/updex.go`)
 
-Manages system features (add-on software/configuration modules). Unlike other wrappers, updex does **not** shell out to a CLI for reads. It uses the `github.com/frostyard/updex/v2/updex` Go library directly for read operations, with a singleton `*updexapi.Client`. Turning a feature on or off is delegated via pkexec to the fixed absolute path `internal/updex.HelperPath` (`/usr/bin/chairlift-updex-helper`, built from `cmd/chairlift-updex-helper/main.go`) — never a bare, `$PATH`-resolved name, since `pkexec` matches the resolved absolute path against `data/org.frostyard.ChairLift.updex.policy`'s `org.freedesktop.policykit.exec.path` annotation to select the right action; see [overview.md](./overview.md#privileged-operations) for the full rationale and the matching `PREFIX=/usr` Makefile requirement. The update is a Varlink call to updex's own root service (`internal/updex/service.go`, [ADR-0020](../adr/0020-update-extensions-through-updexs-varlink-service.md)).
+Manages system features (add-on software/configuration modules). Unlike other wrappers, updex does **not** shell out to a CLI for reads. It uses the `github.com/frostyard/updex/v2/updex` Go library directly for read operations, with a singleton `*updexapi.Client`. Turning a feature on or off and updating the features are Varlink calls to updex's own root service (`internal/updex/service.go`, [ADR-0020](../adr/0020-update-extensions-through-updexs-varlink-service.md), [ADR-0021](../adr/0021-change-features-through-updexs-varlink-service.md)).
 
 ### Key types
 
@@ -1206,9 +1206,24 @@ Type aliases to `github.com/frostyard/updex/v2/updex`:
 | `IsInstalledCached()` | Cached `IsInstalled()` | Direct | — | `sync.Once`, runs check at most once |
 | `ListFeatures()` | Go library: `client.Features()` | Direct | 5min | Returns `[]Feature` |
 | `CheckFeatures()` | Go library: `client.CheckFeatures()` | Direct | 5min | Preserves successful components when v2 reports structured partial failures, logs failed-component metadata, and returns `[]FeatureCheck`; true request failures still return an error |
-| `EnableFeature(ctx, name)` | `pkexec /usr/bin/chairlift-updex-helper enable-feature <name>` | pkexec | caller's ctx; the job gives it no deadline | State-changing |
-| `DisableFeature(ctx, name)` | `pkexec /usr/bin/chairlift-updex-helper disable-feature <name>` | pkexec | caller's ctx; the job gives it no deadline | State-changing |
+| `EnableFeature(ctx, name)` | `org.frostyard.Updex.EnableFeature` on the same socket | Varlink call | caller's ctx; the job gives it no deadline | Saves the setting only (see "Change results") |
+| `DisableFeature(ctx, name)` | `org.frostyard.Updex.DisableFeature` on the same socket | Varlink call | caller's ctx; the job gives it no deadline | Saves the setting only (see "Change results") |
 | `UpdateFeatures(ctx)` | `org.frostyard.Updex.UpdateFeatures` on `/run/frostyard/org.frostyard.Updex` | Varlink call | caller's ctx; the job gives it no deadline | Updates enabled features; returns `([]FeatureUpdate, error)` (see "Update results") |
+
+### Change results
+
+`EnableFeature` and `DisableFeature` send one request with `feature` and
+`allowInteractiveAuthentication`, without `now`, and never repeat it.
+
+| Reply | Result |
+|-------|--------|
+| success whose `steps` name the saved file (`drop_in`) and no `failed` step | nil error: updex saved the setting |
+| any other success, or a reply that is not JSON or not final | `*OutcomeUnknownError` with `Unreadable` |
+| `org.frostyard.Updex.FeatureChangeFailed` | `*Error` with the service's `message` |
+| the connection ends | `*OutcomeUnknownError`: the change may have happened |
+
+The errors that are not about a change (no permission, busy, no connection)
+read as in the table under "Update results".
 
 ### Update results
 
@@ -1243,8 +1258,8 @@ ChairLift reads neither `last_ok` nor `StaleFeatures`.
 Since updex v2.3.1, the vacuum after an install also removes old staged images
 of other suites (for a transfer whose target pattern holds `%w`), and a
 `ProtectVersion=` with an empty specifier stops the vacuum of that transfer
-with a warning. ChairLift passes no `Now` option (`EnableOptions`,
-`DisableOptions`) and no `SuiteSwitchOnly`, so disable removes no file and the
+with a warning. ChairLift sends no `now` parameter
+and no `SuiteSwitchOnly`, so disable removes no file and the
 suite-switch run of updex's boot unit is not part of ChairLift. Disable writes
 the feature's setting in updex's own drop-in, which an administrator's drop-in
 can override, so the "Turn off" confirmation, toast and activity entry say what
@@ -1265,7 +1280,7 @@ waits for the one reply. It never repeats a call. The reply decides the result:
 | `org.varlink.service.PermissionDenied` | `*NotPermittedError`: the user dismissed the password question or may not update. It is a `context.Canceled`, so the job queue shows the job as canceled |
 | `org.frostyard.Updex.OperationInProgress`, `io.systemd.InteractiveAuthenticationRequired`, any other `org.varlink.service.*` error | `*NotStartedError` |
 | any other error | `*Error` with the error's name |
-| no connection, or the request was not taken | `*NotStartedError` |
+| no connection, or the request was not taken | `*NotStartedError`; without a connection, the reason is `NeedsNewerSystem` when the running systemd says that it is older than 262 |
 | the connection ends, or the reply is not JSON, not final or malformed | `*OutcomeUnknownError`: the update may still run |
 
 `parseEnvelope` refuses a reply that is not final or not well formed.
@@ -1280,11 +1295,6 @@ add them.
 
 Under dry-run nothing connects and the result is nil, nil. The call shows in
 the console through `cmdlog.Call`, or `cmdlog.DryRunCall` under dry-run.
-
-`runHelper` runs the on/off commands.
-It reports the `pkexec` command through `cmdlog` (`Start`, the stdout and
-stderr tee, `End`), so the helper's output shows in the console; under
-dry-run it reports `cmdlog.DryRun` instead and starts nothing.
 
 `SummarizeUpdate` (`internal/updex/summary.go`, no UI import) classifies
 each feature as one `UpdateClass`, by this precedence: `ClassFailed` (any
@@ -1345,37 +1355,12 @@ check said of that component stays, so a known update keeps its button; the row
 says "could not check" only when no update, wait, hold or pending reboot shows
 there.
 
-`updex_test.go` drives `EnableFeature` and `DisableFeature` through a fake
-`pkexec` on `PATH` and asserts that argv always begins with the fixed
-`HelperPath`, followed by the exact subcommand/name shape. It also covers
-missing-pkexec, non-zero/stderr, timeout, default-context, and wrapper dry-run
-outcomes. `service_test.go` tests the client behind `UpdateFeatures` with fake
-connections; `TestUpdateFeaturesEntryPointCallsTheService` goes through
+`service_test.go` tests `EnableFeature`, `DisableFeature` and the client behind
+`UpdateFeatures` with a fake service;
+`TestUpdateFeaturesEntryPointCallsTheService` goes through
 `UpdateFeatures` itself. `summary_test.go` covers every `SummarizeUpdate` class and the precedence. Multi-component update aggregation remains in the pure
 `internal/views/featurestatus` package, where every result is inspected and
 the full decision table is tested as plain functions.
-
-### Helper binary (`cmd/chairlift-updex-helper/main.go`)
-
-A small standalone binary that accepts two commands (`enable-feature`, `disable-feature`) and uses the updex Go library to perform privileged operations. It supports `--dry-run` for both, passing it through to the corresponding `updex.*Options.DryRun` field. Outputs JSON to stdout. Invoked via pkexec so that the main chairlift process does not need root.
-
-`main.go` itself is thin dispatch only: strict `os.Args` parsing and each
-subcommand's `Options` struct live in `internal/updexhelper`
-(`internal/updexhelper/updexhelper.go`), a package with no UI import —
-only stdlib plus `github.com/frostyard/updex/v2/updex`. That's what makes the
-logic testable at all: neither `make verify` nor `make ci` ever runs `go test
-./...`, both are scoped to `go test ./internal/...`, so a `_test.go` under
-`cmd/chairlift-updex-helper` would never execute under any gate this repo
-actually runs. `ParseInvocation` accepts only `enable-feature <name>
-[--dry-run]` and `disable-feature <name> [--dry-run]`;
-`SupportedCommands` is the complete first-argument surface matched by the
-PolicyKit actions. `EnableOptions` and `DisableOptions` set
-`DryRun` exactly while leaving every other v2 option at its zero value.
-`WriteResult` serializes successful SDK results and returns SDK errors unchanged
-to `main`'s non-zero fatal path, including final sysext refresh failures.
-Tests cover every accepted/rejected argv shape, the immutable command
-inventory, both complete option structs, successful JSON output and
-refresh-error propagation.
 
 ## Cross-cutting: dry-run
 
@@ -1390,7 +1375,7 @@ as `Env.DryRun` through `views.NewEnv`. Behavior varies by wrapper:
 | Flatpak | Skips state-changing commands, returns a mock message, logs `[DRY-RUN] Would execute: flatpak ...` and reports `cmdlog.DryRun` | Yes |
 | fwupd | `Install` validates the id, then logs `[DRY-RUN] Would execute: fwupdmgr update ...` and runs nothing; `InstallAndVerify` makes no query | Yes |
 | bootc | `StageUpdate` never invokes pkexec; `stageexec.DryRun` reports `cmdlog.DryRun`, emits synthetic `EventMessage`+`EventComplete` and returns. `System.finishStage` shows an explicit dry-run preview toast through `actionmsg.ImageStage` (string form `BootcStage(dryRun, staged)`), distinct from its staged, held and fresh-current toasts; the image source's note and the deployment chain intentionally stay live in both modes | Yes |
-| Updex | Skips helper execution, logs `[DRY-RUN] would execute: pkexec /usr/bin/chairlift-updex-helper ...` and reports `cmdlog.DryRun`; `UpdateFeatures` does not connect to updex's service, reports `cmdlog.DryRunCall` and returns nil results and a nil error (the features update toast is the `actionmsg.FeatureUpdate` preview); the helper binary itself (`cmd/chairlift-updex-helper`, via `internal/updexhelper`) also honors `--dry-run` for both subcommands, defense-in-depth even though `updex.runHelper` never invokes pkexec under dry-run | Yes |
+| Updex | `EnableFeature`, `DisableFeature` and `UpdateFeatures` do not connect to updex's service, log `[DRY-RUN] would call: ...`, report `cmdlog.DryRunCall` and return a nil error, `UpdateFeatures` with nil results (the toasts are the `actionmsg.FeatureToggle` and `actionmsg.FeatureUpdate` previews) | Yes |
 | firstrun (first-run mode) | `ApplyColorScheme` runs no `gsettings` and logs `[DRY-RUN] would execute: gsettings ...`; `Complete` writes no marker and logs `[DRY-RUN] would write first-run markers: ...`, and its `Completion` decision gives the Done step the preview text. The first run's `remote-add` and `install` go through the Flatpak wrapper's own flag (see [overview.md — First-run mode](./overview.md#first-run-mode)) | Yes |
 
 Custom maintenance scripts (config.yml `actions` entries) have no wrapper
@@ -1434,13 +1419,15 @@ every domain; each is described with its caller above:
   uninstall and may list the app again
   (`TestFlatpakUninstallRetiresAnUpdateCheckInFlight`).
 - **Features** — `Features.toggled` computes
-  `decision := actionmsg.FeatureToggle(f.env.DryRun, on, name)` once after a
-  successful `updex.EnableFeature`/`DisableFeature` job and changes the
+  `decision := actionmsg.FeatureToggle(f.env.DryRun, on, name, err)` once after
+  the `updex.EnableFeature`/`DisableFeature` job and changes the
   feature's state only when `decision.Confirm` is true; under dry-run
-  `updex.runHelper` returns before it invokes pkexec, so nothing was toggled
-  and the row and tile keep the listing. A feature's switch and tile never
+  nothing was called and the row and tile keep the listing. A feature's switch and tile never
   change before the job ran: `AskToggle` asks first, and the job's result
-  decides. `Features.updated` computes
+  decides. After an `*updex.OutcomeUnknownError` the toggle's job ends without an
+  error and with a title
+  that ends in "result unknown", because the queue
+  would show an error as a failed change. `Features.updated` computes
   `decision := actionmsg.FeatureUpdate(f.env.DryRun, results, err)` and shows
   `decision.Toast` as an error toast when `decision.Persistent`, else as a
   plain toast; the job logs the error and every feature and transfer outcome
@@ -1455,17 +1442,16 @@ The source `make install` path (Makefile, `PREFIX` defaulting to `/usr`) and
 the two packaged nFPM (deb/rpm/apk) layouts GoReleaser builds from
 `.goreleaser.yaml` ship this repository's privileged surface and maintainer
 configuration. They are hand-maintained text — a Makefile recipe and YAML
-blocks — with no shared code path, so nothing stops them (or
-`internal/updex.HelperPath`, the fixed absolute path `pkexec` matches against
-the policy's `exec.path` annotation) from silently drifting apart.
+blocks — with no shared code path, so nothing stops them from silently
+drifting apart.
 
-ChairLift packages the bootc and updex `.policy` files. It no longer
+ChairLift packages the bootc `.policy` file. It no longer
 ships its old `.rules` files, which returned `YES` for every active local
 member of the `sudo` group and bypassed authentication. Source installation
 explicitly removes those legacy rule paths; package upgrades remove them as
-obsolete tracked files. Both policies use normal administrator
-authentication, while the updex policy selects one action for each supported
-first argument and the helper validates the complete argv shape.
+obsolete tracked files. The policy uses normal administrator
+authentication. The former updex helper and its policy leave in the same two
+ways.
 
 All three layouts install the repository's `config.yml` as package-owned
 maintainer defaults at `/usr/share/chairlift/config.yml`. None installs
@@ -1473,9 +1459,9 @@ maintainer defaults at `/usr/share/chairlift/config.yml`. None installs
 administrator and must survive package installation and upgrades unchanged.
 
 GoReleaser has two nFPM entries. `frostyard-chairlift` is self-contained and
-selects both `chairlift` and `chairlift-updex-helper` builds.
-`frostyard-chairlift-system-integration` selects only the helper and packages
-only maintainer config plus the bootc and updex policies, for pairing with a
+selects the `chairlift` and `chairlift-first-run` builds.
+`frostyard-chairlift-system-integration` has no build (`meta: true`)
+and packages only maintainer config plus the bootc policy, for pairing with a
 user-scoped app installation. The two package names conflict to prevent
 simultaneous ownership of the same fixed system files. The companion does not
 ship `/usr/libexec/bootc-update-stage`. This split is decision
@@ -1494,11 +1480,10 @@ installed layout itself:
 - **`TestMakefileInstallUsesUsrPrefix`** runs `make -n install
   DESTDIR=<t.TempDir()>` — a dry run, so no compilation, no writes outside
   the temp dir, and no root — once with no `PREFIX` override and once with
-  `PREFIX=/usr`, and asserts the printed `install -Dm...` lines place the
-  updex helper at `DESTDIR` + `internal/updex.HelperPath` and both
-  policies under the fixed `/usr/share/polkit-1/actions` directory PolicyKit
+  `PREFIX=/usr`, and asserts the printed recipe places the bootc
+  policy under the fixed `/usr/share/polkit-1/actions` directory PolicyKit
   reads,
-  removes both legacy rules from `DESTDIR/usr/share/polkit-1/rules.d`,
+  removes the former updex helper and its policy and the retired sysupdate policy, removes both legacy rules from `DESTDIR/usr/share/polkit-1/rules.d`,
   installs maintainer defaults at
   `DESTDIR/usr/share/chairlift/config.yml`, and never targets the
   administrator-owned `/etc/chairlift/config.yml`. It shells out to
@@ -1518,25 +1503,21 @@ installed layout itself:
   `nfpms[0]`, so adding or reordering a second package with the wrong layout
   still fails — per
   `docs/design/engineering-lessons.md#check-every-collection-entry`),
-  asserts each entry's `bindir` matches the directory of
-  `internal/updex.HelperPath`, its updex and bootc policy
-  `contents[].dst` entries
-  equal the fixed polkit-1 actions paths, their policy/config modes remain
+  asserts each entry's `bindir` is `/usr/bin`, its bootc policy
+  `contents[].dst`
+  equals the fixed polkit-1 actions path, the policy/config modes remain
   `0644`, and no `.rules` content remains. It also requires every package to
   map the repository `config.yml` to
   `/usr/share/chairlift/config.yml` and rejects any content entry targeting
   `/etc/chairlift/config.yml`.
 - **`TestGoreleaserPublishesSystemPackage`** requires exactly one
   full package and one integration package, verifies their build filters,
-  mutual conflicts, unique IDs, and the integration package's exact three
+  mutual conflicts, unique IDs, and the integration package's exact two
   content mappings. This prevents the companion from accidentally acquiring
   the GUI binary or losing one of the root-owned integration files.
 
-Both tests fail — not skip — if `internal/updex.HelperPath`, the Makefile's
-`PREFIX` default, or `.goreleaser.yaml`'s `nfpms` block change independently
-of one another; each was hand-verified during development by reverting one
-of the three at a time and confirming only the test(s) that source depends
-on turn red. The package imports no UI package, directly or transitively,
+These tests fail — not skip — when the Makefile's `PREFIX` default or
+`.goreleaser.yaml`'s `nfpms` block moves a file away from this layout. The package imports no UI package, directly or transitively,
 and it lives under `internal/...` so `make verify`, `make ci`, and CI's identical
 `go test ./internal/... -run "^Test[^I]" -skip "Integration"` filter all
 exercise it on every run, per

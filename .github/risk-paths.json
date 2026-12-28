@@ -55,7 +55,7 @@
     {
       "glob": ".goreleaser.yaml",
       "level": "L1",
-      "why": "publication: release archives and the nFPM packages, with the install layout of the privileged helper and the PolicyKit policies"
+      "why": "publication: release archives and the nFPM packages, with the install layout of the PolicyKit policies"
     },
     {
       "glob": "data/*.policy",
@@ -66,16 +66,6 @@
       "glob": "data/chairlift-wrapper.sh",
       "level": "L1",
       "why": "publication: the install script that packages put in /usr/bin as chairlift-wrapper"
-    },
-    {
-      "glob": "cmd/chairlift-updex-helper/**",
-      "level": "L1",
-      "why": "auth: the helper that pkexec runs as root"
-    },
-    {
-      "glob": "internal/updexhelper/**",
-      "level": "L1",
-      "why": "auth: the root helper's argv validation and dispatch"
     }
   ]
 }

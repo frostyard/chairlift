@@ -27,6 +27,10 @@ const (
 // .feature file, which never holds a slash.
 const featuresUpdateKey = "/update"
 
+// featureToggleKey, then the feature's name, is the Key of a job that turns a
+// feature on or off. The Updates page leaves those jobs out of its run.
+const featureToggleKey = "/toggle/"
+
 // featureRow is one feature of the last listing, copied from updex's
 // FeatureInfo.
 type featureRow struct {
@@ -48,10 +52,8 @@ type featureRow struct {
 // It ports the GTK Features page (features_page.go before the MyGo port):
 // it lists the features as the ordinary user, checks the enabled ones for
 // updates with the read-only client (which compares with the booted image
-// when bootc refuses an unprivileged status, ADR-0011), turns them on and off
-// only through the fixed root helper, `pkexec /usr/bin/chairlift-updex-helper
-// enable-feature|disable-feature <name>`, and updates them only through
-// updex's root service (ADR-0020). internal/updex does both.
+// when bootc refuses an unprivileged status, ADR-0011), and turns them on and
+// off and updates them only through updex's root service (ADR-0020, ADR-0021).
 type Features struct {
 	env *Env
 
@@ -429,7 +431,7 @@ func (f *Features) available() bool {
 
 // busy reports whether a job for the feature waits or runs.
 func (f *Features) busy(name string) bool {
-	return f.env.Jobs.Pending(string(SourceFeatures), name)
+	return f.env.Jobs.Pending(string(SourceFeatures), featureToggleKey+name)
 }
 
 // updating reports whether the features update waits or runs.
@@ -472,7 +474,7 @@ func (f *Features) askToggle(name string, on bool, onClose func()) {
 	body := fmt.Sprintf("This asks to set %s to off. An administrator setting can keep it on. No files are removed now.", name)
 	if on {
 		verb = "on"
-		body = fmt.Sprintf("The next feature update downloads %s and merges it into /usr, and it stays across system updates. Changes apply after a reboot.", name)
+		body = fmt.Sprintf("This asks to set %s to on. The next feature update can then download it and merge it into /usr. An administrator setting can keep it off.", name)
 	}
 	note := "Needs administrator authentication."
 	if f.env.DryRun {
@@ -503,8 +505,8 @@ func (f *Features) askToggle(name string, on bool, onClose func()) {
 	})
 }
 
-// toggle queues the job that turns a feature on or off through the root
-// helper (enable-feature or disable-feature).
+// toggle queues the job that turns a feature on or off through updex's root
+// service (updex.EnableFeature or DisableFeature).
 func (f *Features) toggle(name, title string, on bool) {
 	if f.busy(name) {
 		return
@@ -515,53 +517,77 @@ func (f *Features) toggle(name, title string, on bool) {
 		run = f.enable
 		jobTitle = "Turning on " + title
 	}
-	// The helper runs as root through pkexec: a stop or a deadline could
-	// signal only pkexec, so the job is Unstoppable, has no deadline and
-	// finishes first.
-	f.env.Jobs.Enqueue(&frostui.Job{
-		Source: string(SourceFeatures), Key: name, Title: jobTitle, Unstoppable: true,
-		Run: func(ctx context.Context, _ *frostui.Progress) error {
-			return run(ctx, name)
-		},
-		Done: func(err error) {
-			if errors.Is(err, context.Canceled) {
-				// Dropped from the queue before the helper ran: read back
-				// what the system has now.
-				f.env.Toast("Canceled: " + jobTitle)
-				f.load()
-				return
-			}
-			f.toggled(name, title, on, err)
-		},
-	})
+	// Run writes these on its goroutine; Done reads them on the UI thread after
+	// the queue posted the job's end.
+	var (
+		ran        bool
+		unanswered error
+	)
+	// A change that has started goes on in the service without its caller, so
+	// the job is Unstoppable, has no deadline and finishes first.
+	job := &frostui.Job{
+		Source: string(SourceFeatures), Key: featureToggleKey + name, Title: jobTitle, Unstoppable: true,
+	}
+	job.Run = func(ctx context.Context, _ *frostui.Progress) error {
+		ran = true
+		err := run(ctx, name)
+		var unknown *updex.OutcomeUnknownError
+		if errors.As(err, &unknown) {
+			// The change may have finished, and the queue has no state for an
+			// unknown result. An error would make the job a failed one, so it
+			// ends without one, as a system image update without a result
+			// does, and its title and message say what is unknown.
+			unanswered = err
+			f.env.Post(func() { job.Title = jobTitle + ": result unknown" })
+			return nil
+		}
+		return err
+	}
+	job.Done = func(err error) {
+		if !ran && errors.Is(err, context.Canceled) {
+			// Dropped from the queue: the service was never called. Read
+			// back what the system has now.
+			f.env.Toast("Canceled: " + jobTitle)
+			f.load()
+			return
+		}
+		if err == nil {
+			err = unanswered
+		}
+		f.toggled(name, title, on, err)
+	}
+	f.env.Jobs.Enqueue(job)
 }
 
 // toggled applies a finished toggle job on the UI thread.
 func (f *Features) toggled(name, title string, on bool, err error) {
 	if err != nil {
-		// The rows still show the listing, so nothing needs restoring.
-		f.env.ToastError(fmt.Sprintf("Failed to update %s: %v", name, err))
-		return
+		log.Printf("features: setting %s to on=%v returned an error: %v", name, on, err)
 	}
-	decision := actionmsg.FeatureToggle(f.env.DryRun, on, name)
-	f.env.Toast(decision.Toast)
-	if !decision.Confirm {
-		// Nothing changed under dry run: the rows keep the listing.
-		return
+	decision := actionmsg.FeatureToggle(f.env.DryRun, on, name, err)
+	if decision.Persistent {
+		f.env.ToastError(decision.Toast)
+	} else {
+		f.env.Toast(decision.Toast)
 	}
-	for i := range f.features {
-		if f.features[i].Name == name {
-			f.features[i].On = on
+	if decision.Confirm {
+		for i := range f.features {
+			if f.features[i].Name == name {
+				f.features[i].On = on
+			}
 		}
+		// The setting is what was asked for: another one can override it.
+		action := "Set to off: "
+		if on {
+			action = "Set to on: "
+		}
+		f.env.Record(string(SourceFeatures), action+title, decision.Toast)
 	}
-	// "off" is what was asked for: another setting can keep the feature on.
-	action := "Set to off: "
-	if on {
-		action = "Turned on "
+	// The listing and the check say what the change did, also after a lost
+	// connection.
+	if decision.Recheck {
+		f.load()
 	}
-	f.env.Record(string(SourceFeatures), action+title, decision.Toast)
-	// The listing and the check say what the change did.
-	f.load()
 }
 
 // UpdateAll queues the features update. One call to updex's service updates
