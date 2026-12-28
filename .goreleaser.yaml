@@ -80,7 +80,6 @@ archives:
       - data/org.frostyard.ChairLift.desktop
       - data/icons/**/*
       - data/org.frostyard.ChairLift.bootc.policy
-      - data/org.frostyard.ChairLift.sysupdate.policy
 
 
 checksum:
@@ -180,21 +179,15 @@ nfpms:
         dst: /usr/share/polkit-1/actions/org.frostyard.ChairLift.bootc.policy
         file_info:
           mode: 0644
-      # PolicyKit policy for native A/B sysupdate staging
-      - src: ./data/org.frostyard.ChairLift.sysupdate.policy
-        dst: /usr/share/polkit-1/actions/org.frostyard.ChairLift.sysupdate.policy
-        file_info:
-          mode: 0644
     formats:
       - deb
       - rpm
       - apk
 
   # Root-owned companion for a user-scoped app installation such as the
-  # Homebrew cask. It intentionally retains the fixed PolicyKit paths.
+  # Homebrew cask. It intentionally retains the fixed PolicyKit path.
   # Distros enabling bootc staging must separately provide
-  # /usr/libexec/bootc-update-stage; native A/B hosts ship
-  # /usr/libexec/snosi-sysupdate-stage with the OS image.
+  # /usr/libexec/bootc-update-stage.
   - id: chairlift-system-integration
     # It holds no binary of its own: a meta package has architecture all.
     meta: true
@@ -203,7 +196,7 @@ nfpms:
     bindir: /usr/bin
     description: |-
       System integration for a user-scoped ChairLift installation.
-      Installs the PolicyKit policies and maintainer configuration defaults.
+      Installs the PolicyKit policy and maintainer configuration defaults.
     license: MIT
     conflicts:
       - frostyard-chairlift
@@ -225,10 +218,6 @@ nfpms:
           mode: 0644
       - src: ./data/org.frostyard.ChairLift.bootc.policy
         dst: /usr/share/polkit-1/actions/org.frostyard.ChairLift.bootc.policy
-        file_info:
-          mode: 0644
-      - src: ./data/org.frostyard.ChairLift.sysupdate.policy
-        dst: /usr/share/polkit-1/actions/org.frostyard.ChairLift.sysupdate.policy
         file_info:
           mode: 0644
     formats:

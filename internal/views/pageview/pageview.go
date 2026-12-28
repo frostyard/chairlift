@@ -108,7 +108,7 @@ func BootcStageResultSubtitle(staged bool, version, lastMessage string) string {
 
 // SysupdateUpdateSubtitle returns the system image source's line from the
 // /run/snosi state-file presentation (the outcome grammar is
-// internal/sysupdate.Status.Presentation's), on bootc and native A/B hosts:
+// internal/sysupdate.Status.Presentation's):
 // "staged" shows the pending version, "current" the time of the check, "failed"
 // prompts a retry. Anything else, as after a restart when the files are gone
 // or a current record without a readable time, is "Not checked yet".
@@ -170,29 +170,6 @@ func formatCheckedAt(checkedAt string) string {
 		return ""
 	}
 	return parsed.Local().Format("15:04")
-}
-
-// SysupdateStageResultSubtitle returns the subtitle after a native A/B
-// staging action completes.
-func SysupdateStageResultSubtitle(staged bool, version, lastMessage string) string {
-	if staged {
-		return SysupdateUpdateSubtitle("staged", version, "", time.Time{})
-	}
-	if lastMessage != "" {
-		return lastMessage
-	}
-	return "System is up to date"
-}
-
-// SysupdateRollbackSubtitle returns the read-only rollback row subtitle.
-// version is the inactive slot's version only when it is older than the
-// running one (internal/sysupdate.RollbackCandidate); a staged-but-newer
-// slot or an empty slot both present as no rollback.
-func SysupdateRollbackSubtitle(version string) string {
-	if version == "" {
-		return "No previous version on disk"
-	}
-	return fmt.Sprintf("Version %s is on the inactive slot — choose it in the boot menu at restart to roll back", version)
 }
 
 // Feature returns the initial row text for an updex feature.

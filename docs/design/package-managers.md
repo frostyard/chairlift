@@ -290,13 +290,11 @@ Its exported outcomes are:
   `FirmwareBlockedUpdate` returns the same row text for a device fwupd cannot
   flash now, appending the reason after ` · `; that item is held.
 - `SysupdateUpdateSubtitle` words the stager's record as the system image
-  source's note, on bootc and native A/B hosts; `SysupdateRollbackSubtitle`
-  words the previous version of a native A/B host.
+  source's note.
 - `BootcUpdateSubtitle` distinguishes not staged, staged without a version,
   and staged with a version. `BootcStageResultSubtitle` returns that staged
   text after a staged action, otherwise preserves the stage script's final
-  message when one exists and falls back to `System is up to date`. Its
-  native A/B counterpart is `SysupdateStageResultSubtitle`.
+  message when one exists and falls back to `System is up to date`.
 - A system image run that staged nothing is not "up to date" by itself: the
   stager exits zero without writing a record when another job holds its
   lock, and writes `outcome=held-rollback` (exit zero) when the published
@@ -401,7 +399,7 @@ headless, and the decisions stay in the leaf packages).
 Every caller reads the dry-run flag once per decision: the Homebrew, Flatpak
 and firmware domains read their wrapper's flag (`homebrew.IsDryRun`,
 `flatpak.IsDryRun`, `fwupd.IsDryRun`, through a function field), the system
-image reads `bootc.IsDryRun` or `sysupdate.IsDryRun`, and the Maintenance,
+image reads `bootc.IsDryRun`, and the Maintenance,
 Features and Problems domains read `Env.DryRun`, the `--dry-run` flag the
 app passes to `views.NewEnv`.
 
@@ -425,7 +423,7 @@ app passes to `views.NewEnv`.
   - `FeatureToggleDecision{Confirm bool; Toast string; Persistent bool; Recheck bool}` + `FeatureToggle(dryRun, enable bool, name string, err error) FeatureToggleDecision` — `Features.toggled`: `Confirm` decides whether the feature's row and tile take the new state (and an activity entry follows) or keep the listing, `Persistent` whether the toast is an error toast, and `Recheck` whether the page lists the features again (c5)
   - `FeatureUpdateDecision{Toast string; Persistent bool; Recheck bool}` + `FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) FeatureUpdateDecision` — `Features.updated`: the features update's toast, whether it persists as an error toast, and whether the caller must run the update check again. `Recheck` is true for every outcome — errors and failures included, because a failed run can still change state in part — and false only for the dry-run preview, where nothing ran (see the `featurestatus` section's re-check paragraph). It reads the per-feature results because updex returns a nil error when a feature is held (see the Updex section's "Update results"). Decision table: dry-run gives the preview; `*updex.NotPermittedError` gives "Canceled: Updating features. Administrator permission was not given, so nothing changed." (not persistent); `*updex.NotStartedError` gives "Nothing was updated: <reason>." and `*updex.OutcomeUnknownError` gives "ChairLift lost the connection to the update service and does not know whether the update finished. It checks the features again now." or, with `Unreadable`, "ChairLift could not read the answer of the update service and does not know ..." (all persistent); an error with no results gives "Features merged, but activation did not finish. Reboot to finish." for `*updex.ActivationIncompleteError` or "Update failed: <err>" for any other error (both persistent); nil results with a nil error give the same unreadable text; empty results give "No enabled features to update."; only updated (and current) features give "Features updated.", with "Changes apply after reboot." after it only when updex advises a reboot (`UpdateSummary.RestartPending`); only current features give "Features are already up to date."; any other results give one sentence for each outcome. There, too, "Changes apply after reboot." needs a nil error, no failed feature and that advice. With a failed feature or an error, the advice gives "A restart may finish activation." instead, or nothing for `*updex.ActivationIncompleteError`, whose own sentence covers it.
 
-  The plain-`string` functions (`BundleDump`, `Cleanup`, `Install`, `Uninstall`, `Pin`, `Upgrade`, `Update`, `SelfUpdate`, `BootcStage`, `SysupdateStage`) select toast wording only. Where an application action also changes row controls or requests an inventory refresh, the separate tested `actionstate` decision owns that effect. The decision-struct functions in `actionmsg` exist because their call sites have no wrapper- or `actionstate`-level gate for the *second* effect: script execution has no wrapper package; a bundle must distinguish a real completion from a dry-run wrapper success; a tap's removal from the untrusted list and a feature's new state are view-local state that the wrapper's own dry-run skip does not touch; the features update toast must read the per-feature results to tell a real update from a held one; a firmware install must publish a verified device list only when fwupd's own verification reported a real outcome; a Problems dismissal must hide its card only after a real write; and a report or a consent change must send or persist nothing in a dry run.
+  The plain-`string` functions (`BundleDump`, `Cleanup`, `Install`, `Uninstall`, `Pin`, `Upgrade`, `Update`, `SelfUpdate`, `BootcStage`) select toast wording only. Where an application action also changes row controls or requests an inventory refresh, the separate tested `actionstate` decision owns that effect. The decision-struct functions in `actionmsg` exist because their call sites have no wrapper- or `actionstate`-level gate for the *second* effect: script execution has no wrapper package; a bundle must distinguish a real completion from a dry-run wrapper success; a tap's removal from the untrusted list and a feature's new state are view-local state that the wrapper's own dry-run skip does not touch; the features update toast must read the per-feature results to tell a real update from a held one; a firmware install must publish a verified device list only when fwupd's own verification reported a real outcome; a Problems dismissal must hide its card only after a real write; and a report or a consent change must send or persist nothing in a dry run.
 
 ### View-layer update action state (`internal/views/actionstate`)
 
@@ -1026,9 +1024,8 @@ each `fwupdmgr` call and its output.
 ## Shared OS stage executor (`internal/stageexec`)
 
 `internal/stageexec` is a pure-Go, widget-free leaf package used only by the
-fixed bootc and sysupdate staging adapters. `ProgressEvent`, `EventMessage`, and
-`EventComplete` are defined once there and exposed from both providers through
-type/constant aliases, so existing callers keep their provider-qualified API.
+bootc staging adapter. `bootc` exposes aliases for `ProgressEvent`,
+`EventMessage`, and `EventComplete`.
 
 `Run(ctx, progressCh, name, args...)` owns the complete live process contract:
 successful exit emits exactly one `EventComplete`; trimmed non-empty stdout and
@@ -1042,11 +1039,10 @@ trace's `Line`, and its end through `End`, so a stage script's output reaches
 the console as it runs. `DryRun` reports `cmdlog.DryRun(scriptPath)`, emits
 the synthetic preview plus completion, closes the channel, and constructs no
 `exec.Cmd`. `stageexec_test.go` covers each outcome once against local scripts;
-the provider tests cover only fixed-path/dry-run adapters and native A/B
-detection.
+the bootc stage tests cover the fixed path and the dry-run adapter.
 
-Cancellation deliberately kills and reaps only the direct child. Both callers
-run through `pkexec`, whose privileged child cannot be signaled by ChairLift as
+Cancellation deliberately kills and reaps only the direct child. Staging runs
+through `pkexec`, whose privileged child cannot be signaled by ChairLift as
 an unprivileged process group. The unprivileged Homebrew and Flatpak executors
 retain their separate process-group-kill behavior.
 
@@ -1120,7 +1116,7 @@ channel closes; there is no error event duplicating that path.
 
 Unlike bootc's own dry-run flag (not used here), ChairLift's dry-run mode is handled entirely inside `StageUpdate`: if `dryRun` is set, it never invokes `pkexec` at all — it logs the command that would run, sends a synthetic `EventMessage` + `EventComplete`, closes the channel, and returns `nil`.
 
-That part is tested in `internal/bootc/stage_test.go`. The view keeps its toast honest: after a run without an error, `System.finishStage` (`internal/views/system.go`) shows the toast of `actionmsg.ImageStage`, on bootc and native A/B hosts. Under dry-run that is a single, unambiguous preview string regardless of what is staged (which reflects real system state, not anything this run did); otherwise it decides from evidence, in this order: staged (also when an earlier download still waits and this run found nothing newer), a known `held-rollback` record, a fresh failed record, a fresh current record ("Already up to date"), or else an unconfirmed toast. "Fresh" means an `outcome` record with a parseable `checked_at` that differs from the record read just before the run (`sysupdate.UpdateCheck.FreshSince`). Only a fresh current sets the session's current flag; any other record, error or staged image ends it. A held-rollback record (on `bootc status` and on the file fallback alike; staged evidence wins, including a valid `update-staged` semaphore that the readable `bootc status` snapshot did not observe: it becomes the staged deployment for the source and the completion decision) shows a held item that "Update everything" skips, while the explicit Check and download button stays. Native A/B treats `held-rollback` as an unknown outcome. The system image source's note, the Overview's deployment chain and the status bar are deliberately *not* dry-run-aware: they show the live state in both modes, since they are a persistent status display, not a per-run completion claim. A dry run also records no activity entry and does not mark the image as current.
+That part is tested in `internal/bootc/stage_test.go`. The view keeps its toast honest: after a run without an error, `System.finishStage` (`internal/views/system.go`) shows the toast of `actionmsg.ImageStage`. Under dry-run that is a single, unambiguous preview string regardless of what is staged (which reflects real system state, not anything this run did); otherwise it decides from evidence, in this order: staged (also when an earlier download still waits and this run found nothing newer), a known `held-rollback` record, a fresh failed record, a fresh current record ("Already up to date"), or else an unconfirmed toast. "Fresh" means an `outcome` record with a parseable `checked_at` that differs from the record read just before the run (`sysupdate.UpdateCheck.FreshSince`). Only a fresh current sets the session's current flag; any other record, error or staged image ends it. A held-rollback record (on `bootc status` and on the file fallback alike; staged evidence wins, including a valid `update-staged` semaphore that the readable `bootc status` snapshot did not observe: it becomes the staged deployment for the source and the completion decision) shows a held item that "Update everything" skips, while the explicit Check and download button stays. The system image source's note, the Overview's deployment chain and the status bar are deliberately *not* dry-run-aware: they show the live state in both modes, since they are a persistent status display, not a per-run completion claim. A dry run also records no activity entry and does not mark the image as current.
 
 ### Operations
 
@@ -1141,7 +1137,7 @@ in the console:
 job.Run = func(ctx context.Context, p *frostui.Progress) error {
     events := make(chan bootc.ProgressEvent)
     errc := make(chan error, 1)
-    go func() { errc <- stage(ctx, events) }() // bootc.StageUpdate or sysupdate.StageUpdate
+    go func() { errc <- stage(ctx, events) }() // bootc.StageUpdate
     for ev := range events { // the stager closes the channel
         switch ev.Type {
         case bootc.EventMessage:
@@ -1169,9 +1165,7 @@ updates group's kind with its stage script (`System.sourceAvailable`), and
 shows as checking while the first read runs. The
 card's "Check and download" button (the source's `Extra`, there while the source is available) and the "Check and download the system image" command queue
 `System.stageJob`. A stage request while its job waits or runs does nothing
-(`Jobs.Pending`). The job runs the fixed stager of the host's kind
-(`bootc.StageUpdate`, or `sysupdate.StageUpdate` on a native A/B host, never
-another path), sets each `EventMessage` as the job's progress status, and then
+(`Jobs.Pending`). The job runs the fixed bootc stager (`bootc.StageUpdate`), sets each `EventMessage` as the job's progress status, and then
 re-reads the deployments (`readDeployments`) with a fresh context, in both
 modes. `System.finishStage` applies the result on the UI thread: it takes a
 new generation from the deployments' `RefreshGate` (so an older status read
@@ -1185,143 +1179,11 @@ job the queue dropped before it ran changes nothing. The Overview and
 Maintenance draw the same deployments read-only (booted, staged and rollback
 images, versions and digests); staging happens only through this job.
 
-## snosi sysupdate (`internal/sysupdate/`)
+## Bootc stager records (`internal/sysupdate/`)
 
-The native A/B (systemd-sysupdate) OS-update wrapper, mirroring
-`internal/bootc`'s split: `sysupdate.go` (detection, dry-run, errors,
-context), `status.go` (unprivileged state-file reads and the presentation
-decision), `rollback.go` (unprivileged previous-version discovery), and
-`stage.go` (privileged staging via pkexec). Nothing here imports a UI
-package, and every file is gate-tested.
-
-### Host detection
-
-`IsNativeAB()` is an `os.Stat` of `MarkerPath`
-(`/usr/lib/snosi/native-ab`); `IsNativeABCached()` memoizes it via
-`sync.Once`. The marker is snosi's own published contract — every snosi unit
-gates on `ConditionPathExists=/usr/lib/snosi/native-ab` — and is the only
-reliable signal: the `bootc` binary is absent on native A/B images (so a
-bootc probe would hard-fail rather than return false cleanly), and
-`os-release`'s `IMAGE_ID` is identical across the bootc and native A/B
-variants of the same product. The system image source additionally requires
-`StageScriptAvailable()` (`os.Stat` of
-`StageScriptPath = /usr/libexec/snosi-sysupdate-stage`).
-
-### Status reads (unprivileged)
-
-The snosi stager writes two world-readable state files under `/run/snosi`
-(tmpfs — both are cleared by the reboot that applies an update):
-
-- `UpdateCheckPath` (`/run/snosi/update-check`), written on every stager run:
-  `outcome=(current|staged|failed)`, `checked_at=<ISO-8601>`,
-  `image=<channel>`, `running_version=`, `remote_version=`. The bootc-only
-  `held-rollback` outcome is parsed as its own `OutcomeHeldRollback`; it is
-  bootc-only, so the native A/B presentation treats it as unknown. Any other
-  unrecognized value maps to `OutcomeUnknown` rather than erroring.
-- `StagedSemaphorePath` (`/run/snosi/update-staged`), present exactly while a
-  downloaded update awaits its applying reboot: `image=`, `staged_at=`, and
-  exactly one of `version=<14-digit>` (native) or `digest=sha256:...`
-  (bootc transport — the file language is shared, so `ParseStagedUpdate`
-  reads both and `DisplayVersion()` prefers the valid version, then a
-  shortened digest).
-
-`GetStatus()` reads both via unexported per-path seams
-(`readUpdateCheckFrom`/`readStagedUpdateFrom`); an absent file is a normal
-state reported as nil, and a read error is logged and treated as absent.
-`Status.Presentation()` reduces the pair to `(outcome, version, checkedAt)`
-scalars for `pageview.SysupdateUpdateSubtitle`, one row per outcome:
-semaphore present → staged with the semaphore's version (the semaphore wins
-over every check outcome — it legitimately outlives later "nothing newer"
-check runs); no semaphore but `outcome=staged` → staged with
-`remote_version`; `outcome=current` → current with the check time;
-`outcome=failed` → failed; absent/unknown → idle. `Status.IsStaged()` is the
-staged rule: true iff the semaphore exists or the check recorded
-`outcome=staged`; the system domain then shows a staged deployment, and the
-image source offers no item (a staged image is not an update to run). Versions follow the frozen native grammar `ValidVersion`
-(`^[0-9]{14}$`, UTC `YYYYMMDDHHMMSS`) whose fixed width makes lexicographic
-comparison numeric.
-
-### Rollback discovery (unprivileged, read-only)
-
-`RollbackVersion(ctx)` runs `lsblk -J -o PATH,PARTLABEL` and reads
-`IMAGE_ID`/`IMAGE_VERSION` from `/usr/lib/os-release`. This invocation emits
-flat JSON: it requests neither `NAME` nor `--tree`. `otherSlotFromLsblk`
-walks both the top-level entries and any `children`, selecting labels
-`<IMAGE_ID>_<version>_r` and excluding the
-running slot **by its PARTLABEL** — never by comparing mount sources,
-because a dm-verity root mounts from `/dev/mapper/root`, which never equals
-a partition path. A fresh install's `_empty` label fails the prefix filter
-naturally. `RollbackCandidate(other, running)` then accepts the other slot's
-version only when it is **older** than the running one: after a stage the
-inactive slot holds the newer pending version, which is not a rollback
-target. The image source's `Extra` shows the result as a read-only
-"Previous version" line on the Updates page
-(`pageview.SysupdateRollbackSubtitle`), and the Overview's deployment chain
-shows it as the rollback slot; actual rollback is a
-systemd-boot menu selection at restart, deliberately outside ChairLift's
-privilege boundary. `/boot` is never read (the ESP mounts `umask=0077`,
-root-only).
-
-### StageUpdate (privileged)
-
-`StageUpdate(ctx, progressCh)` runs `pkexec /usr/libexec/snosi-sysupdate-stage`
-(polkit action `org.frostyard.ChairLift.sysupdate.stage`,
-`data/org.frostyard.ChairLift.sysupdate.policy`, exec.path annotation, no
-argv). The script — shipped by the OS image, not ChairLift — checks the
-sysupdate target for a newer version, downloads it into the inactive
-root/verity slots via `systemd-sysupdate update`, verifies the result
-against the signed index, and writes both state files; it never reboots and
-is idempotent (exits 0 without staging when already current or when the
-candidate already sits in the inactive slot). Output streams through `internal/stageexec`, exactly the same event, process,
-error, completion, and closure contract as bootc. The stager takes no flock; ChairLift's
-serial job queue and its one stage job at a time prevent UI-origin overlap, and the OS's
-`snosi-sysupdate-stage.timer` is inert by default, but a concurrent
-timer-driven run is a residual (currently theoretical) race that belongs to
-the OS-owned helper to close.
-
-### Event types
-
-`ProgressEvent{Type, Message}` with `EventMessage` (one output line) and
-`EventComplete` (success). Same enumeration as bootc's; failures are
-returned as the function error, never as an event.
-
-### Error classification (`stageexec.Run` / `StageUpdate`)
-
-| Outcome | Returned type | `errors.Is` sentinel |
-|---------|---------------|----------------------|
-| Deadline | `*Error` "Update staging timed out" | `context.DeadlineExceeded` |
-| Canceled | `*Error` "Update staging was canceled" | `context.Canceled` |
-| Missing executable | `*NotFoundError` | — (`exec.ErrNotFound` or `fs.ErrNotExist` at start) |
-| Non-zero exit | `*Error` carrying exit code + last output line | neither context sentinel |
-
-### Dry-run behavior
-
-`StageUpdate` short-circuits before constructing any `exec.Cmd`: logs the
-would-be command, emits the synthetic `EventMessage`+`EventComplete` pair,
-closes the channel, returns nil — pkexec is never invoked and no auth
-dialog appears. Status and rollback reads are **not** dry-run-gated (they
-are side-effect-free reads of real state), matching the bootc toast/subtitle
-split: only the toast (`actionmsg.ImageStage`) is dry-run-aware.
-`RollbackVersion`'s `lsblk` read is not reported through `cmdlog`, so it does
-not show in the console.
-
-### Operations
-
-| Function | Command | Privilege | Timeout | Notes |
-|----------|---------|-----------|---------|-------|
-| `GetStatus()` | reads `/run/snosi/update-check` + `/run/snosi/update-staged` | none | — (local file reads) | Absent files are normal states, not errors |
-| `IsNativeAB()` / `IsNativeABCached()` | `os.Stat(MarkerPath)` | none | — | Host-type gate; cached variant memoizes via `sync.Once` |
-| `RollbackVersion(ctx)` | `lsblk -J -o PATH,PARTLABEL` + `/usr/lib/os-release` | none | caller's ctx | Older-only candidate rule |
-| `StageUpdate(ctx, progressCh)` | `pkexec /usr/libexec/snosi-sysupdate-stage` | pkexec (`org.frostyard.ChairLift.sysupdate.stage`) | caller's ctx; `System.stageJob` gives it no deadline | Streaming; idempotent; dry-run aware |
-| `StageScriptAvailable()` | `os.Stat(StageScriptPath)` | none | — | Without the script the system image source is unavailable |
-
-### Progress UI (`internal/views/system.go`)
-
-Native A/B staging is the same `System.stageJob` as bootc's (see bootc's
-"Progress UI" above), with `sysupdate.StageUpdate` as the stager. After the
-stager ends, `readDeployments` reads `GetStatus()` and `RollbackVersion()` from
-real state (not stream output). The first read (`System.loadDeployments`) runs the same
-gates, `IsNativeABCached()` and `StageScriptAvailable()`.
+`GetStatus()` reads `/run/snosi/update-check` and `/run/snosi/update-staged`
+without privileges. A missing file is treated as absent; read errors are
+logged. The staged semaphore takes precedence over the check outcome.
 
 ## Updex (`internal/updex/updex.go`)
 
@@ -1513,7 +1375,6 @@ as `Env.DryRun` through `views.NewEnv`. Behavior varies by wrapper:
 | Flatpak | Skips state-changing commands, returns a mock message, logs `[DRY-RUN] Would execute: flatpak ...` and reports `cmdlog.DryRun` | Yes |
 | fwupd | `Install` validates the id, then logs `[DRY-RUN] Would execute: fwupdmgr update ...` and runs nothing; `InstallAndVerify` makes no query | Yes |
 | bootc | `StageUpdate` never invokes pkexec; `stageexec.DryRun` reports `cmdlog.DryRun`, emits synthetic `EventMessage`+`EventComplete` and returns. `System.finishStage` shows an explicit dry-run preview toast through `actionmsg.ImageStage` (string form `BootcStage(dryRun, staged)`), distinct from its staged, held and fresh-current toasts; the image source's note and the deployment chain intentionally stay live in both modes | Yes |
-| sysupdate | `StageUpdate` never invokes pkexec; emits synthetic `EventMessage`+`EventComplete` and returns. The toast is `actionmsg.ImageStage`'s; the note and the rollback line stay live in both modes | Yes |
 | Updex | `EnableFeature`, `DisableFeature` and `UpdateFeatures` do not connect to updex's service, log `[DRY-RUN] would call: ...`, report `cmdlog.DryRunCall` and return a nil error, `UpdateFeatures` with nil results (the toasts are the `actionmsg.FeatureToggle` and `actionmsg.FeatureUpdate` previews) | Yes |
 | firstrun (first-run mode) | `ApplyColorScheme` runs no `gsettings` and logs `[DRY-RUN] would execute: gsettings ...`; `Complete` writes no marker and logs `[DRY-RUN] would write first-run markers: ...`, and its `Completion` decision gives the Done step the preview text. The first run's `remote-add` and `install` go through the Flatpak wrapper's own flag (see [overview.md — First-run mode](./overview.md#first-run-mode)) | Yes |
 
@@ -1584,11 +1445,11 @@ configuration. They are hand-maintained text — a Makefile recipe and YAML
 blocks — with no shared code path, so nothing stops them from silently
 drifting apart.
 
-ChairLift packages the bootc and sysupdate `.policy` files. It no longer
+ChairLift packages the bootc `.policy` file. It no longer
 ships its old `.rules` files, which returned `YES` for every active local
 member of the `sudo` group and bypassed authentication. Source installation
 explicitly removes those legacy rule paths; package upgrades remove them as
-obsolete tracked files. Both policies use normal administrator
+obsolete tracked files. The policy uses normal administrator
 authentication. The former updex helper and its policy leave in the same two
 ways.
 
@@ -1600,13 +1461,10 @@ administrator and must survive package installation and upgrades unchanged.
 GoReleaser has two nFPM entries. `frostyard-chairlift` is self-contained and
 selects the `chairlift` and `chairlift-first-run` builds.
 `frostyard-chairlift-system-integration` has no build (`meta: true`)
-and packages only maintainer config plus the bootc and sysupdate policies, for
-pairing with a
+and packages only maintainer config plus the bootc policy, for pairing with a
 user-scoped app installation. The two package names conflict to prevent
 simultaneous ownership of the same fixed system files. The companion does not
-provide either OS stager; a distro must provide trusted implementations at
-`/usr/libexec/bootc-update-stage` and, on native A/B hosts,
-`/usr/libexec/snosi-sysupdate-stage`. This split is decision
+ship `/usr/libexec/bootc-update-stage`. This split is decision
 record [ADR-0006](../adr/0006-split-system-integration-package-with-mutual-conflicts.md).
 Both package names must be registered for `frostyard/chairlift` in
 frostyard/apt-publisher's `config/producers.tsv`: apt-publisher publishes every
@@ -1622,10 +1480,10 @@ installed layout itself:
 - **`TestMakefileInstallUsesUsrPrefix`** runs `make -n install
   DESTDIR=<t.TempDir()>` — a dry run, so no compilation, no writes outside
   the temp dir, and no root — once with no `PREFIX` override and once with
-  `PREFIX=/usr`, and asserts the printed recipe places both
-  policies under the fixed `/usr/share/polkit-1/actions` directory PolicyKit
+  `PREFIX=/usr`, and asserts the printed recipe places the bootc
+  policy under the fixed `/usr/share/polkit-1/actions` directory PolicyKit
   reads,
-  removes the former updex helper and its policy, removes both legacy rules from `DESTDIR/usr/share/polkit-1/rules.d`,
+  removes the former updex helper and its policy and the retired sysupdate policy, removes both legacy rules from `DESTDIR/usr/share/polkit-1/rules.d`,
   installs maintainer defaults at
   `DESTDIR/usr/share/chairlift/config.yml`, and never targets the
   administrator-owned `/etc/chairlift/config.yml`. It shells out to
@@ -1645,16 +1503,16 @@ installed layout itself:
   `nfpms[0]`, so adding or reordering a second package with the wrong layout
   still fails — per
   `docs/design/engineering-lessons.md#check-every-collection-entry`),
-  asserts each entry's `bindir` is `/usr/bin`, its bootc/sysupdate policy
-  `contents[].dst` entries
-  equal the fixed polkit-1 actions paths, their policy/config modes remain
+  asserts each entry's `bindir` is `/usr/bin`, its bootc policy
+  `contents[].dst`
+  equals the fixed polkit-1 actions path, the policy/config modes remain
   `0644`, and no `.rules` content remains. It also requires every package to
   map the repository `config.yml` to
   `/usr/share/chairlift/config.yml` and rejects any content entry targeting
   `/etc/chairlift/config.yml`.
 - **`TestGoreleaserPublishesSystemPackage`** requires exactly one
   full package and one integration package, verifies their build filters,
-  mutual conflicts, unique IDs, and the integration package's exact three
+  mutual conflicts, unique IDs, and the integration package's exact two
   content mappings. This prevents the companion from accidentally acquiring
   the GUI binary or losing one of the root-owned integration files.
 

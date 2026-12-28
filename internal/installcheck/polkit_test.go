@@ -14,7 +14,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/frostyard/chairlift/internal/bootc"
-	"github.com/frostyard/chairlift/internal/sysupdate"
 )
 
 const execPathAnnotation = "org.freedesktop.policykit.exec.path"
@@ -129,22 +128,12 @@ func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
 			Path:        bootc.StageScriptPath,
 		},
 	})
-
-	assertPolicyActions(t, "org.frostyard.ChairLift.sysupdate.policy", []expectedPolicyAction{
-		{
-			ID:          "org.frostyard.ChairLift.sysupdate.stage",
-			Description: "Download and stage a system image update",
-			Message:     "Authentication is required to stage a system update",
-			Path:        sysupdate.StageScriptPath,
-		},
-	})
 }
 
 func TestPolkitPasswordlessRulesAreAbsent(t *testing.T) {
 	for _, name := range []string{
 		"org.frostyard.ChairLift.updex.rules",
 		"org.frostyard.ChairLift.bootc.rules",
-		"org.frostyard.ChairLift.sysupdate.rules",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(RepoRoot(), "data", name)
@@ -156,7 +145,7 @@ func TestPolkitPasswordlessRulesAreAbsent(t *testing.T) {
 }
 
 // updex's service changes and updates the features under updex's own polkit
-// actions (ADR-0021), so ChairLift has exactly the two OS staging policies, no
+// actions (ADR-0021), so ChairLift has exactly the bootc staging policy, no
 // root helper, and nothing else in its packages and archives.
 func TestExactPoliciesProgramsAndPackageContents(t *testing.T) {
 	equal := func(what string, got, want []string) {
@@ -178,7 +167,7 @@ func TestExactPoliciesProgramsAndPackageContents(t *testing.T) {
 		}
 		return names
 	}
-	equal("policies in data", glob("data/*.policy"), []string{"org.frostyard.ChairLift.bootc.policy", "org.frostyard.ChairLift.sysupdate.policy"})
+	equal("policies in data", glob("data/*.policy"), []string{"org.frostyard.ChairLift.bootc.policy"})
 	equal("programs in cmd", glob("cmd/*"), []string{"chairlift", "chairlift-first-run"})
 
 	keys := func(m map[string]any, except ...string) []string {
@@ -216,7 +205,6 @@ func TestExactPoliciesProgramsAndPackageContents(t *testing.T) {
 		"data/org.frostyard.ChairLift.desktop",
 		"data/icons/**/*",
 		"data/org.frostyard.ChairLift.bootc.policy",
-		"data/org.frostyard.ChairLift.sysupdate.policy",
 	})
 
 	// What each package ships in each format: its builds, its contents, and any
@@ -225,7 +213,6 @@ func TestExactPoliciesProgramsAndPackageContents(t *testing.T) {
 	common := []string{
 		"./config.yml -> /usr/share/chairlift/config.yml" + mode0644,
 		"./data/org.frostyard.ChairLift.bootc.policy -> " + polkitActionsDir + "/org.frostyard.ChairLift.bootc.policy" + mode0644,
-		"./data/org.frostyard.ChairLift.sysupdate.policy -> " + polkitActionsDir + "/org.frostyard.ChairLift.sysupdate.policy" + mode0644,
 	}
 	want := map[string][]string{
 		integrationPackageName: append([]string{"meta=true"}, common...),

@@ -16,7 +16,7 @@ ChairLift is a desktop app for people who run [Snow Linux](https://github.com/fr
 ## What it does
 
 - **Overview.** The running image and its deployment chain, the updates waiting, live processor and memory use, free space, and what ChairLift changed recently. Live readings refresh without replacing the page’s action buttons.
-- **Updates.** One run across the system image (bootc or native A/B), features, Flatpak, Homebrew and firmware, with each step's state. Firmware asks first, device by device, then reads the device's own report to distinguish a completed install, a pending restart, and a failure.
+- **Updates.** One run across the system image (bootc), features, Flatpak, Homebrew and firmware, with each step's state. Firmware asks first, device by device, then reads the device's own report to distinguish a completed install, a pending restart, and a failure.
 - **Apps.** Every installed Flatpak app and Homebrew package in one table, curated Brewfile bundles, and Homebrew search. Flatpak row updates and removals affect only the selected branch and installation. On images that publish defaults, go to **Apps → Not installed** to choose missing core or starter apps and install them from Flathub. If you cannot install a core app for everyone, ChairLift can install it for your account only. Nothing is installed automatically. If you already have Thunderbird under its old Flatpak ID, neither first run nor **Not installed** offers a second copy.
 - **Features, Problems and Maintenance.** System extensions through updex, the problems recorded on this computer, and cleanups.
 - **Command palette, console and status bar.** Ctrl K finds and runs an action, Ctrl J shows the console, and the status bar shows the running job. The bar's free-space number can be out of date until the job ends; Overview still shows live free space.
@@ -37,7 +37,7 @@ grep -F "  frostyard-chairlift_<version>_amd64.deb" checksums.txt | sha256sum --
 sudo apt install ./frostyard-chairlift_<version>_amd64.deb   # or: sudo dnf install ./….rpm, sudo apk add --allow-untrusted ./….apk
 ```
 
-Install `frostyard-chairlift-system-integration` instead only when the GUI comes from a user-scoped install such as the Homebrew cask: it holds the PolicyKit policies and the default configuration. The two packages conflict. Both depend on the system's pkexec provider; privileged actions also need a desktop PolicyKit authentication agent. [docs/index.md](docs/index.md#installation) covers both packages and installing from source.
+Install `frostyard-chairlift-system-integration` instead only when the GUI comes from a user-scoped install such as the Homebrew cask: it holds the PolicyKit policy and the default configuration. The two packages conflict. Both depend on the system's pkexec provider; privileged actions also need a desktop PolicyKit authentication agent. [docs/index.md](docs/index.md#installation) covers both packages and installing from source.
 
 ## Remove
 
@@ -48,7 +48,7 @@ sudo apt remove frostyard-chairlift   # a source install: sudo make uninstall
 ## Requirements
 
 - At run time: GTK 4 (4.14 or later) and Pango. ChairLift loads them when its window opens. It draws with Vulkan on a GPU; without one, GTK draws on the CPU.
-- Optional, each enabling its part: `bootc` with `/usr/libexec/bootc-update-stage`, or a native A/B image with `/usr/libexec/snosi-sysupdate-stage`; updex features (updating them needs updex 2.5.0 or later, turning them on and off 2.6.0 or later, and both need systemd 262 or later); Flatpak; Homebrew; fwupd; snosi-health.
+- Optional, each enabling its part: `bootc` with `/usr/libexec/bootc-update-stage`; updex features (updating them needs updex 2.5.0 or later, turning them on and off 2.6.0 or later, and both need systemd 262 or later); Flatpak; Homebrew; fwupd; snosi-health.
 
 ## How it works
 
@@ -58,10 +58,10 @@ ChairLift is written in Go on [MyGo](https://mygo.egoist.dev), which draws its o
 - `internal/app` and `internal/window`: the application, the command-center window and the first-run wizard
 - `internal/views`: the six pages and their state, drawn with the [frostui](https://github.com/frostyard/frostui) UI kit
 - `internal/cmdlog`: the command tracer behind the console
-- `internal/homebrew`, `flatpak`, `fwupd`, `bootc`, `sysupdate`, `updex`: the backends
+- `internal/homebrew`, `flatpak`, `fwupd`, `bootc`, `updex`: the backends
 - `internal/config`, `navigation`, `problems`, `reporting`: configuration, pages, problem records, reports
 
-ChairLift uses fixed helpers and PolicyKit policies for its own root actions. Changes to updex features go through updex's service. System Flatpak changes use Flatpak’s existing authorization. The configuration is read from `/etc/chairlift/config.yml`, then `/usr/share/chairlift/config.yml`, then `config.yml` beside the executable or in the current working directory (a development fallback). See [docs/design/overview.md](docs/design/overview.md).
+ChairLift stages a bootc image through a fixed helper and its own PolicyKit policy. Changes to updex features go through updex's service. System Flatpak changes use Flatpak’s existing authorization. The configuration is read from `/etc/chairlift/config.yml`, then `/usr/share/chairlift/config.yml`, then `config.yml` beside the executable or in the current working directory (a development fallback). See [docs/design/overview.md](docs/design/overview.md).
 
 ## Privacy
 

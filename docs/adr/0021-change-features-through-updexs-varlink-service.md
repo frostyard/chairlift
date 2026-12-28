@@ -32,8 +32,7 @@ The helper had no other command left.
 6. updex's answer does not say whether a restart is needed, so the message about
    the change does not either. updex's update check reports a waiting restart,
    and the page shows that.
-7. `frostyard-chairlift-system-integration` keeps the bootc and sysupdate
-   policies and the default configuration. It has no binary, so it is one
+7. `frostyard-chairlift-system-integration` keeps the bootc policy and the default configuration. It has no binary, so it is one
    package for every architecture.
 
 ## Consequences
@@ -57,8 +56,8 @@ The helper had no other command left.
   ADR-0020 says.
 - **Send `now`:** a switch would also download or remove software. Turning a
   feature off could then need a second question about files in use.
-- **Drop the integration package:** a user-scoped install still needs the two
-  staging policies.
+- **Drop the integration package:** a user-scoped install still needs the
+  staging policy.
 
 ## References
 
@@ -67,7 +66,7 @@ The helper had no other command left.
 - Builds on: [ADR-0020](0020-update-extensions-through-updexs-varlink-service.md)
 - Amends: [ADR-0001](0001-fixed-path-pkexec-privilege-boundary.md) (no updex
   helper or policy), [ADR-0002](0002-usr-prefix-is-the-only-supported-install-prefix.md)
-  (`/usr` now matters for the policies only),
+  (`/usr` now matters for the policy only),
   [ADR-0006](0006-split-system-integration-package-with-mutual-conflicts.md)
   (contents of the integration package), and ADR-0020 (decisions 2 and 3)
 - Contract: [updex — Varlink interface](https://github.com/frostyard/updex/blob/main/docs/specs/varlink-interface.md)

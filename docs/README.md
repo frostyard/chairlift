@@ -130,7 +130,7 @@ are listed in [org-adrs.md](org-adrs.md).
   the first-run mode, configuration, build and release (formerly
   `yeti/OVERVIEW.md`)
 - [design/package-managers.md](design/package-managers.md) — the Homebrew,
-  Flatpak, fwupd, bootc, sysupdate, and updex wrappers and their view-layer
+  Flatpak, fwupd, bootc, and updex wrappers and their view-layer
   leaf packages (formerly `yeti/package-managers.md`)
 - [design/frostui.md](design/frostui.md) — where the frostyard desktop UI
   kit on MyGo lives now (the `github.com/frostyard/frostui` module), and what

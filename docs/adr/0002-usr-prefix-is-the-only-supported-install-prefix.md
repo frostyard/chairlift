@@ -1,6 +1,6 @@
 # 0002 — Support PREFIX=/usr as the only install prefix
 
-- **Status:** Accepted; amended in part by [0021](0021-change-features-through-updexs-varlink-service.md) (the updex helper is gone; the prefix matters for the policies)
+- **Status:** Accepted; amended in part by [0021](0021-change-features-through-updexs-varlink-service.md) (the updex helper is gone; the prefix matters for the policy)
 - **Date:** 2026-08-12
 
 ## Context

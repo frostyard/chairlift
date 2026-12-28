@@ -84,15 +84,15 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   runtime dependencies explicitly because ordinary unit-test hosts carry only
   Pango and cairo for the Tester.
 - `make install`'s default `PREFIX` is `/usr` — the only prefix under which
-  the installed PolicyKit policy files land where `polkitd` reads them
+  the installed PolicyKit policy file lands where `polkitd` reads them
   (`/usr/share/polkit-1/actions`; see the privilege
   boundary invariant below). It installs maintainer defaults at
   `/usr/share/chairlift/config.yml` and must never install or overwrite the
   administrator-owned `/etc/chairlift/config.yml`. GoReleaser publishes both
   the self-contained `frostyard-chairlift` package and the mutually exclusive
   `frostyard-chairlift-system-integration` companion for user-scoped GUI
-  installs; every nFPM entry carrying policies must retain the same fixed
-  paths. Both packages depend on the system's pkexec provider; a desktop
+  installs; every nFPM entry must retain the same fixed policy
+  path. Both packages depend on the system's pkexec provider; a desktop
   session must supply a PolicyKit authentication agent.
 
 Every Makefile target is a command, not a file, so every target is declared
@@ -195,11 +195,9 @@ control is hand-written Go, YAML, and data assets.
 An agent must not break these:
 
 - **Privilege boundary.** State-changing operations that require root, except
-  the updex operations below, go through `pkexec` (PolicyKit) with fixed, installed
-  polkit policies and fixed helper binaries only: `pkexec /usr/libexec/bootc-update-stage` (action
-  `org.frostyard.ChairLift.bootc.stage`) and `pkexec
-  /usr/libexec/snosi-sysupdate-stage` (`internal/sysupdate.StageScriptPath`,
-  action `org.frostyard.ChairLift.sysupdate.stage`, native A/B hosts) —
+  the updex operations below, go through `pkexec` (PolicyKit) with a fixed, installed
+  polkit policy and a fixed helper only: `pkexec /usr/libexec/bootc-update-stage` (action
+  `org.frostyard.ChairLift.bootc.stage`) —
   always that fixed absolute path, matching the
   `org.freedesktop.policykit.exec.path` annotation. Turning an updex feature on
   or off and updating the features are Varlink calls to updex's own root
@@ -268,19 +266,16 @@ An agent must not break these:
 - **OS staging execution has one owner.** `internal/stageexec` is the pure-Go
   leaf package that owns the progress event contract, merged stdout/stderr
   streaming, direct-child cancellation, error classification, completion event,
-  and channel closure for both `internal/bootc` and `internal/sysupdate`.
-  Provider packages retain their fixed paths, host detection, dry-run logging,
-  and public error adapters; do not copy the process loop back into either one.
+  and channel closure for bootc staging. `internal/bootc` retains its fixed
+  path, host detection, dry-run logging, and error adapters.
 - **System-integration split.** The
-  `frostyard-chairlift-system-integration` nFPM package contains both PolicyKit
-  policies and package-maintainer config, but no binary: not the GUI and not an
-  OS staging implementation. Distributions pairing it
+  `frostyard-chairlift-system-integration` nFPM package contains the bootc
+  PolicyKit policy and package-maintainer config, but no binary: not the GUI and
+  not an OS staging implementation. Distributions pairing it
   with a user-scoped ChairLift install must provide their trusted stage helper
-  at `/usr/libexec/bootc-update-stage` before enabling `bootc_updates_group`;
-  native A/B hosts ship `/usr/libexec/snosi-sysupdate-stage` (and the
-  `/usr/lib/snosi/native-ab` marker) with the OS image, which
-  `sysupdate_updates_group` requires. Do not make the privileged path
-  configurable from ChairLift's user-writable configuration.
+  at `/usr/libexec/bootc-update-stage` before enabling `bootc_updates_group`.
+  Do not make the privileged path configurable from ChairLift's user-writable
+  configuration.
 - **UI-thread safety.** Views and every state struct in `internal/views`
   and `internal/window` belong to the UI thread. All external tool calls run
   in goroutines that copy their inputs first, never read state, and hand
@@ -617,7 +612,7 @@ secrets or personal data because the directory is version-controlled.
   by ADR-0078): schema version 2, where each entry is a glob with a level, and
   `default_level` (L3) covers a path that no glob matches. The governance files
   (`Makefile`, workflows, the template gate, the risk list) are L2; the tool
-  pins, `.svu.yml`, `.goreleaser.yaml`, the PolicyKit policies
+  pins, `.svu.yml`, `.goreleaser.yaml`, the PolicyKit policy
   (`data/*.policy`) and the installed wrapper script are L1. The
   `risk-paths.yml` caller, workflow name `PR triage`, runs core's
   `pr-triage.yml` on every pull request (core ADR-0077, ADR-0078). It adds one

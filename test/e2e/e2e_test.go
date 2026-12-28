@@ -174,10 +174,12 @@ func TestInstalledBundle(t *testing.T) {
 	buildDir := e2eBuildDir(t)
 	stage := t.TempDir()
 
-	// An earlier source install left ChairLift's root helper and its policy.
+	// An earlier source install left ChairLift's root helper, its policy
+	// and the policy for native A/B staging.
 	former := []string{
 		"usr/bin/chairlift-updex-helper",
 		"usr/share/polkit-1/actions/org.frostyard.ChairLift.updex.policy",
+		"usr/share/polkit-1/actions/org.frostyard.ChairLift.sysupdate.policy",
 	}
 	for _, path := range former {
 		path = filepath.Join(stage, path)
@@ -217,7 +219,6 @@ func TestInstalledBundle(t *testing.T) {
 		"usr/share/icons/hicolor/scalable/apps/org.frostyard.ChairLift.svg",
 		"usr/share/icons/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg",
 		"usr/share/polkit-1/actions/org.frostyard.ChairLift.bootc.policy",
-		"usr/share/polkit-1/actions/org.frostyard.ChairLift.sysupdate.policy",
 	} {
 		if info, err := os.Stat(filepath.Join(stage, path)); err != nil {
 			t.Errorf("staged install is missing %s: %v", path, err)
@@ -227,8 +228,8 @@ func TestInstalledBundle(t *testing.T) {
 	}
 
 	policies, err := filepath.Glob(filepath.Join(stage, "usr/share/polkit-1/actions/*"))
-	if err != nil || len(policies) != 2 {
-		t.Errorf("staged install has the policies %q (error %v), want exactly the two above", policies, err)
+	if err != nil || len(policies) != 1 {
+		t.Errorf("staged install has the policies %q (error %v), want exactly the one above", policies, err)
 	}
 
 	if _, err := os.Stat(filepath.Join(stage, "etc/chairlift/config.yml")); !errors.Is(err, os.ErrNotExist) {

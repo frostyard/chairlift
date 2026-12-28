@@ -5,7 +5,7 @@ Living design document (formerly `yeti/OVERVIEW.md`; folded into `docs/` per
 
 ## Purpose
 
-ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management GUI written in Go on [MyGo](https://mygo.egoist.dev) (`github.com/egoist/mygo`, 1.0), which draws its own widgets on GTK 4 loaded at run time with purego — no CGO ([ADR-0017](../adr/0017-mygo-command-center-window.md)). One window manages the OS image (staged via the snow `bootc-update-stage` script on bootc installs, or the snow `snosi-sysupdate-stage` script on native A/B installs), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups. The window is a command center: a top bar with a command palette, a left rail of six pages (Overview, Updates, Apps, Features, Problems, Maintenance), a console that streams the commands ChairLift runs and their output (see [The console](#the-console-internalcmdlog) for the few that bypass it), and a status bar; Help is a dialog. The UI is YAML-configuration-driven: every card sits behind its configuration group, which makes ChairLift portable to other Linux distributions by toggling groups off. A separate first-run mode (`chairlift --first-run`, started by the pure-Go `chairlift-first-run` gate) replaces SNOW First Setup on images that ship its trigger; see [First-run mode](#first-run-mode). The Problems page shows the problems that the system checks, the user's crashes and frostyard apps recorded on this computer, and sends nothing until the user opts in to reporting; see [Problems page](#problems-page). The UI kit the window is drawn with is a module of its own, `github.com/frostyard/frostui`; see [frostui.md](./frostui.md).
+ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management GUI written in Go on [MyGo](https://mygo.egoist.dev) (`github.com/egoist/mygo`, 1.0), which draws its own widgets on GTK 4 loaded at run time with purego — no CGO ([ADR-0017](../adr/0017-mygo-command-center-window.md)). One window manages the OS image (staged via the snow `bootc-update-stage` script), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups. The window is a command center: a top bar with a command palette, a left rail of six pages (Overview, Updates, Apps, Features, Problems, Maintenance), a console that streams the commands ChairLift runs and their output (see [The console](#the-console-internalcmdlog) for the few that bypass it), and a status bar; Help is a dialog. The UI is YAML-configuration-driven: every card sits behind its configuration group, which makes ChairLift portable to other Linux distributions by toggling groups off. A separate first-run mode (`chairlift --first-run`, started by the pure-Go `chairlift-first-run` gate) replaces SNOW First Setup on images that ship its trigger; see [First-run mode](#first-run-mode). The Problems page shows the problems that the system checks, the user's crashes and frostyard apps recorded on this computer, and sends nothing until the user opts in to reporting; see [Problems page](#problems-page). The UI kit the window is drawn with is a module of its own, `github.com/frostyard/frostui`; see [frostui.md](./frostui.md).
 
 ## Architecture
 
@@ -46,7 +46,7 @@ internal/views/                 The six pages and the state they share, drawn th
         ├── internal/desktopentry/ Desktop ID lookup through GIO, including entries hidden from menus
         ├── internal/fwupd/     fwupd CLI wrapper (JSON update list, unprivileged install)
         ├── internal/bootc/     bootc wrapper (status reads, fixed stage adapter)
-        ├── internal/sysupdate/ native A/B detection, status, rollback, fixed stage adapter
+        ├── internal/sysupdate/ Unprivileged bootc stager records
         ├── internal/stageexec/ Pure-Go shared OS staging stream/event executor
         ├── internal/updex/     Updex feature manager (Go library reads, updex's Varlink service for changes and updates)
         ├── internal/firstrun/  UI-free first-run logic: gate, markers, steps, apps list, actions
@@ -206,14 +206,14 @@ The contracts (`internal/views/source.go`):
 - **`Page`**: `View(c)`, `Commands()` (its palette entries) and `Badge()`
   (the rail count and its tone).
 - **`UpdateSource`**: one of the five sources of the Updates page, in run
-  order — `SourceImage` (`System.Source`, bootc or native A/B), `SourceFeatures`
+  order — `SourceImage` (`System.Source`), `SourceFeatures`
   (`Features.Source`), `SourceFlatpak` (`Flatpak.Source`), `SourceBrew`
   (`Brew.Source`) and `SourceFirmware` (`Firmware.Source`). It gives
   `Status()` (`Available`, `Checking`, `Err`, `CheckedAt`, `Note`), `Items()`
   (`UpdateItem`: key, title, detail, from/to versions, `Held` with
   `HeldWhy`, `Confirm`, the button's `Action`), `Refresh()`, `Jobs(keys...)`,
   `Update(key)` and `Extra(c)` (what only that source draws: a tap's trust
-  banner, the native A/B rollback line). A source whose groups are disabled
+  banner). A source whose groups are disabled
   is nil, except the Features source, whose `Status().Available` says
   whether it applies; `Store.Sources` keeps only the available ones.
 - **`SystemInfo`** and **`Deployment`** (what the Overview hero, the status
@@ -273,7 +273,7 @@ Help is not a page, and neither is the first-run wizard
 | Page        | Files (`internal/views/`)                                  | Purpose                                                                                                                                                                                                                                                                                  | Configuration groups                                                                                                                                             |
 | ----------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview    | `overview.go` (with `system.go`, `live.go`)                | The system image hero (OS name, channel, Secure Boot, the deployment chain Rollback → Booted → Staged, the update state and its main action: Check now, Update everything or Review), a strip of figures (Updates, Problems, Features on, Free space), the live chart and the disk card, System details and Recent activity | `system_page`: `bootc_status_group` (the hero), `system_info_group` (System details), `health_group` (the live chart and the system monitor button). Always shown |
-| Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run as a pipeline of every source's jobs, and one card per available source with a row per item                                                                                                                                              | `updates_page`: `bootc_updates_group`, `sysupdate_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
+| Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run as a pipeline of every source's jobs, and one card per available source with a row per item                                                                                                                                              | `updates_page`: `bootc_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
 | Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles; Find more: Homebrew search and install; Not installed: offer to install missing core or starter apps (see [Default apps after setup](#default-apps-after-setup)); the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Find more), `brew_bundles_group` (Bundles), `flatpak_system_group` (core offer); both Flatpak groups and `first_run_page`'s `first_run_apps_group` (starter offer) |
 | Features    | `features_page.go` (with `features.go`)                    | A toggle tile per feature that is on, a list of every feature with its state, version, update line and switch, Check for updates and Update features; toggles ask first                                                                                                                   | `features_page`: `features_group`                                                                                                                                |
 | Problems    | `problems_view.go` (with `problems.go`, `problems_reporting.go`) | The system and apps problem lists as expandable cards, and the reporting card ([Problems page](#problems-page))                                                                                                                                                                    | `problems_page`: `problems_system_group`, `problems_apps_group`, `problems_reporting_group`                                                                      |
@@ -445,18 +445,16 @@ never probes, and a probe outcome that finished before the one shown is ignored 
 
 ### bootc boot gate
 
-The bootc parts of the window — the Overview hero's deployments with `system_page`'s `bootc_status_group`, and the system image source with `updates_page`'s `bootc_updates_group` — are gated on `bootc.IsBootcBootedCached()` (`System.readDeployments`), which runs `bootc status --format json` once (via `sync.Once`) and reports true only when the parsed `status.booted` field is non-null. This is deliberately not a sentinel-file check: `/run/ostree-booted` is absent on snow's composefs-based deployments, so relying on it would hide the groups on every snow bootc host. `bootc status` itself exits 0 with a null `booted` entry on non-bootc hosts, so the gate must inspect the JSON body rather than the exit code.
-
-### Native A/B gate
-
-The system image source with `updates_page`'s `sysupdate_updates_group` is gated on `sysupdate.IsNativeABCached()` (an `os.Stat` of `/usr/lib/snosi/native-ab`, cached via `sync.Once`) plus `sysupdate.StageScriptAvailable()` (`/usr/libexec/snosi-sysupdate-stage` exists). Unlike the bootc case, a marker-file check is correct here: the marker is snosi's own published contract for "this host updates via systemd-sysupdate" — every snosi unit and script gates on it (`ConditionPathExists=/usr/lib/snosi/native-ab`) — whereas `/run/ostree-booted` was a foreign sentinel that snow's bootc deployments never wrote. The `bootc` binary is absent on native A/B images and `os-release`'s `IMAGE_ID` is identical across both variants, so neither is usable for this gate. The two OS-update gates are mutually exclusive at runtime: `System.readDeployments` reads bootc's status on a bootc host and the native A/B state on a native A/B host, and the one system image source takes the kind it found (`SystemInfo.Kind`).
+`System.readDeployments` probes for a booted deployment with `bootc status`.
+If the probe finds none but the fixed bootc stage script exists, ChairLift
+falls back to the stager's `/run/snosi` records.
 
 ### Dry-run mode
 
 Decision record: [ADR-0009](../adr/0009-dry-run-output-convention-and-single-decision-structs.md)
 (the `[DRY-RUN]` output convention and single decision structs).
 
-The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun(true)`, set once at startup by `app.SetDryRun` (called from `app.Run`) for homebrew, flatpak, fwupd, bootc, sysupdate, updex and `internal/firstrun` (the first run's color-scheme write and completion markers). The views read `Env.DryRun` for what has no wrapper of its own: the configured maintenance scripts, the Features toggles and update, the Problems page's Dismiss and report sends, and the activity record. The status bar shows "Dry run: nothing changes".
+The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun(true)`, set once at startup by `app.SetDryRun` (called from `app.Run`) for homebrew, flatpak, fwupd, bootc, updex and `internal/firstrun` (the first run's color-scheme write and completion markers). The views read `Env.DryRun` for what has no wrapper of its own: the configured maintenance scripts, the Features toggles and update, the Problems page's Dismiss and report sends, and the activity record. The status bar shows "Dry run: nothing changes".
 
 **The general rule, applied uniformly:** every state-changing action branches on the relevant dry-run flag to show an explicit preview toast instead of a completed/saved/installed message. Anywhere that same action would _also_ change a row, a source's items or a switch on success, that decision is pulled out of the view and expressed as a small struct or an `actionstate.Decision` — `ScriptDecision.Execute`, `BundleInstallDecision.Complete`, `TapTrustDecision.MutateUI`, `FeatureToggleDecision.Confirm`, `FeatureUpdateDecision.Persistent`, `FirmwareInstallDecision.PublishList`, `ProblemDismissDecision.Hide`, `PackageInstall`, `PackageUninstall`, or `PackagePin`. The domain reads the flag once, builds the decision, and branches solely on it for both the change _and_ the toast, so a table-driven test proves the change and the toast cannot drift apart (see [package-managers.md](./package-managers.md#view-layer-toast-and-decision-helpers-internalviewsactionmsg-internalviewstrustmsg) for the full function/type list). `FeatureUpdateDecision.Persistent` is the same pattern for the features update's toast: it decides whether the toast stays on screen as an error toast, and the same struct's `Recheck` decides whether the update check runs again, so the rows show the state after the update instead of the startup check's state. Sites with no second decision to gate (package upgrade/update/self-update, Flatpak uninstall, cleanup, Brewfile export, and image stage toasts) get a plain string function instead. A dry run records no activity (`Env.Record`).
 
@@ -467,7 +465,6 @@ Per-wrapper mechanics:
 - **Homebrew/Flatpak**: state-changing commands are skipped entirely at the wrapper layer (they return mock/empty results and report `cmdlog.DryRun`, so the console shows `would run: …`); ordinary package-action toasts use the plain `actionmsg` string functions (`Install`, `Uninstall`, `Pin`, `Upgrade`, `Update`, `SelfUpdate`, `BundleDump`, `Cleanup`). Homebrew search installs and installed-package uninstall/pin actions pair that text with `actionstate` decisions: live success completes the old controls and refreshes the installed inventory, while failure or dry-run restores the controls. Brew bundle installation uses `BundleInstallDecision` with the same live-complete/dry-run-reset distinction.
 - **Updex**: under dry-run `EnableFeature`, `DisableFeature` and `UpdateFeatures` do not connect to updex's service (reporting `cmdlog.DryRunCall`). They return a nil error, `UpdateFeatures` with nil results, and `actionmsg.FeatureToggle` or `actionmsg.FeatureUpdate` gives the preview toast.
 - **bootc**: `StageUpdate` short-circuits before invoking pkexec: it logs the would-be command and `stageexec.DryRun` reports `cmdlog.DryRun` for the script, emits a synthetic `EventMessage` + `EventComplete` pair on the progress channel, and returns — the stage script is never actually run (see the exception above for the toast/status split).
-- **sysupdate**: `StageUpdate` has the same shape as bootc's — under dry-run it logs the would-be `pkexec /usr/libexec/snosi-sysupdate-stage` command, emits the synthetic `EventMessage` + `EventComplete` pair, and never constructs an `exec.Cmd`. Status reads (`GetStatus`, `RollbackVersion`) are not dry-run-gated: they are unprivileged, side-effect-free reads of real state.
 - **fwupd**: `Install` logs `[DRY-RUN] Would execute: fwupdmgr update --no-reboot-check <id>` and runs nothing, and `InstallAndVerify` returns an empty report (the console shows the line through the log tee, as a dry-run line).
 - **Homebrew tap trust**: `Brew.runTrust` (`internal/views/brew_source.go`) computes `decision := actionmsg.TapTrust(dryRun, tap.Name)` once, after a successful `homebrew.TrustPackages` call, and gates removing the tap's banner and refreshing the outdated packages on `decision.MutateUI`.
 - **Custom maintenance scripts**: `Maintenance.job` (`internal/views/maintenance.go`) calls `actionmsg.MaintenanceScript(env.DryRun, title)` once, on the UI thread before the job is queued, to get a `ScriptDecision{Execute, Toast}`: when `Execute` is false no `exec.Cmd` is ever constructed (no `pkexec`, no direct script exec) — only a `[DRY-RUN] Would execute: ...` log line and a `cmdlog.DryRun` console line — and the row reads as previewed.
@@ -1354,13 +1351,10 @@ Each wrapper in `internal/` follows a consistent shape:
 
 ### Shared OS staging progress (`internal/stageexec`)
 
-`bootc.StageUpdate` and `sysupdate.StageUpdate` retain their provider APIs and
-fixed commands — `pkexec /usr/libexec/bootc-update-stage` and `pkexec
-/usr/libexec/snosi-sysupdate-stage`, respectively — but both delegate execution
-to the pure-Go `internal/stageexec` leaf package:
+`bootc.StageUpdate` delegates execution of `pkexec /usr/libexec/bootc-update-stage`
+to `internal/stageexec`:
 
-1. The caller creates the provider's `ProgressEvent` channel; both provider
-   types are aliases of `stageexec.ProgressEvent`.
+1. The caller creates a `bootc.ProgressEvent` channel.
 2. Each non-empty output line becomes an `EventMessage`; the channel is closed after either an `EventComplete` (success) or the function returning an error
 3. Event types: `EventMessage` and `EventComplete` — deliberately simpler than
    a step/percent model because the stage script's own output is unstructured
@@ -1371,30 +1365,28 @@ to the pure-Go `internal/stageexec` leaf package:
    executables, direct-child kill/reap, the single success completion, and
    channel closure. `stageexec.DryRun` owns the synthetic preview/completion and
    closure without constructing an `exec.Cmd`.
-5. `System.stageJob` (`internal/views/system.go`) reads the same event
-   contract for both kinds of host on its job's goroutine: each
+5. `System.stageJob` (`internal/views/system.go`) reads events on
+   its job's goroutine: each
    `EventMessage` becomes the job's status line (`Progress.Set`), and the
    job's `Done` applies the result on the UI thread. The script's output
    reaches the console through `stageexec.Run`'s `cmdlog` trace.
 
-**Caller-visible outcomes.** Provider adapters preserve `bootc.Error` /
-`sysupdate.Error` and `NotFoundError` while carrying the shared executor's
-message and cause. Both context-taking bootc functions classify failures with
+**Caller-visible outcomes.** The adapter returns `bootc.Error` or
+`bootc.NotFoundError` while carrying the executor's message and any cause. Both context-taking bootc functions classify failures with
 `errors.Is` against the context sentinels, and `bootc.Error` has an `Err error`
 field plus `Unwrap() error` so callers can tell them apart:
 
-- Either provider's `StageUpdate` — deadline: provider `*Error` "Update staging timed out" unwrapping to `context.DeadlineExceeded`; cancellation: provider `*Error` "Update staging was canceled" unwrapping to `context.Canceled`; non-zero exit: provider `*Error` "update staging failed (exit N): <last output line>" matching neither sentinel; missing `pkexec`: provider `*NotFoundError`.
+- `StageUpdate` — deadline: `*Error` "Update staging timed out" unwrapping to `context.DeadlineExceeded`; cancellation: `*Error` "Update staging was canceled" unwrapping to `context.Canceled`; non-zero exit: `*Error` "update staging failed (exit N): <last output line>" matching neither sentinel; missing `pkexec`: `*NotFoundError`.
 - `GetStatus` — deadline: `*Error` "bootc status timed out" unwrapping to `context.DeadlineExceeded`; cancellation: `*Error` "bootc status was canceled" unwrapping to `context.Canceled`; non-zero exit: `*Error` "bootc status failed (exit N): <stderr>" matching neither sentinel; missing `bootc`: `*NotFoundError`. `GetStatus(ctx)` is `return getStatusFrom(ctx, bootcCommand)`; the unexported `getStatusFrom` seam exists so tests exercise all of these against a fake script without a real `bootc`.
 
 The deadline and cancellation messages differ in both functions, and neither ever surfaces as `signal: killed`.
 
 **OS staging direct-kills; homebrew and flatpak kill the process group.** On
 cancellation `stageexec.Run` kills only the direct child (`cmd.Process.Kill()`)
-and sets no `Setpgid`, because both staging adapters run under `pkexec` and the
+and sets no `Setpgid`, because staging runs under `pkexec` and the
 privileged child cannot be signaled as an unprivileged process group. The
 unprivileged Homebrew and Flatpak runners instead kill their whole process
-groups so download helpers are not orphaned. Making either privileged staging
-path group-killable is a privilege-model change.
+groups so download helpers are not orphaned.
 
 **Why a stage script instead of `bootc upgrade`:** upstream `bootc upgrade`'s registry-transport pull currently fails on snow's composefs images. The snow-shipped `/usr/libexec/bootc-update-stage` script works around this: `podman pull` fetches the image into containers-storage (podman's pull path works where bootc's does not), then `bootc switch --transport containers-storage` stages the already-pulled image as the next boot deployment. This keeps snow's actual upgrade logic in one place (the snosi script) rather than duplicating pull/switch orchestration in ChairLift; ChairLift only invokes the script via pkexec and streams its output. The script is idempotent — it exits 0 without staging anything when the deployment is already current.
 
@@ -1403,28 +1395,21 @@ path group-killable is a privilege-model change.
 `System` (`internal/views/system.go`) owns the deployments and the "System
 image" update source (`imageSource`). `System.loadDeployments` reads them on a
 goroutine under a `RefreshGate` generation, when `system_page`'s
-`bootc_status_group` or one of the two OS-update groups asks for them:
-`bootc.GetStatus` on a bootc host (booted, staged and rollback image,
-version, digest, pin, build time), or on a native A/B host the
-`/run/snosi` state files (`sysupdate.GetStatus`) and the rollback slot
-(`sysupdate.RollbackVersion`). `System.compose` turns them, with the host
-facts, into `SystemInfo`, which the Overview hero, the status bar, the rail's
-host card and Maintenance read.
+`bootc_status_group` or `updates_page`'s `bootc_updates_group` asks for them.
+`System.compose` turns them, with the host facts, into `SystemInfo`, which
+the Overview hero, the status bar, the rail's host card and Maintenance read.
 
-The source is available when the load found a host of an enabled group's
-kind with its stage script. Only that script can ask for a newer image, and it
-needs root, so ChairLift never knows that one exists. The source's item is a
-look for one (`UpdateItem.Look`).
+The source requires the bootc updates group and the bootc stage script. The
+source's item offers to look for a newer image (`UpdateItem.Look`); it does
+not indicate one exists.
 It runs with Update
 everything, but the Updates page draws no row for it. Only a held image has a row. While the source is available, `imageSource.Extra`
-draws the "Check and download" button; on a native A/B host it also draws the read-only previous-version line
-(`pageview.SysupdateRollbackSubtitle`). A staged image is the source's note
+draws the "Check and download" button. A staged image is the source's note
 (`pageview.StagedNote`) and the Overview's "Restart to finish" state;
 ChairLift never restarts the computer itself.
 
 `System.stageJob` is a job on the serial queue. It runs the fixed stage
-script of the host's kind through pkexec (`bootc.StageUpdate` or
-`sysupdate.StageUpdate`; never another path) with no deadline (the job is
+script through pkexec (`bootc.StageUpdate`) with no deadline (the job is
 `Unstoppable`), shows each `EventMessage` as the job's status, and then
 re-reads the deployments in both modes under `bootc.DefaultTimeout`, so the
 source and the hero show what is really staged. `System.finishStage` applies the run on the UI thread: it takes a new
@@ -1603,10 +1588,9 @@ Who reports: `homebrew.runBrewCommandAt` and its dry-run skip, Flatpak's
 `IsInstalled` version probes, fwupd's `runCommandAt`, `bootc.GetStatus`,
 `updex.callService` (a service call, not a command: `cmdlog.Call` and
 `cmdlog.DryRunCall`),
-`stageexec.Run` and `stageexec.DryRun` (both stage scripts),
+`stageexec.Run` and `stageexec.DryRun` (bootc staging),
 `views.runMaintenanceCommand` (the configured maintenance scripts),
-sysupdate's `runLsblk` (the rollback slot read) and the Problems page's
-`execStream` (its `coredumpctl` and `journalctl` reads, whose machine output
+and the Problems page's `execStream` (its `coredumpctl` and `journalctl` reads, whose machine output
 is not teed). `views.launchDesktopApp` reports each desktop app launch with
 `cmdlog.Launch`: the Overview's system monitor, the Apps page's software
 center and a Flatpak app's Open. The first run's `gsettings` and settings
@@ -1766,12 +1750,12 @@ Decision records: [ADR-0001](../adr/0001-fixed-path-pkexec-privilege-boundary.md
 [ADR-0006](../adr/0006-split-system-integration-package-with-mutual-conflicts.md)
 (the system-integration package split).
 
-bootc staging, native A/B staging, and updex require root for state-changing operations. Staging invokes commands through `pkexec` (PolicyKit); updex operations call updex's own root service (see below). bootc runs `pkexec /usr/libexec/bootc-update-stage` directly (polkit action id `org.frostyard.ChairLift.bootc.stage`), and native A/B staging runs `pkexec /usr/libexec/snosi-sysupdate-stage` directly (`internal/sysupdate.StageScriptPath`, action id `org.frostyard.ChairLift.sysupdate.stage`). Polkit policy files are installed for both: `data/org.frostyard.ChairLift.bootc.policy` and `data/org.frostyard.ChairLift.sysupdate.policy`. ChairLift deliberately ships no `.rules` files: the policies require normal administrator authentication (`auth_admin`, with `auth_admin_keep` for an active local session) rather than granting blanket passwordless access to a login group. Source installation removes the two legacy ChairLift `.rules` files so an older passwordless rule cannot survive an upgrade. Homebrew tap trust (`brew trust`) is explicitly per-user and does _not_ go through pkexec — see [package-managers.md](./package-managers.md). Firmware installs are the other unprivileged mutation: `internal/fwupd` calls `fwupdmgr update --no-reboot-check <DeviceId>` directly and the fwupd daemon authorizes it with fwupd's own PolicyKit actions, so ChairLift contributes no policy file and no helper to that path ([ADR-0012](../adr/0012-firmware-updates-use-fwupds-own-polkit.md)).
+bootc staging and updex require root for state-changing operations. Staging runs through `pkexec` (PolicyKit); updex operations call updex's own root service (see below). bootc runs `pkexec /usr/libexec/bootc-update-stage` directly (polkit action id `org.frostyard.ChairLift.bootc.stage`). The installed policy is `data/org.frostyard.ChairLift.bootc.policy`. ChairLift deliberately ships no `.rules` files: the policy requires normal administrator authentication (`auth_admin`, with `auth_admin_keep` for an active local session) rather than granting blanket passwordless access to a login group. Source installation removes the two legacy ChairLift `.rules` files so an older passwordless rule cannot survive an upgrade. Homebrew tap trust (`brew trust`) is explicitly per-user and does _not_ go through pkexec — see [package-managers.md](./package-managers.md). Firmware installs are the other unprivileged mutation: `internal/fwupd` calls `fwupdmgr update --no-reboot-check <DeviceId>` directly and the fwupd daemon authorizes it with fwupd's own PolicyKit actions, so ChairLift contributes no policy file and no helper to that path ([ADR-0012](../adr/0012-firmware-updates-use-fwupds-own-polkit.md)).
 
-**Why the stage paths must be absolute, and why `PREFIX=/usr`:** `pkexec`
+**Why the stage path must be absolute, and why `PREFIX=/usr`:** `pkexec`
 resolves the program it's asked to run to an absolute path and compares it
 textually against the `org.freedesktop.policykit.exec.path` annotation on
-each action. A bare, `$PATH`-resolved command name can resolve to a different
+the action. A bare, `$PATH`-resolved command name can resolve to a different
 absolute path depending on the invoking process's `$PATH`, which makes the
 path comparison miss and falls `pkexec` back to the generic, more restrictive
 action.
@@ -1803,24 +1787,14 @@ conforms to them, matching the layout
 **System-integration delivery:** GoReleaser publishes two mutually exclusive
 package shapes. `frostyard-chairlift` is the existing self-contained package
 with both binaries, desktop assets, maintainer config, and
-policies. `frostyard-chairlift-system-integration` is the root-owned companion
+the bootc policy. `frostyard-chairlift-system-integration` is the root-owned companion
 for a user-scoped GUI delivery such as the Homebrew cask: it has no binary
-(`meta: true`), and its contents are both policies plus
+(`meta: true`), and its contents are the bootc policy plus
 `/usr/share/chairlift/config.yml`. The packages declare conflicts
 because they intentionally own the same files.
 
-The integration package does **not** ship `bootc-update-stage` or
-`snosi-sysupdate-stage`. Those operations are distro policy, so an image that
-enables `bootc_updates_group` must provide a trusted implementation at the
-existing fixed `/usr/libexec/bootc-update-stage` path, and native A/B images
-ship `/usr/libexec/snosi-sysupdate-stage` (plus the `/usr/lib/snosi/native-ab`
-marker) themselves. Keeping the paths fixed preserves the PolicyKit executable
-boundary; making either a user-writable config value would allow the GUI
-configuration to redirect a root execution. The system image source is
-available only when the host's stage script is installed
-(`bootc.StageScriptAvailable`, `sysupdate.StageScriptAvailable`, read by
-`System.readDeployments`), so an absent distro helper leaves the source out
-of the Updates page.
+The integration package does **not** ship `/usr/libexec/bootc-update-stage`.
+The path is not configurable.
 
 ### Maintenance action execution
 
@@ -2616,10 +2590,9 @@ the configuration page, not always the page of the window that shows it (see
 | Page                | Group                            | Controls                                                                                                                                                                                                |
 | ------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `system_page`       | `system_info_group`              | The Overview's System details card: the computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the fields of `/etc/os-release`                                         |
-| `system_page`       | `bootc_status_group`             | The Overview's system image hero with the deployment chain (gated on `bootc.IsBootcBootedCached()` or the native A/B marker), and Maintenance's read-only deployment chain                              |
+| `system_page`       | `bootc_status_group`             | The Overview's system image hero with the deployment chain, and Maintenance's read-only deployment chain                              |
 | `system_page`       | `health_group`                   | The Overview's live processor and memory chart and system monitor button. `app_id` is a desktop ID or ordered list; the default tries GNOME System Monitor, then KDE System Monitor. |
-| `updates_page`      | `bootc_updates_group`            | The system image source on a bootc host — stage via `bootc-update-stage`, apply on restart (gated on `bootc.IsBootcBootedCached()` and stage script availability)                                      |
-| `updates_page`      | `sysupdate_updates_group`        | The system image source on a native A/B host — stage via `snosi-sysupdate-stage`, apply on restart, with a read-only previous-version line (gated on `sysupdate.IsNativeABCached()` and stage script availability) |
+| `updates_page`      | `bootc_updates_group`            | The system image source on a bootc host — stage via `bootc-update-stage`, apply on restart                                      |
 | `updates_page`      | `firmware_updates_group`         | The firmware source: device firmware through fwupd, one device at a time after a confirmation (gated on `fwupd.IsInstalledCached()`); enabled by default since [ADR-0013](../adr/0013-firmware-updates-are-on-by-default.md) |
 | `updates_page`      | `flatpak_updates_group`          | The Flatpak source: pending updates of the user and system installations                                                                                                                               |
 | `updates_page`      | `brew_updates_group`             | The Homebrew source's outdated packages, Update all and the `brew update` row                                                                                                                         |
@@ -2653,7 +2626,7 @@ the configuration page, not always the page of the window that shows it (see
 - **CI**: GitHub Actions workflows for CI (`ci.yml`, workflow name `Tests`; it runs on pushes to `main` and on pull requests into `main` or the `mygo-1.0` port branch, and `snapshot.yml` publishes only after a successful `Tests` run from a push to `main`, as `internal/installcheck.TestPortBranchGetsChecksButCannotPublish` and `TestSnapshotPublishesOnlyAfterAPushToMain` check; the `Verify` job fails a pull request into `mygo-1.0` whose head branch is named `main`, because `snapshot.yml` on `main` would take that run as `main`'s, so sync `main` into the port branch from a branch with another name, as `TestPortBranchRefusesAHeadNamedMain` checks), snapshot, release, and PR triage (`risk-paths.yml`, workflow name `PR triage`, which runs core's `pr-triage.yml` to add the level label `level:L1` to `level:L4` from `.github/risk-paths.json` at the base, and `risk:high` for L1 and L2, and to remove `ready-for-human` when the head moves after the label; core ADR-0077, ADR-0078) (`.github/workflows/`); per [ADR-0034](../org-adrs.md), snapshot publishers use the repository-scoped `goreleaser-nightly` concurrency group with in-progress cancellation so only the newest tested `main` commit publishes to the rolling `dev` release and concurrent GoReleaser uploads cannot collide. Only a run that will publish joins `goreleaser-nightly`: the group's condition is the snapshot job's push guard, and every other run gets its own `snapshot-skipped-<run id>` group, so a run whose job is skipped cannot cancel a publish in progress (`TestSnapshotWorkflowUsesRollingDevConcurrency` pins the group and checks that its condition equals the job's `if`). Every external `uses:` reference in every workflow is pinned to a full 40-character commit SHA with a `# vX.Y.Z` or `# vX.Y` comment (a frostyard/core reusable workflow carries a comment that names its core commit); `internal/installcheck.TestWorkflowActionsUseImmutableCommitSHAs` inventories every `.yml` and `.yaml` file in `.github/workflows/` and `.github/actions/`, rejects mutable tags, branches, short SHAs, and expressions while allowing repository-local `./` actions, and checks each comment and 1 SHA for each action across all files (core ADR-0021, ADR-0090); other tests check an action by name and 40-hex form, never by a literal SHA (core ADR-0088). Every workflow starts from `permissions: {}` or read-only permissions and grants write access only to the job that needs it (`TestWorkflowsDefaultToReadOnlyPermissions`, core ADR-0021), and every `actions/setup-go` step takes Go from `go-version-file: go.mod`, so the release and `dev` builds use the Go that CI tested (`TestWorkflowsUseGoModVersion`, core ADR-0043).
 - **Release**: GoReleaser config at `.goreleaser.yaml`. Its `metadata.homepage` is the single source of truth for the repository URL and is consumed by `release.footer`, whose "Full Changelog" link is templated from `{{ .Metadata.Homepage }}` rather than a hardcoded owner; two static tests guard that pairing — see the "Install-path consistency (`internal/installcheck`)" section of [package-managers.md](./package-managers.md#install-path-consistency-internalinstallcheck)
 - **Debian publication**: a tag push runs `.github/workflows/release.yml`. GoReleaser creates the GitHub release with the archives, `checksums.txt` and the deb/rpm/apk packages. `actions/attest-build-provenance` then attests all of them, and the final step sends a `publish-deb` `repository_dispatch` with the repository and tag to `frostyard/apt-publisher`, authenticated by `APT_PUBLISH_TOKEN`. apt-publisher is the only writer of `https://repository.frostyard.org/debian/` ([frostyard/core ADR-0055](../org-adrs.md)). It downloads every `.deb` asset of the tag, verifies its provenance against `refs/tags/<tag>`, and publishes it to the codenames registered for chairlift in its `config/producers.tsv`: `trixie` and `forky`. One unmarked build serves both, because the binaries are static and the deb's `Depends` name packages that both codenames have, from Debian or from this repository. Feature changes and updates need systemd 262 (ADR-0020, ADR-0021), which trixie does not have; the debs do not require it. A smoke test of v0.17.1 on `debian:forky` passed on 2026-11-13 (install, update, downgrade, the headless checks and the dry-run window under Xvfb; core Plan 0009, Phase 6). After apt can download the new packages through the public URL, it dispatches `build` to the image repositories registered there (ADR-0056). The request is not `continue-on-error`, so a failed request fails the release. The rolling `dev` prerelease from `snapshot.yml` is never published to the APT repository and dispatches nothing. A `Tests` run of a pull request whose head branch is named `main` still matches the trigger of `snapshot.yml` and starts the workflow, but its publishing job runs only after a successful `Tests` run that a push started, so for such a pull request it is skipped (`TestSnapshotPublishesOnlyAfterAPushToMain`). `internal/installcheck/release_workflow_test.go` pins the exact release and snapshot step sequences, the request's inputs, the workflow permissions and attestation subjects, and that the only `.deb` packages GoReleaser builds are the two names that must be registered with apt-publisher.
-- **Other targets**: `make fmt` (gofmt), `make lint` (golangci-lint at the `mise.toml` pin), `make install`/`make uninstall` (system install including the two binaries, polkit policies, icons, and wrapper script, and no autostart entry; default `PREFIX=/usr`, the only prefix that matches where polkit reads policy files — see "Privileged operations" above), `make build-linux-amd64`/`make build-linux-arm64` (cross-compilation)
+- **Other targets**: `make fmt` (gofmt), `make lint` (golangci-lint at the `mise.toml` pin), `make install`/`make uninstall` (system install including the two binaries, polkit policy, icons, and wrapper script, and no autostart entry; default `PREFIX=/usr`, the only prefix that matches where polkit reads policy files — see "Privileged operations" above), `make build-linux-amd64`/`make build-linux-arm64` (cross-compilation)
 
 ### Runtime dependencies
 
@@ -2676,8 +2649,7 @@ the configuration page, not always the page of the window that shows it (see
 - Homebrew (optional)
 - Flatpak (optional)
 - fwupd / `fwupdmgr` (optional; the firmware-updates group is enabled by default and its source stays out of the Updates page unless `fwupdmgr` is present)
-- `bootc` + `/usr/libexec/bootc-update-stage` (both optional; the image source and the hero's deployments are gated on `bootc.IsBootcBootedCached()`, i.e. `bootc status` reporting a non-null `booted` deployment — not on any sentinel file)
-- `/usr/lib/snosi/native-ab` marker + `/usr/libexec/snosi-sysupdate-stage` (both optional, shipped by native A/B OS images; gated on `sysupdate.IsNativeABCached()` and `sysupdate.StageScriptAvailable()`)
+- `bootc` + `/usr/libexec/bootc-update-stage` (optional)
 - Updex features configured on the system (optional; read via Go library, changes and updates via updex's service on systemd 262 or later: updates need updex 2.5.0 or later, changes 2.6.0 or later)
 - GIO (`libgio-2.0.so.0`, part of GLib, which GTK 4 itself requires) for the system monitor, the software center and a Flatpak app's Open: `frostui.LaunchDesktopApp` loads it with purego and launches the desktop entry in process, so no launcher program is needed. `internal/desktopentry.Lookup` also loads GIO on the Apps inventory worker to resolve the software center ID without launching it or filtering out `NoDisplay` entries.
 - Problems page: `/var/lib/snosi-health/problems.json` and `details.json` (optional, written by snosi-health), `coredumpctl` (optional), and `journalctl` (the user journal)
@@ -2701,6 +2673,6 @@ There is no separate Go client library dependency for bootc: status/stage types 
 
 ## Subsystem Details
 
-- [Package Manager Wrappers](./package-managers.md) — Homebrew (including tap trust), Flatpak, fwupd, bootc, sysupdate and Updex wrapper details, and the pure view-layer leaf packages
+- [Package Manager Wrappers](./package-managers.md) — Homebrew (including tap trust), Flatpak, fwupd, bootc and Updex wrapper details, and the pure view-layer leaf packages
 - [frostui](./frostui.md) — where the UI kit lives now, what ChairLift draws itself, and how it draws in the Frostyard look
 - [Engineering lessons](./engineering-lessons.md) — binding rules learned from defects and reviews

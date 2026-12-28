@@ -1,6 +1,6 @@
 # ChairLift
 
-ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management app written in Go on [MyGo](https://mygo.egoist.dev), which draws its own widgets on GTK 4 loaded at run time — no CGO. One window manages the system image (bootc or native A/B), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups.
+ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management app written in Go on [MyGo](https://mygo.egoist.dev), which draws its own widgets on GTK 4 loaded at run time — no CGO. One window manages the system image (bootc), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups.
 
 The UI is YAML-configuration-driven, making it portable to other Linux distributions by toggling feature groups on or off ([CONFIG.md](https://github.com/frostyard/chairlift/blob/main/CONFIG.md), [reference](reference.md)).
 
@@ -25,7 +25,7 @@ when you click them.
 | Page | Description |
 |------|-------------|
 | **Overview** | The system image with its deployment chain (rollback, booted, staged) and its one main action (Check now, Update everything, or Review), figures for updates, problems, features and free space, live processor and memory use, the disk, the system details, and what ChairLift changed recently. Always shown. |
-| **Updates** | One update run across every source — the system image (staged with bootc or native A/B, applies on restart), features, Flatpak, Homebrew and firmware — drawn as a pipeline, then a card per source. "Update everything" leaves out held packages and firmware, which installs device by device after a confirmation. Untrusted Homebrew taps show as banners with a Trust tap action. |
+| **Updates** | One update run across every source — the system image (staged with bootc, applies on restart), features, Flatpak, Homebrew and firmware — drawn as a pipeline, then a card per source. "Update everything" leaves out held packages and firmware, which installs device by device after a confirmation. Untrusted Homebrew taps show as banners with a Trust tap action. |
 | **Apps** | Installed: every Flatpak app and Homebrew formula and cask in one sortable, filterable table, with an inspector to update, open, pin or unpin, and uninstall. Bundles: curated Brewfiles to install. Find more: Homebrew search and install. Not installed: missing defaults from the image’s core list and the first-run starter list, when available. Check the ones you want and select Install selected apps. Core apps install for everyone if allowed, otherwise for your account only when the user Flatpak group is enabled. Starter apps install for your account only. If you are offline, connect and try again. The software center (Bazaar by default) is for finding other Flatpak apps. |
 | **Features** | Turn system features managed by updex on or off, after a confirmation, and update them. |
 | **Problems** | Problems recorded on this computer — Snow's system checks (`snosi-health`), crashes of your programs, and frostyard app problems — each with a hint, Copy details, Dismiss and Report…. Reporting is opt-in and off by default; then each report is either shown before it is sent or sent automatically, at most 20 a day plus one weekly count ([ADR-0015](adr/0015-problems-page-and-opt-in-reporting.md), [specs/problem-reporting.md](specs/problem-reporting.md)). |
@@ -61,10 +61,7 @@ shortcuts** are dialogs too.
 
 Runtime visibility depends on the group:
 
-- the system image hero, the image update source and Maintenance's
-  deployments appear only on a bootc host (`bootc status` reports a booted
-  deployment) or a native A/B host, and the image source only when the
-  host's stage script is installed;
+- the system image source requires the bootc stage script;
 - the firmware source stays out of the Updates page until `fwupdmgr` is
   installed;
 - the Flatpak and Homebrew update sources, their kinds in the Apps table,
@@ -82,7 +79,6 @@ configuration enables, not on runtime tool availability.
 | Flatpak | List, update and uninstall installed apps. Install missing core and starter apps in **Apps → Not installed**; use the configured software center for other Flatpak apps. |
 | fwupd (`fwupdmgr`) | Firmware updates |
 | bootc + `/usr/libexec/bootc-update-stage` | Staged bootc system updates |
-| `/usr/lib/snosi/native-ab` marker + `/usr/libexec/snosi-sysupdate-stage` | Staged native A/B (systemd-sysupdate) system updates |
 | Updex | System feature toggles and updates |
 | System monitor | Overview opens the first installed configured monitor: GNOME System Monitor or KDE System Monitor by default |
 
@@ -114,18 +110,17 @@ Tag releases also publish the `.deb` packages to Frostyard's APT repository,
 Debian 14 (`forky`). Snow Linux images install ChairLift from there. The debs
 need `frostyard-updex` 2.6.0 or later from the same repository.
 
-The full `frostyard-chairlift` package includes the GUI, desktop assets, PolicyKit policies, and package-maintainer
+The full `frostyard-chairlift` package includes the GUI, desktop assets, PolicyKit policy, and package-maintainer
 configuration. For distributions that install the GUI through a user-scoped
 Homebrew cask, releases also provide a `frostyard-chairlift-system-integration`
-deb/rpm/apk. It installs PolicyKit policies and
+deb/rpm/apk. It installs the PolicyKit policy and
 maintainer configuration without installing the GUI. It intentionally
 conflicts with the self-contained `frostyard-chairlift` package. Both packages
 depend on the system's pkexec provider. Privileged actions also need a running
 PolicyKit authentication agent in the desktop session. Bootc staging
 additionally requires the distribution to provide its trusted implementation
 at `/usr/libexec/bootc-update-stage`; the integration package does not supply
-one. Native A/B staging uses `/usr/libexec/snosi-sysupdate-stage`, which
-ships with the OS image itself. Updating features needs updex's service from updex
+one. Updating features needs updex's service from updex
 2.5.0 or later, and turning them on and off from 2.6.0 or later, both on systemd 262
 or later. The debs require updex 2.6.0, and the rpm and apk require none. No package requires that systemd: on an older one, such as plain
 Debian 13, ChairLift says that this needs a newer system.
@@ -144,7 +139,7 @@ sudo make install
   no automation plugin)
 - `chairlift-first-run` — pure-Go first-run gate; it loads no UI library
 
-`make install` installs binaries, desktop file, icons, PolicyKit policies, and maintainer configuration defaults to `PREFIX`
+`make install` installs binaries, desktop file, icons, PolicyKit policy, and maintainer configuration defaults to `PREFIX`
 (default `/usr`), and no autostart entry. The maintainer configuration is installed at
 `/usr/share/chairlift/config.yml`; `/etc/chairlift/config.yml` is reserved for
 administrator overrides and is never created or overwritten by ChairLift's
@@ -152,12 +147,10 @@ source or nFPM packages.
 
 PolicyKit integration requires the default prefix: `polkitd` reads `.policy`
 files only from `/usr/share/polkit-1/actions`. Under any other
-`PREFIX` (for example `make install PREFIX=$HOME/.local`) the policies land
-where polkit never looks, so bootc staging and sysupdate staging stop working
-or fall back to pkexec's generic, more restrictive authentication. Feature
-changes and updates do not depend on `PREFIX`: they use updex's own socket and
-policy. ChairLift
-installs no passwordless PolicyKit rules. `DESTDIR` layers underneath
+`PREFIX` (for example `make install PREFIX=$HOME/.local`) the policy lands
+outside the system actions directory. Feature changes and updates do not depend
+on `PREFIX`: they use updex's own socket and policy. ChairLift installs no
+passwordless PolicyKit rules. `DESTDIR` layers underneath
 `PREFIX` for staged installs (`make install DESTDIR=/path/to/stage
 PREFIX=/usr`), which is what `.goreleaser.yaml`'s nFPM packaging uses. A
 source install made before the `/usr` default is removed with

@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"reflect"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 )
@@ -39,7 +40,8 @@ import (
 //     the expected top-level mapping shape and a positive source line
 //     (effectiveNodeLine). Stage 4's Decode is skipped for this case too:
 //     there is no mapping to decode.
-//   - A top-level mapping has each of its entries classified in effective
+//   - A top-level mapping drops the retired sysupdate group before schema
+//     validation, then has each remaining entry classified in effective
 //     order by validatePageEntries: a mapping key whose effective node is
 //     not a scalar with ShortTag() == "!!str" is KindParseType
 //     (validatorKeyShapeError) before its value is ever inspected; a
@@ -101,6 +103,7 @@ func parseAndValidate(path string, data []byte) (*rawConfig, *LoadError) {
 		// value) is a no-op overlay too, just like the nil-document case.
 		return &rawConfig{}, nil
 	case top.Kind == yaml.MappingNode:
+		dropRetiredSysupdateGroup(top)
 		if err := validatePageEntries(path, top); err != nil {
 			return nil, err
 		}
@@ -111,6 +114,25 @@ func parseAndValidate(path string, data []byte) (*rawConfig, *LoadError) {
 		return &raw, nil
 	default:
 		return nil, validatorShapeError(path, top)
+	}
+}
+
+// dropRetiredSysupdateGroup accepts existing configurations without adding
+// the retired group to the schema or to the decoded configuration. Filtering
+// the effective mapping also handles a group inherited through a YAML merge.
+func dropRetiredSysupdateGroup(top *yaml.Node) {
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		page, _ := schemaKeyName(top.Content[i])
+		groups := top.Content[i+1]
+		if page != "updates_page" || groups.Kind != yaml.MappingNode {
+			continue
+		}
+		for j := 0; j+1 < len(groups.Content); j += 2 {
+			if group, _ := schemaKeyName(groups.Content[j]); group == "sysupdate_updates_group" {
+				groups.Content = slices.Delete(groups.Content, j, j+2)
+				return
+			}
+		}
 	}
 }
 

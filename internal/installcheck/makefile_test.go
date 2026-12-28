@@ -59,9 +59,9 @@ func TestRunMakeInstallDryRunSkipsWithoutMake(t *testing.T) {
 }
 
 // assertInstallsPackageLayout checks that a `make -n install` dry-run's
-// output places both PolicyKit policies under DESTDIR + the fixed polkit-1
+// output places the bootc PolicyKit policy under DESTDIR + the fixed polkit-1
 // actions directory. It also requires removal of the legacy passwordless rules
-// and of the former updex helper with its policy, the package-owned
+// and of the former updex helper with its policy and the retired sysupdate policy, the package-owned
 // maintainer config under /usr/share, and rejection of the administrator-owned
 // /etc path.
 func assertInstallsPackageLayout(t *testing.T, output, destDir string) {
@@ -70,6 +70,7 @@ func assertInstallsPackageLayout(t *testing.T, output, destDir string) {
 	for _, rel := range []string{
 		"/usr/bin/chairlift-updex-helper",
 		filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.updex.policy"),
+		filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.sysupdate.policy"),
 	} {
 		legacy := filepath.Join(destDir, rel)
 		if want := "rm -f " + legacy + "\n"; !strings.Contains(output, want) || strings.Count(output, legacy) != 1 {
@@ -79,7 +80,6 @@ func assertInstallsPackageLayout(t *testing.T, output, destDir string) {
 
 	for _, rel := range []string{
 		filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.bootc.policy"),
-		filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.sysupdate.policy"),
 	} {
 		want := filepath.Join(destDir, rel)
 		if !strings.Contains(output, want) {

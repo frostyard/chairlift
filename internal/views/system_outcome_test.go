@@ -415,18 +415,6 @@ func TestSystemUnknownOutcomeIsNotAHold(t *testing.T) {
 	}
 }
 
-func TestSystemNativeTreatsHeldRollbackAsUnknown(t *testing.T) {
-	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
-	f := newSysFake()
-	f.nativeHost, f.nativeScript = true, true
-	f.suStatus = *sysRecord(sysRecHeld)
-	s := sysStart(t, env, q, f)
-	items := s.Source().Items()
-	if len(items) != 1 || items[0].Held {
-		t.Errorf("native items = %+v", items)
-	}
-}
-
 func TestSystemFailedRecordDoesNotMaskStagedOrErrors(t *testing.T) {
 	for _, path := range sysPaths {
 		t.Run(path.name+"/staged", func(t *testing.T) {

@@ -53,7 +53,7 @@ window always has a page. Shortcuts are assigned over the **visible** pages, so
 | Page | Config page key | Groups whose `enabled` shows it | Notes |
 | --- | --- | --- | --- |
 | Overview | `system_page` | `system_info_group`, `bootc_status_group`, `health_group` | Always shows; `system_page` configures its cards |
-| Updates | `updates_page` | `bootc_updates_group`, `sysupdate_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group` | |
+| Updates | `updates_page` | `bootc_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group` | |
 | Apps | `applications_page` | `applications_installed_group`, `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group`, `brew_bundles_group` | The Not installed tab is not a group of its own: core offers need the system Flatpak group and the image's manifest, starter offers need `first_run_apps_group` and both Flatpak groups. It does not show the page by itself. |
 | Features | `features_page` | `features_group` | |
 | Problems | `problems_page` | `problems_system_group`, `problems_apps_group`, `problems_reporting_group` | See [specs/problems-page.md](../specs/problems-page.md) |
@@ -153,7 +153,7 @@ queued jobs and lets an unstoppable one finish) are separate decisions.
 Only the *running* job decides: the frostui queue's `Current()` is read, so an
 unstoppable job still waiting in the queue does not veto a close
 (`TestCloseAllowedWithoutARunningUnstoppableJob`). `Unstoppable` marks work a
-cancel cannot stop: bootc/sysupdate staging, firmware, updex changes,
+cancel cannot stop: bootc staging, firmware, updex changes,
 `sudo: true` maintenance scripts, and every Homebrew and Flatpak mutation
 (install, uninstall, upgrade, update, pin, unpin, trust, bundle install,
 Brewfile export, metadata update, and the Maintenance page's Homebrew and
@@ -187,8 +187,8 @@ Two mutually exclusive nFPM shapes come from one GoReleaser run
 
 | Shape | Build ids | Contents beyond binaries | Declares |
 | --- | --- | --- | --- |
-| `frostyard-chairlift` (self-contained) | `chairlift`, `chairlift-first-run` | desktop entry, both icons, `/usr/share/chairlift/config.yml`, both policies | `conflicts: frostyard-chairlift-system-integration` |
-| `frostyard-chairlift-system-integration` (GUI-less companion for a cask-style user install) | none (`meta: true`) | `/usr/share/chairlift/config.yml` and exactly the two policies; no GUI, no desktop assets | `conflicts: frostyard-chairlift` |
+| `frostyard-chairlift` (self-contained) | `chairlift`, `chairlift-first-run` | desktop entry, both icons, `/usr/share/chairlift/config.yml`, the bootc policy | `conflicts: frostyard-chairlift-system-integration` |
+| `frostyard-chairlift-system-integration` (GUI-less companion for a cask-style user install) | none (`meta: true`) | `/usr/share/chairlift/config.yml` and the bootc policy; no GUI, no desktop assets | `conflicts: frostyard-chairlift` |
 
 Both ship `deb`, `rpm` and `apk`, and both depend on the system's pkexec
 provider (`pkexec` for deb, `/usr/bin/pkexec` for rpm, `polkit` for apk). Only
@@ -205,7 +205,7 @@ Fixed installed paths (`Makefile` `install`, `.goreleaser.yaml` contents):
 | `/usr/share/applications/org.frostyard.ChairLift.desktop` | GUI package |
 | `/usr/share/chairlift/config.yml` | both; the administrator-owned `/etc/chairlift/config.yml` is never installed or overwritten |
 | `/usr/share/icons/hicolor/{scalable,symbolic}/apps/org.frostyard.ChairLift*.svg` | GUI package |
-| `/usr/share/polkit-1/actions/org.frostyard.ChairLift.{bootc,sysupdate}.policy` | both |
+| `/usr/share/polkit-1/actions/org.frostyard.ChairLift.bootc.policy` | both |
 
 `PREFIX=/usr` is the only supported prefix (ADR-0002): polkitd reads actions
 only from `/usr/share/polkit-1/actions`.
@@ -220,18 +220,17 @@ trigger: snosi ships
 `Exec=/usr/bin/chairlift-first-run` (ADR-0014 decision 6), so nothing starts on
 its own on another distribution.
 
-PolicyKit boundaries. ChairLift's own staging actions run through `pkexec`
-at the fixed paths below (ADR-0001). Changing and updating updex features has no
+PolicyKit boundaries. ChairLift's own staging action runs through `pkexec`
+at the fixed path below (ADR-0001). Changing and updating updex features has no
 action here: both call updex's own service (ADR-0020, ADR-0021):
 
 | Action | `exec.path` | Origin |
 | --- | --- | --- |
 | `org.frostyard.ChairLift.bootc.stage` | `/usr/libexec/bootc-update-stage` | image script, not shipped here |
-| `org.frostyard.ChairLift.sysupdate.stage` | `/usr/libexec/snosi-sysupdate-stage` | image script, not shipped here |
 
 The command center can also run a configured `sudo: true` maintenance
-script through `pkexec` under its default policy, not one of ChairLift's
-fixed-path policies.
+script through `pkexec` under its default policy, not ChairLift's
+fixed-path policy.
 
 Firmware installs and system Flatpak changes do not go through `pkexec`.
 The unprivileged `fwupdmgr update --no-reboot-check` uses fwupd's own

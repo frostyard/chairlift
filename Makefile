@@ -12,14 +12,14 @@ BUILD_DIR=build
 #
 # PREFIX defaults to /usr, matching both the fixed absolute path pkexec
 # matches against PolicyKit's org.freedesktop.policykit.exec.path annotation
-# (data/org.frostyard.ChairLift.bootc.policy and its sysupdate counterpart) and
+# (data/org.frostyard.ChairLift.bootc.policy) and
 # the layout .goreleaser.yaml's nFPM packages already install to. PolicyKit
 # itself only ever reads actions from /usr/share/polkit-1/actions — it does
 # not consult PREFIX or XDG_DATA_DIRS — so installing under any other PREFIX
-# means the .policy files land somewhere polkit never looks. Override PREFIX
+# means the .policy file lands somewhere polkit never looks. Override PREFIX
 # for a non-privileged dev install (e.g.
 # `make install PREFIX=$$HOME/.local`), but understand that polkit then does
-# not find ChairLift's policies for the system update. DESTDIR (below) still
+# not find ChairLift's policy for the system update. DESTDIR (below) still
 # layers under PREFIX unchanged, for staged/packaged installs.
 PREFIX ?= /usr
 BINDIR = $(PREFIX)/bin
@@ -204,8 +204,8 @@ install: build
 	rm -f $(DESTDIR)$(POLKITACTIONSDIR)/org.frostyard.ChairLift.updex.policy
 	# Install PolicyKit policy for bootc
 	install -Dm644 data/org.frostyard.ChairLift.bootc.policy $(DESTDIR)$(POLKITACTIONSDIR)/org.frostyard.ChairLift.bootc.policy
-	# Install PolicyKit policy for native A/B sysupdate staging
-	install -Dm644 data/org.frostyard.ChairLift.sysupdate.policy $(DESTDIR)$(POLKITACTIONSDIR)/org.frostyard.ChairLift.sysupdate.policy
+	# Remove the retired sysupdate policy from prior source installs
+	rm -f $(DESTDIR)$(POLKITACTIONSDIR)/org.frostyard.ChairLift.sysupdate.policy
 
 # Uninstall the application
 uninstall:
