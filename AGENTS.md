@@ -45,15 +45,13 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   The template gate checks the instruction aliases, that every doc under
   `docs/` is linked from `docs/README.md`, `.github/risk-paths.json`,
   `.memory/corrections/`, and the hashes of the 2 files vendored from
-  core. The `scripts/` files and `test/check-template.test.mjs` are
-  byte-identical copies from `bketelsen/agentic-template`: copy them again,
-  never edit them here.
+  core.
 - `make check` — `make fmt`, then `make verify`.
 - `make ci` — runs `make verify`, then the corrections check against `BASE`
   when it is set (`make ci BASE=origin/main`; `make corrections-base` fails
   when `BASE` does not resolve to a commit, and skips only a base that
-  predates `scripts/check-corrections.mjs`), the race detector and the
-  build: every **host-independent** CI gate, in fail-fast order.
+  predates `scripts/check-corrections.mjs`), the changelog fixtures
+  (`make test-changelog`), the race detector and the build: every **host-independent** CI gate, in fail-fast order.
   The build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into
   `build/ci-linux-<arch>/`, then rebuilds natively, so a cross-arch-only
   compile failure cannot pass locally and break CI. Run it before pushing;
@@ -149,6 +147,11 @@ control is hand-written Go, YAML, and data assets.
   GoReleaser Pro (`release --clean`), build-provenance attestation, then a
   `publish-deb` dispatch to `frostyard/apt-publisher`. See the APT-publishing
   invariant above. `snapshot.yml` only refreshes the rolling `dev` prerelease.
+- **Release notes.** On a `vMAJOR.MINOR.PATCH` tag, `scripts/release-notes.sh`
+  passes GoReleaser the notes rendered from `changelog.d/`. When it renders
+  nothing, the generated commit list is used. A change that users can notice
+  needs a fragment; the check is advisory, never a required status. See
+  [changelog.d/README.md](changelog.d/README.md).
 - **External UI dependency:** `github.com/egoist/mygo` (direct, the window;
   pinned in go.mod). It is young and has one main author: keep its calls
   behind `github.com/frostyard/frostui` and the views, and read its source in
@@ -613,7 +616,8 @@ secrets or personal data because the directory is version-controlled.
   by ADR-0078): schema version 2, where each entry is a glob with a level, and
   `default_level` (L3) covers a path that no glob matches. The governance files
   (`Makefile`, workflows, the template gate, the risk list) are L2; the tool
-  pins, `.svu.yml`, `.goreleaser.yaml`, the PolicyKit policy
+  pins, `.svu.yml`, `.goreleaser.yaml`, the release-notes scripts
+  (`scripts/changelog.mjs`, `scripts/release-notes.sh`), the PolicyKit policy
   (`data/*.policy`) and the installed wrapper script are L1. The
   `risk-paths.yml` caller, workflow name `PR triage`, runs core's
   `pr-triage.yml` on every pull request (core ADR-0077, ADR-0078). It adds one

@@ -58,6 +58,16 @@
       "why": "publication: release archives and the nFPM packages, with the install layout of the PolicyKit policies"
     },
     {
+      "glob": "scripts/changelog.mjs",
+      "level": "L1",
+      "why": "publication: the renderer of the release notes that the release job passes to GoReleaser"
+    },
+    {
+      "glob": "scripts/release-notes.sh",
+      "level": "L1",
+      "why": "publication: the selector of the release notes that the release job passes to GoReleaser"
+    },
+    {
       "glob": "data/*.policy",
       "level": "L1",
       "why": "auth: the PolicyKit actions that pkexec authorizes"

@@ -34,6 +34,9 @@ type GoreleaserConfig struct {
 	Metadata MetadataConfig `yaml:"metadata"`
 	Release  ReleaseConfig  `yaml:"release"`
 	Nfpms    []NfpmConfig   `yaml:"nfpms"`
+	Archives []struct {
+		Files []string `yaml:"files"`
+	} `yaml:"archives"`
 }
 
 // MetadataConfig is the subset of the top-level metadata: block relevant to

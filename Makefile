@@ -1,4 +1,4 @@
-.PHONY: all build build-app build-automation build-first-run run clean deps tidy test e2e dev install-deps fmt lint lint-version-check check verify verify-static verify-template corrections-base ci build-linux-amd64 build-linux-arm64 install uninstall bump-guard bump
+.PHONY: all build build-app build-automation build-first-run run clean deps tidy test e2e dev install-deps fmt lint lint-version-check check verify verify-static verify-template corrections-base changelog-advisory changelog-check test-changelog ci build-linux-amd64 build-linux-arm64 install uninstall bump-guard bump
 
 # Binary names
 BINARY_NAME=chairlift
@@ -224,11 +224,27 @@ uninstall:
 	rm -f $(DESTDIR)$(POLKITRULESDIR)/org.frostyard.ChairLift.updex.rules
 	rm -f $(DESTDIR)$(POLKITACTIONSDIR)/org.frostyard.ChairLift.sysupdate.policy
 
+# Advisory changelog-fragment findings; never fails the gate.
+changelog-advisory:
+	@if [ -n "$(BASE)" ] && [ -f .github/changelog.json ]; then \
+		node scripts/changelog.mjs check --manifest .github/changelog.json --base "$(BASE)" --head HEAD --event local --advisory || echo "changelog: advisory check failed (non-gating)"; \
+	else echo "changelog: no BASE or no manifest; advisory check skipped"; fi
+
+# Strict local fragment check against BASE
+changelog-check:
+	@if [ -z "$(BASE)" ]; then echo "changelog-check requires BASE=<ref>"; exit 2; fi
+	node scripts/changelog.mjs check --manifest .github/changelog.json --base "$(BASE)" --head HEAD --event local --strict
+
+# Strict fixture suite of the changelog tool
+test-changelog:
+	node --test scripts/test-changelog.mjs
+
 # One command mirrors CI's host-independent gates. It runs verify (the
 # go.mod tidy diff, go vet, the gofmt check, the pinned golangci-lint, the
 # template gate and the unit tests), then the corrections check against BASE
-# (corrections-base), then the race detector, then the build matrix, in
-# fail-fast order. The GTK/Xvfb-dependent E2E job runs separately through
+# (corrections-base), then the changelog fragment advice, which cannot fail it,
+# then the changelog fixtures, which can, then the race detector, then the
+# build matrix, in fail-fast order. The GTK/Xvfb-dependent E2E job runs separately through
 # `make e2e`.
 #
 # The build step reproduces CI's GOOS/GOARCH matrix (linux/amd64 and
@@ -237,6 +253,10 @@ uninstall:
 # let an arm64 compile failure pass locally and break CI.
 ci: verify
 	$(MAKE) --no-print-directory corrections-base
+	@echo "==> changelog fragments (advisory)"
+	$(MAKE) --no-print-directory changelog-advisory
+	@echo "==> changelog fixtures"
+	$(MAKE) --no-print-directory test-changelog
 	@echo "==> race detector"
 	CGO_ENABLED=1 $(GOTEST) -race -short ./internal/... -run "^Test[^I]" -skip "Integration"
 	@echo "==> build"

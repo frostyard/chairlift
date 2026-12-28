@@ -18,6 +18,7 @@ import (
 // main's Tests, so these tests are their pull-request gate.
 
 type workflowStep struct {
+	ID              string            `yaml:"id"`
 	Uses            string            `yaml:"uses"`
 	Run             string            `yaml:"run"`
 	If              string            `yaml:"if"`
@@ -87,11 +88,13 @@ func loadReleaseWorkflow(t *testing.T) (releaseWorkflow, workflowJob) {
 }
 
 // TestReleaseWorkflowRequestsAptPublicationForTags pins the tag release to
-// exactly this sequence: build and upload the release, attest its assets, then
+// exactly this sequence: select the release notes, build and upload the
+// release, attest its assets, then
 // ask frostyard/apt-publisher to publish the .deb files with an unguarded
 // `publish-deb` repository_dispatch. Asserting the exact step sequence (rather
 // than the absence of particular steps) also refuses any other publishing
-// step, any direct image-build dispatch, and any run step.
+// step, any direct image-build dispatch, and any run step but the first one,
+// which TestReleaseWorkflowPrefersCuratedNotes pins.
 func TestReleaseWorkflowRequestsAptPublicationForTags(t *testing.T) {
 	workflow, job := loadReleaseWorkflow(t)
 
@@ -112,6 +115,7 @@ func TestReleaseWorkflowRequestsAptPublicationForTags(t *testing.T) {
 	wantActions := []string{
 		"actions/checkout",
 		"actions/setup-go",
+		"run:",
 		"goreleaser/goreleaser-action",
 		"actions/attest-build-provenance",
 		"peter-evans/repository-dispatch",
@@ -150,6 +154,44 @@ func TestReleaseWorkflowRequestsAptPublicationForTags(t *testing.T) {
 	}
 	if !reflect.DeepEqual(payload, wantPayload) {
 		t.Errorf("publication request client-payload = %v, want %v", payload, wantPayload)
+	}
+}
+
+// TestReleaseWorkflowPrefersCuratedNotes pins how a tag release takes the
+// notes rendered from changelog.d/: GoReleaser gets the selector's argument when
+// it printed one, and otherwise runs exactly `release --clean`, which keeps the
+// generated commit list. The selector's own behavior is tested by
+// scripts/test-changelog.mjs.
+func TestReleaseWorkflowPrefersCuratedNotes(t *testing.T) {
+	_, job := loadReleaseWorkflow(t)
+
+	var selector, release *workflowStep
+	for i := range job.Steps {
+		switch {
+		case job.Steps[i].ID == "notes":
+			selector = &job.Steps[i]
+		case strings.HasPrefix(job.Steps[i].Uses, "goreleaser/goreleaser-action@"):
+			release = &job.Steps[i]
+		}
+	}
+	if selector == nil || release == nil {
+		t.Fatal("release workflow needs the step with id notes and the GoReleaser step")
+	}
+
+	wantRun := `if ! extra=$(scripts/release-notes.sh .github/changelog.json stable "$GITHUB_REF_NAME" "$GITHUB_SHA" "$RUNNER_TEMP"); then
+  extra=
+fi
+printf 'extra=%s\n' "$extra" >> "$GITHUB_OUTPUT"
+`
+	if selector.Run != wantRun {
+		t.Errorf("release notes step runs %q, want %q", selector.Run, wantRun)
+	}
+	if selector.If != "" {
+		t.Errorf("release notes step has guard %q, want none", selector.If)
+	}
+	const wantArgs = "release --clean${{ steps.notes.outputs.extra != '' && format(' {0}', steps.notes.outputs.extra) || '' }}"
+	if got := release.With["args"]; got != wantArgs {
+		t.Errorf("GoReleaser args = %q, want %q", got, wantArgs)
 	}
 }
 

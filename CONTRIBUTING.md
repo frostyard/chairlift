@@ -51,7 +51,9 @@ Installation details and optional runtime dependencies are listed in the
 3. Add or update regression tests for changed behavior. Use `make test` and
    `make lint` for a quick local iteration loop, and format Go changes with
    `make fmt`.
-4. Update the relevant current-state documentation. Changes to behavior,
+4. For a change that users can notice, add a release note as
+   [`changelog.d/`](changelog.d/README.md) describes.
+   Update the relevant current-state documentation. Changes to behavior,
    configuration, dependencies, or installation layout must follow the
    [documentation consistency checklist](docs/documentation-consistency.md).
 5. Run `make ci` before pushing. Rebase onto the latest `upstream/main`, rerun
