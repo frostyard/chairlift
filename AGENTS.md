@@ -576,8 +576,8 @@ secrets or personal data because the directory is version-controlled.
 
 - **Lessons.** Read
   [docs/design/engineering-lessons.md](docs/design/engineering-lessons.md)
-  before planning, implementing, or reviewing changes. Its rules (no test file
-  in a puregotk package, gates that run only `internal/` tests, tag-aware YAML
+  before planning, implementing, or reviewing changes. Its rules (load UI
+  libraries late, gates that run only `internal/` tests, tag-aware YAML
   key identity, a check for every collection entry, and others) are binding
   guidance, not suggestions. Code comments link its anchors; keep them stable.
   Add a lesson there when a defect or review shows a rule that a test cannot
