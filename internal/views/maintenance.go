@@ -14,6 +14,7 @@ import (
 	"github.com/frostyard/chairlift/internal/cmdlog"
 	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/homebrew"
+	"github.com/frostyard/chairlift/internal/pkexec"
 	"github.com/frostyard/chairlift/internal/sysinfo"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/pageview"
@@ -525,7 +526,7 @@ func runMaintenanceCommand(ctx context.Context, cmd pageview.Command) error {
 	trace := cmdlog.Start(cmd.Name, cmd.Args...)
 	c.Stdout = trace.Stdout(nil)
 	c.Stderr = trace.Stderr(nil)
-	err := c.Run()
+	err := pkexec.Result(cmd.Name, c.Run())
 	trace.End(err)
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {

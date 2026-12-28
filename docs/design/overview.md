@@ -1360,7 +1360,7 @@ to `internal/stageexec`:
    a step/percent model because the stage script's own output is unstructured
    log lines, not a structured progress protocol. Failures return as errors;
    they are not duplicated into the event stream.
-4. `stageexec.Run` owns merged stdout/stderr, non-zero exits with the last
+4. `stageexec.Run` owns merged stdout/stderr, failed exits with the last
    displayable output line (if any), deadline/cancellation classification,
    missing executables, direct-child kill/reap, the single success completion, and
    channel closure. `stageexec.DryRun` owns the synthetic preview/completion and
@@ -1374,7 +1374,7 @@ to `internal/stageexec`:
 `errors.Is` against the context sentinels, and `bootc.Error` has an `Err error`
 field plus `Unwrap() error` so callers can tell them apart:
 
-- `StageUpdate` — deadline: `*Error` "Update staging timed out" unwrapping to `context.DeadlineExceeded`; cancellation: `*Error` "Update staging was canceled" unwrapping to `context.Canceled`; non-zero exit: `*Error` with the exit code and any last displayable line, matching neither sentinel; missing `pkexec`: `*NotFoundError`.
+- `StageUpdate` — deadline: `*Error` "Update staging timed out" matching `context.DeadlineExceeded`; context cancellation: `*Error` "Update staging was canceled" matching `context.Canceled`; `pkexec` status 126: `*Error` "Administrator authentication was canceled" also matching `context.Canceled`; other non-zero exits: `*Error` with the exit code and any last displayable line, matching neither sentinel; missing `pkexec`: `*NotFoundError`.
 - `GetStatus` — deadline: `*Error` "bootc status timed out" unwrapping to `context.DeadlineExceeded`; cancellation: `*Error` "bootc status was canceled" unwrapping to `context.Canceled`; non-zero exit: `*Error` "bootc status failed (exit N): <stderr>" matching neither sentinel; missing `bootc`: `*NotFoundError`. `GetStatus(ctx)` is `return getStatusFrom(ctx, bootcCommand)`; the unexported `getStatusFrom` seam exists so tests exercise all of these against a fake script without a real `bootc`.
 
 The deadline and cancellation messages differ in both functions, and neither ever surfaces as `signal: killed`.
@@ -1827,12 +1827,16 @@ and queues them all. `Maintenance.job` builds the job:
    An unprivileged script runs under a 5-minute timeout
    (`maintScriptTimeout`). A `sudo: true` script has no deadline: a timeout
    would kill only pkexec and free the queue while the root script goes on.
-   A timeout is the error `timed out after 5m0s`; a cancel is
-   `context.Canceled`.
+   A timeout is the error `timed out after 5m0s`; a context cancel is
+   `context.Canceled`. Like staging, this runner uses `pkexec.Result` before
+   ending the command trace: status 126 from `pkexec` matches
+   `context.Canceled` and is reported in plain words. Status 127 from
+   `pkexec` and non-zero exits from scripts run directly still fail the job.
 3. The job's `Done`, on the UI thread, sets the row's outcome (done,
    previewed, failed with its error, canceled), shows `decision.Toast`
    (dry run), a success toast, or the error toast `<title> failed: <err>`,
-   and records the activity after a live success.
+   and records the activity after a live success. A canceled cleanup shows
+   `Canceled` on its row without a toast.
 
 The Homebrew and Flatpak cleanups run `homebrew.Cleanup` and
 `flatpak.UninstallUnused` (both report through `cmdlog` themselves) and toast

@@ -583,6 +583,11 @@ a stale check cannot restore completed items.
 check generations; `TestFeaturesUpdatedSourceOffersNoRepeatJob` runs the queued
 update and verifies that a failed re-check offers no repeat job.
 
+On the Updates page, `featureSource.Extra` explains that one update covers all
+enabled features and can take effect immediately. Enabling a feature here only
+saves its setting; the separate feature update can merge extensions into the
+running system. The offer itself does not predict a restart.
+
 The startup check is not the only one: `Features.updated` runs the check again whenever `actionmsg.FeatureUpdate` sets `Recheck`, which is every outcome but the dry-run preview. Without it the rows kept the startup check's subtitles forever, because before an update nothing is staged, so that check read "update available"; the update then stages the image and updex links nothing of it while its `UPDEX_MIN_IMAGE_VERSION` is above the image that boots next (updex ADR-0016), so the row went on saying "update available" while the real state was "waiting for a newer OS image". With the re-check, `Summarize` reports the wait and the row says so; a feature with no wait and no update reads `changes apply after reboot` only when a component's result reports `PendingReboot`, which updex leaves false for a linked version when the merged version is `unknown`; a version that updex already merged does not get that subtitle. A failed run re-checks too, because it can change state in part. `featurestatus/wiring_test.go` (`TestFeaturesPageUsesSummarizeAndRechecks`) reads `features.go` and requires the generation guard before every publication in `checkFeatureUpdates`, the `Summarize` call, the base-subtitle fallback and the `if decision.Recheck` re-check, and rejects a per-entry `featurestatus.Feature(` call in the Features domain; `features_test.go` (`TestFeaturesCheckGenerationGate`, `TestFeaturesUpdateRunsOnceAndRechecks`, `TestFeaturesUpdateDryRunDoesNotRecheck`) proves the behavior.
 
 ## Flatpak (`internal/flatpak/flatpak.go`)
@@ -1032,21 +1037,30 @@ bootc staging adapter. `bootc` exposes aliases for `ProgressEvent`,
 
 `Run(ctx, progressCh, name, args...)` owns the complete live process contract:
 successful exit emits exactly one `EventComplete`; trimmed non-empty stdout and
-stderr lines share one ordered `EventMessage` stream; non-zero exit includes the
-exit code and any last displayable line and emits no completion; deadline and
-cancellation return distinct errors matching their context sentinels without
-leaking `signal: killed`; missing bare names and explicit paths return
+stderr lines share one ordered `EventMessage` stream; non-zero exits emit no
+completion and include the exit code and any last displayable line, except
+for `pkexec` prompt dismissal (see below); deadline and context cancellation
+return distinct errors matching their context sentinels without leaking
+`signal: killed`; missing bare names and explicit paths return
 `*stageexec.NotFoundError`; and every path closes the channel. `Run` reports
 the command through `cmdlog.Start`, displayable output through `Line`, and
 its end through `End`. Trailing stager result tags remain in `EventMessage`
 but are not displayed. `DryRun` reports `cmdlog.DryRun(scriptPath)`, emits
 the synthetic preview plus completion, closes the channel, and constructs no
-`exec.Cmd`. `stageexec_test.go` covers each outcome once against local scripts;
+`exec.Cmd`. `stageexec_test.go` covers process outcomes against local scripts;
 the bootc stage tests cover the fixed path and the dry-run adapter.
 
-Cancellation deliberately kills and reaps only the direct child. Staging runs
-through `pkexec`, whose privileged child cannot be signaled by ChairLift as
-an unprivileged process group. The unprivileged Homebrew and Flatpak executors
+`internal/pkexec.Result` interprets a `pkexec` process exit of 126 as the
+launcher's documented prompt dismissal. Staging and privileged cleanup report
+it through the command trace as `Administrator authentication was canceled`,
+matching `context.Canceled` so the job queue does not mark it failed. This does
+not apply to a direct script or to `pkexec` status 127 (denial or another
+error). `pkexec` passes through the invoked program's own exit status, so a
+program that returns 126 cannot be distinguished from dismissal by status.
+
+Context cancellation deliberately kills and reaps only the direct child.
+Staging runs through `pkexec`, whose privileged child cannot be signaled by
+ChairLift as an unprivileged process group. The unprivileged Homebrew and Flatpak executors
 retain their separate process-group-kill behavior.
 
 ## bootc (`internal/bootc/`)
@@ -1085,13 +1099,14 @@ The deadline and cancellation messages differ, and neither surfaces as `signal: 
 `stageexec.Run`/`DryRun` errors back to `bootc.Error` and `bootc.NotFoundError`.
 Its progress types are aliases of the shared contract.
 
-Failures classify into exactly four distinct outcomes, checked in this order — `errors.Is` against `context.DeadlineExceeded`/`context.Canceled`, never `==` on `ctx.Err()`:
+Failures distinguish these outcomes:
 
 | Condition | Result |
 |-----------|--------|
-| The context deadline expired | `*Error`, message `Update staging timed out`, unwrapping to `context.DeadlineExceeded` |
-| The context was cancelled by its owner | `*Error`, message `Update staging was canceled`, unwrapping to `context.Canceled` |
-| The script exited non-zero | `*Error` with the exit code and any last displayable line, unwrapping to the `*exec.ExitError` — matching neither context sentinel |
+| The context deadline expired | `*Error`, message `Update staging timed out`, matching `context.DeadlineExceeded` |
+| The context was cancelled by its owner | `*Error`, message `Update staging was canceled`, matching `context.Canceled` |
+| `pkexec` exited with status 126 | `*Error`, message `Administrator authentication was canceled`, matching `context.Canceled` |
+| Other non-zero exit | `*Error` with the exit code and any last displayable line, unwrapping to the `*exec.ExitError` — matching neither context sentinel |
 | `pkexec` itself is missing | `*NotFoundError` (`pkexec not found`) |
 
 The deadline and cancellation messages differ, and neither surfaces as

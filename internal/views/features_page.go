@@ -549,15 +549,15 @@ func (p *featuresView) Badge() (string, frostui.Tone) {
 	return "", frostui.Neutral
 }
 
-// Extra says on the Updates page that one update covers every feature,
-// and which features wait for a newer OS image.
+// Extra describes the feature update on the Updates page and names the
+// features waiting for a newer OS image.
 func (src *featureSource) Extra() {
 	f := src.f
 	if !f.available() {
 		return
 	}
 	if len(f.updatable()) > 0 {
-		frostui.Muted("One update downloads every feature that is on. Changes apply after a reboot.").Style(s.Wrap(true))
+		frostui.Muted("One update covers all features that are on. Changes can take effect right away.").Style(s.Wrap(true))
 	}
 	var waiting []string
 	for _, row := range f.features {
