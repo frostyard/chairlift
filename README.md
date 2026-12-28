@@ -24,6 +24,8 @@ ChairLift is a desktop app for people who run [Snow Linux](https://github.com/fr
 - **First run.** The wizard checks the connection each time you open its network step. If you’re offline, reconnect and choose **Check Again**, or continue without starter apps and install them later from **Apps → Not installed**.
 - **Screen readers.** ChairLift announces the selected page. Alt+number and palette navigation move focus into the new page, honoring a command's specific target (such as the Homebrew search field). The rail's arrow keys keep focus in the rail. Check and reload buttons (including Check and download, Check installed apps again, and the wizard's Check Again) keep focus while busy. Focus returns to the tile or list switch that opened a feature confirmation; if turning a feature off removes its focused tile, focus goes to that feature’s list switch. In the first-run wizard, the focused Start button carries the welcome text. Activating Start opens the connectivity step, where Back receives focus. Later steps announce their titles and instructions. ChairLift also announces manual update checks (including Features-only checks), problem reload counts and expanded explanations, console opening and closing, and first-run install progress and failures.
 
+Dismissing the administrator password prompt while staging a system image or running a privileged cleanup cancels that action without a failure notification.
+
 Every card sits behind a configuration group, so other distributions can turn off what they do not ship: [CONFIG.md](CONFIG.md).
 
 ![The Updates page in the light theme during an update run: each source's steps and state, with firmware waiting to be confirmed](data/screenshots/updates.png)

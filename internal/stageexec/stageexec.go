@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/frostyard/chairlift/internal/cmdlog"
+	"github.com/frostyard/chairlift/internal/pkexec"
 )
 
 // EventType classifies a ProgressEvent.
@@ -154,9 +155,12 @@ scanned:
 		stop(cmd, stdout)
 		return contextError(ctxErr)
 	}
-	if err := cmd.Wait(); err != nil {
+	if err := pkexec.Result(name, cmd.Wait()); err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return contextError(ctxErr)
+		}
+		if errors.Is(err, context.Canceled) {
+			return &Error{Message: err.Error(), Err: err}
 		}
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {

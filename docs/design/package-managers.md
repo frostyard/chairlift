@@ -1032,21 +1032,30 @@ bootc staging adapter. `bootc` exposes aliases for `ProgressEvent`,
 
 `Run(ctx, progressCh, name, args...)` owns the complete live process contract:
 successful exit emits exactly one `EventComplete`; trimmed non-empty stdout and
-stderr lines share one ordered `EventMessage` stream; non-zero exit includes the
-exit code and any last displayable line and emits no completion; deadline and
-cancellation return distinct errors matching their context sentinels without
-leaking `signal: killed`; missing bare names and explicit paths return
+stderr lines share one ordered `EventMessage` stream; non-zero exits emit no
+completion and include the exit code and any last displayable line, except
+for `pkexec` prompt dismissal (see below); deadline and context cancellation
+return distinct errors matching their context sentinels without leaking
+`signal: killed`; missing bare names and explicit paths return
 `*stageexec.NotFoundError`; and every path closes the channel. `Run` reports
 the command through `cmdlog.Start`, displayable output through `Line`, and
 its end through `End`. Trailing stager result tags remain in `EventMessage`
 but are not displayed. `DryRun` reports `cmdlog.DryRun(scriptPath)`, emits
 the synthetic preview plus completion, closes the channel, and constructs no
-`exec.Cmd`. `stageexec_test.go` covers each outcome once against local scripts;
+`exec.Cmd`. `stageexec_test.go` covers process outcomes against local scripts;
 the bootc stage tests cover the fixed path and the dry-run adapter.
 
-Cancellation deliberately kills and reaps only the direct child. Staging runs
-through `pkexec`, whose privileged child cannot be signaled by ChairLift as
-an unprivileged process group. The unprivileged Homebrew and Flatpak executors
+`internal/pkexec.Result` interprets a `pkexec` process exit of 126 as the
+launcher's documented prompt dismissal. Staging and privileged cleanup report
+it through the command trace as `Administrator authentication was canceled`,
+matching `context.Canceled` so the job queue does not mark it failed. This does
+not apply to a direct script or to `pkexec` status 127 (denial or another
+error). `pkexec` passes through the invoked program's own exit status, so a
+program that returns 126 cannot be distinguished from dismissal by status.
+
+Context cancellation deliberately kills and reaps only the direct child.
+Staging runs through `pkexec`, whose privileged child cannot be signaled by
+ChairLift as an unprivileged process group. The unprivileged Homebrew and Flatpak executors
 retain their separate process-group-kill behavior.
 
 ## bootc (`internal/bootc/`)
@@ -1085,13 +1094,14 @@ The deadline and cancellation messages differ, and neither surfaces as `signal: 
 `stageexec.Run`/`DryRun` errors back to `bootc.Error` and `bootc.NotFoundError`.
 Its progress types are aliases of the shared contract.
 
-Failures classify into exactly four distinct outcomes, checked in this order — `errors.Is` against `context.DeadlineExceeded`/`context.Canceled`, never `==` on `ctx.Err()`:
+Failures distinguish these outcomes:
 
 | Condition | Result |
 |-----------|--------|
-| The context deadline expired | `*Error`, message `Update staging timed out`, unwrapping to `context.DeadlineExceeded` |
-| The context was cancelled by its owner | `*Error`, message `Update staging was canceled`, unwrapping to `context.Canceled` |
-| The script exited non-zero | `*Error` with the exit code and any last displayable line, unwrapping to the `*exec.ExitError` — matching neither context sentinel |
+| The context deadline expired | `*Error`, message `Update staging timed out`, matching `context.DeadlineExceeded` |
+| The context was cancelled by its owner | `*Error`, message `Update staging was canceled`, matching `context.Canceled` |
+| `pkexec` exited with status 126 | `*Error`, message `Administrator authentication was canceled`, matching `context.Canceled` |
+| Other non-zero exit | `*Error` with the exit code and any last displayable line, unwrapping to the `*exec.ExitError` — matching neither context sentinel |
 | `pkexec` itself is missing | `*NotFoundError` (`pkexec not found`) |
 
 The deadline and cancellation messages differ, and neither surfaces as
