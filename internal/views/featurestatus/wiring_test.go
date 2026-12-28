@@ -73,11 +73,11 @@ func TestFeaturesPageUsesSummarizeAndRechecks(t *testing.T) {
 		t.Error("updated re-checks before it shows the toast")
 	}
 
-	// A confirmed toggle lists and checks again; a dry run returns first.
+	// A toggle lists and checks again, only behind the decision's Recheck.
 	toggled := functionBody(t, text, "func (f *Features) toggled(")
-	confirm := indexOrFail(t, toggled, "if !decision.Confirm {\n\t\t// Nothing changed under dry run")
-	if reload := indexOrFail(t, toggled, "f.load()"); reload < confirm {
-		t.Error("toggled lists again before it checks decision.Confirm")
+	recheck = indexOrFail(t, toggled, "if decision.Recheck {\n\t\tf.load()")
+	if reload := indexOrFail(t, toggled, "f.load()"); reload < recheck {
+		t.Error("toggled lists again before it checks decision.Recheck")
 	}
 
 	// load stores the base subtitle of every row it builds and then checks.

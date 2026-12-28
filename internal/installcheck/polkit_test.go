@@ -6,36 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/sysupdate"
-	"github.com/frostyard/chairlift/internal/updex"
-	"github.com/frostyard/chairlift/internal/updexhelper"
 )
 
-const (
-	execPathAnnotation  = "org.freedesktop.policykit.exec.path"
-	execArgv1Annotation = "org.freedesktop.policykit.exec.argv1"
-)
-
-// The privileged helper is headless, including when shipped without the GUI.
-func TestUpdexHelperImportsNoMyGo(t *testing.T) {
-	t.Setenv("GOOS", "linux")
-	t.Setenv("GOARCH", "amd64")
-	deps := goListDeps(t, "go", "./cmd/chairlift-updex-helper")
-	if !slices.Contains(deps, "github.com/frostyard/chairlift/cmd/chairlift-updex-helper") {
-		t.Fatal("go list -deps omitted chairlift-updex-helper")
-	}
-	const myGo = "github.com/egoist/mygo"
-	for _, dep := range deps {
-		if dep == myGo || strings.HasPrefix(dep, myGo+"/") {
-			t.Errorf("chairlift-updex-helper depends on %s", dep)
-		}
-	}
-}
+const execPathAnnotation = "org.freedesktop.policykit.exec.path"
 
 type policyDocument struct {
 	XMLName xml.Name       `xml:"policyconfig"`
@@ -66,7 +44,6 @@ type expectedPolicyAction struct {
 	Description string
 	Message     string
 	Path        string
-	Argv1       string
 }
 
 func loadPolicy(t *testing.T, name string) policyDocument {
@@ -133,9 +110,6 @@ func assertPolicyActions(t *testing.T, name string, expected []expectedPolicyAct
 			annotations[annotation.Key] = annotation.Value
 		}
 		wantAnnotations := map[string]string{execPathAnnotation: want.Path}
-		if want.Argv1 != "" {
-			wantAnnotations[execArgv1Annotation] = want.Argv1
-		}
 		if !reflect.DeepEqual(annotations, wantAnnotations) {
 			t.Errorf("%s action %q annotations = %v, want %v", name, want.ID, annotations, wantAnnotations)
 		}
@@ -143,32 +117,6 @@ func assertPolicyActions(t *testing.T, name string, expected []expectedPolicyAct
 }
 
 func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
-	commands := updexhelper.SupportedCommands()
-	expectedCommands := []string{
-		updexhelper.CommandEnableFeature,
-		updexhelper.CommandDisableFeature,
-	}
-	if !reflect.DeepEqual(commands, expectedCommands) {
-		t.Fatalf("updexhelper.SupportedCommands() = %v, want %v", commands, expectedCommands)
-	}
-
-	assertPolicyActions(t, "org.frostyard.ChairLift.updex.policy", []expectedPolicyAction{
-		{
-			ID:          "org.frostyard.ChairLift.updex.enable-feature",
-			Description: "Enable a system feature using updex",
-			Message:     "Authentication is required to enable a system feature",
-			Path:        updex.HelperPath,
-			Argv1:       updexhelper.CommandEnableFeature,
-		},
-		{
-			ID:          "org.frostyard.ChairLift.updex.disable-feature",
-			Description: "Disable a system feature using updex",
-			Message:     "Authentication is required to disable a system feature",
-			Path:        updex.HelperPath,
-			Argv1:       updexhelper.CommandDisableFeature,
-		},
-	})
-
 	assertPolicyActions(t, "org.frostyard.ChairLift.bootc.policy", []expectedPolicyAction{
 		{
 			ID:          "org.frostyard.ChairLift.bootc.stage",
@@ -203,27 +151,18 @@ func TestPolkitPasswordlessRulesAreAbsent(t *testing.T) {
 	}
 }
 
-func TestEveryUpdexCommandHasOnePolicyAction(t *testing.T) {
-	document := loadPolicy(t, "org.frostyard.ChairLift.updex.policy")
-	counts := make(map[string]int)
-	for _, action := range document.Actions {
-		for _, annotation := range action.Annotations {
-			if annotation.Key == execArgv1Annotation {
-				counts[annotation.Value]++
-			}
+// updex's service changes and updates the features under updex's own polkit
+// actions (ADR-0021): ChairLift has no policy and no root helper for them.
+func TestNoUpdexPolicyOrHelper(t *testing.T) {
+	for _, path := range []string{
+		filepath.Join("data", "org.frostyard.ChairLift.updex.policy"),
+		filepath.Join("cmd", "chairlift-updex-helper"),
+	} {
+		if _, err := os.Stat(filepath.Join(RepoRoot(), path)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("os.Stat(%q) error = %v, want it absent", path, err)
 		}
 	}
-
-	for _, command := range updexhelper.SupportedCommands() {
-		if counts[command] != 1 {
-			t.Errorf("PolicyKit actions selecting argv1=%q = %d, want exactly 1", command, counts[command])
-		}
-		delete(counts, command)
-	}
-	for command, count := range counts {
-		t.Errorf("PolicyKit policy selects unsupported helper command %q in %d action(s)", command, count)
-	}
-	if t.Failed() {
-		t.Logf("supported commands: %v", updexhelper.SupportedCommands())
+	if config := readRepoFile(t, ".goreleaser.yaml"); strings.Contains(config, "chairlift-updex-helper") || strings.Contains(config, "ChairLift.updex.policy") {
+		t.Error(".goreleaser.yaml still names the updex helper or its policy")
 	}
 }

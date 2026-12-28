@@ -127,11 +127,11 @@ func TestDryRunReportsTheCommand(t *testing.T) {
 	SetSink(rec.sink)
 	t.Cleanup(func() { SetSink(nil) })
 
-	DryRun("pkexec", "/usr/bin/chairlift-updex-helper", "enable-feature", "demo")
+	DryRun("pkexec", "/usr/libexec/bootc-update-stage")
 	if len(rec.events) != 1 || rec.events[0].Kind != KindDryRun {
 		t.Fatalf("events = %+v, want one dry-run event", rec.events)
 	}
-	if got := strings.Join(rec.events[0].Argv, " "); got != "pkexec /usr/bin/chairlift-updex-helper enable-feature demo" {
+	if got := strings.Join(rec.events[0].Argv, " "); got != "pkexec /usr/libexec/bootc-update-stage" {
 		t.Errorf("argv = %q", got)
 	}
 }

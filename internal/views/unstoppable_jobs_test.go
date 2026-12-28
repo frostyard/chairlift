@@ -129,6 +129,33 @@ func TestFeaturesUpdateHoldsTheWindowAndKeepsItsResult(t *testing.T) {
 	}
 }
 
+// The same holds for turning a feature on or off.
+func TestFeatureToggleHoldsTheWindowAndKeepsItsResult(t *testing.T) {
+	release := make(chan struct{})
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks(), hold: release})
+	h.start(t)
+	_ = h.toasts()
+
+	h.f.toggle("incus", "Incus", true)
+	h.ui.RunUntil(t, func() bool { return h.fake.count("enable incus") == 1 })
+	h.f.UpdateAll()
+	stopWhileHeld(t, h.env, "Turning on Incus", func(cond func() bool) { h.ui.RunUntil(t, cond) })
+	h.ui.settle(t)
+	if h.env.RunningUnstoppable() == nil {
+		t.Error("Stop ended the change")
+	}
+	close(release)
+	h.ui.RunUntil(t, func() bool { return !h.env.Jobs.Busy() })
+	h.ui.settle(t)
+
+	if got := h.toasts(); !slices.Contains(got, "info: incus set to on. Update the features to install it. An administrator setting can keep it off.") {
+		t.Errorf("toasts = %q, want the change's own result", got)
+	}
+	if h.fake.count("enable incus") != 1 || h.fake.count("update") != 0 {
+		t.Errorf("calls = %v, want one change and no dropped job", h.fake.Calls())
+	}
+}
+
 // fpMutations returns what the fake updated and removed so far.
 func fpMutations(k *fpFake) (updated, removed []string) {
 	k.set(func(k *fpFake) { updated, removed = slices.Clone(k.updated), slices.Clone(k.removed) })

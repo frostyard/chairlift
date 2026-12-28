@@ -1,8 +1,7 @@
-.PHONY: all build build-app build-automation build-helper build-first-run run clean deps tidy test e2e dev install-deps fmt lint lint-version-check check verify verify-static verify-template corrections-base ci build-linux-amd64 build-linux-arm64 install uninstall bump-guard bump
+.PHONY: all build build-app build-automation build-first-run run clean deps tidy test e2e dev install-deps fmt lint lint-version-check check verify verify-static verify-template corrections-base ci build-linux-amd64 build-linux-arm64 install uninstall bump-guard bump
 
 # Binary names
 BINARY_NAME=chairlift
-HELPER_NAME=chairlift-updex-helper
 # Pure-Go first-run gate (ADR-0014); it must never import a UI toolkit
 FIRSTRUN_NAME=chairlift-first-run
 
@@ -13,16 +12,15 @@ BUILD_DIR=build
 #
 # PREFIX defaults to /usr, matching both the fixed absolute path pkexec
 # matches against PolicyKit's org.freedesktop.policykit.exec.path annotation
-# (data/org.frostyard.ChairLift.updex.policy, internal/updex.HelperPath) and
+# (data/org.frostyard.ChairLift.bootc.policy and its sysupdate counterpart) and
 # the layout .goreleaser.yaml's nFPM packages already install to. PolicyKit
 # itself only ever reads actions from /usr/share/polkit-1/actions — it does
 # not consult PREFIX or XDG_DATA_DIRS — so installing under any other PREFIX
 # means the .policy files land somewhere polkit never looks. Override PREFIX
 # for a non-privileged dev install (e.g.
-# `make install PREFIX=$$HOME/.local`), but understand that the
-# PolicyKit-authenticated updex helper path then no longer resolves to the
-# fixed exec.path annotation. DESTDIR (below) still layers under PREFIX
-# unchanged, for staged/packaged installs.
+# `make install PREFIX=$$HOME/.local`), but understand that polkit then does
+# not find ChairLift's policies for the system update. DESTDIR (below) still
+# layers under PREFIX unchanged, for staged/packaged installs.
 PREFIX ?= /usr
 BINDIR = $(PREFIX)/bin
 DATADIR = $(PREFIX)/share
@@ -75,7 +73,7 @@ deps:
 tidy:
 	$(GOMOD) tidy
 
-build: build-app build-helper build-first-run
+build: build-app build-first-run
 
 build-app:
 	@mkdir -p $(BUILD_DIR)
@@ -86,10 +84,6 @@ build-app:
 build-automation:
 	@mkdir -p $(BUILD_DIR)
 	CGO_ENABLED=$(CGO_ENABLED) $(GOBUILD) -tags automation -o $(BUILD_DIR)/$(BINARY_NAME)-automation ./cmd/chairlift
-
-build-helper:
-	@mkdir -p $(BUILD_DIR)
-	CGO_ENABLED=$(CGO_ENABLED) $(GOBUILD) -o $(BUILD_DIR)/$(HELPER_NAME) ./cmd/chairlift-updex-helper
 
 build-first-run:
 	@mkdir -p $(BUILD_DIR)
@@ -198,8 +192,6 @@ install: build
 	# Install icons
 	install -Dm644 data/icons/hicolor/scalable/apps/org.frostyard.ChairLift.svg $(DESTDIR)$(ICONSDIR)/hicolor/scalable/apps/org.frostyard.ChairLift.svg
 	install -Dm644 data/icons/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg $(DESTDIR)$(ICONSDIR)/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg
-	# Install updex helper binary
-	install -Dm755 $(BUILD_DIR)/$(HELPER_NAME) $(DESTDIR)$(BINDIR)/$(HELPER_NAME)
 	# Install the first-run gate; the image, not ChairLift, ships its trigger
 	install -Dm755 $(BUILD_DIR)/$(FIRSTRUN_NAME) $(DESTDIR)$(BINDIR)/$(FIRSTRUN_NAME)
 	# Remove the flower icon earlier installs shipped: ChairLift's mark is the snowflake
@@ -207,10 +199,11 @@ install: build
 	# Remove legacy passwordless rules from prior source installs
 	rm -f $(DESTDIR)$(POLKITRULESDIR)/org.frostyard.ChairLift.bootc.rules
 	rm -f $(DESTDIR)$(POLKITRULESDIR)/org.frostyard.ChairLift.updex.rules
+	# Remove the root helper and its policy from prior source installs: updex's service replaced them
+	rm -f $(DESTDIR)$(BINDIR)/chairlift-updex-helper
+	rm -f $(DESTDIR)$(POLKITACTIONSDIR)/org.frostyard.ChairLift.updex.policy
 	# Install PolicyKit policy for bootc
 	install -Dm644 data/org.frostyard.ChairLift.bootc.policy $(DESTDIR)$(POLKITACTIONSDIR)/org.frostyard.ChairLift.bootc.policy
-	# Install PolicyKit policy for updex
-	install -Dm644 data/org.frostyard.ChairLift.updex.policy $(DESTDIR)$(POLKITACTIONSDIR)/org.frostyard.ChairLift.updex.policy
 	# Install PolicyKit policy for native A/B sysupdate staging
 	install -Dm644 data/org.frostyard.ChairLift.sysupdate.policy $(DESTDIR)$(POLKITACTIONSDIR)/org.frostyard.ChairLift.sysupdate.policy
 
@@ -223,7 +216,7 @@ uninstall:
 	rm -f $(DESTDIR)$(ICONSDIR)/hicolor/scalable/apps/org.frostyard.ChairLift.svg
 	rm -f $(DESTDIR)$(ICONSDIR)/hicolor/scalable/apps/org.frostyard.ChairLift-flower.svg
 	rm -f $(DESTDIR)$(ICONSDIR)/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg
-	rm -f $(DESTDIR)$(BINDIR)/$(HELPER_NAME)
+	rm -f $(DESTDIR)$(BINDIR)/chairlift-updex-helper
 	rm -f $(DESTDIR)$(BINDIR)/$(FIRSTRUN_NAME)
 	rm -f $(DESTDIR)$(POLKITACTIONSDIR)/org.frostyard.ChairLift.bootc.policy
 	rm -f $(DESTDIR)$(POLKITRULESDIR)/org.frostyard.ChairLift.bootc.rules

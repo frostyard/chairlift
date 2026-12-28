@@ -26,7 +26,7 @@
 // or resets after a dry-run preview. TapTrust decides whether the Untrusted
 // Homebrew Taps view removes a row, changes group visibility, and refreshes.
 // FeatureToggle decides whether a feature switch confirms its new visual
-// state. FeatureUpdate decides the toast text and whether it persists from
+// state and what the page says about the change. FeatureUpdate decides the toast text and whether it persists from
 // the update's per-feature results. FirmwareInstall decides whether the page
 // publishes a verified device list, restores the install button, and shows an
 // error toast, from fwupd's own verification of the install. ProblemDismiss
@@ -481,56 +481,74 @@ func MaintenanceScript(dryRun bool, title string) ScriptDecision {
 	}
 }
 
-// FeatureToggleDecision is the result of deciding whether toggling a system
-// feature's switch (Features.toggled in internal/views/features.go,
-// following a successful updex.EnableFeature/DisableFeature call) should
-// confirm the switch's new state, and what toast to show for that
-// decision.
+// FeatureToggleDecision is the result of deciding what the Features page does
+// after a call to updex.EnableFeature or DisableFeature (Features.toggled in
+// internal/views/features.go).
 type FeatureToggleDecision struct {
-	// Confirm is true when the feature was actually enabled/disabled
-	// (updex.runHelper invoked pkexec for real) and the switch should
-	// confirm the flip the user just made. It is exactly !dryRun — under
-	// dry-run, updex.runHelper returns nil before ever invoking pkexec, so
-	// nothing was actually toggled and the switch must not visually confirm
-	// a change that did not happen.
+	// Confirm is true only when updex saved the setting: the switch then shows
+	// the new state until the next listing. A dry run, an error and an unknown
+	// outcome leave the switch as it is.
 	Confirm bool
-	// Toast is the completion message to show immediately.
+	// Toast is the message to show.
 	Toast string
+	// Persistent is true when the message must stay on screen (an error toast).
+	Persistent bool
+	// Recheck is true when the caller must list the features again. It is false
+	// only for a dry run, which called nothing.
+	Recheck bool
 }
 
-// FeatureToggle decides whether toggling a system feature's switch should
-// confirm its new state, and what toast to show. Confirm is exactly
-// !dryRun; the caller must not independently recompute that condition.
-// Under dry-run, updex.EnableFeature/DisableFeature's underlying pkexec call
-// is skipped entirely by updex.runHelper's own dry-run short-circuit, so
-// nothing was actually enabled or disabled — confirming the switch would
-// make it look toggled with no way to tell the user it did not really
-// change. This function is what actionmsg_test.go asserts on, precisely so
-// that decision — not just the wording of the toast that follows it — is
-// tested.
-func FeatureToggle(dryRun bool, enable bool, name string) FeatureToggleDecision {
+// FeatureToggle decides what follows from turning a feature on (enable) or off
+// with the error err. The texts say what was asked for and what the service
+// answered: a saved setting installs or removes nothing, and another setting
+// can override it. The service does not say whether a restart is needed, so
+// neither does the toast; the next check shows a pending one in the feature's
+// row.
+func FeatureToggle(dryRun bool, enable bool, name string, err error) FeatureToggleDecision {
 	if dryRun {
 		verb := "enabled"
 		if !enable {
 			verb = "set to off"
 		}
 		return FeatureToggleDecision{
-			Confirm: false,
-			Toast:   fmt.Sprintf("[DRY-RUN] Preview: %s would be %s — no changes made", name, verb),
+			Toast: fmt.Sprintf("[DRY-RUN] Preview: %s would be %s — no changes made", name, verb),
 		}
 	}
+	state := "off"
 	if enable {
+		state = "on"
+	}
+
+	var notPermitted *updex.NotPermittedError
+	var notStarted *updex.NotStartedError
+	var unknown *updex.OutcomeUnknownError
+	switch {
+	case errors.As(err, &notPermitted):
 		return FeatureToggleDecision{
-			Confirm: true,
-			Toast:   fmt.Sprintf("%s enabled. Update to download, reboot to apply.", name),
+			Toast:   fmt.Sprintf("Canceled: %s was not set to %s. Administrator permission was not given, so nothing changed.", name, state),
+			Recheck: true,
 		}
+	case errors.As(err, &notStarted):
+		return FeatureToggleDecision{Toast: "Nothing was changed: " + notStarted.Reason + ".", Persistent: true, Recheck: true}
+	case errors.As(err, &unknown):
+		cause := "lost the connection to the updex service"
+		if unknown.Unreadable {
+			cause = "could not read the answer of the updex service"
+		}
+		return FeatureToggleDecision{
+			Toast:      fmt.Sprintf("ChairLift %s and does not know whether %s was set to %s. It lists the features again now.", cause, name, state),
+			Persistent: true,
+			Recheck:    true,
+		}
+	case err != nil:
+		return FeatureToggleDecision{Toast: fmt.Sprintf("Could not set %s to %s: %v", name, state, err), Persistent: true, Recheck: true}
 	}
-	return FeatureToggleDecision{
-		Confirm: true,
-		// The disable writes a setting that another one can override, and
-		// removes no file.
-		Toast: fmt.Sprintf("%s set to off. No files were removed. An administrator setting can keep it on.", name),
+
+	toast := fmt.Sprintf("%s set to off. No files were removed. An administrator setting can keep it on.", name)
+	if enable {
+		toast = fmt.Sprintf("%s set to on. Update the features to install it. An administrator setting can keep it off.", name)
 	}
+	return FeatureToggleDecision{Confirm: true, Toast: toast, Recheck: true}
 }
 
 // FeatureUpdateDecision is the result of deciding what the Features page's

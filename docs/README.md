@@ -30,10 +30,11 @@ are listed in [org-adrs.md](org-adrs.md).
   — root mutations go through pkexec at hardcoded absolute paths
   matching the polkit `exec.path`/`exec.argv1` annotations; the helper
   re-validates full argv; no passwordless rules ever ship (amended in part by
-  ADR-0020)
+  ADR-0020 and ADR-0021)
 - [adr/0002-usr-prefix-is-the-only-supported-install-prefix.md](adr/0002-usr-prefix-is-the-only-supported-install-prefix.md)
   — `PREFIX=/usr` is the only supported install prefix (polkitd's fixed
   actions directory, pkexec's absolute path match); `DESTDIR` layers under it
+  (amended in part by ADR-0021)
 - [adr/0003-two-tier-config-with-fail-closed-semantics.md](adr/0003-two-tier-config-with-fail-closed-semantics.md)
   — `/etc/chairlift` → `/usr/share/chairlift` → dev fallback; only absence
   advances the search; a present-but-broken file disables every feature group
@@ -115,6 +116,10 @@ are listed in [org-adrs.md](org-adrs.md).
   polkit action and no fallback to the helper; feature updates need
   systemd 262 or later; the other root operations follow later (amends ADR-0001
   in part)
+- [adr/0021-change-features-through-updexs-varlink-service.md](adr/0021-change-features-through-updexs-varlink-service.md)
+  — turning features on and off uses the same service; ChairLift's root helper
+  and its policy are gone; the debs need updex 2.6.0 (amends ADR-0001, 0002,
+  0006 and 0020 in part)
 
 ### Design
 

@@ -192,47 +192,15 @@ func TestNewCheckBootcRunnerUsesTheRealBootcAndTheProcessID(t *testing.T) {
 	}
 }
 
-// TestCheckClientUsesTheUnprivilegedBootcRunnerOnly pins which client gets the
-// fallback: the read-only check client in internal/updex, and never the root
-// helper, which keeps the real bootc and fails closed.
-func TestCheckClientUsesTheUnprivilegedBootcRunnerOnly(t *testing.T) {
-	cases := []struct {
-		name     string
-		path     string
-		required []string
-		forbid   []string
-	}{
-		{
-			name:     "the check client passes the runner",
-			path:     filepath.Join("internal", "updex", "updex.go"),
-			required: []string{"BootcRunner: newCheckBootcRunner()"},
-		},
-		{
-			name:   "the root helper keeps the real bootc",
-			path:   filepath.Join("cmd", "chairlift-updex-helper", "main.go"),
-			forbid: []string{"newCheckBootcRunner", "BootcRunner"},
-		},
+// The read-only check client gets the unprivileged fallback.
+func TestCheckClientUsesTheUnprivilegedBootcRunner(t *testing.T) {
+	path := filepath.Join("internal", "updex", "updex.go")
+	source, err := os.ReadFile(filepath.Join(repoRoot(t), path))
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
 	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			source, err := os.ReadFile(filepath.Join(repoRoot(t), tc.path))
-			if err != nil {
-				t.Fatalf("read %s: %v", tc.path, err)
-			}
-			text := string(source)
-
-			for _, fragment := range tc.required {
-				if !strings.Contains(text, fragment) {
-					t.Errorf("%s does not contain %q", tc.path, fragment)
-				}
-			}
-			for _, fragment := range tc.forbid {
-				if strings.Contains(text, fragment) {
-					t.Errorf("%s contains %q, which only the unprivileged check client may use", tc.path, fragment)
-				}
-			}
-		})
+	if want := "BootcRunner: newCheckBootcRunner()"; !strings.Contains(string(source), want) {
+		t.Errorf("%s does not contain %q", path, want)
 	}
 }
 

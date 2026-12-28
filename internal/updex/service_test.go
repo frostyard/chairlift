@@ -69,7 +69,7 @@ func reply(text string) func(net.Conn) {
 	return func(conn net.Conn) { _, _ = io.WriteString(conn, text+"\x00") }
 }
 
-// outcome names the type of an UpdateFeatures error.
+// outcome names the type of an error of the service client.
 func outcome(err error) string {
 	var (
 		plain        *Error
@@ -138,7 +138,8 @@ func TestUpdateFeaturesReadsEveryReply(t *testing.T) {
 		{name: "busy", reply: reply(`{"error":"org.frostyard.Updex.OperationInProgress","parameters":{}}`), outcome: "not started", text: "another updex operation is running"},
 		{name: "permission denied", reply: reply(`{"error":"org.varlink.service.PermissionDenied","parameters":{}}`), outcome: "not permitted"},
 		{name: "no agent", reply: reply(`{"error":"io.systemd.InteractiveAuthenticationRequired","parameters":{}}`), outcome: "not started", text: "no password window"},
-		{name: "method unknown", reply: reply(`{"error":"org.varlink.service.MethodNotFound","parameters":{"method":"x"}}`), outcome: "not started", text: "refused the request"},
+		{name: "method unknown", reply: reply(`{"error":"org.varlink.service.MethodNotFound","parameters":{"method":"x"}}`), outcome: "not started", text: "does not offer this"},
+		{name: "wrong parameter", reply: reply(`{"error":"org.varlink.service.InvalidParameter","parameters":{"parameter":"x"}}`), outcome: "not started", text: "refused the request"},
 		{name: "error of a newer updex", reply: reply(`{"error":"org.frostyard.Updex.Later","parameters":{}}`), outcome: "failed", text: "org.frostyard.Updex.Later"},
 		{name: "success without features", reply: reply(`{"parameters":{}}`), outcome: "unreadable"},
 		{name: "success without parameters", reply: reply(`{}`), outcome: "unreadable", text: "cannot read the answer"},
@@ -522,5 +523,153 @@ func TestUpdateFeaturesShowsInTheConsole(t *testing.T) {
 	}
 	if events[1].Err != err || err == nil {
 		t.Errorf("the console ends with %v, want %v", events[1].Err, err)
+	}
+}
+
+// changes are the two feature changes, as the Features page calls them.
+var changes = []struct {
+	name, method string
+	call         func(context.Context, string) error
+}{
+	{"enable", "org.frostyard.Updex.EnableFeature", EnableFeature},
+	{"disable", "org.frostyard.Updex.DisableFeature", DisableFeature},
+}
+
+// useService puts the exported functions on the fake service for this test.
+func useService(t *testing.T, path string) {
+	t.Helper()
+	real := serviceSocket
+	serviceSocket = path
+	t.Cleanup(func() { serviceSocket = real })
+}
+
+// One change is one call, so polkit asks at most once. The call says nothing
+// about "now": only the setting is saved.
+func TestFeatureChangeIsOneCallThatSavesTheSetting(t *testing.T) {
+	for _, change := range changes {
+		t.Run(change.name, func(t *testing.T) {
+			service := startFakeService(t, reply(`{"parameters":{"steps":{"drop_in":"/etc/updex/demo.feature.d/00-updex.conf"}}}`))
+			useService(t, service.path)
+			if err := change.call(context.Background(), "demo"); err != nil {
+				t.Fatal(err)
+			}
+			calls := service.calls()
+			if len(calls) != 1 {
+				t.Fatalf("the service got %d calls, want one: %q", len(calls), calls)
+			}
+			var got any
+			if err := json.Unmarshal([]byte(calls[0]), &got); err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]any{
+				"method":     change.method,
+				"parameters": map[string]any{"feature": "demo", "allowInteractiveAuthentication": true},
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("request = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// Only a well-formed answer that names the saved file is a success. A lost
+// connection and an unreadable answer are an unknown outcome, never a failure
+// or a success, and the call is not repeated.
+func TestFeatureChangeReadsEveryReply(t *testing.T) {
+	const refused = "This system has no feature with this name. Nothing was changed."
+	tests := []struct {
+		name    string
+		reply   func(net.Conn)
+		outcome string
+		text    string
+	}{
+		{name: "saved", reply: reply(`{"parameters":{"steps":{"drop_in":"/etc/x"}}}`), outcome: "success"},
+		{name: "null fields and fields of a newer updex", reply: reply(`{"parameters":{"steps":{"drop_in":"/etc/x","failed":null,"later":1},"later":1}}`), outcome: "success"},
+		{
+			name:    "refused",
+			reply:   reply(`{"error":"org.frostyard.Updex.FeatureChangeFailed","parameters":{"steps":{},"message":"` + refused + `"}}`),
+			outcome: "failed", text: refused,
+		},
+		{
+			name:    "setting not saved",
+			reply:   reply(`{"error":"org.frostyard.Updex.FeatureChangeFailed","parameters":{"steps":{"failed":["save"]},"message":"The setting of the feature could not be saved."}}`),
+			outcome: "failed", text: "The setting of the feature could not be saved.",
+		},
+		{name: "failed without parameters", reply: reply(`{"error":"org.frostyard.Updex.FeatureChangeFailed"}`), outcome: "failed", text: "gave no reason"},
+		{name: "busy", reply: reply(`{"error":"org.frostyard.Updex.OperationInProgress","parameters":{}}`), outcome: "not started", text: "another updex operation is running"},
+		{name: "permission denied", reply: reply(`{"error":"org.varlink.service.PermissionDenied","parameters":{}}`), outcome: "not permitted"},
+		{name: "no agent", reply: reply(`{"error":"io.systemd.InteractiveAuthenticationRequired","parameters":{}}`), outcome: "not started", text: "no password window"},
+		{name: "updex 2.5.0", reply: reply(`{"error":"org.varlink.service.MethodNotFound","parameters":{"method":"x"}}`), outcome: "not started", text: "does not offer this"},
+		{name: "error of a newer updex", reply: reply(`{"error":"org.frostyard.Updex.Later","parameters":{}}`), outcome: "failed", text: "org.frostyard.Updex.Later"},
+		{name: "no parameters", reply: reply(`{}`), outcome: "unreadable"},
+		{name: "no steps", reply: reply(`{"parameters":{}}`), outcome: "unreadable"},
+		{name: "steps null", reply: reply(`{"parameters":{"steps":null}}`), outcome: "unreadable"},
+		{name: "no saved file", reply: reply(`{"parameters":{"steps":{}}}`), outcome: "unreadable"},
+		{name: "saved file null", reply: reply(`{"parameters":{"steps":{"drop_in":null}}}`), outcome: "unreadable"},
+		{name: "saved file of a wrong type", reply: reply(`{"parameters":{"steps":{"drop_in":true}}}`), outcome: "unreadable"},
+		{name: "a failed step in a success", reply: reply(`{"parameters":{"steps":{"drop_in":"/etc/x","failed":["refresh"]}}}`), outcome: "unreadable"},
+		{name: "failed steps of a wrong type", reply: reply(`{"parameters":{"steps":{"drop_in":"/etc/x","failed":"save"}}}`), outcome: "unreadable"},
+		{name: "not the final reply", reply: reply(`{"continues":true,"parameters":{"steps":{"drop_in":"/etc/x"}}}`), outcome: "unreadable"},
+		{name: "not JSON", reply: reply(`{"parameters":`), outcome: "unreadable"},
+		{name: "connection lost", reply: func(net.Conn) {}, outcome: "connection lost"},
+		{
+			name:    "connection lost inside a success",
+			reply:   func(conn net.Conn) { _, _ = io.WriteString(conn, `{"parameters":{"steps":{"drop_in":"/etc/x"}}}`) },
+			outcome: "connection lost",
+		},
+	}
+	for _, change := range changes {
+		for _, tt := range tests {
+			t.Run(change.name+"/"+tt.name, func(t *testing.T) {
+				service := startFakeService(t, tt.reply)
+				useService(t, service.path)
+				err := change.call(context.Background(), "demo")
+				if o := outcome(err); o != tt.outcome {
+					t.Fatalf("outcome = %s (%v), want %s", o, err, tt.outcome)
+				}
+				if tt.text != "" && !strings.Contains(err.Error(), tt.text) {
+					t.Errorf("error = %q, want it to contain %q", err, tt.text)
+				}
+				if errors.Is(err, context.Canceled) != (tt.outcome == "not permitted") {
+					t.Errorf("errors.Is(%v, context.Canceled) = %v", err, errors.Is(err, context.Canceled))
+				}
+				if calls := service.calls(); len(calls) != 1 {
+					t.Errorf("the service got %d calls, want exactly one: %q", len(calls), calls)
+				}
+			})
+		}
+	}
+}
+
+func TestFeatureChangeWithoutTheService(t *testing.T) {
+	t.Chdir(t.TempDir())
+	useService(t, "missing")
+	for _, change := range changes {
+		if err := change.call(context.Background(), "demo"); outcome(err) != "not started" || !strings.Contains(err.Error(), "not available") {
+			t.Errorf("%s = %v, want the service not available", change.name, err)
+		}
+	}
+}
+
+func TestFeatureChangeDryRunCallsNothing(t *testing.T) {
+	service := startFakeService(t, reply(`{}`))
+	useService(t, service.path)
+	var events []cmdlog.Event
+	cmdlog.SetSink(func(e cmdlog.Event) { events = append(events, e) })
+	SetDryRun(true)
+	t.Cleanup(func() {
+		cmdlog.SetSink(nil)
+		SetDryRun(false)
+	})
+	for i, change := range changes {
+		if err := change.call(context.Background(), "demo"); err != nil {
+			t.Errorf("%s in a dry run: %v", change.name, err)
+		}
+		if len(events) != i+1 || events[i].Kind != cmdlog.KindDryRun || !reflect.DeepEqual(events[i].Argv, []string{change.method}) {
+			t.Errorf("console after %s = %+v, want a dry run of %s", change.name, events, change.method)
+		}
+	}
+	if calls := service.calls(); len(calls) != 0 {
+		t.Errorf("a dry run called the service: %q", calls)
 	}
 }

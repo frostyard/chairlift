@@ -16,15 +16,19 @@ import (
 	"github.com/frostyard/chairlift/internal/selfreport"
 )
 
-// updex's root service (ADR-0020). systemd listens on the socket and starts
-// one service process for each connection. The service asks polkit about the
-// caller, so ChairLift needs no privilege and no policy of its own.
+// updex's root service (ADR-0020, ADR-0021). systemd listens on the socket and
+// starts one service process for each connection. The service asks polkit about
+// the caller, so ChairLift needs no privilege and no policy of its own.
 const (
-	updateMethod = "org.frostyard.Updex.UpdateFeatures"
+	updateMethod  = "org.frostyard.Updex.UpdateFeatures"
+	enableMethod  = "org.frostyard.Updex.EnableFeature"
+	disableMethod = "org.frostyard.Updex.DisableFeature"
 
 	errActivationIncomplete = "org.frostyard.Updex.ActivationIncomplete"
 	errUpdateFailed         = "org.frostyard.Updex.UpdateFailed"
+	errFeatureChangeFailed  = "org.frostyard.Updex.FeatureChangeFailed"
 	errOperationInProgress  = "org.frostyard.Updex.OperationInProgress"
+	errMethodNotFound       = "org.varlink.service.MethodNotFound"
 	errPermissionDenied     = "org.varlink.service.PermissionDenied"
 	errInteractionRequired  = "io.systemd.InteractiveAuthenticationRequired"
 	// Every other error of this interface refuses the call itself.
@@ -32,14 +36,14 @@ const (
 )
 
 // serviceSocket is where systemd listens for updex's service. It is a variable
-// only so that the tests can put a fake service behind UpdateFeatures.
+// only so that the tests can put a fake service behind the exported functions.
 var serviceSocket = "/run/frostyard/org.frostyard.Updex"
 
-// NotStartedError is returned by UpdateFeatures when no update ran, so
-// nothing changed: the service is missing, it refused the call, or updex is
-// busy.
+// NotStartedError is returned when the operation did not run, so nothing
+// changed: the service is missing, it refused the call, or updex is busy.
 type NotStartedError struct {
-	// Reason completes the sentence "Nothing was updated: ...".
+	// Reason completes the sentences "Nothing was updated: ..." and "Nothing
+	// was changed: ...".
 	Reason string
 	// Err is the cause, for the log. It may be nil.
 	Err error
@@ -54,8 +58,8 @@ func (e *NotStartedError) Error() string {
 
 func (e *NotStartedError) Unwrap() error { return e.Err }
 
-// NotPermittedError is returned by UpdateFeatures when polkit gave no
-// permission: the user dismissed the password question, or may not update.
+// NotPermittedError is returned when polkit gave no permission: the user
+// dismissed the password question, or may not do this.
 // The service does not say which, and nothing changed either way. It is a
 // context.Canceled, so the job queue ends the job as canceled, not as failed.
 type NotPermittedError struct{}
@@ -64,10 +68,10 @@ func (*NotPermittedError) Error() string { return "administrator permission was 
 
 func (*NotPermittedError) Unwrap() error { return context.Canceled }
 
-// OutcomeUnknownError is returned by UpdateFeatures when the call reached the
-// service and no readable answer came back. The update may not have started,
-// may have finished, or may still run, because the service goes on without
-// its caller. Never run the update again on its own after this error.
+// OutcomeUnknownError is returned when the call reached the service and no
+// readable answer came back. The operation may not have started, may have
+// finished, or may still run, because the service goes on without its caller.
+// Never repeat the call on its own after this error.
 type OutcomeUnknownError struct {
 	Err error
 	// Unreadable is set when an answer came but could not be read, and not
@@ -77,9 +81,9 @@ type OutcomeUnknownError struct {
 
 func (e *OutcomeUnknownError) Error() string {
 	if e.Unreadable {
-		return fmt.Sprintf("cannot read the answer of the update service: %v", e.Err)
+		return fmt.Sprintf("cannot read the answer of the updex service: %v", e.Err)
 	}
-	return fmt.Sprintf("lost the connection to the update service: %v", e.Err)
+	return fmt.Sprintf("lost the connection to the updex service: %v", e.Err)
 }
 
 // UpdateFeatures updates every feature that is on and returns the result of
@@ -108,31 +112,67 @@ func dialSocket(path string) dialFunc {
 }
 
 // updateFeatures is UpdateFeatures with the connection as a test seam.
-func updateFeatures(ctx context.Context, dial dialFunc) ([]FeatureUpdate, error) {
-	if dryRun {
-		log.Printf("[DRY-RUN] would call: %s", updateMethod)
-		cmdlog.DryRunCall(updateMethod)
-		return nil, nil
-	}
-	trace := cmdlog.Call(updateMethod)
-	results, err := callUpdate(ctx, dial)
-	trace.End(err)
+func updateFeatures(ctx context.Context, dial dialFunc) (results []FeatureUpdate, err error) {
+	err = callService(ctx, dial, updateMethod, map[string]any{}, func(message []byte) (err error) {
+		results, err = parseReply(message)
+		return err
+	})
 	return results, err
 }
 
-// callUpdate makes the one call and waits for its one reply. A Varlink
-// message is a JSON object that ends with a NUL byte.
-func callUpdate(ctx context.Context, dial dialFunc) ([]FeatureUpdate, error) {
-	request, err := json.Marshal(map[string]any{
-		"method":     updateMethod,
-		"parameters": map[string]bool{"allowInteractiveAuthentication": true},
-	})
+// EnableFeature saves the setting that turns the feature on. It downloads and
+// merges nothing: a feature update does that. A nil error means that updex
+// saved the setting, not that the feature is on, because another drop-in can
+// override it.
+//
+// The service asks for the administrator password itself, and the call has no
+// deadline of its own. The errors are *NotPermittedError, *NotStartedError,
+// *OutcomeUnknownError, and *Error with the service's own text when the change
+// failed. Under dry-run nothing is called and the error is nil.
+func EnableFeature(ctx context.Context, name string) error {
+	return changeFeature(ctx, dialSocket(serviceSocket), enableMethod, name)
+}
+
+// DisableFeature saves the setting that turns the feature off. It unmerges and
+// removes nothing. The rest is as for EnableFeature.
+func DisableFeature(ctx context.Context, name string) error {
+	return changeFeature(ctx, dialSocket(serviceSocket), disableMethod, name)
+}
+
+// changeFeature calls EnableFeature or DisableFeature. It leaves out the
+// parameter "now", so the service only saves the setting.
+func changeFeature(ctx context.Context, dial dialFunc, method, name string) error {
+	return callService(ctx, dial, method, map[string]any{"feature": name}, parseChangeReply)
+}
+
+// callService shows the call in the console, makes it and gives the reply to
+// parse. Under dry-run it only says what it would call.
+func callService(ctx context.Context, dial dialFunc, method string, parameters map[string]any, parse func([]byte) error) error {
+	if dryRun {
+		log.Printf("[DRY-RUN] would call: %s", method)
+		cmdlog.DryRunCall(method)
+		return nil
+	}
+	trace := cmdlog.Call(method)
+	message, err := exchange(ctx, dial, method, parameters)
+	if err == nil {
+		err = parse(message)
+	}
+	trace.End(err)
+	return err
+}
+
+// exchange makes the one call and waits for its one reply. A Varlink message
+// is a JSON object that ends with a NUL byte.
+func exchange(ctx context.Context, dial dialFunc, method string, parameters map[string]any) ([]byte, error) {
+	parameters["allowInteractiveAuthentication"] = true
+	request, err := json.Marshal(map[string]any{"method": method, "parameters": parameters})
 	if err != nil {
 		return nil, &NotStartedError{Reason: "ChairLift could not make the request", Err: err}
 	}
 	conn, err := dial(ctx)
 	if err != nil {
-		return nil, &NotStartedError{Reason: "the updex update service is not available", Err: err}
+		return nil, &NotStartedError{Reason: "the updex service is not available", Err: err}
 	}
 	defer func() { _ = conn.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
@@ -140,13 +180,67 @@ func callUpdate(ctx context.Context, dial dialFunc) ([]FeatureUpdate, error) {
 
 	if _, err := conn.Write(append(request, 0)); err != nil {
 		// The service runs nothing before it has the final NUL byte.
-		return nil, &NotStartedError{Reason: "the updex update service did not take the request", Err: err}
+		return nil, &NotStartedError{Reason: "the updex service did not take the request", Err: err}
 	}
 	message, err := bufio.NewReader(conn).ReadBytes(0)
 	if err != nil {
 		return nil, &OutcomeUnknownError{Err: err}
 	}
-	return parseReply(message[:len(message)-1])
+	return message[:len(message)-1], nil
+}
+
+// refusal is the error for a reply that says why the operation did not run.
+func refusal(errorName string) error {
+	switch errorName {
+	case errPermissionDenied:
+		return &NotPermittedError{}
+	case errInteractionRequired:
+		return &NotStartedError{Reason: "no password window could open, because this session has no PolicyKit agent"}
+	case errOperationInProgress:
+		return &NotStartedError{Reason: "another updex operation is running. Try again when it has finished"}
+	case errMethodNotFound:
+		return &NotStartedError{Reason: "the installed updex does not offer this", Err: errors.New(errorName)}
+	}
+	if strings.HasPrefix(errorName, varlinkServicePrefix) {
+		return &NotStartedError{Reason: "the updex service refused the request", Err: errors.New(errorName)}
+	}
+	return &Error{Message: "the updex service answered " + errorName}
+}
+
+// parseChangeReply turns the reply to EnableFeature or DisableFeature into
+// their result. Only a reply that names the saved file and no failed step says
+// that the setting was saved.
+func parseChangeReply(message []byte) error {
+	errorName, parameters, err := parseEnvelope(message)
+	if err != nil {
+		return &OutcomeUnknownError{Err: err, Unreadable: true}
+	}
+	switch errorName {
+	case "":
+		var steps struct {
+			DropIn string   `json:"drop_in"`
+			Failed []string `json:"failed,omitempty"`
+		}
+		err := decodeStrict(parameters["steps"], reflect.ValueOf(&steps).Elem(), "steps")
+		if err == nil && (steps.DropIn == "" || len(steps.Failed) > 0) {
+			err = errors.New("the steps do not say that the setting was saved")
+		}
+		if err != nil {
+			return &OutcomeUnknownError{Err: err, Unreadable: true}
+		}
+		return nil
+	case errFeatureChangeFailed:
+		return &Error{Message: serviceMessage(parameters)}
+	}
+	return refusal(errorName)
+}
+
+// serviceMessage is the service's own text for people about an error.
+func serviceMessage(parameters map[string]any) string {
+	if text, _ := parameters["message"].(string); text != "" {
+		return text
+	}
+	return "the updex service gave no reason"
 }
 
 // parseReply turns the service's reply into UpdateFeatures's result. Only a
@@ -160,17 +254,8 @@ func parseReply(message []byte) ([]FeatureUpdate, error) {
 	switch errorName {
 	case "", errActivationIncomplete, errUpdateFailed:
 		// These carry results; read them below.
-	case errPermissionDenied:
-		return nil, &NotPermittedError{}
-	case errInteractionRequired:
-		return nil, &NotStartedError{Reason: "no password window could open, because this session has no PolicyKit agent"}
-	case errOperationInProgress:
-		return nil, &NotStartedError{Reason: "another updex operation is running. Try again when it has finished"}
 	default:
-		if strings.HasPrefix(errorName, varlinkServicePrefix) {
-			return nil, &NotStartedError{Reason: "the updex update service refused the request", Err: errors.New(errorName)}
-		}
-		return nil, &Error{Message: "the updex update service answered " + errorName}
+		return nil, refusal(errorName)
 	}
 
 	var features []FeatureUpdate
@@ -179,10 +264,7 @@ func parseReply(message []byte) ([]FeatureUpdate, error) {
 		features = nil // no half-read results
 		log.Printf("updex service: cannot read update results: %v", parseErr)
 	}
-	reason, _ := parameters["message"].(string)
-	if reason == "" {
-		reason = "the updex update service gave no reason"
-	}
+	reason := serviceMessage(parameters)
 	switch {
 	case errorName == errActivationIncomplete:
 		return features, &ActivationIncompleteError{Message: reason}
@@ -198,8 +280,8 @@ func parseReply(message []byte) ([]FeatureUpdate, error) {
 
 // parseEnvelope reads the parts of a Varlink reply: the error name, which is
 // empty for a success, and the parameters. It refuses a reply that announces
-// more replies (continues): the call did not ask for them, and the update has
-// not ended.
+// more replies (continues): the call did not ask for them, and the operation
+// has not ended.
 func parseEnvelope(message []byte) (errorName string, parameters map[string]any, err error) {
 	var reply map[string]any
 	if err := json.Unmarshal(message, &reply); err != nil {
