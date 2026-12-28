@@ -30,6 +30,18 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # Optional curated release notes. The helper prints a bare
+      # --release-notes argument only for a stable tag with a previous
+      # reachable stable tag and a populated valid render; the args expression
+      # inserts the separating space only when it is present. Otherwise the
+      # args stay exactly release --clean and the generated notes remain.
+      - name: Select curated release notes
+        id: notes
+        run: |
+          if ! extra=$(scripts/release-notes.sh .github/changelog.json stable "$GITHUB_REF_NAME" "$GITHUB_SHA" "$RUNNER_TEMP"); then
+            extra=
+          fi
+          printf 'extra=%s\n' "$extra" >> "$GITHUB_OUTPUT"
       # More assembly might be required: Docker logins, GPG, etc.
       # It all depends on your needs.
       - name: Run GoReleaser
@@ -39,7 +51,7 @@ jobs:
           distribution: goreleaser-pro
           # 'latest', 'nightly', or a semver
           version: "~> v2"
-          args: release --clean
+          args: release --clean${{ steps.notes.outputs.extra != '' && format(' {0}', steps.notes.outputs.extra) || '' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Your GoReleaser Pro key, if you are using the 'goreleaser-pro' distribution

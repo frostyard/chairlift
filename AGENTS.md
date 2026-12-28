@@ -150,6 +150,11 @@ control is hand-written Go, YAML, and data assets.
   GoReleaser Pro (`release --clean`), build-provenance attestation, then a
   `publish-deb` dispatch to `frostyard/apt-publisher`. See the APT-publishing
   invariant above. `snapshot.yml` only refreshes the rolling `dev` prerelease.
+- **Release notes.** On a `vMAJOR.MINOR.PATCH` tag, `scripts/release-notes.sh`
+  passes GoReleaser the notes rendered from `changelog.d/`. When it renders
+  nothing, the generated commit list is used. A change that users can notice
+  needs a fragment; the check is advisory, never a required status. See
+  [changelog.d/README.md](changelog.d/README.md).
 - **External UI dependency:** `github.com/egoist/mygo` (direct, the window;
   pinned in go.mod). It is young and has one main author: keep its calls
   behind `github.com/frostyard/frostui` and the views, and read its source in
@@ -621,7 +626,8 @@ secrets or personal data because the directory is version-controlled.
   by ADR-0078): schema version 2, where each entry is a glob with a level, and
   `default_level` (L3) covers a path that no glob matches. The governance files
   (`Makefile`, workflows, the template gate, the risk list) are L2; the tool
-  pins, `.svu.yml`, `.goreleaser.yaml`, the PolicyKit policies
+  pins, `.svu.yml`, `.goreleaser.yaml`, the release-notes scripts
+  (`scripts/changelog.mjs`, `scripts/release-notes.sh`), the PolicyKit policies
   (`data/*.policy`), the installed wrapper script and the root helper
   (`cmd/chairlift-updex-helper/`, `internal/updexhelper/`) are L1. The
   `risk-paths.yml` caller, workflow name `PR triage`, runs core's
