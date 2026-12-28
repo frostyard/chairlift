@@ -647,6 +647,35 @@ test("release-notes.sh keeps generated notes for an invalid fragment", () => {
 });
 
 
+test("the tool runs from a checkout whose path contains spaces", () => {
+  const repo1 = releaseRepo();
+  git(repo1.root, "tag", "v1.0.0");
+  const target = commit(repo1.root, "feat: note for stable", {
+    "src/a.js": "one\n",
+    "changelog.d/release-44444444.md": fragment(),
+  });
+  const parent = mkdtempSync(join(tmpdir(), "changelog-spaces-"));
+  temporary.push(parent);
+  const spaced = join(parent, "checkout with spaces");
+  git(repo1.root, "clone", "-q", repo1.root, spaced);
+
+  const checked = spawnSync(process.execPath, ["scripts/changelog.mjs", "check", "--base", "v1.0.0"], {
+    cwd: spaced,
+    encoding: "utf8",
+  });
+  assert.equal(checked.status, 0, checked.stderr);
+  assert.match(checked.stdout, /presence=present/);
+
+  const out = join(spaced, "out");
+  const selected = spawnSync(
+    "sh",
+    [join(repo, "scripts", "release-notes.sh"), ".github/changelog.json", "stable", "v1.1.0", target, out],
+    { cwd: spaced, encoding: "utf8" }
+  );
+  assert.equal(selected.status, 0, selected.stderr);
+  assert.equal(selected.stdout, `--release-notes=${join(out, "curated-release-notes.md")}\n`);
+});
+
 test("release selector skips prereleases and unrelated newer tags", () => {
   const repo1 = releaseRepo();
   git(repo1.root, "tag", "v1.0.0");
@@ -829,6 +858,35 @@ test("advisory workflow limits label events and keeps meaningful checks", () => 
   assert.match(workflow, /scripts\/test-changelog-ci\.sh/);
   const makefile = readFileSync(join(repo, "Makefile"), "utf8");
   assert.match(makefile, /\n\t\$\(MAKE\) --no-print-directory test-changelog\n/);
+});
+
+test("advisory workflow forwards the pull request's labels to the check", () => {
+  const repo1 = releaseRepo();
+  const head = commit(repo1.root, "feat: no fragment", { "src/a.js": "one\n" });
+  const workflow = readFileSync(join(repo, ".github/workflows/changelog.yml"), "utf8");
+  const step = workflow.slice(workflow.indexOf("- name: Check changelog fragments"));
+  const command = step.slice(step.indexOf("run: |\n") + "run: |\n".length);
+
+  for (const [labels, presence] of [
+    [[], "missing"],
+    [["bug", "no-changelog"], "exempt"],
+  ]) {
+    // What each expression in the step's env holds for this pull request.
+    const context = {
+      "github.event.pull_request.base.sha || github.event.merge_group.base_sha": repo1.base,
+      "github.event.pull_request.head.sha || github.event.merge_group.head_sha": head,
+      "toJSON(github.event.pull_request.labels.*.name)": JSON.stringify(labels, null, 2),
+      "github.event_name": "pull_request",
+    };
+    const env = { ...process.env };
+    for (const [, name, expression] of step.matchAll(/^ {10}([A-Z]+): \$\{\{ (.+) \}\}$/gm)) {
+      assert.ok(expression in context, `${name} has an unexpected value: ${expression}`);
+      env[name] = context[expression];
+    }
+    const completed = spawnSync("bash", ["-e", "-c", command], { cwd: repo1.root, encoding: "utf8", env });
+    assert.equal(completed.status, 0, completed.stdout + completed.stderr);
+    assert.match(completed.stdout, new RegExp(`presence=${presence} `), completed.stderr);
+  }
 });
 
 test("hosted fixture wrapper reports a forced failure without failing", () => {

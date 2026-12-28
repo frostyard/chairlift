@@ -1,9 +1,9 @@
 package installcheck
 
 import (
-	"bytes"
 	"encoding/json"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -11,38 +11,70 @@ import (
 	"testing"
 )
 
-// scopeScript prints the paths, a JSON array in and out, that the stable stream of
-// .github/changelog.json covers, with the matcher of the changelog tool itself.
-const scopeScript = `
-import { readFileSync } from "node:fs";
-import { globToRegExp, loadManifest } from "./scripts/changelog.mjs";
-const stream = loadManifest(".github/changelog.json").streams.find((s) => s.name === "stable");
-const matches = (path, globs) => globs.some((glob) => globToRegExp(glob).test(path));
-const paths = JSON.parse(readFileSync(0, "utf8"));
-console.log(JSON.stringify(paths.filter((path) => !matches(path, stream.ignore) && matches(path, stream.scope))));
-`
-
+// changelogCovers returns the paths that the changelog check itself reports as
+// in scope of the stable stream when a commit adds them all.
 func changelogCovers(t *testing.T, paths []string) []string {
 	t.Helper()
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node is not on PATH")
+	for _, tool := range []string{"git", "node"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is not on PATH", tool)
+		}
 	}
-	in, err := json.Marshal(paths)
-	if err != nil {
-		t.Fatalf("encode the paths: %v", err)
+
+	dir := t.TempDir()
+	commit := func(message string) {
+		t.Helper()
+		correctionsBaseGit(t, dir,
+			"-c", "user.name=changelog-test",
+			"-c", "user.email=changelog-test@example.invalid",
+			"-c", "commit.gpgsign=false",
+			"commit", "-q", "--allow-empty", "-m", message,
+		)
 	}
-	cmd := exec.Command("node", "--input-type=module", "--eval", scopeScript)
-	cmd.Dir = RepoRoot()
-	cmd.Stdin = bytes.NewReader(in)
+	correctionsBaseGit(t, dir, "init", "-q")
+	commit("base")
+	for _, path := range paths {
+		file := filepath.Join(dir, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatalf("create the directory of %s: %v", path, err)
+		}
+		if err := os.WriteFile(file, []byte("changed\n"), 0o644); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+	correctionsBaseGit(t, dir, "add", "--all", "--force")
+	commit("change")
+
+	cmd := exec.Command("node", filepath.Join(RepoRoot(), "scripts/changelog.mjs"), "check",
+		"--manifest", filepath.Join(RepoRoot(), ".github/changelog.json"),
+		"--base", "HEAD^", "--json")
+	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("match the changelog scope: %v\n%s", err, out)
+		t.Fatalf("run the changelog check: %v\n%s", err, out)
 	}
-	var covered []string
-	if err := json.Unmarshal(out, &covered); err != nil {
-		t.Fatalf("decode the covered paths: %v\n%s", err, out)
+	var report struct {
+		Counts struct {
+			Changed int `json:"changed"`
+		} `json:"counts"`
+		Streams []struct {
+			Name    string   `json:"name"`
+			InScope []string `json:"in_scope"`
+		} `json:"streams"`
 	}
-	return covered
+	if err := json.Unmarshal(out, &report); err != nil {
+		t.Fatalf("decode the changelog report: %v\n%s", err, out)
+	}
+	if report.Counts.Changed != len(paths) {
+		t.Fatalf("the changelog check saw %d changed paths, want %d", report.Counts.Changed, len(paths))
+	}
+	for _, stream := range report.Streams {
+		if stream.Name == "stable" {
+			return stream.InScope
+		}
+	}
+	t.Fatalf("the changelog report has no stable stream\n%s", out)
+	return nil
 }
 
 // releasePaths are the paths a release is made from: the files under cmd/ and
