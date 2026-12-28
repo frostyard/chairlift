@@ -328,28 +328,6 @@ func TestPinCheckTreeSkipsMissingActionsDirectory(t *testing.T) {
 	}
 }
 
-// usesOf returns the value node of every uses: key in document that names
-// action (OWNER/REPO[/PATH]), at any ref.
-func usesOf(document *yaml.Node, action string) []*yaml.Node {
-	var found []*yaml.Node
-	var walk func(*yaml.Node)
-	walk = func(node *yaml.Node) {
-		if node.Kind == yaml.MappingNode {
-			for i := 0; i+1 < len(node.Content); i += 2 {
-				key, value := node.Content[i], node.Content[i+1]
-				if key.Value == "uses" && (value.Value == action || strings.HasPrefix(value.Value, action+"@")) {
-					found = append(found, value)
-				}
-			}
-		}
-		for _, child := range node.Content {
-			walk(child)
-		}
-	}
-	walk(document)
-	return found
-}
-
 // workflowMappingValue returns a direct mapping entry, or nil when absent.
 func workflowMappingValue(node *yaml.Node, name string) *yaml.Node {
 	if node == nil {

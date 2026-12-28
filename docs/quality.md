@@ -121,27 +121,18 @@ For an agent-authored pull request, audit the signals in this order:
    repository invariants and learned skills, then record concrete findings on
    the pull request.
 
-## Automated issue implementation
-
-`.github/workflows/ai-fix-requested.yml` handles explicit implementation
-requests on issues. When the `ai-fix-requested` label is applied to an open
-issue, it posts one deduplicated `@copilot` request linked to that issue.
-Reapplying the label does not start a duplicate fix cycle.
-
-The workflow receives only issues write permission and uses it only to create
-the request comment. It does not check out or execute repository code,
-interpolate issue text into a shell, approve, merge, or bypass required checks.
-Copilot's resulting changes must still pass the ordinary quality gates and
-human review.
-
 ## Automated issue triage
 
-`.github/workflows/triage.yml` applies conservative, additive labels when an
-issue is opened or edited. Its deterministic rules are:
+The `ai-fix-requested` issue handoff is retired ([core ADR-0102](https://github.com/frostyard/core/blob/main/docs/adr/0102-retire-the-ai-fix-requested-issue-handoff.md)).
+The local CI guard checks workflow and label configuration for the retired
+handoff, not GitHub settings.
+
+`.github/workflows/triage.yml` applies additive labels when an issue is opened
+or edited. Its deterministic rules are:
 
 | Structured input | Labels |
 |---|---|
-| An `[ACMM L…]` title plus an `acmm:` criterion field | `acmm`, `ai-fix-requested` |
+| An `[ACMM L…]` title plus an `acmm:` criterion field | `acmm` |
 | A `[guide]` title or guide-agent filing marker | `documentation`, `agent/guide` |
 | A `[quality]` title or quality-agent filing marker | `agent/quality` |
 | Explicit bug, documentation, feature/enhancement, or question title prefixes | The matching standard category label |
@@ -149,10 +140,10 @@ issue is opened or edited. Its deterministic rules are:
 
 Triage never removes a label, so an edit cannot erase a maintainer decision. It
 checks that configured labels still exist, skips labels already present, and
-leaves ambiguous issues for humans. Issue text is bounded and matched only as
-data by a commit-pinned API action: the workflow checks out and executes no
-issue-controlled code, receives no secrets, and has only read-only contents
-plus issue-label write permission.
+does nothing when no rule matches. A commit-pinned API action matches bounded
+issue text as data without checking out or executing
+issue-controlled code. Its workflow token has `contents: read` and
+`issues: write`.
 
 Reusable implementation and review prompts are available in the
 [agent prompt catalog](prompts/index.md). They are aids only; repository
