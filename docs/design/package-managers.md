@@ -1466,6 +1466,8 @@ user-scoped app installation. The two package names conflict to prevent
 simultaneous ownership of the same fixed system files. The companion does not
 ship `/usr/libexec/bootc-update-stage`. This split is decision
 record [ADR-0006](../adr/0006-split-system-integration-package-with-mutual-conflicts.md).
+[ADR-0022](../adr/0022-publish-only-debian-packages.md) limits both shapes
+to Debian packages.
 Both package names must be registered for `frostyard/chairlift` in
 frostyard/apt-publisher's `config/producers.tsv`: apt-publisher publishes every
 `.deb` of a tag release and refuses the whole release if one carries an

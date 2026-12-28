@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "changelog.d and release package removals",
+  "correction": "Changing the package list and install docs was not enough to tell users about the removal. User-visible changes need a fragment; the curated notes do not include changes without a fragment and the generated fallback filters out chore commits.",
+  "evidence": "AGENTS.md:150-154 and .goreleaser.yaml changelog filters; the unlabeled pull_request changelog check against c44f169 at b7dc0a0930eb reported missing=1 on 2026-12-28.",
+  "promoted_to": "AGENTS.md"
+}

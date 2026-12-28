@@ -140,7 +140,10 @@ dependency's source in `$(go env GOMODCACHE)/<module>@<version>/` and cite
 the function. For example, yaml.v3's merge-key test also accepts the tags
 `!` and `tag:yaml.org,2002:merge`, which a version from memory misses.
 `AGENTS.md` ("Releases and dependencies") names the reads for an updex or std
-bump.
+bump. For release automation, check whether the pinned dependency rejects
+missing inputs individually or only when the combined set is empty. Then
+check the downstream consumer: an attester can produce a valid attestation
+for a set that omits a required package, which the publisher still rejects.
 
 <a id="validate-discarded-merge-branches"></a>
 #### Validate the merge branches that precedence discards

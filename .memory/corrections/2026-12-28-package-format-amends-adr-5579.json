@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "ADR-0006 release package formats",
+  "correction": "Updating GoReleaser and the install docs alone did not amend the accepted decision to ship three formats. Only the package formats are reversed; a new ADR records that change and links from ADR-0006 while keeping the two conflicting package shapes.",
+  "evidence": "docs/adr/0006-split-system-integration-package-with-mutual-conflicts.md:31, docs/adr/TEMPLATE.md:4-6, and both nfpms.formats fields in .goreleaser.yaml at b7dc0a0930eb.",
+  "promoted_to": "docs/adr/0022-publish-only-debian-packages.md"
+}
