@@ -387,7 +387,7 @@ func TestSelfUpdate(t *testing.T) {
 // non-dry-run completion string verbatim.
 func TestBootcStage(t *testing.T) {
 	const stagedMsg = "System update staged. Restart to apply."
-	const upToDateMsg = "System is up to date"
+	const upToDateMsg = "Already up to date"
 
 	tests := []struct {
 		name         string
@@ -459,7 +459,7 @@ func TestBootcStage(t *testing.T) {
 // this click's work).
 func TestSysupdateStage(t *testing.T) {
 	const stagedMsg = "System update staged. Restart to apply."
-	const upToDateMsg = "System is up to date"
+	const upToDateMsg = "Already up to date"
 
 	tests := []struct {
 		name         string

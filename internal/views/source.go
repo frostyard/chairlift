@@ -38,7 +38,7 @@ type UpdateItem struct {
 	// never by "Update everything": firmware.
 	Confirm bool
 	// Look items only look for an update, of which none is known: they run
-	// with "Update everything" but do not count as an update.
+	// with "Update everything" but do not count or show as an update.
 	Look bool
 	// Action labels the row's button: "Update", "Stage", "Install…".
 	Action string

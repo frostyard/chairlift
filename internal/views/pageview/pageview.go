@@ -106,13 +106,13 @@ func BootcStageResultSubtitle(staged bool, version, lastMessage string) string {
 	return "System is up to date"
 }
 
-// SysupdateUpdateSubtitle returns the native A/B system-update expander
-// subtitle from the /run/snosi state-file presentation (the outcome grammar
-// is internal/sysupdate.Status.Presentation's): "staged" shows the pending
-// version, "current" shows the last check time, "failed" prompts a retry,
-// and anything else — including the fresh-boot no-files state — is the
-// neutral idle prompt.
-func SysupdateUpdateSubtitle(outcome, version, checkedAt string) string {
+// SysupdateUpdateSubtitle returns the system image source's line from the
+// /run/snosi state-file presentation (the outcome grammar is
+// internal/sysupdate.Status.Presentation's), on bootc and native A/B hosts:
+// "staged" shows the pending version, "current" the time of the check, "failed"
+// prompts a retry. Anything else, as after a restart when the files are gone
+// or a current record without a readable time, is "Not checked yet".
+func SysupdateUpdateSubtitle(outcome, version, checkedAt string, now time.Time) string {
 	switch outcome {
 	case "staged":
 		if version == "" {
@@ -120,17 +120,16 @@ func SysupdateUpdateSubtitle(outcome, version, checkedAt string) string {
 		}
 		return fmt.Sprintf("Update %s staged — restart to apply", version)
 	case "current":
-		if formatted := formatCheckedAt(checkedAt); formatted != "" {
-			return fmt.Sprintf("System is up to date (checked %s)", formatted)
+		if at, err := time.Parse(time.RFC3339, checkedAt); err == nil {
+			// The day shows only when it is not today.
+			return "Up to date · checked " + strings.TrimPrefix(whenText(at, now, time.Local), "today at ")
 		}
-		return "System is up to date"
 	case "failed":
-		return "Last update check failed — use Check for Updates to retry"
+		return "Last update check failed — Check and download tries again"
 	case "held-rollback":
 		return HeldRollbackSubtitle(checkedAt)
-	default:
-		return "Check for and download the latest system image"
 	}
+	return "Not checked yet"
 }
 
 // HeldRollbackWhy is the few-word reason of the held system image item.
@@ -160,7 +159,7 @@ func UnconfirmedSubtitle(lastKnownCurrent bool, checkedAt string) string {
 		}
 		return text + "; last known up to date"
 	}
-	return text + "; Check and stage tries again"
+	return text + "; Check and download tries again"
 }
 
 // formatCheckedAt renders a stager ISO-8601 timestamp as a local wall-clock
@@ -177,7 +176,7 @@ func formatCheckedAt(checkedAt string) string {
 // staging action completes.
 func SysupdateStageResultSubtitle(staged bool, version, lastMessage string) string {
 	if staged {
-		return SysupdateUpdateSubtitle("staged", version, "")
+		return SysupdateUpdateSubtitle("staged", version, "", time.Time{})
 	}
 	if lastMessage != "" {
 		return lastMessage

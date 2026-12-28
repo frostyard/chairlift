@@ -353,7 +353,7 @@ func SysupdateStage(dryRun bool, staged bool) string {
 
 const (
 	stagedStageToast      = "System update staged. Restart to apply."
-	currentStageToast     = "System is up to date"
+	currentStageToast     = "Already up to date"
 	unconfirmedStageToast = "Update check not confirmed — nothing was staged. Check again later."
 	heldStageToast        = "Nothing staged — the published image matches another deployment. This shows neither which way the version moved nor who started it."
 	failedStageToast      = "Update check failed — nothing was staged"

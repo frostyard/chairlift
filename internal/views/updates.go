@@ -56,7 +56,7 @@ func (p *updatesPage) View(entry EntryFocus) {
 	}
 	// Keep the slot even when the run card is hidden: MyGo restores focus
 	// by position, and starting a stage must not shift the source cards.
-	ui.Show(p.env.Jobs.Busy() || updatesAnyItems(srcs), func() { p.runCard(srcs) })
+	ui.Show(p.env.Jobs.Busy() || p.anyToShow(srcs), func() { p.runCard(srcs) })
 	for _, src := range srcs {
 		p.sourceCard(src)
 	}
@@ -68,7 +68,7 @@ func (p *updatesPage) track(srcs []UpdateSource) {
 	p.noteBatch()
 	for _, src := range srcs {
 		id := src.ID()
-		p.shown[id] = updatesMerge(p.shown[id], src.Items(), func(it UpdateItem) bool { return p.ranJob(id, it.jobKey()) != nil })
+		p.shown[id] = updatesMerge(p.shown[id], knownItems(src.Items()), func(it UpdateItem) bool { return p.ranJob(id, it.jobKey()) != nil })
 	}
 }
 
@@ -133,11 +133,16 @@ func (p *updatesPage) jobOf(id SourceID, key string) *frostui.Job {
 	return p.ranJob(id, key)
 }
 
-// updatesAnyItems reports whether any source lists anything.
-func updatesAnyItems(srcs []UpdateSource) bool {
+// anyToShow reports whether any source lists an update, or still offers a
+// look for one that ran, wherever it was started.
+func (p *updatesPage) anyToShow(srcs []UpdateSource) bool {
 	for _, src := range srcs {
-		if len(src.Items()) > 0 {
-			return true
+		for _, it := range src.Items() {
+			if !it.Look || slices.ContainsFunc(p.env.Jobs.History(), func(j *frostui.Job) bool {
+				return j.Source == string(src.ID()) && j.Key == it.jobKey()
+			}) {
+				return true
+			}
 		}
 	}
 	return false
@@ -377,7 +382,7 @@ func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, 
 	case status.Checking:
 	case status.Err != "":
 		st.Empty = "Check failed"
-	case updatesUnchecked(status):
+	case updatesUnchecked(status) && !status.Restart:
 		st.Empty = "Not checked yet"
 	}
 	var spent time.Duration
@@ -395,6 +400,20 @@ func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, 
 		}
 		asks = asks || (it.Confirm && !it.Held)
 		st.Steps = append(st.Steps, step)
+	}
+	// The look for a system image is no item. Its time counts, but it is a step
+	// only while its job waits or runs; what it found is the source's status.
+	if src.ID() == SourceImage {
+		job := p.jobOf(SourceImage, imageItemKey)
+		d, ok := updatesJobTime(job, now)
+		spent += d
+		if p.env.Jobs.Pending(string(SourceImage), imageItemKey) {
+			step := frostui.Step{Title: imageCheckLabel, State: frostui.StateOf(job)}
+			if ok {
+				step.Note, running = frostui.Duration(d), true
+			}
+			st.Steps = append(st.Steps, step)
+		}
 	}
 	if spent > 0 {
 		st.Note = frostui.Duration(spent)
@@ -450,21 +469,25 @@ func (p *updatesPage) sourceCard(src UpdateSource) {
 		case status.Err != "":
 			frostui.Problem(status.Err)
 		}
-		if status.Note != "" {
+		if src.ID() == SourceImage && status.Note != "" && updateFactsOf([]UpdateSource{src}).current() {
+			updatesCurrent(status.Note)
+		} else if status.Note != "" {
 			frostui.Muted(status.Note).Style(s.Wrap(true))
 		}
 		if len(items) == 0 {
-			if !status.Checking && updatesUnchecked(status) {
+			if src.ID() == SourceImage && status.Note != "" && !status.Restart {
+				return // The note said it all.
+			}
+			if !status.Checking && updatesUnchecked(status) && !status.Restart {
 				ui.Row().Style(s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceXS, 0), s.Align(s.Center)).Children(func() {
 					frostui.Muted("Not checked yet · Check now looks for updates")
 				})
 			} else if !status.Checking && status.Err == "" {
+				if updateFactsOf([]UpdateSource{src}).current() {
+					updatesCurrent("Up to date")
+					return
+				}
 				ui.Row().Style(s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceXS, 0), s.Align(s.Center)).Children(func() {
-					if updateFactsOf([]UpdateSource{src}).current() {
-						frostui.Icon("object-select").Style(s.TextColor(s.Palette.Success))
-						frostui.Muted("Up to date")
-						return
-					}
 					frostui.Muted(updateHeader([]UpdateSource{src}, p.env.Now())).Style(s.Wrap(true))
 				})
 			}
@@ -478,6 +501,14 @@ func (p *updatesPage) sourceCard(src UpdateSource) {
 				p.itemRow(src, it)
 			}
 		})
+	})
+}
+
+// updatesCurrent is the line of a source with nothing newer.
+func updatesCurrent(text string) {
+	ui.Row().Style(s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceXS, 0), s.Align(s.Center)).Children(func() {
+		frostui.Icon("object-select").Style(s.TextColor(s.Palette.Success))
+		frostui.Muted(text)
 	})
 }
 
@@ -571,7 +602,7 @@ func updatesDone(action string) string {
 func updatesSourceCommand(src UpdateSource) string {
 	switch src.ID() {
 	case SourceImage:
-		return "Stage the system update"
+		return "Check and download the system image"
 	case SourceFeatures:
 		return "Update features"
 	case SourceFlatpak:

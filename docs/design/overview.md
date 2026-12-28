@@ -162,8 +162,7 @@ itself. For example, Search Homebrew takes focus directly to its search
 field. The rail keeps focus during arrow navigation. Focus restored during
 a Features redraw does not scroll. Check, retry and reload buttons dim
 and expose busy state while staying focusable and rejecting repeat activation. When
-Check and stage is offered, it stays focusable while busy; it is not added
-to the card when a system image is already offered. Check installed apps
+Check and download is offered, it stays focusable while busy. Check installed apps
 again stays present while the app inventory loads, and Check Again stays
 present while the wizard retries connectivity. The
 last two retry buttons need not remain once the failure is resolved. A
@@ -463,7 +462,7 @@ The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun
 
 **The general rule, applied uniformly:** every state-changing action branches on the relevant dry-run flag to show an explicit preview toast instead of a completed/saved/installed message. Anywhere that same action would _also_ change a row, a source's items or a switch on success, that decision is pulled out of the view and expressed as a small struct or an `actionstate.Decision` — `ScriptDecision.Execute`, `BundleInstallDecision.Complete`, `TapTrustDecision.MutateUI`, `FeatureToggleDecision.Confirm`, `FeatureUpdateDecision.Persistent`, `FirmwareInstallDecision.PublishList`, `ProblemDismissDecision.Hide`, `PackageInstall`, `PackageUninstall`, or `PackagePin`. The domain reads the flag once, builds the decision, and branches solely on it for both the change _and_ the toast, so a table-driven test proves the change and the toast cannot drift apart (see [package-managers.md](./package-managers.md#view-layer-toast-and-decision-helpers-internalviewsactionmsg-internalviewstrustmsg) for the full function/type list). `FeatureUpdateDecision.Persistent` is the same pattern for the features update's toast: it decides whether the toast stays on screen as an error toast, and the same struct's `Recheck` decides whether the update check runs again, so the rows show the state after the update instead of the startup check's state. Sites with no second decision to gate (package upgrade/update/self-update, Flatpak uninstall, cleanup, Brewfile export, and image stage toasts) get a plain string function instead. A dry run records no activity (`Env.Record`).
 
-**Intentional exception:** the system image stage's completion **toast** is dry-run-aware (`actionmsg.BootcStage`, or `actionmsg.SysupdateStage` on a native A/B host), but its **status** deliberately is not. `System.stageJob` re-reads the deployments after the run in both modes — a plain read of what is staged or booted right now, not a completion claim — so the source's note and the hero stay accurate. Only the toast, which answers "what did this click just do," needs dry-run wording, `actionmsg.ImageStage` is the one decision for the completed run's toast and for whether the host counts as current (a fresh `outcome=current` record only; see package-managers.md).
+**Intentional exception:** the system image stage's completion **toast** is dry-run-aware (`actionmsg.ImageStage`), but its **status** deliberately is not. `System.stageJob` re-reads the deployments after the run in both modes — a plain read of what is staged or booted right now, not a completion claim — so the source's note and the hero stay accurate. Only the toast, which answers "what did this click just do," needs dry-run wording, `actionmsg.ImageStage` is the one decision for the completed run's toast and for whether the host counts as current (a fresh `outcome=current` record only; see package-managers.md).
 
 Per-wrapper mechanics:
 
@@ -1415,14 +1414,12 @@ facts, into `SystemInfo`, which the Overview hero, the status bar, the rail's
 host card and Maintenance read.
 
 The source is available when the load found a host of an enabled group's
-kind with its stage script. Its one item, `Stage`, is offered while nothing
-is staged and nothing says the host is current: only the stage script can ask
-the registry for a newer image, and it needs root, so on bootc the item
-stands for "check for and stage the newest image" until a live run this
-session staged nothing; a native A/B host has the stager's own record of its
-last check (`sysupdate.OutcomeCurrent`). While no item is offered,
-`imageSource.Extra` draws a "Check and stage" button; on a native A/B host it
-also draws the read-only previous-version line
+kind with its stage script. Only that script can ask for a newer image, and it
+needs root, so ChairLift never knows that one exists. The source's item is a
+look for one (`UpdateItem.Look`).
+It runs with Update
+everything, but the Updates page draws no row for it. Only a held image has a row. While the source is available, `imageSource.Extra`
+draws the "Check and download" button; on a native A/B host it also draws the read-only previous-version line
 (`pageview.SysupdateRollbackSubtitle`). A staged image is the source's note
 (`pageview.StagedNote`) and the Overview's "Restart to finish" state;
 ChairLift never restarts the computer itself.
@@ -1435,10 +1432,8 @@ re-reads the deployments in both modes under `bootc.DefaultTimeout`, so the
 source and the hero show what is really staged. `System.finishStage` applies the run on the UI thread: it takes a new
 generation (the run's read is newer than any load in flight), shows the
 error (a cancel is a plain toast), or the dry-run-aware toast
-(`actionmsg.BootcStage`, `actionmsg.SysupdateStage`); after a live run that
-staged nothing on a fresh current record it keeps the script's last line as
-the source's note (`lastRunNote`; `BootcStageResultSubtitle` is no longer the
-completion path), and after a live run that staged a new image it records the activity.
+(`actionmsg.ImageStage`); after a live run that left a fresh current record and nothing staged
+the source's note begins with "Already up to date", and after a live run that staged a new image it records the activity.
 "Check now" re-reads the status only; it never prompts.
 
 ### Firmware updates (the firmware source)
@@ -1555,19 +1550,21 @@ features, and Homebrew's untrusted taps, or "taps" when the tap check failed or
 is turned off). Firmware says restart or shut down only for what this ChairLift
 installed since it started, and says shut down when fwupd asks for a shutdown
 and no restart. While a source checks, its last failure is not named. An item
-that only looks for an update (`UpdateItem.Look`: the system image's) keeps its
-button and runs with Update everything, but is not counted as an update and
-does not enable Update everything alone (`updatesReady`).
+that only looks for an update (`UpdateItem.Look`: the system image's) runs with
+Update everything, but is not counted or drawn as an update and does not
+enable Update everything alone (`updatesReady`).
 
 The Updates page (`internal/views/updates.go`) owns no update state. Its
 header is `Env.pageHeader`, with Check now
 (`updatesPage.checkNow`: `Refresh` on every source, and it forgets the last
 run) and Update everything (disabled with a reason while jobs run or no update
-is ready). While jobs run or any source has items, the run card draws
+is ready). While jobs run, a source has an update, or a still-offered look for a
+system image has a job in the history, the run card draws
 the update run as a `frostui.Pipeline`: one stage per source, one step per
 item, each step's state from its job (`frostui.StateOf`: queued, running with
 its time, done, failed), else held for a held item or one that waits for a
-confirmation, else ready. A stage's time adds each of its jobs once, so the
+confirmation, else ready. The look for a system image is a step only while its
+job waits or runs. A stage's time adds each of its jobs once, so the
 features that share one service call count that call's time once. Then one card per available source: its title, blurb,
 status (checking, its error, its note, when it was last checked), its
 `Extra`, "Update all" for its default jobs, and a row per item with the

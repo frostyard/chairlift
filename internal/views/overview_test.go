@@ -237,7 +237,7 @@ func TestOverviewHeroRunsUpdateEverything(t *testing.T) {
 		t.Fatal("Update everything queued nothing")
 	}
 	tt.Frame()
-	ovHas(t, tt, "Working", "Staging the Snow Linux image")
+	ovHas(t, tt, "Working", "Checking for a newer Snow Linux image")
 	ovHasNot(t, tt, "Update everything")
 
 	q.until(t, "the stage", func() bool { return !s.Env.Jobs.Busy() })
