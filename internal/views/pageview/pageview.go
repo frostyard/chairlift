@@ -291,10 +291,9 @@ func versionTransition(currentVersion, newVersion string) string {
 }
 
 // FirmwareUpdatesSubtitle returns the firmware expander's subtitle and whether
-// it can expand. A failed query never claims the firmware is up to date; when
-// the view still holds rows from an earlier load (retainedRows), those rows
-// stay reachable, so a failed refresh does not hide devices the user can act
-// on.
+// it can expand. An empty list says only that no updates were found, not
+// whether there are devices to update. If a query fails, any rows retained
+// from an earlier load remain reachable.
 func FirmwareUpdatesSubtitle(count int, err error, retainedRows int) Status {
 	if err != nil {
 		return Status{
@@ -312,7 +311,7 @@ func FirmwareUpdatesSubtitle(count int, err error, retainedRows int) Status {
 func firmwareAvailableText(count int) string {
 	switch count {
 	case 0:
-		return "Firmware is up to date"
+		return "No firmware updates found"
 	case 1:
 		return "1 firmware update available"
 	default:

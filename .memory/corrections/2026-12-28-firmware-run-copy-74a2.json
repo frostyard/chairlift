@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Update run firmware stage",
+  "correction": "The firmware card's full empty-list note does not fit the Update run's single-line chip at the default window width with all sources shown. Keep the full note on the card and use a short stage-only label.",
+  "evidence": "Default-width review finding on c1e8d84; frostui v0.12.1 Pipeline draws the empty-stage label on one line. TestUpdatesEmptyFirmwareCheckDoesNotClaimUpToDate fails on the old run text with all five stages rendered.",
+  "promoted_to": "docs/design/package-managers.md and internal/views/updates_test.go"
+}

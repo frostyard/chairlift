@@ -403,7 +403,8 @@ func (p *updatesPage) runCard(srcs []UpdateSource) {
 // one of its jobs runs.
 func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, asks, running bool) {
 	status := src.Status()
-	short := updateFactsOf([]UpdateSource{src}).short()
+	facts := updateFactsOf([]UpdateSource{src})
+	short := facts.short()
 	st = frostui.Stage{Title: src.Title(), Icon: src.Icon(), Empty: strings.ToUpper(short[:1]) + short[1:]}
 	switch {
 	case status.Checking:
@@ -411,6 +412,9 @@ func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, 
 		st.Empty = "Check failed"
 	case updatesUnchecked(status) && !status.Restart:
 		st.Empty = "Not checked yet"
+	case src.ID() == SourceFirmware && facts.current() && status.Note != "":
+		// The single-line stage chip has less room than the source card.
+		st.Empty = "None found"
 	}
 	var spent time.Duration
 	counted := map[int]bool{} // items that share a job count its time once
@@ -511,7 +515,10 @@ func (p *updatesPage) sourceCard(src UpdateSource) {
 				})
 			} else if !status.Checking && status.Err == "" {
 				if updateFactsOf([]UpdateSource{src}).current() {
-					updatesCurrent("Up to date")
+					// The firmware note reports what the query found, not whether any devices are current.
+					if src.ID() != SourceFirmware || status.Note == "" {
+						updatesCurrent("Up to date")
+					}
 					return
 				}
 				ui.Row().Style(s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceXS, 0), s.Align(s.Center)).Children(func() {

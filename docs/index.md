@@ -33,9 +33,9 @@ when you click them.
 
 A page is omitted when all of its groups are disabled; the Overview always
 shows, so the window always has a page. **Help** is a dialog (F1, the main
-menu or the palette) with the configured links to the project website, the
-issue tracker and the community chat; **About ChairLift** and **Keyboard
-shortcuts** are dialogs too.
+menu or the palette) with links to the project website and issue tracker by
+default. It shows a Community Discussions link only if a chat URL is
+configured. **About ChairLift** and **Keyboard shortcuts** are dialogs too.
 
 ## Keyboard Shortcuts
 

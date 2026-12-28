@@ -253,6 +253,17 @@ func TestFeatureRow(t *testing.T) {
 	}
 }
 
+func TestHelpResourcesOmitEmptyChat(t *testing.T) {
+	got := HelpResources("website", "issues", "")
+	want := []HelpResource{
+		{Title: "Website", URL: "website"},
+		{Title: "Report Issues", URL: "issues"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("HelpResources() with no chat = %#v, want %#v", got, want)
+	}
+}
+
 func TestHelpResourcesPreserveConfiguredOrder(t *testing.T) {
 	got := HelpResources("https://example.test", "", "https://chat.example.test")
 	want := []HelpResource{
@@ -455,7 +466,7 @@ func TestFirmwareUpdateSubtitleStates(t *testing.T) {
 		wantSubtitle   string
 		wantExpandable bool
 	}{
-		{name: "none", count: 0, wantSubtitle: "Firmware is up to date"},
+		{name: "none found", count: 0, wantSubtitle: "No firmware updates found"},
 		{name: "one", count: 1, wantSubtitle: "1 firmware update available", wantExpandable: true},
 		{name: "several", count: 3, wantSubtitle: "3 firmware updates available", wantExpandable: true},
 		{

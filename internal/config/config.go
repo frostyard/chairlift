@@ -409,7 +409,6 @@ func defaultConfig() *Config {
 				Enabled: true,
 				Website: "https://github.com/frostyard/snosi",
 				Issues:  "https://github.com/frostyard/snosi/issues",
-				Chat:    "https://github.com/frostyard/snosi/discussions",
 			},
 		},
 		FirstRunPage: PageConfig{
