@@ -515,3 +515,31 @@ func TestShippedConfigsDefaultSystemMonitorOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestHelpResourceDefaults(t *testing.T) {
+	const customChat = "https://chat.example.test"
+	for _, tt := range []struct {
+		name string
+		path string
+		chat string
+	}{
+		{name: "no config file", path: filepath.Join(t.TempDir(), "missing.yml")},
+		{name: "packaged config", path: filepath.Join(repoRoot(), "config.yml")},
+		{name: "custom chat", path: writeConfigFile(t, "help_page:\n  help_resources_group:\n    chat: "+customChat+"\n"), chat: customChat},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			withConfigPaths(t, []string{tt.path})
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load() from %q: %v", tt.path, err)
+			}
+			want := GroupConfig{
+				Enabled: true,
+				Website: "https://github.com/frostyard/snosi",
+				Issues:  "https://github.com/frostyard/snosi/issues",
+				Chat:    tt.chat,
+			}
+			groupsEqual(t, "help_page", "help_resources_group", cfg.HelpPage["help_resources_group"], want)
+		})
+	}
+}

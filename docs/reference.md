@@ -203,7 +203,10 @@ Help is a dialog (F1, the main menu, the command palette), not a page.
 |-------|-------------|
 | `website` | Project website URL |
 | `issues` | Issue tracker URL |
-| `chat` | Community chat or discussions URL |
+| `chat` | Community chat or discussions URL (empty by default) |
+
+The dialog omits links with empty URLs. Set `chat` to show the Community
+Discussions link.
 
 ### First-Run Page (`first_run_page`)
 

@@ -179,7 +179,10 @@ Help is a dialog (F1, the main menu, the command palette), not a page.
 - `help_resources_group`: The Help dialog's links
   - `website`: URL to the project website
   - `issues`: URL to the issue tracker for bug reports and feature requests
-  - `chat`: URL to community chat or discussions
+  - `chat`: URL to community chat or discussions (empty by default)
+
+The dialog shows only links with non-empty URLs. Set `chat` to show the
+Community Discussions link.
 
 ### First-Run Page (`first_run_page`)
 

@@ -75,7 +75,7 @@ help_page:
     enabled: true
     website: https://github.com/frostyard/snosi
     issues: https://github.com/frostyard/snosi/issues
-    chat: https://github.com/frostyard/snosi/discussions
+    chat: "" # Set a URL to show the Community Discussions link.
 
 # Not a navigation page: it configures `chairlift --first-run` (ADR-0014).
 # The Apps step shows only when this group is enabled, the list at apps_path

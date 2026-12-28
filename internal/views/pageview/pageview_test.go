@@ -253,6 +253,17 @@ func TestFeatureRow(t *testing.T) {
 	}
 }
 
+func TestHelpResourcesOmitEmptyChat(t *testing.T) {
+	got := HelpResources("website", "issues", "")
+	want := []HelpResource{
+		{Title: "Website", URL: "website"},
+		{Title: "Report Issues", URL: "issues"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("HelpResources() with no chat = %#v, want %#v", got, want)
+	}
+}
+
 func TestHelpResourcesPreserveConfiguredOrder(t *testing.T) {
 	got := HelpResources("https://example.test", "", "https://chat.example.test")
 	want := []HelpResource{
