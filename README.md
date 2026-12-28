@@ -30,11 +30,11 @@ Every card sits behind a configuration group, so other distributions can turn of
 
 ## Install
 
-Each [release](https://github.com/frostyard/chairlift/releases) has packages for amd64 and arm64. Download `frostyard-chairlift` for your distribution and `checksums.txt`, check the package, and install it:
+Each [release](https://github.com/frostyard/chairlift/releases) has Debian packages for amd64 and arm64. Download the `frostyard-chairlift` `.deb` for your architecture and `checksums.txt`, check the package, and install it:
 
 ```sh
 grep -F "  frostyard-chairlift_<version>_amd64.deb" checksums.txt | sha256sum --check -
-sudo apt install ./frostyard-chairlift_<version>_amd64.deb   # or: sudo dnf install ./….rpm, sudo apk add --allow-untrusted ./….apk
+sudo apt install ./frostyard-chairlift_<version>_amd64.deb
 ```
 
 Install `frostyard-chairlift-system-integration` instead only when the GUI comes from a user-scoped install such as the Homebrew cask: it holds the PolicyKit policy and the default configuration. The two packages conflict. Both depend on the system's pkexec provider; privileged actions also need a desktop PolicyKit authentication agent. [docs/index.md](docs/index.md#installation) covers both packages and installing from source.

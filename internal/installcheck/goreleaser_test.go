@@ -163,10 +163,12 @@ func TestGoreleaserPublishesSystemPackage(t *testing.T) {
 	if want := []string{fullPackageName}; !reflect.DeepEqual(integration.Conflicts, want) {
 		t.Errorf("%s conflicts = %v, want %v", integrationPackageName, integration.Conflicts, want)
 	}
-	for _, nfpm := range []NfpmConfig{full, integration} {
-		if want := []string{"deb", "rpm", "apk"}; !reflect.DeepEqual(nfpm.Formats, want) {
-			t.Errorf("%s formats = %v, want %v", nfpm.PackageName, nfpm.Formats, want)
-		}
+	for _, nfpm := range cfg.Nfpms {
+		t.Run(nfpm.PackageName, func(t *testing.T) {
+			if want := []string{"deb"}; !slices.Equal(nfpm.Formats, want) {
+				t.Errorf("formats = %v, want exactly %v", nfpm.Formats, want)
+			}
+		})
 	}
 
 	wantIntegrationContents := map[string]string{
@@ -197,7 +199,6 @@ var wantDebUIDependencies = []string{
 // dependencies of every format and those of each format override.
 type nfpmDependencies struct {
 	PackageName  string   `yaml:"package_name"`
-	Formats      []string `yaml:"formats"`
 	Dependencies []string `yaml:"dependencies"`
 	Overrides    map[string]struct {
 		Dependencies []string `yaml:"dependencies"`
@@ -215,9 +216,8 @@ func isUIDependency(dep string) bool {
 // TestGoreleaserDebDeclaresUIDependencies parses the real .goreleaser.yaml
 // and pins the runtime closure of the window in the packages: the
 // frostyard-chairlift deb declares exactly wantDebUIDependencies through
-// overrides.deb.dependencies, and no other format of it, and no format of
-// any other package (the system-integration companion holds no GUI),
-// declares a UI library.
+// overrides.deb.dependencies. The system-integration companion holds no GUI
+// and must not declare a UI library.
 func TestGoreleaserDebDeclaresUIDependencies(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(RepoRoot(), ".goreleaser.yaml"))
 	if err != nil {
@@ -262,8 +262,9 @@ func TestGoreleaserDebDeclaresUIDependencies(t *testing.T) {
 	}
 }
 
-// TestGoreleaserPackagesDependOnPkexec checks each package and format, including
-// the companion used with a user-scoped GUI installation.
+// TestGoreleaserPackagesDependOnPkexec checks that each package has only a
+// Debian override and declares pkexec there, including the companion used
+// with a user-scoped GUI installation.
 func TestGoreleaserPackagesDependOnPkexec(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(RepoRoot(), ".goreleaser.yaml"))
 	if err != nil {
@@ -278,25 +279,14 @@ func TestGoreleaserPackagesDependOnPkexec(t *testing.T) {
 	if len(cfg.Nfpms) == 0 {
 		t.Fatal(".goreleaser.yaml has no nfpms entries")
 	}
-	want := map[string]string{"deb": "pkexec", "rpm": "/usr/bin/pkexec", "apk": "polkit"}
 	for _, nfpm := range cfg.Nfpms {
 		t.Run(nfpm.PackageName, func(t *testing.T) {
-			if len(nfpm.Formats) == 0 {
-				t.Fatal("package has no explicit formats")
+			deb, ok := nfpm.Overrides["deb"]
+			if !ok || len(nfpm.Overrides) != 1 {
+				t.Errorf("overrides = %v, want only deb", nfpm.Overrides)
 			}
-			for _, format := range nfpm.Formats {
-				t.Run(format, func(t *testing.T) {
-					dep, ok := want[format]
-					if !ok {
-						t.Fatalf("no pkexec dependency specified for format %q", format)
-					}
-					for _, actual := range nfpm.Overrides[format].Dependencies {
-						if actual == dep {
-							return
-						}
-					}
-					t.Errorf("overrides.%s.dependencies lacks %q", format, dep)
-				})
+			if !slices.Contains(deb.Dependencies, "pkexec") {
+				t.Error("overrides.deb.dependencies lacks pkexec")
 			}
 		})
 	}
@@ -305,8 +295,8 @@ func TestGoreleaserPackagesDependOnPkexec(t *testing.T) {
 // TestGoreleaserDebsDependOnUpdexService: ChairLift changes and updates features
 // only through updex's service (ADR-0020, ADR-0021), so both debs require
 // updex 2.6.1, whose deb is the first to try to start the service's socket on
-// install. No package requires a systemd version: the debs must install on Debian trixie, whose systemd is older than the service needs. The
-// rpm and the apk do not name updex.
+// install. No package requires a systemd version: the debs must install on
+// Debian trixie, whose systemd is older than the service needs.
 func TestGoreleaserDebsDependOnUpdexService(t *testing.T) {
 	var cfg struct {
 		Nfpms []nfpmDependencies `yaml:"nfpms"`
@@ -320,19 +310,14 @@ func TestGoreleaserDebsDependOnUpdexService(t *testing.T) {
 	want := []string{"frostyard-updex (>= 2.6.1)"}
 	for _, nfpm := range cfg.Nfpms {
 		t.Run(nfpm.PackageName, func(t *testing.T) {
-			for _, format := range []string{"deb", "rpm", "apk"} {
-				var got []string
-				for _, dep := range append(slices.Clone(nfpm.Dependencies), nfpm.Overrides[format].Dependencies...) {
-					if strings.Contains(dep, "systemd") || strings.Contains(dep, "updex") {
-						got = append(got, dep)
-					}
+			var got []string
+			for _, dep := range append(slices.Clone(nfpm.Dependencies), nfpm.Overrides["deb"].Dependencies...) {
+				if strings.Contains(dep, "systemd") || strings.Contains(dep, "updex") {
+					got = append(got, dep)
 				}
-				if format == "deb" && !slices.Equal(got, want) {
-					t.Errorf("deb dependencies on updex and systemd = %q, want %q", got, want)
-				}
-				if format != "deb" && len(got) > 0 {
-					t.Errorf("%s declares %q; only the debs name updex", format, got)
-				}
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("deb dependencies on updex and systemd = %q, want %q", got, want)
 			}
 		})
 	}
@@ -343,7 +328,7 @@ func TestGoreleaserDebsDependOnUpdexService(t *testing.T) {
 // equal wantSPDXLicense, so an edit that sets either field to another value
 // than the license in LICENSE (package metadata and LICENSE once disagreed,
 // which is why this test exists) fails this test instead of silently
-// shipping mislabeled deb/rpm/apk packages.
+// shipping mislabeled packages.
 //
 // It iterates every nfpms[] entry rather than only nfpms[0]: per
 // docs/design/engineering-lessons.md#check-every-collection-entry,

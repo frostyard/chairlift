@@ -67,8 +67,6 @@ jobs:
             dist/checksums.txt
             dist/*.tar.gz
             dist/*.deb
-            dist/*.rpm
-            dist/*.apk
 
       # The .deb files are published by frostyard/apt-publisher, the single
       # Debian writer (frostyard/core ADR-0055). It downloads every .deb asset
