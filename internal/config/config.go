@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"path/filepath"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 )
@@ -176,6 +178,14 @@ func loadResolvedPath(path string) (*Config, *LoadError) {
 	}
 
 	cfg := mergeConfig(defaultConfig(), raw)
+	// Accept old files without offering their retired boot cleanup action.
+	// Filter after validation so an obsolete action does not bypass the schema.
+	const cleanupGroup = "maintenance_cleanup_group"
+	group := cfg.MaintenancePage[cleanupGroup]
+	group.Actions = slices.DeleteFunc(group.Actions, func(action ActionConfig) bool {
+		return filepath.Clean(action.Script) == "/usr/libexec/bls-gc"
+	})
+	cfg.MaintenancePage[cleanupGroup] = group
 	cfg.source = path
 	return cfg, nil
 }
@@ -376,16 +386,7 @@ func defaultConfig() *Config {
 			},
 		},
 		MaintenancePage: PageConfig{
-			"maintenance_cleanup_group": GroupConfig{
-				Enabled: false,
-				Actions: []ActionConfig{
-					{
-						Title:  "Clean Up Boot Old Entries",
-						Script: "/usr/libexec/bls-gc",
-						Sudo:   true,
-					},
-				},
-			},
+			"maintenance_cleanup_group": GroupConfig{Enabled: false},
 			"maintenance_brew_group":    GroupConfig{Enabled: true},
 			"maintenance_flatpak_group": GroupConfig{Enabled: true},
 			// Deprecated: maintenance_optimization_group only ever showed a

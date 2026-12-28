@@ -19,6 +19,7 @@ type updateFacts struct {
 	// unanswered names each source that cannot show that its last check
 	// covered everything.
 	unanswered []string
+	notChecked []string
 	// checkedAt is the oldest CheckedAt of the sources whose check worked.
 	checkedAt time.Time
 	// undated is whether something counted here is from an earlier check than
@@ -55,7 +56,11 @@ func updateFactsOf(srcs []UpdateSource) updateFacts {
 		if failed {
 			// A running check replaces what the last one could not say.
 			if !st.Checking {
-				f.unanswered = append(f.unanswered, src.Title())
+				if st.NotChecked {
+					f.notChecked = append(f.notChecked, src.Title())
+				} else {
+					f.unanswered = append(f.unanswered, src.Title())
+				}
 			}
 			continue
 		}
@@ -92,6 +97,13 @@ func (f updateFacts) parts() []string {
 	}
 	if len(f.unanswered) > 0 {
 		parts = append(parts, "could not check "+strings.Join(f.unanswered, ", "))
+	}
+	if len(f.notChecked) > 0 {
+		text := "not checked yet"
+		if len(f.notChecked) < f.sources {
+			text += ": " + strings.Join(f.notChecked, ", ")
+		}
+		parts = append(parts, text)
 	}
 	return parts
 }

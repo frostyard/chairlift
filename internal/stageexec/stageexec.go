@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/frostyard/chairlift/internal/cmdlog"
@@ -24,9 +25,17 @@ const (
 )
 
 // ProgressEvent is one line of staging progress or the final completion event.
+// Message preserves the line, including any machine-readable result tags.
 type ProgressEvent struct {
 	Type    EventType
 	Message string
+}
+
+var resultTags = regexp.MustCompile(`(?:[ \t]*\[snosi-result=[a-z0-9-]+\])+$`)
+
+// DisplayMessage omits the stager's trailing machine-readable result tags.
+func (e ProgressEvent) DisplayMessage() string {
+	return resultTags.ReplaceAllString(e.Message, "")
 }
 
 // Error describes a staging execution failure.
@@ -128,9 +137,12 @@ func Run(ctx context.Context, progressCh chan<- ProgressEvent, name string, args
 					Err:     result.err,
 				}
 			}
-			lastLine = result.line
-			trace.Line(result.line)
-			if err := send(ctx, progressCh, ProgressEvent{Type: EventMessage, Message: result.line}); err != nil {
+			event := ProgressEvent{Type: EventMessage, Message: result.line}
+			if text := event.DisplayMessage(); text != "" {
+				lastLine = text
+				trace.Line(text)
+			}
+			if err := send(ctx, progressCh, event); err != nil {
 				stop(cmd, stdout)
 				return contextError(err)
 			}

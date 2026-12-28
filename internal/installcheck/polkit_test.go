@@ -3,38 +3,20 @@ package installcheck
 import (
 	"encoding/xml"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/frostyard/chairlift/internal/bootc"
-	"github.com/frostyard/chairlift/internal/updex"
-	"github.com/frostyard/chairlift/internal/updexhelper"
 )
 
-const (
-	execPathAnnotation  = "org.freedesktop.policykit.exec.path"
-	execArgv1Annotation = "org.freedesktop.policykit.exec.argv1"
-)
-
-// The privileged helper is headless, including when shipped without the GUI.
-func TestUpdexHelperImportsNoMyGo(t *testing.T) {
-	t.Setenv("GOOS", "linux")
-	t.Setenv("GOARCH", "amd64")
-	deps := goListDeps(t, "go", "./cmd/chairlift-updex-helper")
-	if !slices.Contains(deps, "github.com/frostyard/chairlift/cmd/chairlift-updex-helper") {
-		t.Fatal("go list -deps omitted chairlift-updex-helper")
-	}
-	const myGo = "github.com/egoist/mygo"
-	for _, dep := range deps {
-		if dep == myGo || strings.HasPrefix(dep, myGo+"/") {
-			t.Errorf("chairlift-updex-helper depends on %s", dep)
-		}
-	}
-}
+const execPathAnnotation = "org.freedesktop.policykit.exec.path"
 
 type policyDocument struct {
 	XMLName xml.Name       `xml:"policyconfig"`
@@ -65,7 +47,6 @@ type expectedPolicyAction struct {
 	Description string
 	Message     string
 	Path        string
-	Argv1       string
 }
 
 func loadPolicy(t *testing.T, name string) policyDocument {
@@ -132,9 +113,6 @@ func assertPolicyActions(t *testing.T, name string, expected []expectedPolicyAct
 			annotations[annotation.Key] = annotation.Value
 		}
 		wantAnnotations := map[string]string{execPathAnnotation: want.Path}
-		if want.Argv1 != "" {
-			wantAnnotations[execArgv1Annotation] = want.Argv1
-		}
 		if !reflect.DeepEqual(annotations, wantAnnotations) {
 			t.Errorf("%s action %q annotations = %v, want %v", name, want.ID, annotations, wantAnnotations)
 		}
@@ -142,32 +120,6 @@ func assertPolicyActions(t *testing.T, name string, expected []expectedPolicyAct
 }
 
 func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
-	commands := updexhelper.SupportedCommands()
-	expectedCommands := []string{
-		updexhelper.CommandEnableFeature,
-		updexhelper.CommandDisableFeature,
-	}
-	if !reflect.DeepEqual(commands, expectedCommands) {
-		t.Fatalf("updexhelper.SupportedCommands() = %v, want %v", commands, expectedCommands)
-	}
-
-	assertPolicyActions(t, "org.frostyard.ChairLift.updex.policy", []expectedPolicyAction{
-		{
-			ID:          "org.frostyard.ChairLift.updex.enable-feature",
-			Description: "Enable a system feature using updex",
-			Message:     "Authentication is required to enable a system feature",
-			Path:        updex.HelperPath,
-			Argv1:       updexhelper.CommandEnableFeature,
-		},
-		{
-			ID:          "org.frostyard.ChairLift.updex.disable-feature",
-			Description: "Disable a system feature using updex",
-			Message:     "Authentication is required to disable a system feature",
-			Path:        updex.HelperPath,
-			Argv1:       updexhelper.CommandDisableFeature,
-		},
-	})
-
 	assertPolicyActions(t, "org.frostyard.ChairLift.bootc.policy", []expectedPolicyAction{
 		{
 			ID:          "org.frostyard.ChairLift.bootc.stage",
@@ -192,27 +144,113 @@ func TestPolkitPasswordlessRulesAreAbsent(t *testing.T) {
 	}
 }
 
-func TestEveryUpdexCommandHasOnePolicyAction(t *testing.T) {
-	document := loadPolicy(t, "org.frostyard.ChairLift.updex.policy")
-	counts := make(map[string]int)
-	for _, action := range document.Actions {
-		for _, annotation := range action.Annotations {
-			if annotation.Key == execArgv1Annotation {
-				counts[annotation.Value]++
-			}
+// updex's service changes and updates the features under updex's own polkit
+// actions (ADR-0021), so ChairLift has exactly the bootc staging policy, no
+// root helper, and nothing else in its packages and archives.
+func TestExactPoliciesProgramsAndPackageContents(t *testing.T) {
+	equal := func(what string, got, want []string) {
+		t.Helper()
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s = %q, want exactly %q", what, got, want)
 		}
+	}
+	glob := func(pattern string) (names []string) {
+		t.Helper()
+		paths, err := filepath.Glob(filepath.Join(RepoRoot(), pattern))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range paths {
+			names = append(names, filepath.Base(path))
+		}
+		return names
+	}
+	equal("policies in data", glob("data/*.policy"), []string{"org.frostyard.ChairLift.bootc.policy"})
+	equal("programs in cmd", glob("cmd/*"), []string{"chairlift", "chairlift-first-run"})
+
+	keys := func(m map[string]any, except ...string) []string {
+		return slices.DeleteFunc(slices.Sorted(maps.Keys(m)), func(key string) bool { return slices.Contains(except, key) })
 	}
 
-	for _, command := range updexhelper.SupportedCommands() {
-		if counts[command] != 1 {
-			t.Errorf("PolicyKit actions selecting argv1=%q = %d, want exactly 1", command, counts[command])
+	var cfg struct {
+		Builds []struct {
+			ID string `yaml:"id"`
+		} `yaml:"builds"`
+		Archives []map[string]any `yaml:"archives"`
+		Nfpms    []map[string]any `yaml:"nfpms"`
+	}
+	if err := yaml.Unmarshal([]byte(readRepoFile(t, ".goreleaser.yaml")), &cfg); err != nil {
+		t.Fatalf("parsing .goreleaser.yaml: %v", err)
+	}
+	var builds []string
+	for _, build := range cfg.Builds {
+		builds = append(builds, build.ID)
+	}
+	equal("builds", builds, []string{"chairlift", "chairlift-first-run"})
+	if len(cfg.Archives) != 1 {
+		t.Fatalf("found %d archives entries, want 1", len(cfg.Archives))
+	}
+	equal("archive settings", keys(cfg.Archives[0]), []string{"files"})
+	var files []string
+	for _, file := range cfg.Archives[0]["files"].([]any) {
+		files = append(files, fmt.Sprint(file))
+	}
+	equal("archive files", files, []string{
+		"README.md",
+		"LICENSE",
+		"config.yml",
+		"data/chairlift-wrapper.sh",
+		"data/org.frostyard.ChairLift.desktop",
+		"data/icons/**/*",
+		"data/org.frostyard.ChairLift.bootc.policy",
+	})
+
+	// What each package ships in each format: its builds, its contents, and any
+	// setting that is not known to add no file.
+	const mode0644, mode0755 = " file_info=map[mode:420]", " file_info=map[mode:493]"
+	common := []string{
+		"./config.yml -> /usr/share/chairlift/config.yml" + mode0644,
+		"./data/org.frostyard.ChairLift.bootc.policy -> " + polkitActionsDir + "/org.frostyard.ChairLift.bootc.policy" + mode0644,
+	}
+	want := map[string][]string{
+		integrationPackageName: append([]string{"meta=true"}, common...),
+		fullPackageName: append([]string{
+			"ids=[chairlift chairlift-first-run]",
+			"./data/chairlift-wrapper.sh -> /usr/bin/chairlift-wrapper" + mode0755,
+			"./data/org.frostyard.ChairLift.desktop -> /usr/share/applications/org.frostyard.ChairLift.desktop",
+			"./data/icons/hicolor/scalable/apps/org.frostyard.ChairLift.svg -> /usr/share/icons/hicolor/scalable/apps/org.frostyard.ChairLift.svg",
+			"./data/icons/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg -> /usr/share/icons/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg",
+		}, common...),
+	}
+	if len(cfg.Nfpms) != len(want) {
+		t.Errorf("found %d nfpms entries, want %d", len(cfg.Nfpms), len(want))
+	}
+	for _, nfpm := range cfg.Nfpms {
+		name := fmt.Sprint(nfpm["package_name"])
+		overrides, _ := nfpm["overrides"].(map[string]any)
+		for _, format := range nfpm["formats"].([]any) {
+			// GoReleaser replaces each setting that overrides.<format> has.
+			built := maps.Clone(nfpm)
+			override, _ := overrides[fmt.Sprint(format)].(map[string]any)
+			maps.Copy(built, override)
+
+			var ships []string
+			for _, key := range keys(built, "id", "file_name_template", "package_name", "bindir", "description",
+				"license", "conflicts", "dependencies", "overrides", "formats", "contents") {
+				ships = append(ships, fmt.Sprintf("%s=%v", key, built[key]))
+			}
+			contents, _ := built["contents"].([]any)
+			for _, entry := range contents {
+				content := entry.(map[string]any)
+				line := fmt.Sprintf("%v -> %v", content["src"], content["dst"])
+				for _, key := range keys(content, "src", "dst") {
+					line += fmt.Sprintf(" %s=%v", key, content[key])
+				}
+				ships = append(ships, line)
+			}
+			equal(fmt.Sprintf("%s %v", name, format), ships, slices.Clone(want[name]))
 		}
-		delete(counts, command)
-	}
-	for command, count := range counts {
-		t.Errorf("PolicyKit policy selects unsupported helper command %q in %d action(s)", command, count)
-	}
-	if t.Failed() {
-		t.Logf("supported commands: %v", updexhelper.SupportedCommands())
 	}
 }

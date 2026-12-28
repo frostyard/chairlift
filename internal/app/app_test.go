@@ -181,10 +181,10 @@ func TestParseArgs(t *testing.T) {
 
 func TestSourceOfNamesTheTool(t *testing.T) {
 	cases := map[string][]string{
-		"brew":                   {"brew", "upgrade", "gh"},
-		"chairlift-updex-helper": {"/usr/bin/pkexec", "/usr/bin/chairlift-updex-helper", "enable-feature", "docker"},
-		"fwupdmgr":               {"/usr/bin/fwupdmgr", "get-updates"},
-		"":                       nil,
+		"brew":               {"brew", "upgrade", "gh"},
+		"bootc-update-stage": {"/usr/bin/pkexec", "/usr/libexec/bootc-update-stage"},
+		"fwupdmgr":           {"/usr/bin/fwupdmgr", "get-updates"},
+		"":                   nil,
 	}
 	for want, argv := range cases {
 		if got := sourceOf(argv); got != want {
@@ -214,9 +214,9 @@ func TestWireConsoleShowsCommandsAndTheLog(t *testing.T) {
 		log.SetOutput(os.Stderr)
 	})
 
-	run := cmdlog.Start("/usr/bin/pkexec", "/usr/bin/chairlift-updex-helper", "enable-feature", "docker")
+	run := cmdlog.Start("/usr/bin/pkexec", "/usr/libexec/bootc-update-stage")
 	w := run.Stdout(nil)
-	_, _ = w.Write([]byte("Merged docker into /usr\n"))
+	_, _ = w.Write([]byte("Staged the image\n"))
 	run.End(nil)
 	failed := cmdlog.Start("brew", "upgrade", "gh")
 	failed.End(errors.New("exit status 1"))
@@ -237,9 +237,9 @@ func TestWireConsoleShowsCommandsAndTheLog(t *testing.T) {
 		text   string
 	}
 	for _, w := range []want{
-		{frostui.LevelCommand, "chairlift-updex-helper", "/usr/bin/pkexec /usr/bin/chairlift-updex-helper enable-feature docker"},
-		{frostui.LevelOutput, "chairlift-updex-helper", "Merged docker into /usr"},
-		{frostui.LevelDebug, "chairlift-updex-helper", "exited after"},
+		{frostui.LevelCommand, "bootc-update-stage", "/usr/bin/pkexec /usr/libexec/bootc-update-stage"},
+		{frostui.LevelOutput, "bootc-update-stage", "Staged the image"},
+		{frostui.LevelDebug, "bootc-update-stage", "exited after"},
 		{frostui.LevelWarn, "brew", "exit status 1"},
 		{frostui.LevelDryRun, "flatpak", "would run: flatpak update org.mozilla.firefox"},
 		{frostui.LevelCommand, "varlink", "Varlink call to org.frostyard.Updex.UpdateFeatures"},

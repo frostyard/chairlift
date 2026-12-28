@@ -5,9 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/frostyard/chairlift/internal/cmdlog"
 )
 
 func TestRunSuccessMergesOutputAndCompletes(t *testing.T) {
@@ -55,6 +58,32 @@ exit 4
 	assertNoCompletion(t, events)
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		t.Errorf("exit error matches context sentinel: %v", err)
+	}
+}
+
+func TestRunKeepsResultTagsInRawEventsOnly(t *testing.T) {
+	const tag = "[snosi-result=busy]"
+	const line = "Last status [snosi-result=new] [snosi-result=unlocked]"
+	script := writeScript(t, "echo '"+line+"'\necho '"+tag+"'\nexit 4\n")
+	var console []string
+	cmdlog.SetSink(func(e cmdlog.Event) {
+		if e.Kind == cmdlog.KindLine {
+			console = append(console, e.Text)
+		}
+	})
+	t.Cleanup(func() { cmdlog.SetSink(nil) })
+	ch, done := startRun(context.Background(), script)
+	events := collectEvents(ch)
+	err := waitErr(t, done)
+	want := []ProgressEvent{{Type: EventMessage, Message: line}, {Type: EventMessage, Message: tag}}
+	if !slices.Equal(events, want) {
+		t.Errorf("raw events = %+v, want %+v", events, want)
+	}
+	if !slices.Equal(console, []string{"Last status"}) {
+		t.Errorf("console = %q, want just the human-readable line", console)
+	}
+	if err == nil || err.Error() != "update staging failed (exit 4): Last status" {
+		t.Errorf("error = %v, want the exit code and human-readable line without tags", err)
 	}
 }
 

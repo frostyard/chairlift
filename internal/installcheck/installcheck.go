@@ -67,6 +67,7 @@ type NfpmConfig struct {
 	ID          string        `yaml:"id"`
 	PackageName string        `yaml:"package_name"`
 	IDs         []string      `yaml:"ids"`
+	Meta        bool          `yaml:"meta"`
 	Bindir      string        `yaml:"bindir"`
 	License     string        `yaml:"license"`
 	Conflicts   []string      `yaml:"conflicts"`

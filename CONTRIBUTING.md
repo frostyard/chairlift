@@ -89,7 +89,7 @@ outside that tree needs a separately enforced test path; do not rely on an
 ad-hoc local test that CI never executes.
 
 Run `make e2e` when a change affects application startup, the window,
-installation staging, command-line behavior, or the privileged helper. This
+installation staging, or command-line behavior. This
 target requires GTK 4 (4.14 or later), Pango, `dbus-run-session`, GNU
 `timeout`, and Xvfb.
 

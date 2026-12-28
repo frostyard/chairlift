@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frostyard/chairlift/internal/updex"
 	"gopkg.in/yaml.v3"
 )
 
@@ -88,10 +87,9 @@ func nfpmByPackageName(t *testing.T, cfg GoreleaserConfig, packageName string) N
 }
 
 // TestGoreleaserNfpmLayoutMatchesUsrPrefix parses the real .goreleaser.yaml
-// and asserts its nFPM package layout agrees with internal/updex.HelperPath
-// and the fixed PolicyKit read locations, so a future edit to any one of
-// .goreleaser.yaml, internal/updex.HelperPath, or the polkit directories
-// fails this test instead of silently drifting.
+// and asserts its nFPM package layout agrees with the fixed PolicyKit read
+// locations, so a future edit to .goreleaser.yaml fails this test instead of
+// silently drifting.
 //
 // It iterates every nfpms[] entry rather than only nfpms[0]: the acceptance
 // criterion is a consistency invariant across the whole nFPM block, so adding
@@ -104,29 +102,20 @@ func TestGoreleaserNfpmLayoutMatchesUsrPrefix(t *testing.T) {
 		t.Fatal(".goreleaser.yaml has no nfpms entries")
 	}
 
-	// nFPM auto-packages each entry's selected build ids into bindir. Every
-	// current package selects chairlift-updex-helper, so bindir determines
-	// where its helper lands. It must match the directory of
-	// internal/updex.HelperPath — the fixed absolute path pkexec matches
-	// against the PolicyKit policy's exec.path annotation — not just a
-	// hardcoded "/usr/bin" literal, so this fails if either side changes
-	// without the other.
-	wantBindir := filepath.Dir(updex.HelperPath)
-
 	contentChecks := []struct {
 		name      string
 		srcSuffix string
 		want      string
 	}{
 		{"maintainer config", "config.yml", "/usr/share/chairlift/config.yml"},
-		{"updex policy", "org.frostyard.ChairLift.updex.policy", filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.updex.policy")},
 		{"bootc policy", "org.frostyard.ChairLift.bootc.policy", filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.bootc.policy")},
 	}
 
 	for i, nfpm := range cfg.Nfpms {
 		t.Run(fmt.Sprintf("nfpms[%d]", i), func(t *testing.T) {
-			if nfpm.Bindir != wantBindir {
-				t.Errorf("nfpms[%d].bindir = %q, want %q (must match the directory of internal/updex.HelperPath)", i, nfpm.Bindir, wantBindir)
+			// nFPM packages the selected builds into bindir.
+			if nfpm.Bindir != "/usr/bin" {
+				t.Errorf("nfpms[%d].bindir = %q, want /usr/bin", i, nfpm.Bindir)
 			}
 
 			for _, cc := range contentChecks {
@@ -161,11 +150,12 @@ func TestGoreleaserPublishesSystemPackage(t *testing.T) {
 	if full.ID == "" || integration.ID == "" || full.ID == integration.ID {
 		t.Errorf("nFPM ids must be non-empty and unique: full=%q integration=%q", full.ID, integration.ID)
 	}
-	if want := []string{"chairlift", "chairlift-updex-helper", "chairlift-first-run"}; !reflect.DeepEqual(full.IDs, want) {
+	if want := []string{"chairlift", "chairlift-first-run"}; !reflect.DeepEqual(full.IDs, want) {
 		t.Errorf("%s ids = %v, want %v", fullPackageName, full.IDs, want)
 	}
-	if want := []string{"chairlift-updex-helper"}; !reflect.DeepEqual(integration.IDs, want) {
-		t.Errorf("%s ids = %v, want %v", integrationPackageName, integration.IDs, want)
+	// Without meta, an entry with no ids packages every binary.
+	if !integration.Meta || full.Meta {
+		t.Errorf("meta: %s = %v, %s = %v; want only the first without binaries", integrationPackageName, integration.Meta, fullPackageName, full.Meta)
 	}
 	if want := []string{integrationPackageName}; !reflect.DeepEqual(full.Conflicts, want) {
 		t.Errorf("%s conflicts = %v, want %v", fullPackageName, full.Conflicts, want)
@@ -182,7 +172,6 @@ func TestGoreleaserPublishesSystemPackage(t *testing.T) {
 	wantIntegrationContents := map[string]string{
 		"config.yml":                           "/usr/share/chairlift/config.yml",
 		"org.frostyard.ChairLift.bootc.policy": filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.bootc.policy"),
-		"org.frostyard.ChairLift.updex.policy": filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.updex.policy"),
 	}
 	if len(integration.Contents) != len(wantIntegrationContents) {
 		t.Errorf("%s contents has %d entries, want %d", integrationPackageName, len(integration.Contents), len(wantIntegrationContents))
@@ -313,10 +302,10 @@ func TestGoreleaserPackagesDependOnPkexec(t *testing.T) {
 	}
 }
 
-// TestGoreleaserDebsDependOnUpdexService: ChairLift updates features only
-// through updex's service (ADR-0020), so both debs require the first updex
-// release that carries it. No package requires a systemd version: the debs must
-// install on Debian trixie, whose systemd is older than the service needs. The
+// TestGoreleaserDebsDependOnUpdexService: ChairLift changes and updates features
+// only through updex's service (ADR-0020, ADR-0021), so both debs require
+// updex 2.6.1, whose deb is the first to try to start the service's socket on
+// install. No package requires a systemd version: the debs must install on Debian trixie, whose systemd is older than the service needs. The
 // rpm and the apk do not name updex.
 func TestGoreleaserDebsDependOnUpdexService(t *testing.T) {
 	var cfg struct {
@@ -328,7 +317,7 @@ func TestGoreleaserDebsDependOnUpdexService(t *testing.T) {
 	if len(cfg.Nfpms) != 2 {
 		t.Fatalf("found %d nfpms entries, want 2", len(cfg.Nfpms))
 	}
-	want := []string{"frostyard-updex (>= 2.5.0)"}
+	want := []string{"frostyard-updex (>= 2.6.1)"}
 	for _, nfpm := range cfg.Nfpms {
 		t.Run(nfpm.PackageName, func(t *testing.T) {
 			for _, format := range []string{"deb", "rpm", "apk"} {

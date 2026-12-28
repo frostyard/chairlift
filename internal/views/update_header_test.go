@@ -48,6 +48,13 @@ func TestUpdateHeaderSaysEveryTruePartInOrder(t *testing.T) {
 		}, ready...)}, "3 ready · could not check b (x)"},
 		{"cannot tell", []UpdateSource{src("a", func(s *ovSource) { s.st.Unknown = true })}, "Could not check a"},
 		{"never checked", []UpdateSource{src("a", func(s *ovSource) { s.st.CheckedAt = time.Time{} })}, "Could not check a"},
+		{"not checked alongside a failed source", []UpdateSource{
+			src(SourceImage, func(s *ovSource) {
+				s.title = "System image"
+				s.st = SourceStatus{Available: true, Unknown: true, NotChecked: true}
+			}),
+			src("a", func(s *ovSource) { s.st.Err = "offline" }),
+		}, "Could not check a · not checked yet: System image"},
 		{"in part", []UpdateSource{src("a", func(s *ovSource) { s.st.Unanswered = []string{"x", "y"} })}, "Could not check a (x, y) · checked today at 10:12"},
 		{"checking hides what the last check missed", []UpdateSource{src("a", func(s *ovSource) {
 			s.st.Checking, s.st.Err, s.st.Unanswered = true, "offline", []string{"x"}
@@ -248,7 +255,7 @@ func TestSystemHeaderNeedsTheStagersAnswer(t *testing.T) {
 	for _, c := range []struct{ name, record, want string }{
 		{"current", "outcome=current\nchecked_at=2026-11-10T11:00:57-05:00\n" + image, "Everything is up to date · "},
 		{"current without a time", "outcome=current\nchecked_at=\n" + image, "Could not check System image"},
-		{"no record", "", "Could not check System image"},
+		{"no record", "", "Not checked yet"},
 		{"failed", "outcome=failed\nchecked_at=2026-11-10T11:00:57-05:00\n" + image, "Could not check System image"},
 		{"held", sysRecHeld, "1 held · "},
 	} {

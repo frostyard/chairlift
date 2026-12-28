@@ -73,7 +73,7 @@ func maintConfig() *config.Config {
 	return &config.Config{
 		MaintenancePage: config.PageConfig{
 			"maintenance_cleanup_group": {Enabled: true, Actions: []config.ActionConfig{
-				{Title: "Clean Up Boot Old Entries", Script: "/usr/libexec/bls-gc", Sudo: true},
+				{Title: "Clean old downloads", Script: "/usr/local/libexec/clean-downloads", Sudo: true},
 				{Title: "Trim caches", Script: "/usr/libexec/snow-trim-caches"},
 			}},
 			"maintenance_brew_group":    {Enabled: true},
@@ -239,7 +239,7 @@ func TestMaintenanceScriptsRunExactlyTheMaintenanceCommand(t *testing.T) {
 	f := newMaintFixture(t, maintConfig(), false)
 	f.start()
 	tt := f.tester()
-	for _, want := range []string{"pkexec /usr/libexec/bls-gc", "/usr/libexec/snow-trim-caches", "brew cleanup", "flatpak uninstall --unused -y", "admin"} {
+	for _, want := range []string{"pkexec /usr/local/libexec/clean-downloads", "/usr/libexec/snow-trim-caches", "brew cleanup", "flatpak uninstall --unused -y", "admin"} {
 		if !tt.HasText(want) {
 			t.Errorf("the rows do not show %q: %q", want, tt.Texts())
 		}
@@ -254,8 +254,8 @@ func TestMaintenanceScriptsRunExactlyTheMaintenanceCommand(t *testing.T) {
 		t.Errorf("%d admin pills, want 1 (only the sudo action)", admins)
 	}
 
-	f.click(tt, "Clean: Clean Up Boot Old Entries")
-	if !tt.HasText("Run Clean Up Boot Old Entries?") || !tt.HasText("Needs administrator authentication.") {
+	f.click(tt, "Clean: Clean old downloads")
+	if !tt.HasText("Run Clean old downloads?") || !tt.HasText("Needs administrator authentication.") {
 		t.Fatalf("no confirmation naming administrator authentication: %q", tt.Texts())
 	}
 	f.click(tt, "Run cleanup")
@@ -269,20 +269,20 @@ func TestMaintenanceScriptsRunExactlyTheMaintenanceCommand(t *testing.T) {
 
 	got, _ := f.fake.ran()
 	want := []pageview.Command{
-		pageview.MaintenanceCommand("/usr/libexec/bls-gc", true),
+		pageview.MaintenanceCommand("/usr/local/libexec/clean-downloads", true),
 		pageview.MaintenanceCommand("/usr/libexec/snow-trim-caches", false),
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ran %#v, want %#v", got, want)
 	}
-	if got[0].Name != "pkexec" || !reflect.DeepEqual(got[0].Args, []string{"/usr/libexec/bls-gc"}) {
+	if got[0].Name != "pkexec" || !reflect.DeepEqual(got[0].Args, []string{"/usr/local/libexec/clean-downloads"}) {
 		t.Errorf("the sudo action ran %#v, want exactly pkexec <script>", got[0])
 	}
 	if got[1].Name != "/usr/libexec/snow-trim-caches" || len(got[1].Args) != 0 {
 		t.Errorf("the plain action ran %#v, want the script alone", got[1])
 	}
 	toasts := maintToasts(f.env)
-	if len(toasts) != 2 || toasts[0].Title != "Clean Up Boot Old Entries completed" || toasts[1].Title != "Trim caches completed" || toasts[0].Type != "success" {
+	if len(toasts) != 2 || toasts[0].Title != "Clean old downloads completed" || toasts[1].Title != "Trim caches completed" || toasts[0].Type != "success" {
 		t.Errorf("toasts = %+v", toasts)
 	}
 	tt.Frame()
@@ -371,7 +371,7 @@ func TestMaintenanceDryRunRunsNothing(t *testing.T) {
 	}
 	f.start()
 	tt := f.tester()
-	f.click(tt, "Clean: Clean Up Boot Old Entries")
+	f.click(tt, "Clean: Clean old downloads")
 	if !tt.HasText("Dry run") {
 		t.Errorf("the confirmation does not say it is a dry run: %q", tt.Texts())
 	}
@@ -383,7 +383,7 @@ func TestMaintenanceDryRunRunsNothing(t *testing.T) {
 
 	toasts := maintToasts(f.env)
 	want := []string{
-		"[DRY-RUN] Preview: Clean Up Boot Old Entries would run — no changes made",
+		"[DRY-RUN] Preview: Clean old downloads would run — no changes made",
 		"[DRY-RUN] Would execute: brew cleanup",
 	}
 	if len(toasts) != len(want) {
@@ -396,8 +396,8 @@ func TestMaintenanceDryRunRunsNothing(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(events) != 1 || events[0].Kind != cmdlog.KindDryRun || !reflect.DeepEqual(events[0].Argv, []string{"pkexec", "/usr/libexec/bls-gc"}) {
-		t.Errorf("console events = %+v, want one dry-run preview of pkexec /usr/libexec/bls-gc", events)
+	if len(events) != 1 || events[0].Kind != cmdlog.KindDryRun || !reflect.DeepEqual(events[0].Argv, []string{"pkexec", "/usr/local/libexec/clean-downloads"}) {
+		t.Errorf("console events = %+v, want one dry-run preview of pkexec /usr/local/libexec/clean-downloads", events)
 	}
 	tt.Frame()
 	if !tt.HasText("Previewed") || tt.HasText("Cleaned") {
@@ -441,7 +441,7 @@ func TestMaintenanceCleanEverythingAsksOnceAndQueuesAll(t *testing.T) {
 	f.start()
 	tt := f.tester()
 	f.click(tt, "Clean everything")
-	for _, want := range []string{"Clean everything?", "Runs 4 cleanups, one after the other.", "One of them needs administrator authentication.", "pkexec /usr/libexec/bls-gc", "Flatpak runtimes"} {
+	for _, want := range []string{"Clean everything?", "Runs 4 cleanups, one after the other.", "One of them needs administrator authentication.", "pkexec /usr/local/libexec/clean-downloads", "Flatpak runtimes"} {
 		if !tt.HasText(want) {
 			t.Errorf("the confirmation lacks %q: %q", want, tt.Texts())
 		}
@@ -452,7 +452,7 @@ func TestMaintenanceCleanEverythingAsksOnceAndQueuesAll(t *testing.T) {
 	f.click(tt, "Run all")
 	f.settle()
 	_, order := f.fake.ran()
-	want := []string{"pkexec /usr/libexec/bls-gc", "/usr/libexec/snow-trim-caches ", "brew", "flatpak"}
+	want := []string{"pkexec /usr/local/libexec/clean-downloads", "/usr/libexec/snow-trim-caches ", "brew", "flatpak"}
 	if !reflect.DeepEqual(order, want) {
 		t.Errorf("ran %q, want %q", order, want)
 	}
@@ -537,7 +537,7 @@ func TestMaintenanceCommandsOfferEachCleanup(t *testing.T) {
 			t.Errorf("%q is disabled with nothing running", c.Title)
 		}
 	}
-	want := []string{"Clean Up Boot Old Entries", "Trim caches", "Clean up Homebrew", "Clean up unused Flatpak runtimes", "Clean everything"}
+	want := []string{"Clean old downloads", "Trim caches", "Clean up Homebrew", "Clean up unused Flatpak runtimes", "Clean everything"}
 	if !reflect.DeepEqual(titles, want) {
 		t.Fatalf("commands = %q, want %q", titles, want)
 	}
@@ -819,7 +819,7 @@ func TestPrivilegedJobsCannotBeStopped(t *testing.T) {
 		cl   cleanup
 		want bool
 	}{
-		{cleanup{Key: "script:0", Kind: cleanupByScript, script: "/usr/libexec/bls-gc", sudo: true}, true},
+		{cleanup{Key: "script:0", Kind: cleanupByScript, script: "/usr/local/libexec/clean-downloads", sudo: true}, true},
 		{cleanup{Key: "script:1", Kind: cleanupByScript, script: "/usr/bin/tidy"}, false},
 		// The tool cleanups run from the backends' own contexts, which a
 		// stop never reaches.
@@ -841,7 +841,7 @@ func TestMaintenanceOnlyUnprivilegedScriptsHaveADeadline(t *testing.T) {
 		cl   cleanup
 		want bool
 	}{
-		{"privileged", cleanup{Key: "script:0", Kind: cleanupByScript, Title: "Boot", script: "/usr/libexec/bls-gc", sudo: true}, false},
+		{"privileged", cleanup{Key: "script:0", Kind: cleanupByScript, Title: "Downloads", script: "/usr/local/libexec/clean-downloads", sudo: true}, false},
 		{"unprivileged", cleanup{Key: "script:1", Kind: cleanupByScript, Title: "Trim", script: "/usr/bin/tidy"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -884,7 +884,7 @@ func TestMaintenanceCleanEverythingRunsOnlyWhatItListed(t *testing.T) {
 	f.click(tt, "Run all")
 	f.settle()
 	_, order := f.fake.ran()
-	want := []string{"pkexec /usr/libexec/bls-gc", "/usr/libexec/snow-trim-caches ", "flatpak"}
+	want := []string{"pkexec /usr/local/libexec/clean-downloads", "/usr/libexec/snow-trim-caches ", "flatpak"}
 	if !reflect.DeepEqual(order, want) {
 		t.Errorf("ran %q, want only the listed %q", order, want)
 	}

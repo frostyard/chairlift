@@ -5,13 +5,12 @@ Living design document (formerly `yeti/OVERVIEW.md`; folded into `docs/` per
 
 ## Purpose
 
-ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management GUI written in Go on [MyGo](https://mygo.egoist.dev) (`github.com/egoist/mygo`, 1.0), which draws its own widgets on GTK 4 loaded at run time with purego — no CGO ([ADR-0017](../adr/0017-mygo-command-center-window.md)). One window manages the OS image (staged via the snow `bootc-update-stage` script), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups. The window is a command center: a top bar with a command palette, a left rail of six pages (Overview, Updates, Apps, Features, Problems, Maintenance), a console that streams the commands ChairLift runs and their output (see [The console](#the-console-internalcmdlog) for the few that bypass it), and a status bar; Help is a dialog. The UI is YAML-configuration-driven: every card sits behind its configuration group, which makes ChairLift portable to other Linux distributions by toggling groups off. A separate first-run mode (`chairlift --first-run`, started by the pure-Go `chairlift-first-run` gate) replaces SNOW First Setup on images that ship its trigger; see [First-run mode](#first-run-mode). The Problems page shows the problems that the system checks, the user's crashes and frostyard apps recorded on this computer, and sends nothing until the user opts in to reporting; see [Problems page](#problems-page). The UI kit the window is drawn with is a module of its own, `github.com/frostyard/frostui`; see [frostui.md](./frostui.md).
+ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management GUI written in Go on [MyGo](https://mygo.egoist.dev) (`github.com/egoist/mygo`, 1.0), which draws its own widgets on GTK 4 loaded at run time with purego — no CGO ([ADR-0017](../adr/0017-mygo-command-center-window.md)). One window manages the OS image (staged via the snow `bootc-update-stage` script), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups. The window is a command center: a top bar with a command palette, a left rail of six pages (Overview, Updates, Apps, Features, Problems, Maintenance), a console that shows commands and human-readable output (see [The console](#the-console-internalcmdlog) for the few that bypass it), and a status bar; Help is a dialog. The UI is YAML-configuration-driven: every card sits behind its configuration group, which makes ChairLift portable to other Linux distributions by toggling groups off. A separate first-run mode (`chairlift --first-run`, started by the pure-Go `chairlift-first-run` gate) replaces SNOW First Setup on images that ship its trigger; see [First-run mode](#first-run-mode). The Problems page shows the problems that the system checks, the user's crashes and frostyard apps recorded on this computer, and sends nothing until the user opts in to reporting; see [Problems page](#problems-page). The UI kit the window is drawn with is a module of its own, `github.com/frostyard/frostui`; see [frostui.md](./frostui.md).
 
 ## Architecture
 
 ```
 cmd/chairlift/main.go                 Entry point: version injection, selfreport, --send-pending-reports, --help, app.Run
-cmd/chairlift-updex-helper/main.go    Privileged helper that turns updex features on and off
 cmd/chairlift-first-run/main.go       Pure-Go first-run gate: exits or execs `chairlift --first-run`
         │
 internal/app/app.go             MyGo bootstrap: app ID, single-instance lock, dry run, console wiring, poster
@@ -49,8 +48,7 @@ internal/views/                 The six pages and the state they share, drawn th
         ├── internal/bootc/     bootc wrapper (status reads, fixed stage adapter)
         ├── internal/sysupdate/ Unprivileged bootc stager records
         ├── internal/stageexec/ Pure-Go shared OS staging stream/event executor
-        ├── internal/updex/     Updex feature manager (Go library reads, helper binary for on/off, updex's Varlink service for updates)
-        ├── internal/updexhelper/ UI-free argv parsing and Options building for cmd/chairlift-updex-helper
+        ├── internal/updex/     Updex feature manager (Go library reads, updex's Varlink service for changes and updates)
         ├── internal/firstrun/  UI-free first-run logic: gate, markers, steps, apps list, actions
         ├── internal/i18n/      UI-free .po reader and catalog lookup for the first run (no translation shipped)
         ├── internal/problems/  UI-free, network-free Problems page data: sources, v1 validation, hints, dismiss store
@@ -366,15 +364,15 @@ any row — on the Updates page, in the Apps table, in the palette — that its
 job waits or runs, and the domains check `Pending` before they queue, so an
 item never has two jobs. A job dropped before it ran gets `Done` with
 `context.Canceled` and no result, which each domain treats as "nothing
-happened" (`stageResult.ran`, a nil `firmwareOutcome`, the features update's
+happened" (`stageResult.ran`, a nil `firmwareOutcome`, the features jobs'
 `ran`). The rail's job card and the palette's "Stop the running jobs" call
 `Jobs.CancelAll`: it drops the queued jobs and cancels the running one,
 unless that job is `Unstoppable`.
 
 A job is `Unstoppable` when its `Run` does not end with its context, so a
-stop cannot end the work. The OS stage, the updex helper and a `sudo: true`
-maintenance script run as root through `pkexec`, updex's own service does the
-features update, which ChairLift requests over a Varlink socket, and fwupd's
+stop cannot end the work. The OS stage and a `sudo: true`
+maintenance script run as root through `pkexec`, updex's own service changes and
+updates the features, which ChairLift requests over a Varlink socket, and fwupd's
 daemon does a firmware flash: their work goes on whatever happens to ChairLift, and these
 jobs have no deadline. Every Homebrew job (install, uninstall, upgrade, pin,
 unpin, trust, bundle install, Brewfile export, metadata update, built by
@@ -465,12 +463,12 @@ The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun
 Per-wrapper mechanics:
 
 - **Homebrew/Flatpak**: state-changing commands are skipped entirely at the wrapper layer (they return mock/empty results and report `cmdlog.DryRun`, so the console shows `would run: …`); ordinary package-action toasts use the plain `actionmsg` string functions (`Install`, `Uninstall`, `Pin`, `Upgrade`, `Update`, `SelfUpdate`, `BundleDump`, `Cleanup`). Homebrew search installs and installed-package uninstall/pin actions pair that text with `actionstate` decisions: live success completes the old controls and refreshes the installed inventory, while failure or dry-run restores the controls. Brew bundle installation uses `BundleInstallDecision` with the same live-complete/dry-run-reset distinction.
-- **Updex**: `EnableFeature`/`DisableFeature` skip their `pkexec` call entirely under dry-run (reporting `cmdlog.DryRun`), and `UpdateFeatures` does not connect to updex's service (reporting `cmdlog.DryRunCall`; it returns nil results and a nil error, and `actionmsg.FeatureUpdate` shows the preview toast); the helper binary itself (`cmd/chairlift-updex-helper`, dispatch logic in `internal/updexhelper`) also honors `--dry-run`, as defense-in-depth even though it's unreachable from the wrapper today.
+- **Updex**: under dry-run `EnableFeature`, `DisableFeature` and `UpdateFeatures` do not connect to updex's service (reporting `cmdlog.DryRunCall`). They return a nil error, `UpdateFeatures` with nil results, and `actionmsg.FeatureToggle` or `actionmsg.FeatureUpdate` gives the preview toast.
 - **bootc**: `StageUpdate` short-circuits before invoking pkexec: it logs the would-be command and `stageexec.DryRun` reports `cmdlog.DryRun` for the script, emits a synthetic `EventMessage` + `EventComplete` pair on the progress channel, and returns — the stage script is never actually run (see the exception above for the toast/status split).
 - **fwupd**: `Install` logs `[DRY-RUN] Would execute: fwupdmgr update --no-reboot-check <id>` and runs nothing, and `InstallAndVerify` returns an empty report (the console shows the line through the log tee, as a dry-run line).
 - **Homebrew tap trust**: `Brew.runTrust` (`internal/views/brew_source.go`) computes `decision := actionmsg.TapTrust(dryRun, tap.Name)` once, after a successful `homebrew.TrustPackages` call, and gates removing the tap's banner and refreshing the outdated packages on `decision.MutateUI`.
 - **Custom maintenance scripts**: `Maintenance.job` (`internal/views/maintenance.go`) calls `actionmsg.MaintenanceScript(env.DryRun, title)` once, on the UI thread before the job is queued, to get a `ScriptDecision{Execute, Toast}`: when `Execute` is false no `exec.Cmd` is ever constructed (no `pkexec`, no direct script exec) — only a `[DRY-RUN] Would execute: ...` log line and a `cmdlog.DryRun` console line — and the row reads as previewed.
-- **Features toggles**: `Features.toggled` (`internal/views/features.go`) computes `decision := actionmsg.FeatureToggle(env.DryRun, on, name)` once, after a successful `updex.EnableFeature`/`DisableFeature` call, and branches solely on `decision.Confirm` to decide whether the row takes the new state, records the activity and reloads, or keeps the listing unchanged.
+- **Features toggles**: `Features.toggled` (`internal/views/features.go`) computes `decision := actionmsg.FeatureToggle(env.DryRun, on, name, err)` once, after the `updex.EnableFeature`/`DisableFeature` call. `decision.Confirm` decides whether the row takes the new state and the activity is recorded, and `decision.Recheck` whether the page lists the features again.
 - **First run**: the first-run window reads `firstrun.IsDryRun()` once when the Progress step starts and passes it to `firstrun.CompleteAt`, whose `firstrun.Completion` decision (`WriteMarkers`, `Log`, `DoneDescription`) decides both whether the markers are written and the Done step's text (`[DRY-RUN] Preview: first run finished — no changes made`). `firstrun.ApplyColorScheme` logs `[DRY-RUN] would execute: gsettings ...`, and the Flatpak wrapper skips `remote-add` and `install`.
 - **Firmware install**: `Firmware.installJob` (`internal/views/firmware.go`) calls `fwupd.InstallAndVerify`, then builds `decision := actionmsg.FirmwareInstall(dryRun, err, report, …)` once. `decision.PublishList` decides whether the verified device list is published, `decision.RestoreControl` whether the device offers its install again, and `decision.IsError` whether the toast stays on screen. `fwupdmgr` can exit 0 without flashing a device, so the job never reads the exit status as success on its own.
 - **Problems page Dismiss**: `Problems.dismiss` (`internal/views/problems.go`) computes `decision := actionmsg.ProblemDismiss(env.DryRun, item.ID, title)` once. Under dry-run `decision.Persist` and `decision.Hide` are false: nothing is written to the dismiss store, the card stays, the toast is `[DRY-RUN] Preview: dismiss <title> — no changes made`, and the log line is `[DRY-RUN] would dismiss problem <id>`. Live, the page writes the dismissal and removes the card only after the write succeeds; a failed write keeps the card and shows `actionmsg.ProblemDismissFailed`. Recording a journal problem record (`internal/selfreport`) is logging, not a system change, so it also runs under dry-run.
@@ -489,7 +487,7 @@ pointer means the file omitted (or explicitly nulled) that key, so
 `defaultConfig()`'s value survives; a non-nil pointer means the file set that
 key — including to an empty string or empty slice — so it replaces the
 default outright. This is why `maintenance_cleanup_group` stays disabled
-overall (and keeps its default `actions` entry) when a config file mentions
+overall when a config file mentions
 the group only to flip an unrelated field. When every search candidate is
 absent, `Load()` returns `defaultConfig()`. An authoritative file that cannot
 be read or validated instead returns `disabledConfig()`: the same defaults
@@ -1347,7 +1345,7 @@ Each wrapper in `internal/` follows a consistent shape:
 - `IsInstalled()` to check tool availability, plus `IsInstalledCached()` (`sync.Once`), which the domains call on a goroutine during their first load (see [Tool availability on a goroutine](#tool-availability-on-a-goroutine))
 - Homebrew, Flatpak, fwupd, and Updex implement both `IsInstalled()` and `IsInstalledCached()`
 - List/Search/Install/Uninstall/Update functions
-- Context-based timeouts. Homebrew and Flatpak both use a two-class model selected per invocation by an unexported `commandTimeout(args)` helper: 30s for read-only commands, 30m for state-changing ones (the keys of each package's `stateChangingCommands` map). fwupd passes its timeout per call instead: 60s for each read. updex's reads use 5min and bootc's 30min. A change a cancel cannot stop has no deadline, because a deadline would kill only the client and free the job queue while the work goes on: a firmware install, the updex helper's commands, the features update in updex's service and the OS stage.
+- Context-based timeouts. Homebrew and Flatpak both use a two-class model selected per invocation by an unexported `commandTimeout(args)` helper: 30s for read-only commands, 30m for state-changing ones (the keys of each package's `stateChangingCommands` map). fwupd passes its timeout per call instead: 60s for each read. updex's reads use 5min and bootc's 30min. A change a cancel cannot stop has no deadline, because a deadline would kill only the client and free the job queue while the work goes on: a firmware install, a feature change or update in updex's service and the OS stage.
 - Custom error types where needed
 - Every external command is reported to `internal/cmdlog` (`Start`, the `Stdout`/`Stderr` tees, `End`; `DryRun` for a skipped command), so the console shows it with its output (see [The console](#the-console-internalcmdlog))
 
@@ -1362,23 +1360,21 @@ to `internal/stageexec`:
    a step/percent model because the stage script's own output is unstructured
    log lines, not a structured progress protocol. Failures return as errors;
    they are not duplicated into the event stream.
-4. `stageexec.Run` owns merged stdout/stderr, non-zero exits with the last output
-   line, deadline/cancellation classification, missing bare-name or absolute-path
-   executables, direct-child kill/reap, the single success completion, and
+4. `stageexec.Run` owns merged stdout/stderr, non-zero exits with the last
+   displayable output line (if any), deadline/cancellation classification,
+   missing executables, direct-child kill/reap, the single success completion, and
    channel closure. `stageexec.DryRun` owns the synthetic preview/completion and
    closure without constructing an `exec.Cmd`.
-5. `System.stageJob` (`internal/views/system.go`) reads events on
-   its job's goroutine: each
-   `EventMessage` becomes the job's status line (`Progress.Set`), and the
-   job's `Done` applies the result on the UI thread. The script's output
-   reaches the console through `stageexec.Run`'s `cmdlog` trace.
+5. `System.stageJob` shows `EventMessage` progress with `DisplayMessage`.
+   The same filter keeps trailing `snosi-result` tags out of the console
+   trace and exit errors without removing them from the raw event.
 
 **Caller-visible outcomes.** The adapter returns `bootc.Error` or
 `bootc.NotFoundError` while carrying the executor's message and any cause. Both context-taking bootc functions classify failures with
 `errors.Is` against the context sentinels, and `bootc.Error` has an `Err error`
 field plus `Unwrap() error` so callers can tell them apart:
 
-- `StageUpdate` — deadline: `*Error` "Update staging timed out" unwrapping to `context.DeadlineExceeded`; cancellation: `*Error` "Update staging was canceled" unwrapping to `context.Canceled`; non-zero exit: `*Error` "update staging failed (exit N): <last output line>" matching neither sentinel; missing `pkexec`: `*NotFoundError`.
+- `StageUpdate` — deadline: `*Error` "Update staging timed out" unwrapping to `context.DeadlineExceeded`; cancellation: `*Error` "Update staging was canceled" unwrapping to `context.Canceled`; non-zero exit: `*Error` with the exit code and any last displayable line, matching neither sentinel; missing `pkexec`: `*NotFoundError`.
 - `GetStatus` — deadline: `*Error` "bootc status timed out" unwrapping to `context.DeadlineExceeded`; cancellation: `*Error` "bootc status was canceled" unwrapping to `context.Canceled`; non-zero exit: `*Error` "bootc status failed (exit N): <stderr>" matching neither sentinel; missing `bootc`: `*NotFoundError`. `GetStatus(ctx)` is `return getStatusFrom(ctx, bootcCommand)`; the unexported `getStatusFrom` seam exists so tests exercise all of these against a fake script without a real `bootc`.
 
 The deadline and cancellation messages differ in both functions, and neither ever surfaces as `signal: killed`.
@@ -1520,16 +1516,16 @@ source's facts (`updateHeader`); the Updates header and the Overview's headline
 also count a staged system image, whose update source can be off
 (`Env.pageFacts`). It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
-held, waiting for a newer system, what could not be checked, and the time of
-the oldest check of the sources whose check worked (not while a check runs).
+held, waiting for a newer system, what could not be checked, what was not
+checked yet, and the oldest successful check time (not while a check runs).
 For Features that is the last check that answered for every feature. No time
 shows when a source still counts something although its check failed or never
 answered for everything. "Everything is up to date" shows only when none but the time is true. A source
 that applies, or whose first load does not know yet, counts; during that load
-it is checking. A source is named as not checked when it was never checked,
-when its check failed (`SourceStatus.Err`), when its check cannot say that
+it is checking. "Could not check" covers failed
+checks (`SourceStatus.Err`), sources without an answer to whether
 nothing newer exists (`Unknown`: a system image, staged or not, without the
-stager's record of a check that worked, or Homebrew with its outdated check
+stager's record of a check that worked (unless it is named as not checked yet, `SourceStatus.NotChecked`), or Homebrew with its outdated check
 turned off), or, with the parts, when some did not answer (`Unanswered`:
 features, and Homebrew's untrusted taps, or "taps" when the tap check failed or
 is turned off). Firmware says restart or shut down only for what this ChairLift
@@ -1549,8 +1545,11 @@ the update run as a `frostui.Pipeline`: one stage per source, one step per
 item, each step's state from its job (`frostui.StateOf`: queued, running with
 its time, done, failed), else held for a held item or one that waits for a
 confirmation, else ready. The look for a system image is a step only while its
-job waits or runs. A stage's time adds each of its jobs once, so the
-features that share one service call count that call's time once. Then one card per available source: its title, blurb,
+job waits or runs. The card's "Job 1 of 3" and its percentage are the queue's,
+without the jobs that turn a feature on or off (`updatesPage.progress`); the
+summary of the last run leaves those out too. A stage's time adds each of its
+jobs once, so the features that share one service call count that call's time
+once. Then one card per available source: its title, blurb,
 status (checking, its error, its note, when it was last checked), its
 `Extra`, "Update all" for its default jobs, and a row per item with the
 versions and its button or what its job did. The page keeps the last batch
@@ -1585,9 +1584,8 @@ package is a leaf: it imports no UI package and no backend.
 Who reports: `homebrew.runBrewCommandAt` and its dry-run skip, Flatpak's
 `runFlatpakCommandAt` and its dry-run skip, the Homebrew and Flatpak
 `IsInstalled` version probes, fwupd's `runCommandAt`, `bootc.GetStatus`,
-`updex.runHelper` (the pkexec helper, and `cmdlog.DryRun` in dry run),
-`updex.UpdateFeatures` (a service call, not a command: `cmdlog.Call` and
-`cmdlog.DryRunCall`, shown as `Varlink call to <method>`),
+`updex.callService` (a service call, not a command: `cmdlog.Call` and
+`cmdlog.DryRunCall`),
 `stageexec.Run` and `stageexec.DryRun` (bootc staging),
 `views.runMaintenanceCommand` (the configured maintenance scripts),
 and the Problems page's `execStream` (its `coredumpctl` and `journalctl` reads, whose machine output
@@ -1740,69 +1738,58 @@ weekday within a week, else a date).
 ### Privileged operations
 
 Decision records: [ADR-0001](../adr/0001-fixed-path-pkexec-privilege-boundary.md)
-(the fixed-path pkexec boundary and helper argv re-validation),
+(the fixed-path pkexec boundary),
 [ADR-0020](../adr/0020-update-extensions-through-updexs-varlink-service.md)
 (extension updates through updex's own service),
+[ADR-0021](../adr/0021-change-features-through-updexs-varlink-service.md)
+(turning extensions on and off through it too),
 [ADR-0002](../adr/0002-usr-prefix-is-the-only-supported-install-prefix.md)
 (`PREFIX=/usr`), and
 [ADR-0006](../adr/0006-split-system-integration-package-with-mutual-conflicts.md)
 (the system-integration package split).
 
-bootc staging and updex require root for state-changing operations. All but the updex update invoke commands through `pkexec` (PolicyKit); the update calls updex's own root service (see below). bootc runs `pkexec /usr/libexec/bootc-update-stage` directly (polkit action id `org.frostyard.ChairLift.bootc.stage`), and turning an updex feature on or off delegates to the fixed absolute path `internal/updex.HelperPath` (`/usr/bin/chairlift-updex-helper`) via `pkexec`. The installed policies are `data/org.frostyard.ChairLift.bootc.policy` and `data/org.frostyard.ChairLift.updex.policy`. ChairLift deliberately ships no `.rules` files: the policies require normal administrator authentication (`auth_admin`, with `auth_admin_keep` for an active local session) rather than granting blanket passwordless access to a login group. Source installation removes the two legacy ChairLift `.rules` files so an older passwordless rule cannot survive an upgrade. Homebrew tap trust (`brew trust`) is explicitly per-user and does _not_ go through pkexec — see [package-managers.md](./package-managers.md). Firmware installs are the other unprivileged mutation: `internal/fwupd` calls `fwupdmgr update --no-reboot-check <DeviceId>` directly and the fwupd daemon authorizes it with fwupd's own PolicyKit actions, so ChairLift contributes no policy file and no helper to that path ([ADR-0012](../adr/0012-firmware-updates-use-fwupds-own-polkit.md)).
+bootc staging and updex require root for state-changing operations. Staging runs through `pkexec` (PolicyKit); updex operations call updex's own root service (see below). bootc runs `pkexec /usr/libexec/bootc-update-stage` directly (polkit action id `org.frostyard.ChairLift.bootc.stage`). The installed policy is `data/org.frostyard.ChairLift.bootc.policy`. ChairLift deliberately ships no `.rules` files: the policy requires normal administrator authentication (`auth_admin`, with `auth_admin_keep` for an active local session) rather than granting blanket passwordless access to a login group. Source installation removes the two legacy ChairLift `.rules` files so an older passwordless rule cannot survive an upgrade. Homebrew tap trust (`brew trust`) is explicitly per-user and does _not_ go through pkexec — see [package-managers.md](./package-managers.md). Firmware installs are the other unprivileged mutation: `internal/fwupd` calls `fwupdmgr update --no-reboot-check <DeviceId>` directly and the fwupd daemon authorizes it with fwupd's own PolicyKit actions, so ChairLift contributes no policy file and no helper to that path ([ADR-0012](../adr/0012-firmware-updates-use-fwupds-own-polkit.md)).
 
-**Why the helper path must be absolute, and why `PREFIX=/usr`:** `pkexec`
+**Why the stage path must be absolute, and why `PREFIX=/usr`:** `pkexec`
 resolves the program it's asked to run to an absolute path and compares it
 textually against the `org.freedesktop.policykit.exec.path` annotation on
-each action in `data/org.frostyard.ChairLift.updex.policy` (both actions
-annotate `/usr/bin/chairlift-updex-helper`). The policy also uses
-`org.freedesktop.policykit.exec.argv1` to select the corresponding
-`enable-feature` or `disable-feature` action from the first helper
-argument. PolicyKit does not validate the remainder of argv: the privileged
-helper's pure `internal/updexhelper.ParseInvocation` boundary accepts only
-`enable-feature <name> [--dry-run]` and `disable-feature <name> [--dry-run]`,
-rejecting extra, misplaced, or unknown arguments before
-calling updex. A bare, `$PATH`-resolved command name can resolve to a different
+the action. A bare, `$PATH`-resolved command name can resolve to a different
 absolute path depending on the invoking process's `$PATH`, which makes the
 path comparison miss and falls `pkexec` back to the generic, more restrictive
-action. `internal/updex/updex.go`'s `runHelper` therefore always invokes
-`HelperPath` (never a bare name).
+action.
 
-**Helper output.** On success the helper prints its result as JSON on stdout
-and exits 0. On failure it prints the error on stderr and exits with
-`updexhelper.ExitFailure` (1); pkexec passes the code through. The updex SDK
-runs `systemd-sysext` and other tools with `cmd.Stdout = os.Stdout`, so `main`
-keeps the real stdout for the result and sets `os.Stdout = os.Stderr` before
-the SDK runs. ChairLift never sets `Now`, so the helper never refreshes.
-
-**Updates go through updex's service.** `updex.UpdateFeatures`
-(`internal/updex/service.go`) connects to
-`/run/frostyard/org.frostyard.Updex` and calls
-`org.frostyard.Updex.UpdateFeatures` once. systemd starts updex's service for
+**Feature changes and updates go through updex's service.**
+`updex.EnableFeature`, `updex.DisableFeature` and `updex.UpdateFeatures`
+(`internal/updex/service.go`) connect to
+`/run/frostyard/org.frostyard.Updex` and call the method of the same name on
+`org.frostyard.Updex` once. systemd starts updex's service for
 the connection, and the service asks polkit about the caller with updex's own
-action, `org.frostyard.Updex.update-features`, which the updex package
-installs. ChairLift ships no policy, no helper command and no fallback for it.
+actions, `org.frostyard.Updex.change-features` and
+`org.frostyard.Updex.update-features`, which the updex package
+installs. ChairLift ships no policy, no helper and no fallback for them.
 The contract is updex's
 [Varlink interface spec](https://github.com/frostyard/updex/blob/main/docs/specs/varlink-interface.md);
-[package-managers.md](./package-managers.md#update-results) says how each
-answer reads in the window.
+package-managers.md says how ChairLift reads the answers to a
+[change](./package-managers.md#change-results) and an
+[update](./package-managers.md#update-results).
 
 Separately, `polkitd` reads application policies from the fixed directory
 `/usr/share/polkit-1/actions` — not `$XDG_DATA_DIRS`, not any
 `$PREFIX`-derived path — so the Makefile's `install`/`uninstall` targets
 require `PREFIX=/usr` (the default since issue #59) for a source install's
 polkit assets to land somewhere polkit actually looks. These constraints are
-system facts, not values ChairLift decides; the Makefile and
-`internal/updex.HelperPath` exist to conform to them, matching the layout
+system facts, not values ChairLift decides; the Makefile
+conforms to them, matching the layout
 `.goreleaser.yaml`'s nFPM packages already use.
 
 **System-integration delivery:** GoReleaser publishes two mutually exclusive
 package shapes. `frostyard-chairlift` is the existing self-contained package
-with both application binaries, desktop assets, maintainer config, and
-policies. `frostyard-chairlift-system-integration` is the root-owned companion
-for a user-scoped GUI delivery such as the Homebrew cask: its build filter
-contains only `chairlift-updex-helper`, and its contents contain the bootc and updex
-policies plus `/usr/share/chairlift/config.yml`. The packages declare conflicts
-because they intentionally own the same privileged files.
+with both binaries, desktop assets, maintainer config, and
+the bootc policy. `frostyard-chairlift-system-integration` is the root-owned companion
+for a user-scoped GUI delivery such as the Homebrew cask: it has no binary
+(`meta: true`), and its contents are the bootc policy plus
+`/usr/share/chairlift/config.yml`. The packages declare conflicts
+because they intentionally own the same files.
 
 The integration package does **not** ship `/usr/libexec/bootc-update-stage`.
 The path is not configurable.
@@ -2627,17 +2614,17 @@ the configuration page, not always the page of the window that shows it (see
 
 ## Build and Release
 
-- **Build**: `make build` builds three binaries: `build/chairlift` (main app), `build/chairlift-updex-helper` (privileged helper), and `build/chairlift-first-run` (pure-Go first-run gate), all with `CGO_ENABLED=0`. The window is a MyGo production build (`-tags mygo_noinspector`, `-X github.com/egoist/mygo.production=1`, in the Makefile's `APP_TAGS`/`APP_LDFLAGS` and in `.goreleaser.yaml`): no inspector and no automation plugin. `make build-automation` builds `build/chairlift-automation` (`-tags automation`), a development window that `mygo-automation` can drive and capture (`MYGO_AUTOMATION=<socket>`); it is never shipped.
+- **Build**: `make build` builds two binaries: `build/chairlift` (main app) and `build/chairlift-first-run` (pure-Go first-run gate), both with `CGO_ENABLED=0`. The window is a MyGo production build (`-tags mygo_noinspector`, `-X github.com/egoist/mygo.production=1`, in the Makefile's `APP_TAGS`/`APP_LDFLAGS` and in `.goreleaser.yaml`): no inspector and no automation plugin. `make build-automation` builds `build/chairlift-automation` (`-tags automation`), a development window that `mygo-automation` can drive and capture (`MYGO_AUTOMATION=<socket>`); it is never shipped.
 - **Tests**: `make test` runs `go test ./...`. The views, the window, the kit and the app are tested headless with MyGo's `ui.NewTester`, which renders on the CPU and needs Pango and cairo but no GTK and no display (the CI unit-test jobs install `libpangocairo-1.0-0` and a font). Set `CHAIRLIFT_SNAPSHOT_DIR` to make the snapshot tests write PNGs of the pages.
 - **Make gate** ([ADR-0016](../adr/0016-adopt-the-repository-baseline.md); core ADR-0043, ADR-0044): `make verify` runs the non-mutating checks — `go mod tidy -diff`, `go vet`, the gofmt check, `golangci-lint` at the `mise.toml` pin (`make lint-version-check` refuses another release), the template gate (`scripts/check-template.mjs` and `test/check-template.test.mjs`: instruction aliases, the `docs/README.md` index, `.github/risk-paths.json`, `.memory/corrections/`, vendored hashes) — and then the unit tests (`./internal/...` under `-run "^Test[^I]" -skip "Integration"`). `make check` formats first and then runs `verify`. `mise install` provisions the pinned golangci-lint and Node (22 or later is required); Go comes from go.mod. `mise.lock` also records Go (mise reads go.mod's go line), and no CI step installs Go through mise, so `internal/installcheck.TestMiseLockGoMatchesGoMod` fails `make verify` when the lock's Go version or a platform's artifact URL differs from go.mod (run `mise lock` after a Go bump; issue #351). It reads both files and writes nothing; it cannot check the checksums offline, only that each is a sha256 digest.
-- **CI mirror**: `make ci` runs `make verify`, then the corrections check against `BASE` when set (`node scripts/check-corrections.mjs --base`), the changelog fragment check (which reports without failing the run), the changelog fixtures, the race detector, and the build, in fail-fast order; the Verify job of `.github/workflows/ci.yml` runs it with the PR base. Its build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into `build/ci-linux-<arch>/` before rebuilding natively, so a compile failure on the non-host architecture cannot pass locally. Codecov's remote project status additionally rejects coverage regressions greater than one percentage point, with no fixed project or patch target; it cannot be mirrored locally. The runtime-dependent E2E job is deliberately separate: `make e2e` builds the three binaries, executes the application's `--help` path (which must list `--first-run`), boots the dry-run window under a private D-Bus/Xvfb session (with no GPU there, GTK draws with its Cairo renderer on the CPU) with `CHAIRLIFT_PROBLEMS_FIXTURES` set to the fixtures of `test/e2e/testdata/problems/`, polls all four readiness markers (`Running in dry-run mode`, `ChairLift activated`, `app: window presented`, and `problems: page built system=16 apps=7 source=ok`) for at most 30 seconds, requires one second of post-readiness stability, then terminates its private process group, stages the real `make install` layout under a temporary `DESTDIR` (which must hold an executable `usr/bin/chairlift-first-run` and no autostart path), and executes the staged `chairlift-updex-helper` rejection paths. For the first run it also checks `chairlift-first-run --help`, runs `--mark-done` and the gate against temporary homes (as `nobody` when the test runs as root), and boots `chairlift --first-run --dry-run` until it logs `first-run: window presented`, then checks that no marker exists. Before it stops the main window or the first run's, it requires a window whose `WM_CLASS` instance is that mode's app ID (`xwininfo -root -tree` on the display xvfb-run chose, which a shell under xvfb-run prints before it becomes ChairLift), so a window named after the executable, which GNOME shows with a generic icon, fails the job. Its Go test package lives at `test/e2e`, imports no UI package, and is enforced by that explicit target rather than the `./internal/...` unit-test filter. The readiness markers are a log-line contract — decision record [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md).
+- **CI mirror**: `make ci` runs `make verify`, then the corrections check against `BASE` when set (`node scripts/check-corrections.mjs --base`), the changelog fragment check (which reports without failing the run), the changelog fixtures, the race detector, and the build, in fail-fast order; the Verify job of `.github/workflows/ci.yml` runs it with the PR base. Its build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into `build/ci-linux-<arch>/` before rebuilding natively, so a compile failure on the non-host architecture cannot pass locally. Codecov's remote project status additionally rejects coverage regressions greater than one percentage point, with no fixed project or patch target; it cannot be mirrored locally. The runtime-dependent E2E job is deliberately separate: `make e2e` builds the two binaries, executes the application's `--help` path (which must list `--first-run`), boots the dry-run window under a private D-Bus/Xvfb session (with no GPU there, GTK draws with its Cairo renderer on the CPU) with `CHAIRLIFT_PROBLEMS_FIXTURES` set to the fixtures of `test/e2e/testdata/problems/`, polls all four readiness markers (`Running in dry-run mode`, `ChairLift activated`, `app: window presented`, and `problems: page built system=16 apps=7 source=ok`) for at most 30 seconds, requires one second of post-readiness stability, then terminates its private process group, and stages the real `make install` layout under a temporary `DESTDIR` (which must hold an executable `usr/bin/chairlift-first-run`, no autostart path and none of the former updex helper). For the first run it also checks `chairlift-first-run --help`, runs `--mark-done` and the gate against temporary homes (as `nobody` when the test runs as root), and boots `chairlift --first-run --dry-run` until it logs `first-run: window presented`, then checks that no marker exists. Before it stops the main window or the first run's, it requires a window whose `WM_CLASS` instance is that mode's app ID (`xwininfo -root -tree` on the display xvfb-run chose, which a shell under xvfb-run prints before it becomes ChairLift), so a window named after the executable, which GNOME shows with a generic icon, fails the job. Its Go test package lives at `test/e2e`, imports no UI package, and is enforced by that explicit target rather than the `./internal/...` unit-test filter. The readiness markers are a log-line contract — decision record [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md).
 - **Dev build**: `make dev` builds with `CGO_ENABLED=1` and `-race` flag for race detection
 - **Version**: Set via ldflags by goreleaser (`buildVersion`, `buildCommit`, `buildDate`, `buildBy`)
 - **Semantic versioning**: Uses [svu](https://github.com/caarlos0/svu) via `make bump`
 - **CI**: GitHub Actions workflows for CI (`ci.yml`, workflow name `Tests`; it runs on pushes to `main` and on pull requests into `main` or the `mygo-1.0` port branch, and `snapshot.yml` publishes only after a successful `Tests` run from a push to `main`, as `internal/installcheck.TestPortBranchGetsChecksButCannotPublish` and `TestSnapshotPublishesOnlyAfterAPushToMain` check; the `Verify` job fails a pull request into `mygo-1.0` whose head branch is named `main`, because `snapshot.yml` on `main` would take that run as `main`'s, so sync `main` into the port branch from a branch with another name, as `TestPortBranchRefusesAHeadNamedMain` checks), snapshot, release, and PR triage (`risk-paths.yml`, workflow name `PR triage`, which runs core's `pr-triage.yml` to add the level label `level:L1` to `level:L4` from `.github/risk-paths.json` at the base, and `risk:high` for L1 and L2, and to remove `ready-for-human` when the head moves after the label; core ADR-0077, ADR-0078) (`.github/workflows/`); per [ADR-0034](../org-adrs.md), snapshot publishers use the repository-scoped `goreleaser-nightly` concurrency group with in-progress cancellation so only the newest tested `main` commit publishes to the rolling `dev` release and concurrent GoReleaser uploads cannot collide. Only a run that will publish joins `goreleaser-nightly`: the group's condition is the snapshot job's push guard, and every other run gets its own `snapshot-skipped-<run id>` group, so a run whose job is skipped cannot cancel a publish in progress (`TestSnapshotWorkflowUsesRollingDevConcurrency` pins the group and checks that its condition equals the job's `if`). Every external `uses:` reference in every workflow is pinned to a full 40-character commit SHA with a `# vX.Y.Z` or `# vX.Y` comment (a frostyard/core reusable workflow carries a comment that names its core commit); `internal/installcheck.TestWorkflowActionsUseImmutableCommitSHAs` inventories every `.yml` and `.yaml` file in `.github/workflows/` and `.github/actions/`, rejects mutable tags, branches, short SHAs, and expressions while allowing repository-local `./` actions, and checks each comment and 1 SHA for each action across all files (core ADR-0021, ADR-0090); other tests check an action by name and 40-hex form, never by a literal SHA (core ADR-0088). Every workflow starts from `permissions: {}` or read-only permissions and grants write access only to the job that needs it (`TestWorkflowsDefaultToReadOnlyPermissions`, core ADR-0021), and every `actions/setup-go` step takes Go from `go-version-file: go.mod`, so the release and `dev` builds use the Go that CI tested (`TestWorkflowsUseGoModVersion`, core ADR-0043).
 - **Release**: GoReleaser config at `.goreleaser.yaml`. Its `metadata.homepage` is the single source of truth for the repository URL and is consumed by `release.footer`, whose "Full Changelog" link is templated from `{{ .Metadata.Homepage }}` rather than a hardcoded owner; two static tests guard that pairing — see the "Install-path consistency (`internal/installcheck`)" section of [package-managers.md](./package-managers.md#install-path-consistency-internalinstallcheck)
-- **Debian publication**: a tag push runs `.github/workflows/release.yml`. GoReleaser creates the GitHub release with the archives, `checksums.txt` and the deb/rpm/apk packages. `actions/attest-build-provenance` then attests all of them, and the final step sends a `publish-deb` `repository_dispatch` with the repository and tag to `frostyard/apt-publisher`, authenticated by `APT_PUBLISH_TOKEN`. apt-publisher is the only writer of `https://repository.frostyard.org/debian/` ([frostyard/core ADR-0055](../org-adrs.md)). It downloads every `.deb` asset of the tag, verifies its provenance against `refs/tags/<tag>`, and publishes it to the codenames registered for chairlift in its `config/producers.tsv`: `trixie` and `forky`. One unmarked build serves both, because the binaries are static and the deb's `Depends` name packages that both codenames have, from Debian or from this repository. Feature updates need systemd 262 (ADR-0020), which trixie does not have; the debs do not require it, and on an older systemd ChairLift says that the update service is not available. A smoke test of v0.17.1 on `debian:forky` passed on 2026-11-13 (install, update, downgrade, the headless checks and the dry-run window under Xvfb; core Plan 0009, Phase 6). After apt can download the new packages through the public URL, it dispatches `build` to the image repositories registered there (ADR-0056). The request is not `continue-on-error`, so a failed request fails the release. The rolling `dev` prerelease from `snapshot.yml` is never published to the APT repository and dispatches nothing. A `Tests` run of a pull request whose head branch is named `main` still matches the trigger of `snapshot.yml` and starts the workflow, but its publishing job runs only after a successful `Tests` run that a push started, so for such a pull request it is skipped (`TestSnapshotPublishesOnlyAfterAPushToMain`). `internal/installcheck/release_workflow_test.go` pins the exact release and snapshot step sequences, the request's inputs, the workflow permissions and attestation subjects, and that the only `.deb` packages GoReleaser builds are the two names that must be registered with apt-publisher.
-- **Other targets**: `make fmt` (gofmt), `make lint` (golangci-lint at the `mise.toml` pin), `make install`/`make uninstall` (system install including the three binaries, polkit policies, icons, and wrapper script, and no autostart entry; default `PREFIX=/usr`, the only prefix that matches where polkit reads policy files and the updex helper's fixed pkexec exec-path annotation — see "Privileged operations" above), `make build-linux-amd64`/`make build-linux-arm64` (cross-compilation)
+- **Debian publication**: a tag push runs `.github/workflows/release.yml`. GoReleaser creates the GitHub release with the archives, `checksums.txt` and the deb/rpm/apk packages. `actions/attest-build-provenance` then attests all of them, and the final step sends a `publish-deb` `repository_dispatch` with the repository and tag to `frostyard/apt-publisher`, authenticated by `APT_PUBLISH_TOKEN`. apt-publisher is the only writer of `https://repository.frostyard.org/debian/` ([frostyard/core ADR-0055](../org-adrs.md)). It downloads every `.deb` asset of the tag, verifies its provenance against `refs/tags/<tag>`, and publishes it to the codenames registered for chairlift in its `config/producers.tsv`: `trixie` and `forky`. One unmarked build serves both, because the binaries are static and the deb's `Depends` name packages that both codenames have, from Debian or from this repository. Feature changes and updates need systemd 262 (ADR-0020, ADR-0021), which trixie does not have; the debs do not require it. A smoke test of v0.17.1 on `debian:forky` passed on 2026-11-13 (install, update, downgrade, the headless checks and the dry-run window under Xvfb; core Plan 0009, Phase 6). After apt can download the new packages through the public URL, it dispatches `build` to the image repositories registered there (ADR-0056). The request is not `continue-on-error`, so a failed request fails the release. The rolling `dev` prerelease from `snapshot.yml` is never published to the APT repository and dispatches nothing. A `Tests` run of a pull request whose head branch is named `main` still matches the trigger of `snapshot.yml` and starts the workflow, but its publishing job runs only after a successful `Tests` run that a push started, so for such a pull request it is skipped (`TestSnapshotPublishesOnlyAfterAPushToMain`). `internal/installcheck/release_workflow_test.go` pins the exact release and snapshot step sequences, the request's inputs, the workflow permissions and attestation subjects, and that the only `.deb` packages GoReleaser builds are the two names that must be registered with apt-publisher.
+- **Other targets**: `make fmt` (gofmt), `make lint` (golangci-lint at the `mise.toml` pin), `make install`/`make uninstall` (system install including the two binaries, polkit policy, icons, and wrapper script, and no autostart entry; default `PREFIX=/usr`, the only prefix that matches where polkit reads policy files — see "Privileged operations" above), `make build-linux-amd64`/`make build-linux-arm64` (cross-compilation)
 
 ### Runtime dependencies
 
@@ -2661,7 +2648,7 @@ the configuration page, not always the page of the window that shows it (see
 - Flatpak (optional)
 - fwupd / `fwupdmgr` (optional; the firmware-updates group is enabled by default and its source stays out of the Updates page unless `fwupdmgr` is present)
 - `bootc` + `/usr/libexec/bootc-update-stage` (optional)
-- Updex features configured on the system (optional; read via Go library, turning features on and off via `chairlift-updex-helper`, updates via updex's service, which needs updex 2.5.0 and systemd 262 or later)
+- Updex features configured on the system (optional; read via Go library, changes and updates via updex's service on systemd 262 or later: updates need updex 2.5.0 or later, changes 2.6.0 or later)
 - GIO (`libgio-2.0.so.0`, part of GLib, which GTK 4 itself requires) for the system monitor, the software center and a Flatpak app's Open: `frostui.LaunchDesktopApp` loads it with purego and launches the desktop entry in process, so no launcher program is needed. `internal/desktopentry.Lookup` also loads GIO on the Apps inventory worker to resolve the software center ID without launching it or filtering out `NoDisplay` entries.
 - Problems page: `/var/lib/snosi-health/problems.json` and `details.json` (optional, written by snosi-health), `coredumpctl` (optional), and `journalctl` (the user journal)
 - First run only: `gsettings` (the Style step), `flatpak` (the Apps step), and `gnome-control-center` (optional; the settings buttons show only when it is on `PATH`)
@@ -2673,7 +2660,7 @@ the configuration page, not always the page of the window that shows it (see
 | `github.com/egoist/mygo`         | The window: MyGo 1.0's native UI (`mygo/ui`) on GTK 4, the headless `ui.Tester`; kept behind frostui and the views ([ADR-0017](../adr/0017-mygo-command-center-window.md)) |
 | `github.com/frostyard/frostui`   | The UI kit on MyGo: shell, palette, console, job queue, dialogs, cards, and the Frostyard themes the window draws in; `frostuitest` for the tests' UI thread ([frostui.md](./frostui.md)) |
 | `github.com/ebitengine/purego`   | Calling C without CGO: MyGo's library loading, `frostui.SetAppID`'s `g_set_prgname`, `frostui.LaunchDesktopApp`'s GIO launch, and ChairLift's direct GIO binding in `internal/desktopentry` for desktop ID lookup |
-| `github.com/frostyard/updex/v2`  | Updex Go library for feature reads and helper binary (currently pinned to v2.4.2 in go.mod) |
+| `github.com/frostyard/updex/v2`  | Updex Go library for feature reads (currently pinned to v2.4.2 in go.mod) |
 | `gopkg.in/yaml.v3`               | YAML config parsing                                                                         |
 | `golang.org/x/text`              | Title-casing OS release info keys                                                           |
 | `github.com/frostyard/std`       | `problems`: ChairLift's own problem records and the journal reader of the Problems page    |

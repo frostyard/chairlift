@@ -57,7 +57,7 @@ Guard: `internal/installcheck.TestNoGTK4Bindings` keeps puregotk out.
 at the root builds and passes with `go test ./...`, but no gate runs it. When
 a `cmd/` package needs regression coverage, move its decidable logic into an
 `internal/` package that the command calls (for example
-`internal/updexhelper` for `cmd/chairlift-updex-helper`), and test it there.
+`internal/firstrun` for `cmd/chairlift-first-run`), and test it there.
 Guard: `internal/installcheck.TestGateFilterHidesNoHermeticTest`. The E2E
 tests in `test/e2e/` are the exception: `make e2e` runs them in their own job.
 

@@ -5,7 +5,7 @@
 
 **The command center of Snow Linux.**
 
-ChairLift is a desktop app for people who run [Snow Linux](https://github.com/frostyard/snosi) that keeps the system image, features, apps, packages and firmware up to date and the computer tidy, from one window. It shows the commands it runs, with their output, and makes one change at a time.
+ChairLift is a desktop app for people who run [Snow Linux](https://github.com/frostyard/snosi) that keeps the system image, features, apps, packages and firmware up to date and the computer tidy, from one window. It shows the commands it runs and makes one change at a time.
 
 **Status:** in production. Snow Linux images install it from Frostyard's APT repository.
 
@@ -37,7 +37,7 @@ grep -F "  frostyard-chairlift_<version>_amd64.deb" checksums.txt | sha256sum --
 sudo apt install ./frostyard-chairlift_<version>_amd64.deb   # or: sudo dnf install ./….rpm, sudo apk add --allow-untrusted ./….apk
 ```
 
-Install `frostyard-chairlift-system-integration` instead only when the GUI comes from a user-scoped install such as the Homebrew cask: it holds the privileged helper, the PolicyKit policies and the default configuration. The two packages conflict. Both depend on the system's pkexec provider; privileged actions also need a desktop PolicyKit authentication agent. [docs/index.md](docs/index.md#installation) covers both packages and installing from source.
+Install `frostyard-chairlift-system-integration` instead only when the GUI comes from a user-scoped install such as the Homebrew cask: it holds the PolicyKit policy and the default configuration. The two packages conflict. Both depend on the system's pkexec provider; privileged actions also need a desktop PolicyKit authentication agent. [docs/index.md](docs/index.md#installation) covers both packages and installing from source.
 
 ## Remove
 
@@ -48,20 +48,20 @@ sudo apt remove frostyard-chairlift   # a source install: sudo make uninstall
 ## Requirements
 
 - At run time: GTK 4 (4.14 or later) and Pango. ChairLift loads them when its window opens. It draws with Vulkan on a GPU; without one, GTK draws on the CPU.
-- Optional, each enabling its part: `bootc` with `/usr/libexec/bootc-update-stage`; updex features (updating them needs updex 2.5.0 and systemd 262 or later); Flatpak; Homebrew; fwupd; snosi-health.
+- Optional, each enabling its part: `bootc` with `/usr/libexec/bootc-update-stage`; updex features (updating them needs updex 2.5.0 or later, turning them on and off 2.6.0 or later, and both need systemd 262 or later); Flatpak; Homebrew; fwupd; snosi-health.
 
 ## How it works
 
 ChairLift is written in Go on [MyGo](https://mygo.egoist.dev), which draws its own widgets on GTK 4 loaded with purego, so it builds with no CGO. The main paths:
 
-- `cmd/chairlift`, `cmd/chairlift-updex-helper` (the privileged helper), `cmd/chairlift-first-run` (the first-run gate)
+- `cmd/chairlift`, `cmd/chairlift-first-run` (the first-run gate)
 - `internal/app` and `internal/window`: the application, the command-center window and the first-run wizard
 - `internal/views`: the six pages and their state, drawn with the [frostui](https://github.com/frostyard/frostui) UI kit
 - `internal/cmdlog`: the command tracer behind the console
 - `internal/homebrew`, `flatpak`, `fwupd`, `bootc`, `updex`: the backends
 - `internal/config`, `navigation`, `problems`, `reporting`: configuration, pages, problem records, reports
 
-ChairLift uses fixed helpers and PolicyKit policies for its own root actions. System Flatpak changes use Flatpak’s existing authorization. The configuration is read from `/etc/chairlift/config.yml`, then `/usr/share/chairlift/config.yml`, then `config.yml` beside the executable or in the current working directory (a development fallback). See [docs/design/overview.md](docs/design/overview.md).
+ChairLift stages a bootc image through a fixed helper and its own PolicyKit policy. Changes to updex features go through updex's service. System Flatpak changes use Flatpak’s existing authorization. The configuration is read from `/etc/chairlift/config.yml`, then `/usr/share/chairlift/config.yml`, then `config.yml` beside the executable or in the current working directory (a development fallback). See [docs/design/overview.md](docs/design/overview.md).
 
 ## Privacy
 

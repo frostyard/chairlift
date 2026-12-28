@@ -73,7 +73,8 @@ func (p *updatesPage) track(srcs []UpdateSource) {
 }
 
 // noteBatch keeps the update jobs of the batch the queue runs, if any; other
-// pages' jobs (a cleanup, a bundle) are not the Updates page's to show.
+// pages' jobs (a cleanup, a bundle, a feature's switch) are not the Updates
+// page's to show.
 func (p *updatesPage) noteBatch() {
 	if !p.env.Jobs.Busy() {
 		return
@@ -82,9 +83,38 @@ func (p *updatesPage) noteBatch() {
 	for _, j := range p.env.Jobs.BatchJobs() {
 		switch SourceID(j.Source) {
 		case SourceImage, SourceFeatures, SourceFlatpak, SourceBrew, SourceFirmware:
-			p.run = append(p.run, j)
+			if !isFeatureToggle(j) {
+				p.run = append(p.run, j)
+			}
 		}
 	}
+}
+
+// isFeatureToggle reports whether j turns a feature on or off, which is no
+// update.
+func isFeatureToggle(j *frostui.Job) bool {
+	return j.Source == string(SourceFeatures) && strings.HasPrefix(j.Key, featureToggleKey)
+}
+
+// progress is the queue's Batch and BatchFraction without the features'
+// switches.
+func (p *updatesPage) progress() (done, total int, fraction float64) {
+	var running float64
+	for _, j := range p.env.Jobs.BatchJobs() {
+		if isFeatureToggle(j) {
+			continue
+		}
+		total++
+		if j.State.Ended() {
+			done++
+		} else if j.State == frostui.JobRunning {
+			running = max(j.Fraction, 0)
+		}
+	}
+	if total > 0 {
+		fraction = (float64(done) + running) / float64(total)
+	}
+	return done, total, fraction
 }
 
 // updatesMerge returns the items a card lists: prev's order, each item
@@ -331,7 +361,6 @@ func (p *updatesPage) updateSource(src UpdateSource) {
 
 // runCard makes the update run: one pipeline stage per source.
 func (p *updatesPage) runCard(srcs []UpdateSource) {
-	q := p.env.Jobs
 	confirm, ticking := false, false
 	stages := make([]frostui.Stage, 0, len(srcs))
 	now := p.env.Now()
@@ -353,10 +382,8 @@ func (p *updatesPage) runCard(srcs []UpdateSource) {
 	}
 	frostui.Card().Key("run").Children(func() {
 		frostui.CardHeader("Update run", sub, func() {
-			if q.Busy() {
-				done, total := q.Batch()
+			if done, total, frac := p.progress(); done < total {
 				ui.Column().Style(s.Gap(6), s.Align(s.End)).Children(func() {
-					frac := q.BatchFraction()
 					ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
 						frostui.Caption(fmt.Sprintf("Job %d of %d", min(done+1, total), total)).Style(s.SingleLine(true))
 						ui.Text(strconv.Itoa(int(frac*100))+"%").Style(s.FontSize(textSize(12.5)), s.FontWeight(s.Bold), s.SingleLine(true))
