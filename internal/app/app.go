@@ -27,7 +27,6 @@ import (
 	"github.com/frostyard/chairlift/internal/homebrew"
 	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/selfreport"
-	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/chairlift/internal/updex"
 	"github.com/frostyard/chairlift/internal/views"
 	"github.com/frostyard/chairlift/internal/window"
@@ -58,7 +57,6 @@ func SetDryRun() {
 	fwupd.SetDryRun(true)
 	homebrew.SetDryRun(true)
 	bootc.SetDryRun(true)
-	sysupdate.SetDryRun(true)
 	updex.SetDryRun(true)
 	firstrun.SetDryRun(true)
 }

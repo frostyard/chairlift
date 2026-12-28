@@ -21,7 +21,6 @@ import (
 	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/fwupd"
 	"github.com/frostyard/chairlift/internal/homebrew"
-	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/chairlift/internal/updex"
 	"github.com/frostyard/chairlift/internal/views"
 	"github.com/frostyard/chairlift/internal/window"
@@ -335,14 +334,14 @@ func TestConsoleBurstWakesTheWindowAFewTimes(t *testing.T) {
 
 func TestSetDryRunReachesEveryBackend(t *testing.T) {
 	t.Cleanup(func() {
-		for _, set := range []func(bool){flatpak.SetDryRun, fwupd.SetDryRun, homebrew.SetDryRun, bootc.SetDryRun, sysupdate.SetDryRun, updex.SetDryRun, firstrun.SetDryRun} {
+		for _, set := range []func(bool){flatpak.SetDryRun, fwupd.SetDryRun, homebrew.SetDryRun, bootc.SetDryRun, updex.SetDryRun, firstrun.SetDryRun} {
 			set(false)
 		}
 	})
 	SetDryRun()
 	for name, on := range map[string]bool{
 		"flatpak": flatpak.IsDryRun(), "fwupd": fwupd.IsDryRun(), "homebrew": homebrew.IsDryRun(),
-		"bootc": bootc.IsDryRun(), "sysupdate": sysupdate.IsDryRun(), "updex": updex.IsDryRun(), "firstrun": firstrun.IsDryRun(),
+		"bootc": bootc.IsDryRun(), "updex": updex.IsDryRun(), "firstrun": firstrun.IsDryRun(),
 	} {
 		if !on {
 			t.Errorf("%s is not in dry-run mode", name)

@@ -1,3 +1,4 @@
+// Package sysupdate reads the bootc stager's unprivileged status records.
 package sysupdate
 
 import (
@@ -27,8 +28,7 @@ const (
 	// OutcomeHeldRollback is the bootc stager's record that the published
 	// digest equals the rollback deployment. Nothing was staged, and the
 	// match proves neither direction of version movement nor who started
-	// it: it is not "current". It is bootc-transport-only; the native A/B
-	// presentation treats it as unknown.
+	// it: it is not "current".
 	OutcomeHeldRollback CheckOutcome = "held-rollback"
 	// OutcomeUnknown covers an absent file or an unrecognized outcome value.
 	OutcomeUnknown CheckOutcome = ""
@@ -43,9 +43,7 @@ type UpdateCheck struct {
 	RemoteVersion  string
 }
 
-// StagedUpdate is the parsed /run/snosi/update-staged semaphore. The file
-// language is shared with the bootc transport: exactly one of Version
-// (native, 14-digit) and Digest (bootc) is present.
+// StagedUpdate is the parsed /run/snosi/update-staged semaphore.
 type StagedUpdate struct {
 	Image    string
 	Version  string
@@ -55,8 +53,8 @@ type StagedUpdate struct {
 
 var versionPattern = regexp.MustCompile(`^[0-9]{14}$`)
 
-// ValidVersion reports whether s matches the frozen native A/B version
-// grammar: exactly 14 ASCII digits (UTC YYYYMMDDHHMMSS). Fixed width means
+// ValidVersion reports whether s is an image timestamp version: exactly
+// 14 ASCII digits (UTC YYYYMMDDHHMMSS). Fixed width means
 // lexicographic comparison equals numeric comparison.
 func ValidVersion(s string) bool {
 	return versionPattern.MatchString(s)

@@ -156,7 +156,7 @@ type Deployment struct {
 // show of the host.
 type SystemInfo struct {
 	Loaded bool
-	// Kind is "bootc", "native A/B" or "" for neither.
+	// Kind is "bootc" on a bootc host, or "" when none was found.
 	Kind      string
 	OSName    string // "Snow Linux"
 	OSVersion string

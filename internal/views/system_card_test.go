@@ -13,18 +13,8 @@ import (
 	"github.com/frostyard/frostui"
 )
 
-// The system image as the user sees it, on every kind of host: what the card
-// says comes from the stager's record, and nothing counts as an update.
-
-func sysCardPaths() []sysPath {
-	return append([]sysPath{{"native A/B", func(f *sysFake, record *sysupdate.Status, staged bool) {
-		f.nativeHost, f.nativeScript = true, true
-		if staged {
-			record = sysRecordStaged(sysRecCurrent1)
-		}
-		f.suStatus = *record
-	}}}, sysPaths...)
-}
+// The system image as the user sees it: what the card says comes from the
+// stager's record, and nothing counts as an update.
 
 // sysCard draws Updates with the system image as its only source.
 func sysCard(t *testing.T, f *sysFake) (*Store, *overviewPage, *sysPosts, *ui.Tester) {
@@ -76,7 +66,7 @@ func TestSystemCardSaysWhatTheRecordSays(t *testing.T) {
 		{"unknown outcome", sysRecFuture, "Not checked yet"},
 		{"failed", sysRecFailed, "Last update check failed — Check and download tries again"},
 	}
-	for _, path := range sysCardPaths() {
+	for _, path := range sysPaths {
 		for _, c := range cases {
 			t.Run(path.name+"/"+c.name, func(t *testing.T) {
 				f := newSysFake()
@@ -96,7 +86,7 @@ func TestSystemCardSaysWhatTheRecordSays(t *testing.T) {
 }
 
 func TestSystemCardDownloadedImageWaitsForARestart(t *testing.T) {
-	for _, path := range sysCardPaths() {
+	for _, path := range sysPaths {
 		t.Run(path.name, func(t *testing.T) {
 			f := newSysFake()
 			path.setup(f, sysRecord(sysRecCurrent1), true)
@@ -123,7 +113,7 @@ func TestSystemCardIsNotCountedBesideAnUpdate(t *testing.T) {
 }
 
 func TestSystemCardRunThatFindsNothing(t *testing.T) {
-	for _, path := range sysCardPaths() {
+	for _, path := range sysPaths {
 		for name, before := range map[string]string{"no record": "", "current": sysRecCurrent1, "failed": sysRecFailed, "held": sysRecHeld} {
 			t.Run(path.name+"/"+name, func(t *testing.T) {
 				f := newSysFake()
@@ -158,7 +148,7 @@ func TestSystemCardRunThatFindsNothing(t *testing.T) {
 // "Update everything" looks for an image after an earlier current record where
 // `bootc status` is readable, and not where only the stager's files are.
 func TestSystemLookAfterAnEarlierCurrentRecord(t *testing.T) {
-	for _, path := range sysCardPaths() {
+	for _, path := range sysPaths {
 		t.Run(path.name, func(t *testing.T) {
 			f := newSysFake()
 			path.setup(f, sysRecord(sysRecCurrent1), false)
@@ -210,7 +200,7 @@ func TestSystemLookIsAStepOnlyWhilePending(t *testing.T) {
 		{"failed record", sysRecord(sysRecFailed), nil, true},
 		{"current", sysRecord(sysRecCurrent2), nil, false},
 	}
-	for _, path := range sysCardPaths() {
+	for _, path := range sysPaths {
 		for _, c := range cases {
 			t.Run(path.name+"/"+c.name, func(t *testing.T) {
 				f := newSysFake()
@@ -261,7 +251,7 @@ func TestSystemLookIsAStepOnlyWhilePending(t *testing.T) {
 // A look started from the palette on the Overview ends before Updates is drawn:
 // its run card is there all the same, and stays after Check now.
 func TestSystemLookFromTheOverviewKeepsTheRunCard(t *testing.T) {
-	for _, path := range sysCardPaths() {
+	for _, path := range sysPaths {
 		t.Run(path.name, func(t *testing.T) {
 			f := newSysFake()
 			path.setup(f, sysRecord(""), false)

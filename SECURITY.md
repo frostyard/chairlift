@@ -7,10 +7,8 @@ cover:
 
 - the updex helper at the fixed path `/usr/bin/chairlift-updex-helper`
   (actions `org.frostyard.ChairLift.updex.*`), which ChairLift ships;
-- the OS staging scripts `/usr/libexec/bootc-update-stage` and
-  `/usr/libexec/snosi-sysupdate-stage` (actions
-  `org.frostyard.ChairLift.bootc.stage` and
-  `org.frostyard.ChairLift.sysupdate.stage`), which the OS image ships;
+- the OS staging script `/usr/libexec/bootc-update-stage` (action
+  `org.frostyard.ChairLift.bootc.stage`);
 - a maintenance action marked `sudo: true` in the administrator's
   configuration, under PolicyKit's default `pkexec` action.
 

@@ -52,3 +52,21 @@ func TestDeprecatedOptimizationGroupDoesNotKeepMaintenanceVisible(t *testing.T) 
 		t.Fatalf("visible pages = %+v, want the other pages starting with the Overview", visible)
 	}
 }
+
+func TestRetiredSysupdateGroupStillLoads(t *testing.T) {
+	path := writeConfigFile(t, `updates_page:
+  bootc_updates_group:
+    enabled: false
+  sysupdate_updates_group:
+    enabled: true
+  firmware_updates_group:
+    enabled: true
+`)
+	cfg, loadErr := loadFromPath(path)
+	if loadErr != nil {
+		t.Fatalf("loadFromPath() rejected the retired group: %v", loadErr)
+	}
+	if cfg.IsGroupEnabled("updates_page", "bootc_updates_group") || !cfg.IsGroupEnabled("updates_page", "firmware_updates_group") {
+		t.Fatal("loadFromPath() did not retain the other updates settings")
+	}
+}
