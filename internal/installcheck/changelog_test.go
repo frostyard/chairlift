@@ -23,6 +23,9 @@ for (const path of readFileSync(0, "utf8").split("\n")) {
 
 func changelogCovers(t *testing.T, paths []string) []string {
 	t.Helper()
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not on PATH")
+	}
 	cmd := exec.Command("node", "--input-type=module", "--eval", scopeScript)
 	cmd.Dir = RepoRoot()
 	cmd.Stdin = strings.NewReader(strings.Join(paths, "\n"))
@@ -33,8 +36,8 @@ func changelogCovers(t *testing.T, paths []string) []string {
 	return strings.Fields(string(out))
 }
 
-// shippedPaths are the sources of what the packages hold, without the
-// documents: the Go code under cmd/ and internal/, the module files, the
+// shippedPaths are the sources of what the packages hold: the files under cmd/
+// and internal/, embedded assets among them, the module files, the
 // packaging configuration and every file .goreleaser.yaml puts in a package or
 // an archive.
 func shippedPaths(t *testing.T) []string {
@@ -54,7 +57,7 @@ func shippedPaths(t *testing.T) []string {
 				}
 				return nil
 			}
-			if strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
+			if !strings.HasSuffix(path, "_test.go") {
 				rel, err := filepath.Rel(root, path)
 				if err != nil {
 					return err
@@ -76,9 +79,6 @@ func shippedPaths(t *testing.T) []string {
 	}
 	for _, archive := range cfg.Archives {
 		for _, file := range archive.Files {
-			if file == "README.md" || file == "LICENSE" {
-				continue
-			}
 			// A trailing /**/* names every file below the directory.
 			if dir, ok := strings.CutSuffix(file, "/**/*"); ok {
 				file = dir + "/any/file"
@@ -106,7 +106,6 @@ func TestChangelogScopeCoversWhatThePackagesShip(t *testing.T) {
 // that no package ships.
 func TestChangelogScopeLeavesOutDocsTestsAndCI(t *testing.T) {
 	got := changelogCovers(t, []string{
-		"README.md",
 		"AGENTS.md",
 		"docs/index.md",
 		"data/screenshots/overview.png",

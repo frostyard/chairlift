@@ -604,6 +604,16 @@ test("release-notes.sh emits an argument only for a populated stable range", () 
   );
   assert.equal(unsupported.status, 0, unsupported.stderr);
   assert.equal(unsupported.stdout, "");
+
+  git(repo1.root, "tag", "v1.1.0");
+  commit(repo1.root, "fix: no new fragment", { "src/b.js": "two\n" });
+  const quiet = spawnSync(
+    "sh",
+    [scriptPath, ".github/changelog.json", "stable", "v1.2.0", "HEAD", join(repo1.root, "quiet")],
+    { cwd: repo1.root, encoding: "utf8" }
+  );
+  assert.equal(quiet.status, 0, quiet.stderr);
+  assert.equal(quiet.stdout, "");
 });
 
 test("release-notes.sh keeps generated notes for an invalid fragment", () => {

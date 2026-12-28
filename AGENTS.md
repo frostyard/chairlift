@@ -45,9 +45,7 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   The template gate checks the instruction aliases, that every doc under
   `docs/` is linked from `docs/README.md`, `.github/risk-paths.json`,
   `.memory/corrections/`, and the hashes of the 2 files vendored from
-  core. The `scripts/` files and `test/check-template.test.mjs` are
-  byte-identical copies from `bketelsen/agentic-template`: copy them again,
-  never edit them here.
+  core.
 - `make check` — `make fmt`, then `make verify`.
 - `make ci` — runs `make verify`, then the corrections check against `BASE`
   when it is set (`make ci BASE=origin/main`; `make corrections-base` fails

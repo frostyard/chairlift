@@ -11,6 +11,8 @@
         "internal/**",
         "data/**",
         "config.yml",
+        "README.md",
+        "LICENSE",
         ".goreleaser.yaml",
         "go.mod",
         "go.sum"

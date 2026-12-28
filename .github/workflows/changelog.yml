@@ -1,5 +1,5 @@
 # Advisory changelog-fragment check (opt-in pilot). The job is not a required
-# status, uses read-only contents, checks out no pull-request target code, and
+# status, uses read-only contents, and
 # runs no user data in a shell. It also runs on merge groups so a queue entry
 # validates its combined fragment tree without assuming a pull-request label.
 name: Changelog advisory
