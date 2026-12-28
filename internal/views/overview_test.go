@@ -219,7 +219,7 @@ func TestOverviewRollbackPresentation(t *testing.T) {
 		err       error
 		want      string
 	}{
-		{name: "no readable deployment status", want: "Not reported"},
+		{name: "fresh Snow install without readable bootc status or stager records", want: "Not reported"},
 		{name: "confirmed empty", bootcHost: true, want: "No previous version"},
 		{name: "present without version or digest", bootcHost: true, rollback: &bootc.Deployment{}, want: "Not reported"},
 		{name: "status read fails", bootcHost: true, err: errors.New("bootc status timed out")},
@@ -237,6 +237,9 @@ func TestOverviewRollbackPresentation(t *testing.T) {
 				return
 			}
 			ovHas(t, tt, "Rollback", tc.want)
+			if tc.want == "Not reported" {
+				ovHasNot(t, tt, "No previous version")
+			}
 			if _, ok := tt.AccessNamed("Rollback: " + tc.want); !ok {
 				t.Errorf("rollback chip does not announce %q", tc.want)
 			}
