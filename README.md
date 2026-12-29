@@ -72,7 +72,7 @@ ChairLift stages a bootc image through a fixed helper and its own PolicyKit poli
 
 ## Privacy
 
-On the Problems page, filter by name, kind, or text, then use **Dismiss N shown** to dismiss the matches in one section. The page picks up new system check results while ChairLift is open. A missing results file is not an all-clear. ChairLift sends nothing until you turn "Send problem reports" on. Then it asks before each report, or sends automatically within a daily limit: [docs/specs/problem-reporting.md](docs/specs/problem-reporting.md).
+On the Problems page, filter by name, kind, or text, then use **Dismiss N shown** to dismiss the matches in one section. Crashes outside `/usr` from the same program and signal share a card. Open it to see the folders or dismiss the group until the program crashes with that signal again. The page picks up new system check results while ChairLift is open. A missing results file is not an all-clear. ChairLift sends nothing until you turn "Send problem reports" on. Then it asks before each report, or sends automatically within a daily limit: [docs/specs/problem-reporting.md](docs/specs/problem-reporting.md).
 
 ## Credits
 

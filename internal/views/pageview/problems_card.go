@@ -18,6 +18,7 @@ const (
 	ProblemsSystemSection     = "System"
 	ProblemsSystemSectionNote = "from snosi-health checks"
 	ProblemsAppsSection       = "Your apps"
+	ProblemFoldersTitle       = "Program folders (on this computer)"
 	ProblemsAppsSectionNote   = "crashes and problems frostyard apps recorded in the last 90 days"
 	// ReportingCardTitle heads the reporting card.
 	ReportingCardTitle = "Problem reports"
@@ -93,6 +94,11 @@ func ProblemCardText(it problems.Item, now time.Time, loc *time.Location) Proble
 	} else {
 		card.Subtitle = capitalize(when)
 	}
+	if it.LocalCrashGroup() {
+		// The disclosure description is read by screen readers; the
+		// trailing count pill isn't part of that description.
+		card.Subtitle = card.Count + " · " + card.Subtitle
+	}
 	if !it.FirstSeen.IsZero() {
 		card.FirstSeen = "First seen " + whenText(it.FirstSeen, now, loc)
 	}
@@ -119,7 +125,7 @@ func ProblemSubject(it problems.Item) string {
 	}
 	switch it.Kind {
 	case problems.KindCrash:
-		return it.ValidString("signal")
+		return it.CrashSignalText()
 	case problems.KindIntegrityError:
 		return it.ValidString("subsystem")
 	case problems.KindTPMUnlock:
