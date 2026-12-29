@@ -678,13 +678,11 @@ func (s *System) finishStage(name, before string, res stageResult, err error, dr
 		}
 		// A failed run is no longer "current", whatever an earlier one found.
 		s.runCurrent, s.unconfirmed = false, false
-		if serviceErr, ok := errors.AsType[*bootc.StageServiceError](err); ok {
-			s.stageErr = serviceErr.DisplayMessage()
-			s.env.toastError(s.stageErr, err.Error())
-		} else {
-			s.stageErr = "Update failed: " + err.Error()
-			s.env.ToastError(s.stageErr)
+		s.stageErr = err.Error()
+		if _, ok := errors.AsType[*bootc.StageServiceError](err); !ok {
+			s.stageErr = "Update failed: " + s.stageErr
 		}
+		s.env.ToastError(s.stageErr)
 		return
 	}
 	s.stageErr = ""

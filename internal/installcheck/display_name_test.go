@@ -49,8 +49,7 @@ func TestMainDesktopEntryKeepsItsIdentityAndSearchTerms(t *testing.T) {
 func TestDisplayNameDoesNotSlipBack(t *testing.T) {
 	const old = "ChairLift"
 	allowed := map[string][]string{
-		"internal/app/app.go":     {"ChairLift first run activated", "ChairLift activated"},
-		"internal/bootc/stage.go": {old}, // Error(), not DisplayMessage()
+		"internal/app/app.go": {"ChairLift first run activated", "ChairLift activated"},
 		"internal/config/diagnostic.go": {
 			"CONFIGURATION ERROR: %s; all feature groups were disabled; fix the configuration file and restart ChairLift",
 		},
@@ -58,7 +57,7 @@ func TestDisplayNameDoesNotSlipBack(t *testing.T) {
 			"problem reporting is off: the report format changed; turn reporting on in ChairLift to agree again",
 		},
 		"internal/selfreport/selfreport.go":     {"problems: ChairLift's own problem records are off: %v"},
-		"internal/updex/service.go":             {old, "%s: ChairLift cannot read a %s"},  // diagnostic errors
+		"internal/updex/service.go":             {"%s: ChairLift cannot read a %s"},       // diagnostic errors
 		"internal/window/main.go":               {"ChairLift ", "ChairLift contributors"}, // About details
 		"internal/views/actionmsg/actionmsg.go": {old},                                    // namedToast diagnostic
 		"internal/problems/hints.go":            {old},                                    // DiagnosticTitle only

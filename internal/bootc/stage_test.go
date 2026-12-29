@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/frostyard/chairlift/internal/cmdlog"
 	"github.com/frostyard/chairlift/internal/stageexec"
 	"github.com/frostyard/chairlift/internal/varlink"
 )
@@ -237,18 +238,37 @@ func TestStageOnlyMissingSocketOnLegacyImageMayFallBack(t *testing.T) {
 	}
 }
 
-func TestStageServiceFailureNamesTheAppSeparatelyForDisplayAndLogs(t *testing.T) {
-	cause := &varlink.CallError{Phase: varlink.Send, Err: io.ErrShortWrite}
-	err := stageExchangeError(cause)
+func TestStageSendFailureUsesDisplayNameInTheJobAndConsole(t *testing.T) {
+	var end error
+	cmdlog.SetSink(func(event cmdlog.Event) {
+		if event.Kind == cmdlog.KindEnd {
+			end = event.Err
+		}
+	})
+	t.Cleanup(func() { cmdlog.SetSink(nil) })
+
+	dial := func(context.Context) (net.Conn, error) {
+		client, server := net.Pipe()
+		_ = server.Close() // Fail the write, not the read of a reply.
+		return client, nil
+	}
+	_, err := stageUpdate(context.Background(), make(chan ProgressEvent, 2), dial, func() bool {
+		t.Fatal("considered legacy after connecting")
+		return false
+	}, func() error { t.Fatal("ran legacy after connecting"); return nil })
 	serviceErr, ok := errors.AsType[*StageServiceError](err)
-	if !ok || serviceErr.Err != cause {
-		t.Fatalf("did not keep the request failure: %v", err)
+	if !ok {
+		t.Fatalf("expected a stage service error, got %v", err)
 	}
-	const explanation = " could not send the system image update request. No update was started."
-	if got := serviceErr.DisplayMessage(); got != "Snow Manager"+explanation {
-		t.Errorf("display message = %q", got)
+	cause, ok := errors.AsType[*varlink.CallError](serviceErr.Err)
+	if !ok || cause.Phase != varlink.Send {
+		t.Fatalf("did not keep the request send failure: %v", serviceErr.Err)
 	}
-	if got := err.Error(); got != "ChairLift"+explanation {
-		t.Errorf("log message = %q", got)
+	const want = "Snow Manager could not send the system image update request. No update was started."
+	if got := err.Error(); got != want {
+		t.Errorf("job error = %q, want %q", got, want)
+	}
+	if end != err {
+		t.Errorf("console end error = %v, want the job error %v", end, err)
 	}
 }

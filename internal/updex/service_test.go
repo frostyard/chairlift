@@ -757,19 +757,33 @@ func TestFeatureChangeDryRunCallsNothing(t *testing.T) {
 	}
 }
 
-func TestRequestEncodingFailureKeepsItsDiagnosticAndUsesDisplayNameOnScreen(t *testing.T) {
-	_, err := exchange(context.Background(), func(context.Context) (net.Conn, error) {
+func TestRequestEncodingFailureUsesDisplayNameInTheJobAndConsole(t *testing.T) {
+	var end error
+	cmdlog.SetSink(func(event cmdlog.Event) {
+		if event.Kind == cmdlog.KindEnd {
+			end = event.Err
+		}
+	})
+	t.Cleanup(func() { cmdlog.SetSink(nil) })
+
+	err := callService(context.Background(), func(context.Context) (net.Conn, error) {
 		t.Fatal("could not encode the request, but connected to updex")
 		return nil, nil
-	}, updateMethod, map[string]any{"unsupported": make(chan int)})
+	}, updateMethod, map[string]any{"unsupported": make(chan int)}, func([]byte) error {
+		t.Fatal("could not encode the request, but parsed a reply")
+		return nil
+	})
 	notStarted, ok := errors.AsType[*NotStartedError](err)
 	if !ok {
 		t.Fatalf("expected a request that did not start, got %v", err)
 	}
-	if got := notStarted.DisplayReason(); got != "Snow Manager could not make the request" {
-		t.Errorf("display reason = %q", got)
+	if got := notStarted.Reason; got != "Snow Manager could not make the request" {
+		t.Errorf("toast reason = %q", got)
 	}
-	if got := err.Error(); !strings.HasPrefix(got, "ChairLift could not make the request (encode request:") {
-		t.Errorf("log message = %q", got)
+	if got := err.Error(); !strings.HasPrefix(got, "Snow Manager could not make the request (encode request:") {
+		t.Errorf("job error = %q", got)
+	}
+	if end != err {
+		t.Errorf("console end error = %v, want the job error %v", end, err)
 	}
 }

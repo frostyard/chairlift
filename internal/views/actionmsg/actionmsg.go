@@ -515,8 +515,7 @@ func FeatureToggle(dryRun bool, enable bool, name string, err error) FeatureTogg
 			Recheck: true,
 		}
 	case errors.As(err, &notStarted):
-		toast, diagnostic := featureNotStartedText("Nothing was changed: ", notStarted)
-		return FeatureToggleDecision{Toast: toast, ToastLog: diagnostic, Persistent: true, Recheck: true}
+		return FeatureToggleDecision{Toast: "Nothing was changed: " + notStarted.Reason + ".", Persistent: true, Recheck: true}
 	case errors.As(err, &unknown):
 		cause := "lost the connection to the updex service"
 		if unknown.Unreadable {
@@ -638,8 +637,7 @@ func FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) Featur
 	case errors.As(err, &notPermitted):
 		return FeatureUpdateDecision{Toast: featureCanceledText, Recheck: true}
 	case errors.As(err, &notStarted):
-		toast, diagnostic := featureNotStartedText("Nothing was updated: ", notStarted)
-		return FeatureUpdateDecision{Toast: toast, ToastLog: diagnostic, Persistent: true, Recheck: true}
+		return FeatureUpdateDecision{Toast: "Nothing was updated: " + notStarted.Reason + ".", Persistent: true, Recheck: true}
 	case errors.As(err, &unknown) && unknown.Unreadable:
 		return featureUpdateUnknown(featureUnreadableText)
 	case errors.As(err, &unknown):
@@ -719,14 +717,6 @@ func FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) Featur
 func namedToast(format string, args ...any) (toast, diagnostic string) {
 	return fmt.Sprintf(strings.Replace(format, "{app}", launchmode.DisplayName, 1), args...),
 		fmt.Sprintf(strings.Replace(format, "{app}", "ChairLift", 1), args...)
-}
-
-func featureNotStartedText(prefix string, err *updex.NotStartedError) (toast, diagnostic string) {
-	toast = prefix + err.DisplayReason() + "."
-	if err.DisplayReason() != err.Reason {
-		diagnostic = prefix + err.Reason + "."
-	}
-	return toast, diagnostic
 }
 
 func featureUpdateUnknown(format string) FeatureUpdateDecision {

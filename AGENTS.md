@@ -73,8 +73,10 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   system=16 apps=7 source=ok`) for up to 30 seconds, requires one additional second of process stability, and
   terminates the private process group as soon as the smoke check passes.
   Before it stops either window, it reads the X server's windows with
-  `xwininfo -root -tree` and requires one whose `WM_CLASS` instance is the
-  app ID (`org.frostyard.ChairLift`, or `org.frostyard.ChairLift.FirstRun`):
+  `xwininfo -root -tree` and `xwininfo -id … -stats`. It requires the Snow Manager
+  title and the mode's `WM_CLASS` instance on the same viewable window, not
+  GTK's hidden client leader. The instance is the app ID
+  (`org.frostyard.ChairLift`, or `org.frostyard.ChairLift.FirstRun`):
   GTK names it, and the Wayland app ID, after GLib's program name, and GNOME
   matches it with the desktop entry, so a window named after the executable
   gets a generic icon. It
@@ -201,7 +203,7 @@ An agent must not break these:
   in the launcher and the windows, including first run. Use
   `launchmode.DisplayName` in Go. About includes ChairLift and the version
   in its details. Keep the desktop entry filenames and IDs, icon, commands,
-  package names, settings, logs and problem report data unchanged. Keep
+  package names, settings, readiness log markers and problem report data unchanged. Keep
   `chairlift` as a search keyword so people can still find the app.
 
 - **Privilege boundary.** Snow's `org.frostyard.SystemImage.Upgrade`

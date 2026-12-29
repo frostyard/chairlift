@@ -152,24 +152,15 @@ func stageUpdate(ctx context.Context, progressCh chan<- ProgressEvent, dial varl
 	return result, err
 }
 
-// StageServiceError is an explanation from the service path.
+// StageServiceError is a display-ready explanation from the service path.
 // Transport causes are diagnostic only: a canceled connection does not mean
 // the update was canceled.
 type StageServiceError struct {
 	Message string
 	Err     error
-	display string // optional UI wording; Error keeps the diagnostic text
 }
 
 func (e *StageServiceError) Error() string { return e.Message }
-
-// DisplayMessage is the explanation to show on screen.
-func (e *StageServiceError) DisplayMessage() string {
-	if e.display != "" {
-		return e.display
-	}
-	return e.Message
-}
 
 func stageExchangeError(err error) error {
 	var callErr *varlink.CallError
@@ -178,8 +169,7 @@ func stageExchangeError(err error) error {
 		case varlink.Dial:
 			return &StageServiceError{Message: "The system image update service is unavailable. No update was started.", Err: err}
 		case varlink.Encode, varlink.Send:
-			const explanation = " could not send the system image update request. No update was started."
-			return &StageServiceError{Message: "ChairLift" + explanation, Err: err, display: launchmode.DisplayName + explanation}
+			return &StageServiceError{Message: launchmode.DisplayName + " could not send the system image update request. No update was started.", Err: err}
 		case varlink.Decode:
 			return unreadableStageReply(err)
 		}
