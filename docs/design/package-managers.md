@@ -200,6 +200,15 @@ formula and a package of an untrusted tap are held (`HeldWhy` "pinned" or
 everything" and "Update all" leave them out and their button is off. The note
 comes from `pageview.BrewSourceNote`.
 
+`brewSource.Status` reports untrusted taps separately from an unanswered
+check. The shared Updates header, Overview and announcement name known
+untrusted taps even if the outdated check fails. A skipped tap rules out
+an up-to-date summary, but does not count as an update or a check failure.
+**Review Homebrew taps** restores any dismissed trust banners and scrolls
+to the first one on Updates. This action does not run a command or grant
+trust. When `brew_trust_group` is off, the tap check and its banners stay
+off; the summary points to `brew trust --help` in the terminal instead.
+
 Each upgrade is one job (`Brew.upgradeJob`, key the package name) holding the
 package's `brewAction` gate, so a repeated request cannot overlap it.
 `Brew.finishUpgrade` applies `actionstate.PackageUpgrade`: a failure restores

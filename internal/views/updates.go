@@ -257,7 +257,8 @@ func (p *updatesPage) actions(entry EntryFocus, srcs []UpdateSource) {
 // updatesUnchecked reports whether a source has no check to speak for it: none
 // answered (CheckedAt is zero), not even in part, and none failed.
 func updatesUnchecked(st SourceStatus) bool {
-	return st.CheckedAt.IsZero() && st.Err == "" && len(st.Unanswered) == 0
+	return st.CheckedAt.IsZero() && st.Err == "" && len(st.Unanswered) == 0 &&
+		len(st.BrewUntrustedTaps) == 0 && !st.BrewTapCheckOff
 }
 
 func updatesChecking(srcs []UpdateSource) bool {

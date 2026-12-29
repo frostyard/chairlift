@@ -18,8 +18,10 @@ type updateFacts struct {
 	ready, held, waiting int
 	// unanswered names each source that cannot show that its last check
 	// covered everything.
-	unanswered []string
-	notChecked []string
+	unanswered        []string
+	notChecked        []string
+	brewUntrustedTaps []string
+	brewTapCheckOff   bool
 	// brewUnchecked is whether Homebrew belongs to another account: it is no
 	// source then, but nothing says that its packages are up to date.
 	brewUnchecked bool
@@ -56,6 +58,8 @@ func updateFactsOf(srcs []UpdateSource) updateFacts {
 				f.ready++
 			}
 		}
+		f.brewUntrustedTaps = append(f.brewUntrustedTaps, st.BrewUntrustedTaps...)
+		f.brewTapCheckOff = f.brewTapCheckOff || st.BrewTapCheckOff
 		failed := st.Err != "" || st.Unknown || updatesUnchecked(st)
 		if (failed || st.CheckedAt.IsZero()) && f.ready+f.held+f.waiting > before {
 			f.undated = true
@@ -115,10 +119,35 @@ func (f updateFacts) parts() []string {
 		}
 		parts = append(parts, text)
 	}
+	if trust := f.brewTrustPart(); trust != "" {
+		parts = append(parts, trust)
+	}
 	if f.brewUnchecked {
 		parts = append(parts, "Homebrew not checked")
 	}
 	return parts
+}
+
+const brewTapsOff = "Homebrew tap checks are off; run brew trust --help in a terminal"
+
+func (f updateFacts) brewTrustPart() string {
+	switch n := len(f.brewUntrustedTaps); {
+	case n == 1:
+		return "Homebrew: " + f.brewUntrustedTaps[0] + " is not trusted"
+	case n > 1:
+		return fmt.Sprintf("%d Homebrew taps are not trusted", n)
+	case f.brewTapCheckOff:
+		return brewTapsOff
+	default:
+		return ""
+	}
+}
+
+func (f updateFacts) brewTrustShort() string {
+	if n := len(f.brewUntrustedTaps); n > 0 {
+		return pageview.BrewCount(n, "untrusted tap", "untrusted taps")
+	}
+	return "tap checks off"
 }
 
 // current reports whether every source answered for everything it covers and
@@ -189,6 +218,8 @@ func (f updateFacts) short() string {
 		return "up to date"
 	case len(parts) == 0:
 		return "no update sources"
+	case parts[0] == f.brewTrustPart():
+		return f.brewTrustShort()
 	case strings.HasPrefix(parts[0], "could not check"):
 		return "could not check"
 	default:

@@ -13,6 +13,7 @@ import (
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/chairlift/internal/updex"
+	"github.com/frostyard/frostui"
 )
 
 // TestUpdateHeaderSaysEveryTruePartInOrder is the header's word table.
@@ -161,55 +162,94 @@ func TestFeaturesCheckListsAgainFirst(t *testing.T) {
 	}
 }
 
-func TestBrewHeaderNamesTheTapsItCouldNotSee(t *testing.T) {
-	tap := homebrew.UntrustedTap{Name: "valkyrie00/bbrew", Formulae: []string{"valkyrie00/bbrew/bbrew"}}
+func TestBrewTapStatusIsSeparateFromCheckFailures(t *testing.T) {
+	const untrusted = "Homebrew: frostyard/tap is not trusted"
+	tap := homebrew.UntrustedTap{Name: "frostyard/tap", Casks: []string{"frostyard/tap/chairlift"}}
+	boom := errors.New("boom")
 	for _, c := range []struct {
-		name string
-		set  func(*fakeBrew)
-		want string
+		name, header, short, count, figure string
+		tone                               frostui.Tone
+		set                                func(*fakeBrew)
+		groupOff                           bool
 	}{
-		{"trusted", func(f *fakeBrew) { f.taps = nil }, "Everything is up to date"},
-		{"brew says nothing of an untrusted tap", func(f *fakeBrew) { f.taps = []homebrew.UntrustedTap{tap} }, "Could not check Homebrew (valkyrie00/bbrew)"},
-		{"brew lists its package", func(f *fakeBrew) {
-			f.taps = []homebrew.UntrustedTap{tap}
-			f.outdated = []homebrew.Package{{Name: "bbrew", Version: "1"}}
-		}, "1 held · could not check Homebrew (valkyrie00/bbrew)"},
-		{"the tap check failed", func(f *fakeBrew) { f.taps, f.tapsErr = nil, errors.New("boom") }, "Could not check Homebrew (taps)"},
-		{"the tap check failed beside an update", func(f *fakeBrew) {
-			f.tapsErr = errors.New("boom")
+		{"untrusted only", untrusted, "1 untrusted tap", "0", "1 untrusted tap", frostui.Neutral, nil, false},
+		{"held package", "1 held · " + untrusted, "1 held", "1", "1 untrusted tap", frostui.Neutral, func(f *fakeBrew) {
+			f.outdated = []homebrew.Package{{Name: "chairlift", Version: "1"}}
+		}, false},
+		{"ready package", "1 ready · " + untrusted, "1 ready", "1", "1 untrusted tap", frostui.Neutral, func(f *fakeBrew) {
 			f.outdated = []homebrew.Package{{Name: "gh", Version: "1"}}
-		}, "1 ready · could not check Homebrew (taps)"},
+		}, false},
+		{"failure only", "Could not check Homebrew (taps)", "could not check", "0", "could not check", frostui.Warning, func(f *fakeBrew) {
+			f.taps, f.tapsErr = nil, boom
+		}, false},
+		{"outdated check failed with untrusted tap", "Could not check Homebrew · " + untrusted, "could not check", "0", "could not check", frostui.Warning, func(f *fakeBrew) {
+			f.outdatedErr = boom
+		}, false},
+		{"several taps", "2 Homebrew taps are not trusted", "2 untrusted taps", "0", "2 untrusted taps", frostui.Neutral, func(f *fakeBrew) {
+			f.taps = append(f.taps, homebrew.UntrustedTap{Name: "other/tap", Formulae: []string{"other/tap/tool"}})
+		}, false},
+		{"group off", "Homebrew tap checks are off; run brew trust --help in a terminal", "tap checks off", "0", "tap checks off", frostui.Neutral, nil, true},
 	} {
-		f := newFakeBrew()
-		f.outdated = nil
-		c.set(f)
-		h := startBrew(t, f, "brew_updates_group", "brew_trust_group")
-		// Only a check that answered for everything has a time.
-		got := updateHeader([]UpdateSource{h.b.Source()}, time.Now())
-		if c.name == "trusted" {
-			var timed bool
-			if got, _, timed = strings.Cut(got, " · checked "); !timed {
-				t.Errorf("%s: header %q has no time", c.name, got)
+		t.Run(c.name, func(t *testing.T) {
+			f := newFakeBrew()
+			f.outdated, f.taps = nil, []homebrew.UntrustedTap{tap}
+			if c.set != nil {
+				c.set(f)
 			}
-		}
-		if got != c.want {
-			t.Errorf("%s: header = %q, want %q", c.name, got, c.want)
-		}
+			groups := []string{groupBrewUpdates}
+			if !c.groupOff {
+				groups = append(groups, groupBrewTrust)
+			}
+			h := startBrew(t, f, groups...)
+			h.env.Config.SystemPage = config.PageConfig{"bootc_status_group": {Enabled: true}}
+			s := NewStore(h.env)
+			s.Brew = h.b
+			s.SourcesOverride = func() []UpdateSource { return []UpdateSource{h.b.Source()} }
+			srcs := s.Sources()
+			tally := tallyUpdates(srcs)
+			if tally.facts.current() || tally.facts.short() != c.short {
+				t.Errorf("current = %t, short = %q, want false and %q", tally.facts.current(), tally.facts.short(), c.short)
+			}
+			updates := s.Page(navigation.Updates).(*updatesPage)
+			if got := updates.subtitle(srcs); got != c.header {
+				t.Errorf("Updates says %q, want %q", got, c.header)
+			}
+			upd := ui.NewTester(pageView(h.env, updates), 1360, 900)
+			ovHas(t, upd, c.header)
+			ovHasNot(t, upd, "Everything is up to date", "Up to date")
+			p := s.Page(navigation.Overview).(*overviewPage)
+			fig := p.figures(tally)[0]
+			if fig.Value != c.count || fig.Note != c.figure || fig.Tone != c.tone {
+				t.Errorf("Updates figure = %q %q (%v), want %s %q (%v)", fig.Value, fig.Note, fig.Tone, c.count, c.figure, c.tone)
+			}
+			ov := ui.NewTester(ovView(p), 1360, 900)
+			lead, rest := tally.facts.words(h.env.Now())
+			ovHas(t, ov, lead)
+			if rest != "" {
+				ovHas(t, ov, rest)
+			}
+			ovHasNot(t, ov, "Everything is up to date", "up to date")
+			if c.groupOff {
+				ovHasNot(t, ov, "Review Homebrew taps")
+				ovHasNot(t, upd, "Trust tap")
+			}
+			var spoken string
+			h.env.SetAnnouncer(func(text string) { spoken = text })
+			s.CheckAll()
+			h.idle()
+			if spoken != c.header {
+				t.Errorf("spoken %q, want %q", spoken, c.header)
+			}
+		})
 	}
 }
 
-// A check that the configuration turns off never answers.
-func TestBrewHeaderWithACheckTurnedOff(t *testing.T) {
-	for group, want := range map[string]string{
-		"brew_updates_group": "Could not check Homebrew (taps)",
-		"brew_trust_group":   "Could not check Homebrew",
-	} {
-		f := newFakeBrew()
-		f.outdated, f.taps = nil, nil
-		h := startBrew(t, f, group)
-		if got, _, _ := strings.Cut(updateHeader([]UpdateSource{h.b.Source()}, time.Now()), " · "); got != want {
-			t.Errorf("only %s: header = %q, want %q", group, got, want)
-		}
+func TestBrewHeaderWhenOutdatedCheckIsOff(t *testing.T) {
+	f := newFakeBrew()
+	f.taps = nil
+	h := startBrew(t, f, groupBrewTrust)
+	if got := updateHeader([]UpdateSource{h.b.Source()}, time.Now()); got != "Could not check Homebrew" {
+		t.Errorf("header = %q", got)
 	}
 }
 

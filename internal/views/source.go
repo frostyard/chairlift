@@ -89,6 +89,10 @@ type SourceStatus struct {
 	// Unanswered names the parts the last check did not answer for, when it
 	// answered for others. Err says that the check as a whole failed.
 	Unanswered []string
+	// BrewUntrustedTaps are known skips, not check failures. BrewTapCheckOff
+	// means the configuration turned off tap detection and its banners.
+	BrewUntrustedTaps []string
+	BrewTapCheckOff   bool
 }
 
 // UpdateSource is one of the five sources of the Updates page. Every

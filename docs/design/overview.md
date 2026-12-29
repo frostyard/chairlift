@@ -1518,8 +1518,9 @@ also count a staged system image, whose update source can be off, and name a
 Homebrew that belongs to another account (`Env.pageFacts`). It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
 held, waiting for a newer system, what could not be checked, what was not
-checked yet, "Homebrew not checked" for another account's Homebrew, and the
-oldest successful check time (not while a check runs).
+checked yet, which Homebrew taps were not trusted (or that tap checks are
+off), "Homebrew not checked" for another account's Homebrew, and the oldest
+successful check time (not while a check runs).
 For Features that is the last check that answered for every feature. No time
 shows when a source still counts something although its check failed or never
 answered for everything. Beside "Homebrew not checked" the time reads "the
@@ -1531,8 +1532,8 @@ checks (`SourceStatus.Err`), sources without an answer to whether
 nothing newer exists (`Unknown`: a system image, staged or not, without the
 stager's record of a check that worked (unless it is named as not checked yet, `SourceStatus.NotChecked`), or Homebrew with its outdated check
 turned off), or, with the parts, when some did not answer (`Unanswered`:
-features, and Homebrew's untrusted taps, or "taps" when the tap check failed or
-is turned off). Firmware says restart or shut down only for what this ChairLift
+features, or "taps" when Homebrew's tap check failed). Known untrusted taps
+are reported separately, even alongside a failed check. Firmware says restart or shut down only for what this ChairLift
 installed since it started, and says shut down when fwupd asks for a shutdown
 and no restart. While a source checks, its last failure is not named. An item
 that only looks for an update (`UpdateItem.Look`: the system image's) runs with

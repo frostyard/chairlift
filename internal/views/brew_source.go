@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/homebrew"
+	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/actionstate"
 	"github.com/frostyard/chairlift/internal/views/pageview"
@@ -46,6 +47,8 @@ type brewUpdates struct {
 	// dismissed are the taps whose banner the user closed, until the next
 	// check.
 	dismissed map[string]bool
+	// revealTaps is a one-shot scroll request from the Overview.
+	revealTaps bool
 }
 
 // untrustedPackages maps the short name of every installed package of an
@@ -80,20 +83,6 @@ func (u *brewUpdates) removeTap(name string) {
 		}
 	}
 	u.taps = out
-}
-
-// unanswered names what "brew outdated" need not speak for: it can skip
-// packages of an untrusted tap, and without a tap check, failed or turned off,
-// ChairLift does not know which taps those are.
-func (u *brewUpdates) unanswered() []string {
-	var out []string
-	if !u.tapsKnown {
-		out = append(out, "taps")
-	}
-	for _, t := range u.taps {
-		out = append(out, t.Name)
-	}
-	return out
 }
 
 // removeOutdated drops the outdated package name and reports whether it was
@@ -438,8 +427,17 @@ func (s *brewSource) Status() SourceStatus {
 	st.Err = u.err
 	st.CheckedAt = u.checked
 	st.Unknown = !u.known
-	st.Unanswered = u.unanswered()
-	if len(st.Unanswered) > 0 {
+	if b.enabled(brewUpdatesPage, groupBrewTrust) {
+		if !u.tapsKnown {
+			st.Unanswered = []string{"taps"}
+		}
+		for _, tap := range u.taps {
+			st.BrewUntrustedTaps = append(st.BrewUntrustedTaps, tap.Name)
+		}
+	} else {
+		st.BrewTapCheckOff = true
+	}
+	if len(st.Unanswered) > 0 || len(st.BrewUntrustedTaps) > 0 || st.BrewTapCheckOff {
 		// No time of a check that did not answer for everything.
 		st.CheckedAt = time.Time{}
 	}
@@ -450,7 +448,10 @@ func (s *brewSource) Status() SourceStatus {
 			held++
 		}
 	}
-	st.Note = pageview.BrewSourceNote(u.known && b.enabled(brewUpdatesPage, groupBrewUpdates), len(items), held, len(s.visibleTaps()))
+	// Keep the counts of known items, but don't say "Up to date" on an
+	// empty list from a check that failed or skipped part of Homebrew.
+	checked := u.known && (len(items) > 0 || (st.Err == "" && !st.CheckedAt.IsZero()))
+	st.Note = pageview.BrewSourceNote(checked, len(items), held, len(st.BrewUntrustedTaps))
 	return st
 }
 
@@ -537,6 +538,17 @@ func (s *brewSource) Update(key string) {
 	}
 }
 
+// reviewTaps reopens any dismissed banners and takes the user to them, without
+// changing trust or starting another check.
+func (b *Brew) reviewTaps() {
+	if b.unusable() || !b.enabled(brewUpdatesPage, groupBrewTrust) || len(b.updates.taps) == 0 {
+		return
+	}
+	clear(b.updates.dismissed)
+	b.updates.revealTaps = true
+	b.env.Navigate(navigation.Updates)
+}
+
 // visibleTaps are the untrusted taps whose banner shows.
 func (s *brewSource) visibleTaps() []homebrew.UntrustedTap {
 	b := s.b
@@ -571,7 +583,7 @@ func (s *brewSource) Extra() {
 // drawExtra makes the tap banners and, when meta, the metadata row.
 func (b *Brew) drawExtra(taps []homebrew.UntrustedTap, meta bool) {
 	ui.Column().Style(s.Gap(frostui.SpaceS), s.Align(s.Stretch)).Children(func() {
-		for _, tap := range taps {
+		for i, tap := range taps {
 			name := tap.Name
 			text := pageview.BrewTrustBanner(name, tap.Formulae, tap.Casks)
 			label := "Trust tap"
@@ -586,12 +598,16 @@ func (b *Brew) drawExtra(taps []homebrew.UntrustedTap, meta bool) {
 					b.env.Changed()
 				}
 			}
-			ui.Column().Key("tap:" + name).Style(s.Align(s.Stretch)).Children(func() {
+			banner := ui.Column().Key("tap:" + name).Style(s.Align(s.Stretch)).Children(func() {
 				frostui.Banner(frostui.Warning, "changes-prevent", text, label, func() {
 					b.AskTrust(name)
 					b.env.Changed()
 				}, onClose)
 			})
+			if i == 0 && b.updates.revealTaps {
+				b.updates.revealTaps = false
+				banner.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+			}
 		}
 		if meta {
 			b.drawMetadata()

@@ -301,8 +301,16 @@ func (p *overviewPage) view(l overviewLayout, entry EntryFocus) {
 	frostui.PageHeader("Overview", overviewSubtitle(info), actions)
 	if hero {
 		p.heroCard(info, tally, state, l.wideHero, entry)
-	} else if notice := p.s.Brew.UpdatesNotice(); notice != "" {
-		frostui.Card().Children(func() { brewNotice(notice) })
+	} else if notice, trust := p.s.Brew.UpdatesNotice(), tally.facts.brewTrustPart(); notice != "" || trust != "" {
+		frostui.Card().Style(s.Gap(frostui.SpaceS), s.Align(s.Start)).Children(func() {
+			if notice != "" {
+				brewNotice(notice)
+			}
+			if trust != "" {
+				frostui.Body(trust).Style(s.Wrap(true))
+				p.reviewTapsButton(tally.facts)
+			}
+		})
 	}
 	p.figuresStrip(tally)
 
@@ -515,7 +523,7 @@ func (p *overviewPage) heroStatus(tally updateTally, state heroState, align s.Al
 				p.s.Live.Revision()
 				_, note := tally.facts.words(env.Now())
 				return note
-			}).Style(s.TextAlign(align))
+			}).Style(s.Wrap(true), s.TextAlign(align))
 		})
 		// Why the headline says that Homebrew was not checked.
 		notice := p.s.Brew.UpdatesNotice()
@@ -523,7 +531,14 @@ func (p *overviewPage) heroStatus(tally updateTally, state heroState, align s.Al
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center), s.Padding(4, 0, 0, 0)).Children(func() {
 			p.actionButtons(state, tally, entry)
 		})
+		p.reviewTapsButton(tally.facts)
 	})
+}
+
+func (p *overviewPage) reviewTapsButton(f updateFacts) {
+	if len(f.brewUntrustedTaps) > 0 && p.visible(navigation.Updates) {
+		frostui.LabeledButton("go-next", "Review Homebrew taps", false).OnClick(p.s.Brew.reviewTaps)
+	}
 }
 
 // actionButtons are the hero's actions for a state; the page header shows
@@ -569,6 +584,11 @@ func (p *overviewPage) figures(t updateTally) []frostui.Figure {
 			tone = frostui.Success
 		case !t.facts.checking && len(t.facts.unanswered) > 0:
 			tone = frostui.Warning
+		}
+		// The value counts known updates, not skipped packages. Say why the
+		// count can be incomplete without painting a trust decision as a failure.
+		if tone != frostui.Warning && t.facts.brewTrustPart() != "" {
+			note, tone = t.facts.brewTrustShort(), frostui.Neutral
 		}
 		figs = append(figs, frostui.Figure{Label: "Updates", Value: strconv.Itoa(t.items), Note: note, Tone: tone,
 			OnClick: func() { env.Navigate(navigation.Updates) }})
