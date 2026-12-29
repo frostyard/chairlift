@@ -71,7 +71,7 @@ func TestSnapshotBrew(t *testing.T) {
 				})
 				src.Extra()
 			})
-		}, []string{"Homebrew skips bbrew because valkyrie00/bbrew is not trusted. Trust the tap to update its packages again.", "Trust tap", "Update metadata"}},
+		}, []string{"Homebrew skips bbrew because valkyrie00/bbrew is not trusted.", "Trust bbrew", "Update metadata"}},
 	}
 	for _, v := range views {
 		for _, dark := range []bool{false, true} {

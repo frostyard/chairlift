@@ -107,7 +107,7 @@ func (s *updFake) Update(key string) {
 
 func (s *updFake) Extra() {
 	if s.banner != "" {
-		frostui.Banner(frostui.Warning, "changes-prevent", s.banner, "Trust tap", nil, func() {})
+		frostui.Banner(frostui.Warning, "changes-prevent", s.banner, "Trust bluefin-cli", nil, func() {})
 	}
 }
 
@@ -137,7 +137,7 @@ func updFakes(env *Env) (image, features, flat, brew *updFake) {
 	brew = &updFake{env: env, id: SourceBrew, title: "Homebrew", icon: "utilities-terminal",
 		blurb:  "Formulae and casks in /home/linuxbrew. Pinned formulae are left alone.",
 		status: SourceStatus{CheckedAt: checked},
-		banner: "Homebrew skips bluefin-cli because ublue-os/tap is not trusted. Trust the tap to update its packages again.",
+		banner: "Homebrew skips bluefin-cli because ublue-os/tap is not trusted.",
 		items: []UpdateItem{
 			{Key: "neovim", Title: "neovim", Detail: "homebrew/core", From: "0.11.4", To: "0.11.5", Action: "Update"},
 			{Key: "gh", Title: "gh", Detail: "homebrew/core", From: "2.82.0", To: "2.83.1", Action: "Update"},

@@ -81,11 +81,10 @@ func brewJoinNames(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-// BrewTrustBanner is the Updates page's warning about an untrusted tap
-// with installed packages: Homebrew leaves them out of upgrades until the
-// user trusts the tap. formulae and casks are the tap's installed
-// packages, qualified or not; more than four are summed up.
-func BrewTrustBanner(tap string, formulae, casks []string) string {
+// BrewTrustBanner gives the warning and button for packages Homebrew skips.
+// More than four names are summarized. The button names a single package,
+// counts multiple packages, and never offers to trust the whole tap.
+func BrewTrustBanner(tap string, formulae, casks []string) (message, action string) {
 	var names []string
 	for _, list := range [][]string{formulae, casks} {
 		for _, n := range list {
@@ -93,13 +92,19 @@ func BrewTrustBanner(tap string, formulae, casks []string) string {
 		}
 	}
 	what := "its packages"
-	switch {
-	case len(names) > 4:
-		what = fmt.Sprintf("%s and %d more", strings.Join(names[:3], ", "), len(names)-3)
-	case len(names) > 0:
-		what = brewJoinNames(names)
+	switch len(names) {
+	case 0:
+	case 1:
+		what, action = names[0], "Trust "+names[0]
+	default:
+		action = fmt.Sprintf("Trust %d packages", len(names))
+		if len(names) > 4 {
+			what = fmt.Sprintf("%s and %d more", strings.Join(names[:3], ", "), len(names)-3)
+		} else {
+			what = brewJoinNames(names)
+		}
 	}
-	return fmt.Sprintf("Homebrew skips %s because %s is not trusted. Trust the tap to update its packages again.", what, tap)
+	return fmt.Sprintf("Homebrew skips %s because %s is not trusted.", what, tap), action
 }
 
 // BrewSourceNote is the line under the Homebrew source's title on the

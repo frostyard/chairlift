@@ -1595,8 +1595,9 @@ checks (`SourceStatus.Err`), sources without an answer to whether
 nothing newer exists (`Unknown`: a system image, staged or not, without the
 stager's record of a check that worked (unless it is named as not checked yet, `SourceStatus.NotChecked`), or Homebrew with its outdated check
 turned off), or, with the parts, when some did not answer (`Unanswered`:
-features, or "taps" when Homebrew's tap check failed). Known untrusted taps
-are reported separately, even alongside a failed check. Firmware says restart or shut down only for what this ChairLift
+features, or "taps" when Homebrew's tap check failed). A failed tap check
+withdraws the tap warnings and actions. A successful tap check's warnings
+are reported separately, even alongside a failed outdated-package check. Firmware says restart or shut down only for what this ChairLift
 installed since it started, and says shut down when fwupd asks for a shutdown
 and no restart. While a source checks, its last failure is not named. An item
 that only looks for an update (`UpdateItem.Look`: the system image's) runs with
