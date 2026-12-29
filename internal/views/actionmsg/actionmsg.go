@@ -221,7 +221,7 @@ type FirmwareInstallDecision struct {
 //	                    finish."
 //	not applied         "Firmware for <name> was not installed: <reason>",
 //	                    error toast
-//	unverified          "fwupdmgr finished for <name>, but ChairLift could not
+//	unverified          "fwupdmgr finished for <name>, but Snow Manager could not
 //	                    check the result: <reason>", error toast
 //
 // For every live result, PublishList is true exactly when the update list could
