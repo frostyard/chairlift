@@ -40,10 +40,17 @@ type brewSearch struct {
 	scroll *ui.ScrollState
 }
 
-// SearchAvailable reports whether the Apps page shows the Find more tab
-// (brew_search_group, unless Homebrew is known to be missing).
+// SearchAvailable reports whether Homebrew can be searched
+// (brew_search_group, unless this account is known to have no Homebrew to
+// use).
 func (b *Brew) SearchAvailable() bool {
-	return b.enabled(brewAppsPage, groupBrewSearch) && !b.missing()
+	return b.enabled(brewAppsPage, groupBrewSearch) && !b.unusable()
+}
+
+// SearchShown reports whether the Apps page shows the Find more tab: also
+// when it only says that Homebrew belongs to another account.
+func (b *Brew) SearchShown() bool {
+	return b.enabled(brewAppsPage, groupBrewSearch) && b.have != brewMissing
 }
 
 // Search searches Homebrew's formulae and casks for query. An empty query
@@ -137,11 +144,23 @@ func (b *Brew) runInstall(result homebrew.SearchResult, a *brewAction) {
 	})
 }
 
+// brewNotice is the line that says why this account cannot use Homebrew.
+func brewNotice(text string) {
+	ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+		frostui.Icon("dialog-information").Style(s.TextColor(s.Palette.TextMuted))
+		frostui.Body(text).Style(s.Wrap(true), s.Grow(1))
+	})
+}
+
 // DrawSearch draws the Find more tab of the Apps page: Homebrew search and
 // install. It searches when the user presses Enter or the button, not on
 // every key.
 func (b *Brew) DrawSearch() {
-	if !b.SearchAvailable() {
+	if !b.SearchShown() {
+		return
+	}
+	if notice := b.notice(); notice != "" {
+		frostui.Card().Children(func() { brewNotice(notice) })
 		return
 	}
 	bs := &b.search

@@ -236,6 +236,9 @@ type AppsStatus struct {
 	Available bool
 	Loading   bool
 	Err       string
+	// Notice says why this account cannot use a tool that is installed;
+	// Available is false then.
+	Notice string
 }
 
 // rollbackPlaceholder distinguishes a confirmed empty slot from missing

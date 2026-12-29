@@ -70,6 +70,9 @@ const (
 	maintToolPresent
 	// maintToolMissing: the tool is not installed; its cleanup is left out.
 	maintToolMissing
+	// maintToolOtherAccount: Homebrew belongs to another account; its
+	// cleanup says so and is not offered.
+	maintToolOtherAccount
 )
 
 // cleanup is one row of the "Clean up" card.
@@ -92,14 +95,17 @@ type cleanup struct {
 	// Checking is true while the cleanup's tool is being looked for: the
 	// row shows a spinner and offers nothing yet.
 	Checking bool
+	// Blocked says why this account cannot run the cleanup, "" when it can.
+	Blocked string
 
 	// script and sudo are the configured action (cleanupByScript only).
 	script string
 	sudo   bool
 }
 
-// Ready reports whether the cleanup can run now (its tool was found).
-func (cl cleanup) Ready() bool { return !cl.Checking }
+// Ready reports whether the cleanup can run now: its tool was found and this
+// account can use it.
+func (cl cleanup) Ready() bool { return !cl.Checking && cl.Blocked == "" }
 
 // cleanupOutcome is how a cleanup's last run ended.
 type cleanupOutcome int
@@ -132,9 +138,11 @@ type Maintenance struct {
 	results       map[string]cleanupResult
 
 	// The backends, replaced in tests. Every one of them except the
-	// install checks runs on a job's goroutine.
+	// tool checks runs on a job's goroutine.
 	brewInstalled    func() bool
 	flatpakInstalled func() bool
+	// brewOtherAccount reports that Homebrew belongs to another account.
+	brewOtherAccount func() bool
 	brewCleanup      func() (string, error)
 	flatpakCleanup   func() (string, error)
 	// brewDryRun and flatpakDryRun are the wrappers' own dry-run flags,
@@ -156,6 +164,7 @@ func NewMaintenance(env *Env, s *Store) *Maintenance {
 		results:          map[string]cleanupResult{},
 		brewInstalled:    homebrew.IsInstalledCached,
 		flatpakInstalled: flatpak.IsInstalledCached,
+		brewOtherAccount: homebrew.OtherAccountCached,
 		brewCleanup:      homebrew.Cleanup,
 		flatpakCleanup:   flatpak.UninstallUnused,
 		brewDryRun:       homebrew.IsDryRun,
@@ -185,7 +194,14 @@ func (m *Maintenance) Start() {
 	}
 	m.started = true
 	if m.env.Enabled(maintPage, maintBrewGroup) {
-		Go(m.env, m.brewInstalled, func(ok bool) { m.brew = maintPresence(ok) })
+		installed, otherAccount := m.brewInstalled, m.brewOtherAccount
+		Go(m.env, func() maintTool {
+			tool := maintPresence(installed())
+			if tool == maintToolPresent && otherAccount() {
+				tool = maintToolOtherAccount
+			}
+			return tool
+		}, func(tool maintTool) { m.brew = tool })
 	}
 	if m.env.Enabled(maintPage, maintFlatpakGroup) {
 		Go(m.env, m.flatpakInstalled, func(ok bool) { m.flatpak = maintPresence(ok) })
@@ -202,7 +218,8 @@ func maintPresence(ok bool) maintTool {
 // Cleanups are the rows of the "Clean up" card, in the order "Clean
 // everything" runs them: the configured actions, Homebrew, Flatpak. A
 // disabled group's cleanup is never listed; a tool not yet found is listed
-// as Checking; a missing tool's is left out.
+// as Checking, another account's Homebrew as Blocked; a missing tool's is
+// left out.
 func (m *Maintenance) Cleanups() []cleanup {
 	var out []cleanup
 	if m.env.Enabled(maintPage, maintScriptsGroup) {
@@ -229,6 +246,10 @@ func (m *Maintenance) Cleanups() []cleanup {
 		}
 	}
 	if m.env.Enabled(maintPage, maintBrewGroup) && m.brew != maintToolMissing {
+		blocked := ""
+		if m.brew == maintToolOtherAccount {
+			blocked = brewOtherAccountText
+		}
 		out = append(out, cleanup{
 			Key:      "brew",
 			Kind:     cleanupByBrew,
@@ -238,6 +259,7 @@ func (m *Maintenance) Cleanups() []cleanup {
 			Icon:     "package-x-generic",
 			Argv:     brewCleanupArgv,
 			Checking: m.brew == maintToolUnknown,
+			Blocked:  blocked,
 		})
 	}
 	if m.env.Enabled(maintPage, maintFlatpakGroup) && m.flatpak != maintToolMissing {

@@ -34,6 +34,29 @@ Wraps the `brew` CLI. Uses JSON output (`--json=v2`) for structured data where a
 | `BundleInstall(path)` | `brew bundle install [--file=<path>]` | 30m | State-changing, dry-run aware |
 | `AvailableBundles(paths)` | none | — | Discovers immediate `*.Brewfile` entries from every configured directory |
 
+### Homebrew of another account (`internal/homebrew/account.go`)
+
+Homebrew belongs to the account that installed it. brew takes a lock in
+`<prefix>/var/homebrew/locks` for reads such as `brew info` too, so an account
+that cannot write there gets "Permission denied" from reads and changes alike.
+`OtherAccountCached()` reports that case. It asks `brew --prefix` once, then
+checks the locks directory, or the nearest existing directory above it up to
+the prefix, with access(2). It reports true only when access is denied and the
+directory has another owner. A Homebrew shared through a group or an ACL stays
+usable. When it cannot tell, for example because `brew --prefix` failed, it
+reports false and brew's own errors show as before.
+
+`Brew.Start` asks it after the install check (`brewOtherAccount`) and then
+loads only the bundle cards; `Maintenance.Start` asks it for the cleanup. Each
+place that would show Homebrew says `brewOtherAccountText` instead: a line in
+the Overview's hero, a card on Updates (`Brew.UpdatesNotice`), the Installed
+(`AppsStatus.Notice`), Bundles and Find more tabs (`Brew.SearchShown`), and the
+cleanup's row (`cleanup.Blocked`). The Homebrew source is unavailable, so the
+update header neither counts nor blames it. No Homebrew action or palette
+command is offered; a bundle's Install button stays, turned off. The answer
+holds until ChairLift restarts, like `IsInstalledCached`
+(`TestOtherAccountsHomebrewIsExplainedAndNotOffered`, `TestOtherAccount`).
+
 ### State-changing commands
 
 The `stateChangingCommands` map has exactly ten keys: `install`, `uninstall`, `remove`, `upgrade`, `update`, `pin`, `unpin`, `bundle`, `cleanup`, `trust`. The map now drives two things. First, when dry-run is active these commands are skipped entirely and return a mock message. Second, `commandTimeout(args []string)` — a pure selector reading only `args` and this map — returns `mutationTimeout` (30 minutes) when `args[0]` is one of the ten keys and `readTimeout` (30 seconds) otherwise, including for empty args; `runBrewCommand` passes its result to `context.WithTimeout`. Read commands therefore keep the old 30-second budget while installs, upgrades and bundle operations — which download and build — get 30 minutes. `homebrew_test.go`'s `TestCommandTimeout` iterates the real map and asserts `len(stateChangingCommands) == 10`, so a newly added key cannot go untested.
@@ -69,7 +92,8 @@ worker goroutine through `views.Go`, reads each Brewfile (at most 256 KiB,
 `readBrewfile`) and lists its packages with `pageview.BrewfileEntries`, then
 publishes the bundle cards and `bundleview.Present`'s text on the UI thread.
 It runs after the startup Homebrew check whether or not Homebrew is
-installed: without Homebrew the bundles still show, with their installs off.
+installed: without a Homebrew that this account can use, the bundles still
+show, with their installs off.
 `brew_bundles_group` is independent of `brew_group`: the Bundles tab of the
 Apps page (`Brew.DrawBundles`) reads nothing of the installed inventory, and
 the `RefreshApps` a live install calls does nothing while `brew_group` is
@@ -155,7 +179,9 @@ offers the same action again (`TestBrewFailedRefreshKeepsCompletedControls`).
 
 The Homebrew source of the Updates page (`brewSource`, a `views.UpdateSource`)
 exists while `brew_updates_group` or `brew_trust_group` is on, and is
-unavailable when Homebrew is missing. `Brew.loadOutdated` takes a generation
+unavailable when Homebrew is missing or
+[another account's](#homebrew-of-another-account-internalhomebrewaccountgo).
+`Brew.loadOutdated` takes a generation
 from the outdated list's `RefreshGate`, runs `homebrew.ListOutdated` on a
 worker, and on the UI thread publishes only while that generation is current;
 a `done` callback, when given, runs for every reload, the superseded ones too,

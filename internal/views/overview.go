@@ -515,6 +515,10 @@ func (p *overviewPage) heroStatus(tally updateTally, state heroState, align s.Al
 				return note
 			}).Style(s.TextAlign(align))
 		})
+		// The headline does not speak for a Homebrew that this account cannot
+		// check.
+		notice := p.s.Brew.UpdatesNotice()
+		ui.Show(notice != "", func() { frostui.Caption(notice).Style(s.Wrap(true), s.TextAlign(align)) })
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center), s.Padding(4, 0, 0, 0)).Children(func() {
 			p.actionButtons(state, tally, entry)
 		})

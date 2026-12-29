@@ -41,7 +41,10 @@ const brewJobSource = string(SourceBrew)
 // `brew --version` the first time.
 type brewBackend struct {
 	installed func() bool
-	dryRun    func() bool
+	// otherAccount reports that Homebrew belongs to another account and
+	// this one cannot write to it.
+	otherAccount func() bool
+	dryRun       func() bool
 
 	formulae  func() ([]homebrew.Package, error)
 	casks     func() ([]homebrew.Package, error)
@@ -69,6 +72,7 @@ type brewBackend struct {
 func homebrewBackend() brewBackend {
 	return brewBackend{
 		installed:     homebrew.IsInstalledCached,
+		otherAccount:  homebrew.OtherAccountCached,
 		dryRun:        homebrew.IsDryRun,
 		formulae:      homebrew.ListInstalledFormulae,
 		casks:         homebrew.ListInstalledCasks,
@@ -104,14 +108,22 @@ func readBrewfile(path string) (string, error) {
 	return string(data), err
 }
 
-// brewPresence is whether Homebrew is installed, as far as Brew knows.
+// brewPresence is whether Homebrew is installed and this account can use it,
+// as far as Brew knows.
 type brewPresence int
 
 const (
 	brewUnknown brewPresence = iota
 	brewInstalled
 	brewMissing
+	// brewOtherAccount: Homebrew is installed, but belongs to another account
+	// and this one cannot write to it. brew's reads need that too, so nothing
+	// of it is run or offered.
+	brewOtherAccount
 )
+
+// brewOtherAccountText is what every place of Homebrew says then.
+const brewOtherAccountText = "Homebrew on this computer belongs to another account, so you cannot manage it from this one."
 
 // brewAction is the state of one action control: an installed package's
 // row (pin, unpin, uninstall), an outdated package's upgrade, a search
@@ -239,30 +251,40 @@ func (b *Brew) Start() {
 	if !b.anyEnabled() {
 		return
 	}
-	installed := b.be.installed
-	Go(b.env, installed, func(ok bool) {
-		b.setPresence(ok)
-		if ok {
+	be := b.be
+	Go(b.env, func() brewPresence {
+		switch {
+		case !be.installed():
+			return brewMissing
+		case be.otherAccount():
+			return brewOtherAccount
+		}
+		return brewInstalled
+	}, func(have brewPresence) {
+		b.have = have
+		if have == brewInstalled {
 			b.loadOutdated(nil)
 			b.loadTaps()
 			b.RefreshApps()
 		}
-		// Bundles show without Homebrew too, with their installs off,
-		// as bundleview.Present says.
+		// Bundles show without a Homebrew to use too, with their installs
+		// off.
 		b.loadBundles()
 	})
 }
 
-func (b *Brew) setPresence(installed bool) {
-	if installed {
-		b.have = brewInstalled
-	} else {
-		b.have = brewMissing
-	}
-}
+// unusable reports whether Homebrew is known to be absent or another
+// account's.
+func (b *Brew) unusable() bool { return b.have == brewMissing || b.have == brewOtherAccount }
 
-// missing reports whether Homebrew is known to be absent.
-func (b *Brew) missing() bool { return b.have == brewMissing }
+// notice says why this account cannot use the Homebrew that is installed, ""
+// when it can or none is.
+func (b *Brew) notice() string {
+	if b.have == brewOtherAccount {
+		return brewOtherAccountText
+	}
+	return ""
+}
 
 // dryRun is the backend's dry-run flag, read once per decision as the old
 // pages did with homebrew.IsDryRun.
@@ -375,7 +397,7 @@ func (b *Brew) runExport(path string) {
 // untrusted tap, search, upgrade everything, export, install a bundle. Each
 // is behind the group of the control it stands for.
 func (b *Brew) Commands() []frostui.Command {
-	if b.missing() {
+	if b.unusable() {
 		return nil
 	}
 	const group = "Homebrew"

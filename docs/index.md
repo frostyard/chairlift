@@ -70,6 +70,8 @@ Runtime visibility depends on the group:
   installed;
 - the Flatpak and Homebrew update sources, their kinds in the Apps table,
   and their cleanups are left out when the tool is not installed;
+- when Homebrew belongs to another account and yours cannot write to it, the
+  pages say so and offer no Homebrew actions;
 - the Homebrew untrusted-tap banners show only when actionable taps exist;
 - the Features page says that the feature manager is not available when
   updex has no features here.

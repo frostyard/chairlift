@@ -427,7 +427,10 @@ unavailable (`SourceStatus.Available` false, so the Updates page leaves it
 out), the Apps table leaves that kind out (`AppsStatus.Available`), the
 Features page says that the feature manager is not available, and
 Maintenance leaves the cleanup out.
-Nothing loads for a disabled group.
+Nothing loads for a disabled group. A Homebrew that belongs to another account
+is installed but unusable: its source and its kind in the Apps table are
+unavailable too, and the pages say why
+([Homebrew of another account](./package-managers.md#homebrew-of-another-account-internalhomebrewaccountgo)).
 
 Flatpak tells a missing tool from a failed probe. `flatpak.Probe()` runs
 `flatpak --version` and returns `ProbePresent`, `ProbeMissing` (the executable
@@ -1808,7 +1811,9 @@ runtimes (`flatpak uninstall --unused -y`, `maintenance_flatpak_group`). Each
 row shows the exact command it runs; `TestMaintenanceBackendCommandsMatchTheRows`
 keeps the Homebrew and Flatpak rows in step with `homebrew.Cleanup` and
 `flatpak.UninstallUnused`. A tool still being checked shows a spinner and
-offers nothing; a missing tool's cleanup is left out.
+offers nothing; a missing tool's cleanup is left out. The Homebrew cleanup of
+a Homebrew that belongs to another account says so and has no button
+(`cleanup.Blocked`).
 
 Every cleanup asks first (`Maintenance.Ask`: the command, and "Needs
 administrator authentication." for a `sudo: true` action);

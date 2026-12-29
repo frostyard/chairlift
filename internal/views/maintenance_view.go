@@ -72,6 +72,9 @@ func (p *maintenancePage) cleanupCard(cleanups []cleanup) {
 		ui.Column().Key(cl.Key).Style(s.Gap(frostui.SpaceS+2), s.Align(s.Stretch)).Children(func() {
 			frostui.RowDivider()
 			p.cleanupRow(cl)
+			if cl.Blocked != "" {
+				brewNotice(cl.Blocked)
+			}
 		})
 	}
 }
@@ -82,7 +85,7 @@ func (p *maintenancePage) cleanupRow(cl cleanup) {
 		Icon: cl.Icon, Title: cl.Title, Command: strings.Join(cl.Argv, " "), Admin: cl.Admin,
 		Status: func() { frostui.JobStatus(p.cleanupStatus(cl)) },
 		Action: func() {
-			if cl.Checking {
+			if !cl.Ready() {
 				return
 			}
 			key := cl.Key

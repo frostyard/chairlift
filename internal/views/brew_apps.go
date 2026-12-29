@@ -80,8 +80,11 @@ func (b *Brew) upgradeInUse(name string) bool {
 
 // AppsStatus is the state of the installed-packages load.
 func (b *Brew) AppsStatus() AppsStatus {
-	if !b.enabled(brewAppsPage, groupBrew) || b.missing() {
+	if !b.enabled(brewAppsPage, groupBrew) {
 		return AppsStatus{}
+	}
+	if b.unusable() {
+		return AppsStatus{Notice: b.notice()}
 	}
 	st := AppsStatus{Available: true, Loading: !b.inv.loaded || b.inv.loading != 0}
 	var errs []string
@@ -97,7 +100,7 @@ func (b *Brew) AppsStatus() AppsStatus {
 
 // Apps are the installed formulae and casks, for the Apps table.
 func (b *Brew) Apps() []AppEntry {
-	if !b.enabled(brewAppsPage, groupBrew) || b.missing() {
+	if !b.enabled(brewAppsPage, groupBrew) || b.unusable() {
 		return nil
 	}
 	taps := b.updates.untrustedPackages()
