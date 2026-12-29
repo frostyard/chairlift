@@ -430,8 +430,10 @@ calls `org.gnome.SessionManager.Inhibit` with the logout flag, then
 `Uninhibit` with the returned cookie and closes the connection. GNOME also
 cleans up the hold if the connection goes away. With no session manager,
 the job goes ahead without a warning. GNOME can name ChairLift and show why
-in its logout and restart confirmations; this doesn't block logind or
-cover commands such as `systemctl reboot`.
+in its logout and restart confirmations. While the GNOME inhibitor is held,
+`systemctl reboot` from a terminal is refused with “user session inhibited”,
+even with `sudo`. `systemctl reboot -i` ignores the inhibitor and restarts
+after authentication. ChairLift does not take a logind block inhibitor.
 
 ### Tool availability on a goroutine
 
