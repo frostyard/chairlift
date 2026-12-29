@@ -131,8 +131,9 @@ shows its command and, as it runs, its output in the console.
 `maintenance_cleanup_group` supports:
 
 - `actions` — list of scripts to offer. There are no default scripts.
-  Existing configuration files can still name `/usr/libexec/bls-gc`, but
-  ChairLift ignores that action.
+  ChairLift ignores entries whose `script` path normalizes to
+  `/usr/libexec/bls-gc`. You can remove that entry from your file
+  ([ADR-0025](adr/0025-leave-boot-entry-cleanup-to-bootc.md)).
 
 Each action has:
 

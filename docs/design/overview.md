@@ -1798,6 +1798,10 @@ The integration package does **not** ship the service or the legacy
 
 ### Maintenance action execution
 
+There are no built-in cleanup scripts. The config loader drops the retired
+`/usr/libexec/bls-gc` action after validation and before the Maintenance page
+receives the config ([ADR-0025](../adr/0025-leave-boot-entry-cleanup-to-bootc.md)).
+
 `Maintenance` (`internal/views/maintenance.go`) lists the cleanups of the
 "Clean up" card in the order "Clean everything" runs them
 (`Maintenance.Cleanups`): the configured `actions` of
