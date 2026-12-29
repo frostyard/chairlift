@@ -53,7 +53,7 @@ features_page:
 
 problems_page:
   problems_system_group:
-    enabled: true  # Problems recorded by snosi-health; shows "not available" when /var/lib/snosi-health/problems.json is absent
+    enabled: true  # Problems recorded by snosi-health; shows "No system check results yet" when /var/lib/snosi-health/problems.json is absent
   problems_apps_group:
     enabled: true  # The user's own crashes (coredumpctl) and frostyard app problem records (user journal)
   problems_reporting_group:
