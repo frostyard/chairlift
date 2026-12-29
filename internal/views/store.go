@@ -38,6 +38,11 @@ func NewStore(env *Env) *Store {
 	s.Features = NewFeatures(env)
 	s.Flatpak = NewFlatpak(env)
 	s.Brew = NewBrew(env)
+	env.refreshShellChoices = func() {
+		if s.Brew.bundles.shell.open.Peek() {
+			s.Brew.refreshShellSetup(nil)
+		}
+	}
 	env.brewUnchecked = func() bool { return s.Brew.UpdatesNotice() != "" }
 	s.Firmware = NewFirmware(env)
 	s.Problems = NewProblems(env)

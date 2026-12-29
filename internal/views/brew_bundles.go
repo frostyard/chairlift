@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/homebrew"
+	"github.com/frostyard/chairlift/internal/shellsetup"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/bundleview"
 	"github.com/frostyard/chairlift/internal/views/pageview"
@@ -29,6 +30,7 @@ type brewBundles struct {
 	// homebrew is whether this account has a Homebrew to install them with:
 	// without it the bundles show, with their installs off.
 	homebrew bool
+	shell    shellPanel
 }
 
 // brewBundle is one bundle card.
@@ -62,14 +64,20 @@ func (b *Brew) loadBundles() {
 	b.bundles.loading = true
 	be := b.be
 	type result struct {
-		bundles   []homebrew.Bundle
-		packages  [][]pageview.BrewfileEntry
-		warning   string
-		available bool
+		bundles     []homebrew.Bundle
+		packages    [][]pageview.BrewfileEntry
+		warning     string
+		available   bool
+		shellSetup  shellsetup.Setup
+		shellStates shellsetup.States
 	}
 	Go(b.env, func() result {
 		bundles, err := be.bundles(paths)
 		r := result{bundles: bundles, available: be.installed()}
+		if be.shellSetup != nil {
+			r.shellSetup = be.shellSetup()
+			r.shellStates = r.shellSetup.InspectAll()
+		}
 		if err != nil {
 			log.Printf("Error discovering Brew bundles: %v", err)
 			r.warning = err.Error()
@@ -86,6 +94,9 @@ func (b *Brew) loadBundles() {
 		bd := &b.bundles
 		bd.loading, bd.loaded = false, true
 		bd.homebrew = r.available && !b.unusable()
+		if !bd.shell.busy {
+			bd.shell.backend, bd.shell.states = r.shellSetup, r.shellStates
+		}
 		bd.dirs = paths
 		bd.presentation = bundleview.Present(len(r.bundles), r.warning, r.available)
 		bd.plain = bundleview.Present(len(r.bundles), "", true).Description
@@ -200,6 +211,7 @@ func (b *Brew) DrawBundles() {
 				b.env.restoreAppActionFocus(btn, target)
 			}
 		})
+		b.drawShellSetup()
 		switch {
 		case !bd.loaded:
 			frostui.Loading("Looking for Brew bundles…")
