@@ -276,6 +276,11 @@ An agent must not break these:
   failed user Flathub setup blocks starter installs here. Only successful
   live install commands write Recent activity, not app recheck skips (see
   [design](docs/design/overview.md#default-apps-after-setup)).
+- **System details presents image metadata, not its own URLs.** The
+  Overview uses `pageview.OSReleaseDetails` for the link labels and Debian
+  base line. Use those release fields for the base only on known Snosi
+  products; a different derivative can report its own version. Files and
+  image identity consumers are unchanged. Technical fields sit under More.
 - **Rollback absence needs evidence.** Overview and Maintenance say “No
   previous version” only when readable bootc status reports an empty rollback
   slot. The `/run/snosi` fallback does not establish absence; show “Not

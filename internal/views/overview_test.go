@@ -390,7 +390,7 @@ func TestOverviewFiguresAndCards(t *testing.T) {
 		"10 ready",
 		"Right now", "Processor and memory, last 60 seconds", "live", "Open System Monitor",
 		"Disk", "224 GB used of 512 GB", "288 GB free",
-		"System details", "Host name", "frosty-x1", "ThinkPad X1 Carbon Gen 12", "Home Url", "https://frostyard.org/",
+		"System details", "Host name", "frosty-x1", "ThinkPad X1 Carbon Gen 12", "Website", "Report a bug",
 		"Built", overviewBuilt("2026-11-05T10:19:52Z"), "Digest", "sha256:dd7104356c7b...",
 		"Recent activity", "Upgraded 6 Homebrew packages", "3 h ago", "Yesterday",
 	)
@@ -866,7 +866,7 @@ func TestOverviewTextFollowsTheDesktopTextSize(t *testing.T) {
 		}
 		tt := ui.NewTesterWith(ovView(p), 1360, 2400, ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale}})
 		got := map[string]float32{}
-		for _, text := range []string{"3 ready", "2026.11.05", "100%", "288 GB free", "https://frostyard.org/", "ThinkPad X1 Carbon Gen 12"} {
+		for _, text := range []string{"3 ready", "2026.11.05", "100%", "288 GB free", "Website", "ThinkPad X1 Carbon Gen 12"} {
 			r, ok := tt.Find(text)
 			if !ok {
 				t.Fatalf("scale %v: no %q in %q", scale, text, tt.Texts())
