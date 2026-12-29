@@ -417,7 +417,8 @@ func (p *Problems) dismiss(item problems.Item, title string) {
 		delete(p.dismissing, id)
 		if err != nil {
 			log.Printf("problems: dismiss %s: %v", id, err)
-			p.env.ToastError(actionmsg.ProblemDismissFailed(title, err))
+			p.env.toastError(actionmsg.ProblemDismissFailed(title, err),
+				actionmsg.ProblemDismissFailed(problems.DiagnosticTitle(item), err))
 			return
 		}
 		if decision.Hide {

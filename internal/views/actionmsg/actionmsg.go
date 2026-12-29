@@ -45,6 +45,7 @@ import (
 	"strings"
 
 	"github.com/frostyard/chairlift/internal/fwupd"
+	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/updex"
 )
 
@@ -179,8 +180,8 @@ func SelfUpdate(dryRun bool, tool string) string {
 // decision is built from internal/fwupd's verification query, not from the
 // exit status alone.
 type FirmwareInstallDecision struct {
-	// Toast is the message to show.
-	Toast string
+	// Toast is the message to show. ToastLog overrides it for the diagnostic log.
+	Toast, ToastLog string
 	// IsError is true when the toast must stay on screen as an error toast
 	// because something needs the user's attention: a failed install, an
 	// install fwupd did not apply, or an outcome ChairLift could not check.
@@ -264,10 +265,10 @@ func FirmwareInstall(dryRun bool, installErr error, report fwupd.InstallReport, 
 	default:
 		// InstallUnverified, and any future result ChairLift does not know:
 		// the outcome is unknown, so it must not read as a success.
-		return unfinishedFirmwareDecision(
-			fmt.Sprintf("fwupdmgr finished for %s, but ChairLift could not check the result: %s", name, report.Reason),
-			report.ListErr,
-		)
+		toast, diagnostic := namedToast("fwupdmgr finished for %s, but {app} could not check the result: %s", name, report.Reason)
+		decision := unfinishedFirmwareDecision(toast, report.ListErr)
+		decision.ToastLog = diagnostic
+		return decision
 	}
 }
 
@@ -476,8 +477,8 @@ type FeatureToggleDecision struct {
 	// Record is true only when updex reports a successful change. The switch
 	// always follows the listing, not this reply.
 	Record bool
-	// Toast is the message to show.
-	Toast string
+	// Toast is the message to show. ToastLog overrides it for the diagnostic log.
+	Toast, ToastLog string
 	// Persistent is true when the message must stay on screen (an error toast).
 	Persistent bool
 	// Recheck is true when the caller must list the features again. It is false
@@ -514,17 +515,16 @@ func FeatureToggle(dryRun bool, enable bool, name string, err error) FeatureTogg
 			Recheck: true,
 		}
 	case errors.As(err, &notStarted):
-		return FeatureToggleDecision{Toast: "Nothing was changed: " + notStarted.Reason + ".", Persistent: true, Recheck: true}
+		toast, diagnostic := featureNotStartedText("Nothing was changed: ", notStarted)
+		return FeatureToggleDecision{Toast: toast, ToastLog: diagnostic, Persistent: true, Recheck: true}
 	case errors.As(err, &unknown):
 		cause := "lost the connection to the updex service"
 		if unknown.Unreadable {
 			cause = "could not read the answer of the updex service"
 		}
-		return FeatureToggleDecision{
-			Toast:      fmt.Sprintf("ChairLift %s and does not know whether %s was set to %s. It lists the features again now.", cause, name, state),
-			Persistent: true,
-			Recheck:    true,
-		}
+		toast, diagnostic := namedToast("{app} %s and does not know whether %s was set to %s. It lists the features again now.",
+			cause, name, state)
+		return FeatureToggleDecision{Toast: toast, ToastLog: diagnostic, Persistent: true, Recheck: true}
 	case err != nil:
 		toast := fmt.Sprintf("Could not set %s to off: %v", name, err)
 		if enable {
@@ -545,8 +545,8 @@ func FeatureToggle(dryRun bool, enable bool, name string, err error) FeatureTogg
 // on screen (an error toast) because something needs the user's attention, and
 // whether the update check must run again.
 type FeatureUpdateDecision struct {
-	// Toast is the completion message to show.
-	Toast string
+	// Toast is the completion message to show. ToastLog overrides it for the diagnostic log.
+	Toast, ToastLog string
 	// Persistent is true when any feature waits for a newer OS image, is
 	// held by a rollback, or failed, or when the update returned an error.
 	// The caller shows it with ShowErrorToast; otherwise with ShowToast.
@@ -573,12 +573,14 @@ const (
 	featureUpdatedText    = "Features updated."
 	featureCurrentText    = "Features are already up to date."
 	featureNoneText       = "No enabled features to update."
-	featureUnreadableText = "ChairLift could not read the answer of the update service and does not know whether the update finished. It checks the features again now."
+	featureUnreadableText = "{app} could not read the answer of the update service and does not know whether the update finished. " +
+		"It checks the features again now."
 	featureRebootText     = "Changes apply after reboot."
 	featureMayRebootText  = "A restart may finish activation."
 	featureActivationText = "Extensions merged, but activation did not finish. Reboot to finish."
 	featureCanceledText   = "Canceled: Updating features. Administrator permission was not given, so nothing changed."
-	featureUnknownText    = "ChairLift lost the connection to the update service and does not know whether the update finished. It checks the features again now."
+	featureUnknownText    = "{app} lost the connection to the update service and does not know whether the update finished. " +
+		"It checks the features again now."
 )
 
 // FeatureUpdate decides the toast for the features update job
@@ -636,11 +638,12 @@ func FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) Featur
 	case errors.As(err, &notPermitted):
 		return FeatureUpdateDecision{Toast: featureCanceledText, Recheck: true}
 	case errors.As(err, &notStarted):
-		return FeatureUpdateDecision{Toast: "Nothing was updated: " + notStarted.Reason + ".", Persistent: true, Recheck: true}
+		toast, diagnostic := featureNotStartedText("Nothing was updated: ", notStarted)
+		return FeatureUpdateDecision{Toast: toast, ToastLog: diagnostic, Persistent: true, Recheck: true}
 	case errors.As(err, &unknown) && unknown.Unreadable:
-		return FeatureUpdateDecision{Toast: featureUnreadableText, Persistent: true, Recheck: true}
+		return featureUpdateUnknown(featureUnreadableText)
 	case errors.As(err, &unknown):
-		return FeatureUpdateDecision{Toast: featureUnknownText, Persistent: true, Recheck: true}
+		return featureUpdateUnknown(featureUnknownText)
 	}
 
 	var activation *updex.ActivationIncompleteError
@@ -657,7 +660,7 @@ func FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) Featur
 		return FeatureUpdateDecision{Toast: fmt.Sprintf("Update failed: %v", err), Persistent: true, Recheck: true}
 	}
 	if results == nil {
-		return FeatureUpdateDecision{Toast: featureUnreadableText, Persistent: true, Recheck: true}
+		return featureUpdateUnknown(featureUnreadableText)
 	}
 	if len(results) == 0 {
 		return FeatureUpdateDecision{Toast: featureNoneText, Recheck: true}
@@ -709,6 +712,26 @@ func FeatureUpdate(dryRun bool, results []updex.FeatureUpdate, err error) Featur
 	}
 
 	return FeatureUpdateDecision{Toast: strings.Join(sentences, " "), Persistent: true, Recheck: true}
+}
+
+// namedToast substitutes only the app in the template, never in a device name,
+// feature name, or service-provided reason.
+func namedToast(format string, args ...any) (toast, diagnostic string) {
+	return fmt.Sprintf(strings.Replace(format, "{app}", launchmode.DisplayName, 1), args...),
+		fmt.Sprintf(strings.Replace(format, "{app}", "ChairLift", 1), args...)
+}
+
+func featureNotStartedText(prefix string, err *updex.NotStartedError) (toast, diagnostic string) {
+	toast = prefix + err.DisplayReason() + "."
+	if err.DisplayReason() != err.Reason {
+		diagnostic = prefix + err.Reason + "."
+	}
+	return toast, diagnostic
+}
+
+func featureUpdateUnknown(format string) FeatureUpdateDecision {
+	toast, diagnostic := namedToast(format)
+	return FeatureUpdateDecision{Toast: toast, ToastLog: diagnostic, Persistent: true, Recheck: true}
 }
 
 // joinOutcomes lists feature names, each followed by its reason in

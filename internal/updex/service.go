@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/frostyard/chairlift/internal/cmdlog"
+	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/selfreport"
 	"github.com/frostyard/chairlift/internal/varlink"
 )
@@ -81,11 +82,11 @@ func systemdTooOld(ctx context.Context) bool {
 // NotStartedError is returned when the operation did not run, so nothing
 // changed: the service is missing, it refused the call, or updex is busy.
 type NotStartedError struct {
-	// Reason completes the sentences "Nothing was updated: ..." and "Nothing
-	// was changed: ...".
+	// Reason is the diagnostic explanation, without the underlying cause.
 	Reason string
 	// Err is the cause, for the log. It may be nil.
-	Err error
+	Err     error
+	display string // optional UI wording; Error keeps the diagnostic text
 }
 
 func (e *NotStartedError) Error() string {
@@ -96,6 +97,15 @@ func (e *NotStartedError) Error() string {
 }
 
 func (e *NotStartedError) Unwrap() error { return e.Err }
+
+// DisplayReason completes the on-screen sentences "Nothing was updated: ..."
+// and "Nothing was changed: ...".
+func (e *NotStartedError) DisplayReason() string {
+	if e.display != "" {
+		return e.display
+	}
+	return e.Reason
+}
 
 // NotPermittedError is returned when polkit gave no permission: the user
 // dismissed the password question, or may not do this.
@@ -200,7 +210,8 @@ func exchange(ctx context.Context, dial varlink.DialFunc, method string, paramet
 	}
 	switch callErr.Phase {
 	case varlink.Encode:
-		return nil, &NotStartedError{Reason: "ChairLift could not make the request", Err: err}
+		const explanation = " could not make the request"
+		return nil, &NotStartedError{Reason: "ChairLift" + explanation, Err: err, display: launchmode.DisplayName + explanation}
 	case varlink.Dial:
 		if systemdTooOld(ctx) {
 			log.Printf("updex service: %v", err)

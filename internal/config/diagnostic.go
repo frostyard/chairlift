@@ -1,6 +1,10 @@
 package config
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/frostyard/chairlift/internal/launchmode"
+)
 
 // LogMessage renders the high-signal startup diagnostic for an authoritative
 // configuration failure.
@@ -15,7 +19,7 @@ func (e *LoadError) LogMessage() string {
 // authoritative configuration failure.
 func (e *LoadError) ToastMessage() string {
 	return fmt.Sprintf(
-		"Configuration error: %s. All feature groups are disabled. Fix the configuration file and restart ChairLift.",
-		e.Error(),
+		"Configuration error: %s. All feature groups are disabled. Fix the configuration file and restart %s.",
+		e.Error(), launchmode.DisplayName,
 	)
 }

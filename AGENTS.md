@@ -197,6 +197,13 @@ control is hand-written Go, YAML, and data assets.
 
 An agent must not break these:
 
+- **Display name is not identity.** Snow Manager is the name the user sees
+  in the launcher and the windows, including first run. Use
+  `launchmode.DisplayName` in Go. About includes ChairLift and the version
+  in its details. Keep the desktop entry filenames and IDs, icon, commands,
+  package names, settings, logs and problem report data unchanged. Keep
+  `chairlift` as a search keyword so people can still find the app.
+
 - **Privilege boundary.** Snow's `org.frostyard.SystemImage.Upgrade`
   authorizes system image staging ([ADR-0024](docs/adr/0024-stage-system-images-through-snows-varlink-service.md)).
   Only an older image without the socket or service unit can use the fixed
@@ -249,7 +256,7 @@ An agent must not break these:
   ChairLift ships no autostart entry: the image owns the trigger. The GUI
   package installs `org.frostyard.ChairLift.FirstRun.desktop` under
   `/usr/share/applications` with `NoDisplay=true` so GNOME identifies the
-  window as ChairLift without adding a launcher to the app grid. The
+  window as Snow Manager without adding a launcher to the app grid. The
   `first-run: window presented` log line is a contract. First-run text goes
   through `internal/i18n`; a new msgid goes into `internal/i18n/msgids.go`.
   No `.po` catalog ships

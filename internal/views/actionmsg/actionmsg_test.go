@@ -602,11 +602,19 @@ func TestFeatureToggle(t *testing.T) {
 		},
 		{
 			name: "connection lost", err: &updex.OutcomeUnknownError{Err: errors.New("EOF")},
-			want: FeatureToggleDecision{Persistent: true, Recheck: true, Toast: "ChairLift lost the connection to the updex service and does not know whether docker was set to off. It lists the features again now."},
+			want: FeatureToggleDecision{
+				Persistent: true, Recheck: true,
+				Toast:    "Snow Manager lost the connection to the updex service and does not know whether docker was set to off. It lists the features again now.",
+				ToastLog: "ChairLift lost the connection to the updex service and does not know whether docker was set to off. It lists the features again now.",
+			},
 		},
 		{
 			name: "unreadable answer", enable: true, err: &updex.OutcomeUnknownError{Err: errors.New("bad"), Unreadable: true},
-			want: FeatureToggleDecision{Persistent: true, Recheck: true, Toast: "ChairLift could not read the answer of the updex service and does not know whether docker was set to on. It lists the features again now."},
+			want: FeatureToggleDecision{
+				Persistent: true, Recheck: true,
+				Toast:    "Snow Manager could not read the answer of the updex service and does not know whether docker was set to on. It lists the features again now.",
+				ToastLog: "ChairLift could not read the answer of the updex service and does not know whether docker was set to on. It lists the features again now.",
+			},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -724,20 +732,20 @@ func TestFeatureUpdate(t *testing.T) {
 		{
 			name:           "a lost connection claims neither success nor failure",
 			err:            &updex.OutcomeUnknownError{Err: errors.New("EOF")},
-			wantToast:      "ChairLift lost the connection to the update service and does not know whether the update finished. It checks the features again now.",
+			wantToast:      "Snow Manager lost the connection to the update service and does not know whether the update finished. It checks the features again now.",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},
 		{
 			name:           "nil results and nil error do not claim success",
-			wantToast:      "ChairLift could not read the answer of the update service and does not know whether the update finished. It checks the features again now.",
+			wantToast:      "Snow Manager could not read the answer of the update service and does not know whether the update finished. It checks the features again now.",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},
 		{
 			name:           "an unreadable answer claims neither success nor failure",
 			err:            &updex.OutcomeUnknownError{Unreadable: true, Err: errors.New("boom")},
-			wantToast:      "ChairLift could not read the answer of the update service and does not know whether the update finished. It checks the features again now.",
+			wantToast:      "Snow Manager could not read the answer of the update service and does not know whether the update finished. It checks the features again now.",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},
@@ -745,7 +753,7 @@ func TestFeatureUpdate(t *testing.T) {
 			name:           "wrapped unreadable answer with empty results",
 			results:        []updex.FeatureUpdate{},
 			err:            fmt.Errorf("wrapped: %w", &updex.OutcomeUnknownError{Unreadable: true, Err: errors.New("x")}),
-			wantToast:      "ChairLift could not read the answer of the update service and does not know whether the update finished. It checks the features again now.",
+			wantToast:      "Snow Manager could not read the answer of the update service and does not know whether the update finished. It checks the features again now.",
 			wantPersistent: true,
 			wantRecheck:    true,
 		},
@@ -906,6 +914,12 @@ func TestFeatureUpdate(t *testing.T) {
 			if got.Toast != tt.wantToast {
 				t.Errorf("Toast = %q, want %q", got.Toast, tt.wantToast)
 			}
+			if strings.HasPrefix(tt.wantToast, "Snow Manager ") {
+				wantLog := "ChairLift " + strings.TrimPrefix(tt.wantToast, "Snow Manager ")
+				if got.ToastLog != wantLog {
+					t.Errorf("ToastLog = %q, want %q", got.ToastLog, wantLog)
+				}
+			}
 			if got.Persistent != tt.wantPersistent {
 				t.Errorf("Persistent = %v, want %v", got.Persistent, tt.wantPersistent)
 			}
@@ -1031,7 +1045,8 @@ func TestFirmwareInstall(t *testing.T) {
 				Reason: "fwupdmgr does not show the device now; it can be restarting",
 			},
 			want: FirmwareInstallDecision{
-				Toast:       "fwupdmgr finished for ThinkPad Embedded Controller, but ChairLift could not check the result: fwupdmgr does not show the device now; it can be restarting",
+				Toast:       "fwupdmgr finished for ThinkPad Embedded Controller, but Snow Manager could not check the result: fwupdmgr does not show the device now; it can be restarting",
+				ToastLog:    "fwupdmgr finished for ThinkPad Embedded Controller, but ChairLift could not check the result: fwupdmgr does not show the device now; it can be restarting",
 				IsError:     true,
 				PublishList: true,
 			},
@@ -1044,7 +1059,8 @@ func TestFirmwareInstall(t *testing.T) {
 				ListErr: listErr,
 			},
 			want: FirmwareInstallDecision{
-				Toast:          "fwupdmgr finished for ThinkPad Embedded Controller, but ChairLift could not check the result: fwupdmgr command failed: no daemon",
+				Toast:          "fwupdmgr finished for ThinkPad Embedded Controller, but Snow Manager could not check the result: fwupdmgr command failed: no daemon",
+				ToastLog:       "fwupdmgr finished for ThinkPad Embedded Controller, but ChairLift could not check the result: fwupdmgr command failed: no daemon",
 				IsError:        true,
 				RestoreControl: true,
 			},

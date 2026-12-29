@@ -180,6 +180,27 @@ func TestTitles(t *testing.T) {
 	}
 }
 
+func TestProblemTitlesUseTheDisplayNameWithoutChangingRecordedIdentity(t *testing.T) {
+	app := appItemFor("error", selfreport.CodeConfigLoadFailed)
+	app.Fields[0].Value, app.Fields[0].Display = selfreport.AppID, selfreport.AppID
+	if got := Title(app); got != "Snow Manager reported an error" {
+		t.Errorf("app problem title = %q", got)
+	}
+	if got := DiagnosticTitle(app); got != "ChairLift reported an error" {
+		t.Errorf("app diagnostic title = %q", got)
+	}
+	if hint := Hint(app); !strings.Contains(hint, "start Snow Manager again") {
+		t.Errorf("app problem hint = %q", hint)
+	}
+	crash := Item{Kind: KindCrash, KnownKind: true, Fields: []Field{{Name: "exe", Display: "chairlift"}}}
+	if got := Title(crash); got != "Snow Manager stopped unexpectedly" {
+		t.Errorf("crash title = %q", got)
+	}
+	if got := ProgramName(crash); got != "chairlift" {
+		t.Errorf("recorded program name = %q", got)
+	}
+}
+
 // retiredAppIDs are the allowlisted v1 app IDs that deliberately have no
 // display name: the app is retired, so its old records keep the generic App
 // Problem title and hint. Keep this list explicit; do not drop coverage.

@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/selfreport"
 )
 
@@ -38,7 +39,8 @@ var kindHints = map[string]string{
 }
 
 // unknownKindHint is the hint of a kind that schema v1 does not know.
-const unknownKindHint = "A newer system recorded a kind of problem that this version of ChairLift does not know. It stays on this computer."
+const unknownKindHint = "A newer system recorded a kind of problem that this version of " + launchmode.DisplayName +
+	" does not know. It stays on this computer."
 
 // valueHints are hints for 1 value of 1 field of 1 kind, keyed
 // "kind.field=value". TestEveryEnumValueHasAHint parses the enums of
@@ -111,10 +113,11 @@ var valueHints = map[string]string{
 // codeHints are hints for the known S8 codes: ChairLift's own codes and the
 // first-wave codes of plan T857. An unknown code gets the hint of its class.
 var codeHints = map[string]string{
-	selfreport.CodeConfigLoadFailed:       "ChairLift could not use its configuration file, so it turned all features off. Fix the file it names and start ChairLift again.",
-	selfreport.CodeProblemsSourceInvalid:  "ChairLift could not read the list of system problems.",
-	selfreport.CodeFirstRunCompleteFailed: "ChairLift could not record that the first-run setup finished.",
-	selfreport.CodeUpdexResultsUnreadable: "ChairLift could not read the result of a feature update.",
+	selfreport.CodeConfigLoadFailed: launchmode.DisplayName + " could not use its configuration file, so it turned all features off. " +
+		"Fix the file it names and start " + launchmode.DisplayName + " again.",
+	selfreport.CodeProblemsSourceInvalid:  launchmode.DisplayName + " could not read the list of system problems.",
+	selfreport.CodeFirstRunCompleteFailed: launchmode.DisplayName + " could not record that the first-run setup finished.",
+	selfreport.CodeUpdexResultsUnreadable: launchmode.DisplayName + " could not read the result of a feature update.",
 	"store.migrate_failed":                "The app could not update its stored data to the new format.",
 	"sync.apply_failed":                   "The app could not apply changes it received.",
 	"mime.parse_failed":                   "The app could not read a message.",
@@ -160,7 +163,7 @@ var hintFields = map[string][]string{
 // exists. The IDs stay in the allowlist (appIDs) and their raw values stay
 // in the recorded values of a report.
 var appNames = map[string]string{
-	"org.frostyard.ChairLift":  "ChairLift",
+	selfreport.AppID:           launchmode.DisplayName,
 	"org.frostyard.nsl":        "nsl",
 	"org.frostyard.intuneme":   "intuneme",
 	"org.frostyard.Frostmail":  "Frostmail",
@@ -174,17 +177,29 @@ func AppName(appID string) string {
 
 // Title returns the row title of an item in plain words, such as "An update
 // could not be prepared" or "Frostmail stopped unexpectedly".
-func Title(it Item) string {
+func Title(it Item) string { return title(it, true) }
+
+// DiagnosticTitle keeps the original program names in diagnostic messages.
+func DiagnosticTitle(it Item) string { return title(it, false) }
+
+func title(it Item, display bool) string {
 	if !it.KnownKind {
 		return unknownKindTitle
 	}
 	switch it.Kind {
 	case KindCrash:
 		if name := ProgramName(it); name != "" {
+			if display && (name == "chairlift" || name == "chairlift-first-run") {
+				name = launchmode.DisplayName
+			}
 			return name + " stopped unexpectedly"
 		}
 	case KindAppProblem:
-		if name := AppName(it.ValidString("app_id")); name != "" {
+		appID := it.ValidString("app_id")
+		if name := AppName(appID); name != "" {
+			if !display && appID == selfreport.AppID {
+				name = "ChairLift"
+			}
 			if it.ValidString("class") == "error" {
 				return name + " reported an error"
 			}

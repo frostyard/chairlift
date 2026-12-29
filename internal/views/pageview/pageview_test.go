@@ -498,7 +498,7 @@ func TestFirmwareUpdateSubtitleStates(t *testing.T) {
 
 func TestFirmwareInstallConfirmation(t *testing.T) {
 	const powerWarning = "Do not turn off or unplug the computer during the update. Keep the power connected."
-	const noRestart = "ChairLift will not restart the computer for you."
+	const noRestart = "Snow Manager will not restart the computer for you."
 
 	tests := []struct {
 		name                       string

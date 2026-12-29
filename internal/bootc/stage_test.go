@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/frostyard/chairlift/internal/stageexec"
+	"github.com/frostyard/chairlift/internal/varlink"
 )
 
 func writeScript(t *testing.T, body string) string {
@@ -233,5 +234,21 @@ func TestStageOnlyMissingSocketOnLegacyImageMayFallBack(t *testing.T) {
 				t.Error("progress channel not closed")
 			}
 		})
+	}
+}
+
+func TestStageServiceFailureNamesTheAppSeparatelyForDisplayAndLogs(t *testing.T) {
+	cause := &varlink.CallError{Phase: varlink.Send, Err: io.ErrShortWrite}
+	err := stageExchangeError(cause)
+	serviceErr, ok := errors.AsType[*StageServiceError](err)
+	if !ok || serviceErr.Err != cause {
+		t.Fatalf("did not keep the request failure: %v", err)
+	}
+	const explanation = " could not send the system image update request. No update was started."
+	if got := serviceErr.DisplayMessage(); got != "Snow Manager"+explanation {
+		t.Errorf("display message = %q", got)
+	}
+	if got := err.Error(); got != "ChairLift"+explanation {
+		t.Errorf("log message = %q", got)
 	}
 }

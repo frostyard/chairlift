@@ -5,7 +5,7 @@
 
 **The command center of Snow Linux.**
 
-ChairLift is a desktop app for people who run [Snow Linux](https://github.com/frostyard/snosi) that keeps the system image, features, apps, packages and firmware up to date and the computer tidy, from one window. It shows the commands it runs and makes one change at a time.
+**Snow Manager** is the on-screen name of ChairLift. The app keeps your [Snow Linux](https://github.com/frostyard/snosi) system image, features, apps, packages and firmware up to date and your computer tidy, from one window. It shows the commands it runs and makes one change at a time.
 
 **Status:** in production. Snow Linux images install it from Frostyard's APT repository.
 
@@ -22,10 +22,10 @@ ChairLift is a desktop app for people who run [Snow Linux](https://github.com/fr
 - **Features, Problems and Maintenance.** Turn on and install a system feature with one administrator authorization, see problems recorded on this computer, and run cleanups.
 - **Command palette, console and status bar.** Ctrl K finds and runs an action, Ctrl J shows the console, and the status bar shows the running job. The bar's free-space number can be out of date until the job ends; Overview still shows live free space.
 - **Dark and light.** ChairLift draws Frostyard's dark theme when the desktop is dark and its light theme otherwise, and follows the desktop's text size and high-contrast setting.
-- **First run.** On images that start the welcome window at login, GNOME shows it with ChairLift’s name and icon. The wizard checks the connection each time you open its network step. If you’re offline, reconnect and choose **Check Again**, or continue without starter apps and install them later from **Apps → Not installed**.
+- **First run.** On images that start the welcome window at login, GNOME shows it as Snow Manager with the same icon. The wizard checks the connection each time you open its network step. If you’re offline, reconnect and choose **Check Again**, or continue without starter apps and install them later from **Apps → Not installed**.
 - **Screen readers.** ChairLift announces the selected page. Alt+number and palette navigation move focus into the new page, honoring a command's specific target (such as the Homebrew search field). The rail's arrow keys keep focus in the rail. Check and reload buttons (including Check and download, Check installed apps again, and the wizard's Check Again) keep focus while busy. Focus returns to the tile or list switch that opened a feature confirmation; if turning a feature off removes its focused tile, focus goes to that feature’s list switch. On Apps, closing an Install, Uninstall, Pin, Unpin, or **Export to ~/Brewfile** confirmation returns focus to the button that opened it if it is still present. This includes **Install selected apps** in **Not installed**. In the first-run wizard, the focused Start button carries the welcome text. Activating Start opens the connectivity step, where Back receives focus. Later steps announce their titles and instructions. ChairLift also announces manual update checks (including Features-only checks), problem reload counts and expanded explanations, console opening and closing, and first-run install progress and failures.
 
-On GNOME, the Log Out and Restart dialogs name ChairLift when it is installing apps or updating the system image, features, Flatpaks, or Homebrew packages. While that work is running in GNOME, `systemctl reboot` from a terminal is refused. `systemctl reboot -i` ignores the session inhibitor and restarts after authentication.
+On GNOME, the Log Out and Restart dialogs name Snow Manager when it is installing apps or updating the system image, features, Flatpaks, or Homebrew packages. While that work is running in GNOME, `systemctl reboot` from a terminal is refused. `systemctl reboot -i` ignores the session inhibitor and restarts after authentication.
 
 On Snow, when either bootc group is enabled, a newly opened ChairLift shows an already-running system image update and follows it until it finishes. It checks what is staged for restart without asking for a password. With both groups off, staged notes can still appear in What's new, but Overview and Updates won't show a restart reminder for the system image.
 

@@ -756,3 +756,20 @@ func TestFeatureChangeDryRunCallsNothing(t *testing.T) {
 		t.Errorf("a dry run called the service: %q", calls)
 	}
 }
+
+func TestRequestEncodingFailureKeepsItsDiagnosticAndUsesDisplayNameOnScreen(t *testing.T) {
+	_, err := exchange(context.Background(), func(context.Context) (net.Conn, error) {
+		t.Fatal("could not encode the request, but connected to updex")
+		return nil, nil
+	}, updateMethod, map[string]any{"unsupported": make(chan int)})
+	notStarted, ok := errors.AsType[*NotStartedError](err)
+	if !ok {
+		t.Fatalf("expected a request that did not start, got %v", err)
+	}
+	if got := notStarted.DisplayReason(); got != "Snow Manager could not make the request" {
+		t.Errorf("display reason = %q", got)
+	}
+	if got := err.Error(); !strings.HasPrefix(got, "ChairLift could not make the request (encode request:") {
+		t.Errorf("log message = %q", got)
+	}
+}

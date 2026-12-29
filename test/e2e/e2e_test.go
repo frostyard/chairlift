@@ -150,14 +150,14 @@ func TestApplicationStartsInDryRun(t *testing.T) {
 				continue
 			}
 			if time.Since(readyAt) >= stabilityWindow {
-				instances, classProblem := windowClassProblem(xwininfo, output.String(), mainWindowClass)
+				instances, classProblem := windowIdentityProblem(xwininfo, output.String(), mainWindowClass)
 				stopProcessGroup(t, cmd, done)
 				logLinesWith(t, output.String(), "problems: ")
 				if classProblem != "" {
 					t.Error(classProblem)
 					return
 				}
-				t.Logf("e2e: startup: main window WM_CLASS %q is present; every window instance: %q", mainWindowClass, instances)
+				t.Logf("e2e: startup: title %q and main window WM_CLASS %q are present; every window instance: %q", windowTitle, mainWindowClass, instances)
 				return
 			}
 		case <-timer.C:
@@ -326,7 +326,7 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 				continue
 			}
 			if time.Since(readyAt) >= stabilityWindow {
-				instances, problem := windowClassProblem(xwininfo, output.String(), firstRunWindowClass)
+				instances, problem := windowIdentityProblem(xwininfo, output.String(), firstRunWindowClass)
 				classProblem, firstRunInstances = problem, instances
 				stopProcessGroup(t, cmd, done)
 				ready = true
@@ -342,7 +342,7 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 		t.Error(classProblem)
 	} else {
 		// A passed run names the second app ID it found, not only the test.
-		t.Logf("e2e: startup (Welcome step only): first-run window WM_CLASS %q is present; every window instance: %q", firstRunWindowClass, firstRunInstances)
+		t.Logf("e2e: startup (Welcome step only): title %q and first-run window WM_CLASS %q are present; every window instance: %q", windowTitle, firstRunWindowClass, firstRunInstances)
 	}
 
 	for _, marker := range []string{
@@ -669,6 +669,7 @@ func requireExecutable(t *testing.T, path string) {
 const (
 	mainWindowClass     = "org.frostyard.ChairLift"
 	firstRunWindowClass = "org.frostyard.ChairLift.FirstRun"
+	windowTitle         = "Snow Manager"
 )
 
 // xDisplayMarker starts the line the shell under xvfb-run prints before it
@@ -713,14 +714,11 @@ func windowInstances(tree string) []string {
 	return instances
 }
 
-// windowClassProblem asks the X server the app runs on for its windows and
-// returns every WM_CLASS instance it read plus what is wrong unless one has
-// want, or "". The instances come back either way, so a passing run can
-// report the app ID it found instead of only the assertion. GDK's client
-// leader window keeps the name GLib had when GTK opened the display, so only
-// one window must have it. It reports instead of failing, so the caller stops
-// the app first.
-func windowClassProblem(xwininfo, output, want string) ([]string, string) {
+// windowIdentityProblem checks the window title separately from the app ID.
+// GDK's client leader window keeps the name GLib had when GTK opened the
+// display, so they need not be on the same X window. Return the instances
+// and the problem instead of failing so that the caller stops the app first.
+func windowIdentityProblem(xwininfo, output, want string) ([]string, string) {
 	display, xauthority, ok := xDisplay(output)
 	if !ok {
 		return nil, fmt.Sprintf("the shell under xvfb-run printed no %q line\noutput:\n%s", xDisplayMarker, output)
@@ -734,6 +732,9 @@ func windowClassProblem(xwininfo, output, want string) ([]string, string) {
 	instances := windowInstances(string(tree))
 	if !slices.Contains(instances, want) {
 		return instances, fmt.Sprintf("no window has the WM_CLASS instance %q, so the desktop shows a generic icon for it; window instances: %q", want, instances)
+	}
+	if !bytes.Contains(tree, []byte(`"`+windowTitle+`": (`)) {
+		return instances, fmt.Sprintf("no window has the title %q; X window tree:\n%s", windowTitle, tree)
 	}
 	return instances, ""
 }

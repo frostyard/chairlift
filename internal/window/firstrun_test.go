@@ -285,7 +285,8 @@ func TestFirstRunAnnouncesEachStepAfterWelcome(t *testing.T) {
 	f.click(i18n.T(i18n.MsgNext))
 	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgColorScheme)+"\n"+i18n.T(i18n.MsgColorSchemeDesc))
 	f.click(i18n.T(i18n.MsgNext))
-	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgReportingTitle)+"\n"+i18n.T(i18n.MsgReportingDesc))
+	wantAnnouncements(t, f.tt, "Problem Reports\nSnow Manager can send problem reports to frostyard so that problems get fixed. "+
+		"Nothing is sent until you turn this on, and you can change it at any time on the Problems page.")
 	f.click(i18n.T(i18n.MsgBack))
 	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgColorScheme)+"\n"+i18n.T(i18n.MsgColorSchemeDesc))
 	f.fr.changed()

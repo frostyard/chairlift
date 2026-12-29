@@ -79,7 +79,8 @@ No package may load a UI library at init: MyGo loads GTK only in `App.Run`
 
 1. With `--dry-run`/`-d`, `app.SetDryRun` puts every backend in dry-run mode
    (see [Dry-run mode](#dry-run-mode)).
-2. `frostui.SetAppID(opts.ID(), "ChairLift")` calls GLib's `g_set_prgname`,
+2. `frostui.SetAppID(opts.ID(), launchmode.DisplayName)` gives GLib the display
+   name Snow Manager and calls `g_set_prgname` with the unchanged ID,
    so the Wayland app ID and the X11 `WM_CLASS` instance match the mode's
    desktop entry without renaming the binary. `Options.ID` is `app.AppID`
    (`org.frostyard.ChairLift`) or, with `--first-run`, `app.FirstRunAppID`
@@ -90,7 +91,7 @@ No package may load a UI library at init: MyGo loads GTK only in `App.Run`
    holds. GDK reads it when it opens the display and GTK when it creates
    the window, so the main window and GDK's client leader window both have
    the `WM_CLASS` `("org.frostyard.ChairLift", "Org.frostyard.ChairLift")`.
-   `make e2e` checks the windows' `WM_CLASS` instance.
+   `make e2e` checks the windows' `WM_CLASS` instance and their Snow Manager titles.
 3. `mygo.App.SetName` and `mygo.App.RequestSingleInstanceLock` keep one
    process per ID: a second start asks the first to show its window
    (`OnSecondInstance` calls `Show` and `Focus`) and exits 0.
@@ -137,7 +138,7 @@ binds the shortcuts, and calls `Shell.View` with a `frostui.Frame`:
 - the top bar: the palette field, the Check for updates button
   (`Store.CheckAll`, dimmed and still focusable while busy, with repeat
   activation blocked) and the main menu
-  (Command palette, Keyboard shortcuts, Help, About ChairLift, Quit);
+  (Command palette, Keyboard shortcuts, Help, About Snow Manager, Quit);
 - the rail footer: `frostui.JobCard` of the running job and the host card
   (host name, hardware model or OS);
 - the selected page's `View`, the palette's `Main.Commands`, the status bar
@@ -1695,7 +1696,7 @@ the start count more), chosen with Up, Down and Enter. `Main.Commands`
 builds the list each time the palette asks for it: each visible page's `Commands()`, then "Go to"
 each visible page (with its Alt+number), then the window's own: Check for
 updates (Ctrl R), Stop the running jobs, Show or hide the console (Ctrl J),
-Keyboard shortcuts (Ctrl ?), Help (F1) and About ChairLift. A command may be
+Keyboard shortcuts (Ctrl ?), Help (F1) and About Snow Manager. A command may be
 `Disabled` with a `Reason`. A chosen command runs once the palette has closed
 (`Palette.RunPending`, which the palette posts), and `Main.Commands` wraps its
 `Run` to call `Env.Changed` after it, so the page it opens and the toast it

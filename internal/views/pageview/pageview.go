@@ -10,6 +10,8 @@ import (
 
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
+
+	"github.com/frostyard/chairlift/internal/launchmode"
 )
 
 // Row is the text displayed by a view row.
@@ -343,7 +345,7 @@ func FirmwareInstallConfirmation(name, newVersion string, needsReboot, needsShut
 	default:
 		sentences = append(sentences, "Some devices restart or disconnect while they update.")
 	}
-	sentences = append(sentences, "ChairLift will not restart the computer for you.")
+	sentences = append(sentences, launchmode.DisplayName+" will not restart the computer for you.")
 
 	return fmt.Sprintf("Install firmware for %s?", device), strings.Join(sentences, " ")
 }

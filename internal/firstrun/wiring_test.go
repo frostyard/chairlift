@@ -307,7 +307,7 @@ func TestAppSelectsFirstRunMode(t *testing.T) {
 	for _, fragment := range []string{
 		"type Options = launchmode.Options",
 		"return launchmode.ParseArgs(args)",
-		`frostui.SetAppID(o.ID(), "ChairLift")`,
+		`frostui.SetAppID(o.ID(), launchmode.DisplayName)`,
 		"mygo.App.SetName(o.ID())",
 		"firstrun.SetDryRun(true)",
 		"fr := window.NewFirstRun(p.post)",

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/bootc"
+	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/whatsnew"
 	"github.com/frostyard/frostui"
@@ -187,7 +188,7 @@ func (p *whatsNewPage) packages(key, subtitle, when string, diff *whatsnew.Packa
 func packageDisplayName(name string) string {
 	switch name {
 	case "frostyard-chairlift":
-		return "ChairLift"
+		return launchmode.DisplayName
 	case "frostyard-updex":
 		return "updex (add-ons)"
 	case "gnome-shell":

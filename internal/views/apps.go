@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/i18n"
+	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/frostui"
 )
@@ -280,7 +281,7 @@ func (p *appsPage) nothing() {
 		body = "Find and install apps with " + name + "."
 	}
 	frostui.Card().Children(func() {
-		frostui.Empty("package-x-generic", "ChairLift lists no apps here", body)
+		frostui.Empty("package-x-generic", launchmode.DisplayName+" lists no apps here", body)
 	})
 }
 

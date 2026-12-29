@@ -239,7 +239,7 @@ func TestFirmwareInstallAsksThenInstalls(t *testing.T) {
 		}
 	}
 	body := strings.Join(tt.Texts(), " ")
-	for _, want := range []string{"Keep the power connected", "must restart", "ChairLift will not restart the computer"} {
+	for _, want := range []string{"Keep the power connected", "must restart", "Snow Manager will not restart the computer"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("confirmation lacks %q", want)
 		}
@@ -322,7 +322,7 @@ func TestFirmwareInstallOutcomes(t *testing.T) {
 		},
 		{
 			name: "unverified", report: fwupd.InstallReport{Result: fwupd.InstallUnverified, Reason: "fwupd does not show the device now; it can be restarting", Updates: []fwupd.Update{fwDock}},
-			toast: "fwupdmgr finished for UEFI dbx, but ChairLift could not check the result: fwupd does not show the device now; it can be restarting", typ: "error",
+			toast: "fwupdmgr finished for UEFI dbx, but Snow Manager could not check the result: fwupd does not show the device now; it can be restarting", typ: "error",
 			keys: []string{fwDock.DeviceID},
 		},
 		{

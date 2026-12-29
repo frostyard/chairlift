@@ -96,8 +96,8 @@ func TestWhatsNewWindowWithAndWithoutNotes(t *testing.T) {
 				when = st.Env.Now().In(time.Local).Format("Today, 2 January")
 			}
 			const visibleChange = "0.18.0 → 0.21.0"
-			assertPackageLabel(t, tt, "ChairLift, changed from 0.18.0 to 0.21.0. "+when)
-			if !tt.HasExactText("ChairLift") || !tt.HasExactText(visibleChange) {
+			assertPackageLabel(t, tt, "Snow Manager, changed from 0.18.0 to 0.21.0. "+when)
+			if !tt.HasExactText("Snow Manager") || !tt.HasExactText(visibleChange) {
 				t.Fatal("summary no longer shows the package name and version columns")
 			}
 			if _, ok := tt.AccessByRole(ui.RoleText, visibleChange); ok {

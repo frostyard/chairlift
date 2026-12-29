@@ -18,7 +18,7 @@ func TestLoadErrorDiagnosticMessages(t *testing.T) {
 		t.Fatalf("LogMessage() = %q, want %q", got, wantLog)
 	}
 
-	const wantToast = "Configuration error: config read error: /etc/chairlift/config.yml: reading configuration file: permission denied. All feature groups are disabled. Fix the configuration file and restart ChairLift."
+	const wantToast = "Configuration error: config read error: /etc/chairlift/config.yml: reading configuration file: permission denied. All feature groups are disabled. Fix the configuration file and restart Snow Manager."
 	if got := loadErr.ToastMessage(); got != wantToast {
 		t.Fatalf("ToastMessage() = %q, want %q", got, wantToast)
 	}

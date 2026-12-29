@@ -36,11 +36,12 @@ cmd/chairlift-first-run ────────► internal/firstrun.Gate ─�
 `internal/launchmode/options.go` defines both IDs and selects one in
 `Options.ID()` based on `--first-run`. `cmd/chairlift/main.go` passes
 `os.Args[1:]` to `app.ParseArgs`, which delegates to `launchmode.ParseArgs`.
-`app.Run` calls `frostui.SetAppID(o.ID(), "ChairLift")` and
+`app.Run` calls `frostui.SetAppID(o.ID(), launchmode.DisplayName)` and
 `mygo.App.SetName(o.ID())` before requesting the single-instance lock or
-opening a window. On Linux, `frostui.SetAppID` sets GLib's program name;
-GTK derives the Wayland app ID and X11 `WM_CLASS` from that name. The E2E
-test checks the `WM_CLASS` instance.
+opening a window. On Linux, `frostui.SetAppID` sets GLib's program name and
+its separate display name. GTK derives the Wayland app ID and X11 `WM_CLASS`
+from the program name. The E2E test checks both the `WM_CLASS` instance and
+the title Snow Manager.
 
 ### The command-center pages and their visibility
 
@@ -214,7 +215,7 @@ only from `/usr/share/polkit-1/actions`.
 Desktop entries and autostart. The GUI package has two desktop entries.
 `org.frostyard.ChairLift.desktop` launches `chairlift-wrapper`.
 `org.frostyard.ChairLift.FirstRun.desktop` names `chairlift-first-run` as its
-command and has `NoDisplay=true`. Both use `Name=ChairLift`,
+command and has `NoDisplay=true`. Both use `Name=Snow Manager`,
 `Icon=org.frostyard.ChairLift`, and their own app ID for `StartupWMClass`.
 Neither package installs an autostart entry. `make e2e`'s staged install fails
 on any `autostart` path. The image owns the trigger: snosi ships
