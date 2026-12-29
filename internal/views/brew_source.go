@@ -182,7 +182,8 @@ func (b *Brew) loadOutdated(done func(bool)) {
 }
 
 // loadTaps reloads the untrusted taps that have installed packages. A
-// failed check is logged and keeps the taps it had, as the old page did.
+// failed check withdraws the tap warnings and actions: some packages may
+// already be trusted, but the check could not tell.
 func (b *Brew) loadTaps() {
 	if !b.enabled(brewUpdatesPage, groupBrewTrust) {
 		return
@@ -215,6 +216,8 @@ func (b *Brew) loadTaps() {
 		b.have = brewInstalled
 		u.tapsKnown = r.err == nil
 		if r.err != nil {
+			u.taps = nil
+			u.revealTaps = false
 			log.Printf("untrusted tap check failed: %v", r.err)
 			return
 		}
@@ -349,8 +352,8 @@ func (b *Brew) UpdateMetadata() {
 	})
 }
 
-// AskTrust asks before it trusts every installed package of the tap named
-// name. Trust is per user (`brew trust`); it never uses pkexec.
+// AskTrust asks before it trusts the packages listed for the tap named name.
+// Trust is per user (`brew trust`); it never uses pkexec.
 func (b *Brew) AskTrust(name string) {
 	if !b.enabled(brewUpdatesPage, groupBrewTrust) {
 		return
@@ -366,7 +369,7 @@ func (b *Brew) AskTrust(name string) {
 	row := pageview.UntrustedTap(tap.Name, tap.Formulae, tap.Casks)
 	b.env.Dialogs.Ask(frostui.Confirm{
 		Title:     fmt.Sprintf("Trust packages from %s?", tap.Name),
-		Body:      "Trusting allows this tap's package definitions to run code during installs and upgrades. Only trust taps you recognize.",
+		Body:      "Trusting allows the listed package definitions to run code during installs and upgrades. Only trust packages from taps you recognize.",
 		Details:   []frostui.KeyValue{{Key: "Packages", Value: row.Subtitle}},
 		Action:    "Trust",
 		OnCancel:  a.restore,
@@ -584,8 +587,7 @@ func (b *Brew) drawExtra(taps []homebrew.UntrustedTap, meta bool) {
 	ui.Column().Style(s.Gap(frostui.SpaceS), s.Align(s.Stretch)).Children(func() {
 		for i, tap := range taps {
 			name := tap.Name
-			text := pageview.BrewTrustBanner(name, tap.Formulae, tap.Casks)
-			label := "Trust tap"
+			text, label := pageview.BrewTrustBanner(name, tap.Formulae, tap.Casks)
 			busy := false
 			if a := b.updates.trusts[name]; a != nil && a.running != "" {
 				text, label, busy = fmt.Sprintf("Trusting %s…", name), "", true

@@ -152,6 +152,10 @@ case "$*" in
     if [ -f "$TEST_BREW_PREFIX/formula-trusted" ]; then formulae='"frostyard/tap/demo"'; fi
     if [ -f "$TEST_BREW_PREFIX/cask-trusted" ]; then casks="$casks,\"frostyard/tap/second\""; fi
     case "$TEST_BREW_TRUST_RESPONSE" in
+      unsupported) echo 'Error: invalid option: --json=v1' >&2; exit 1 ;;
+      missing) echo '{"taps":[],"commands":[]}'; exit 0 ;;
+      null) echo '{"formulae":null,"casks":[]}'; exit 0 ;;
+      null-entry) echo '{"formulae":[null],"casks":[]}'; exit 0 ;;
       malformed) echo '{"formulae":["frostyard/tap/demo"],"casks":42}'; exit 0 ;;
     esac
     printf '{"taps":[],"formulae":[%s],"casks":[%s],"commands":[]}\n' "$formulae" "$casks"
@@ -183,12 +187,14 @@ esac`)
 	t.Cleanup(func() { SetDryRun(false) })
 	check(nil) // The listing is read-only even when writes are disabled.
 
-	// A failed or invalid listing keeps all receipt-based candidates, even
-	// if the command printed some or all of the trust entries.
-	all := []UntrustedTap{{Name: tap, Formulae: []string{tap + "/demo"}, Casks: []string{tap + "/demo", tap + "/second"}}}
-	for _, response := range []string{"fail", "malformed"} {
-		t.Setenv("TEST_BREW_TRUST_RESPONSE", response)
-		check(all)
+	// Without a complete listing, receipts prove installation, not trust.
+	for _, response := range []string{"fail", "unsupported", "missing", "null", "null-entry", "malformed"} {
+		t.Run(response, func(t *testing.T) {
+			t.Setenv("TEST_BREW_TRUST_RESPONSE", response)
+			if got, err := ListUntrustedTaps(); err == nil || got != nil {
+				t.Fatalf("ListUntrustedTaps() = %#v, %v; want no result and an error", got, err)
+			}
+		})
 	}
 }
 

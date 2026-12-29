@@ -1132,9 +1132,9 @@ func TestOverviewReviewRevealsBrewTrustBanner(t *testing.T) {
 			if selected.Peek() != navigation.Updates {
 				t.Fatalf("review opened %q", selected.Peek())
 			}
-			banner, ok := tt.AccessByRole(ui.RoleButton, "Trust tap")
+			banner, ok := tt.AccessByRole(ui.RoleButton, "Trust bbrew")
 			if !ok || banner.Offscreen || banner.Bounds.Empty() || banner.Bounds != banner.UnclippedBounds {
-				t.Fatalf("Trust tap not fully visible after review: %+v", banner)
+				t.Fatalf("Trust bbrew not fully visible after review: %+v", banner)
 			}
 			if h.b.updates.revealTaps || h.env.Dialogs.Showing() {
 				t.Fatal("review left a pending scroll or opened a confirmation")

@@ -21,9 +21,8 @@ type UntrustedTap struct {
 // parseUntrustedTapNames extracts names of untrusted taps from
 // `brew tap-info --installed --json` output. The "trusted" key was added in
 // Homebrew 6; older brew versions omit it entirely (and have no `brew
-// trust` command), so a nil/missing field must be treated as trusted rather
-// than defaulting to false, or every tap on pre-6 brew would be reported as
-// untrusted.
+// trust` command). Trust checks don't apply to those versions, so don't
+// treat a missing field as false.
 func parseUntrustedTapNames(data []byte) ([]string, error) {
 	var taps []struct {
 		Name    string `json:"name"`
@@ -129,24 +128,31 @@ func brewPrefix() (string, error) {
 }
 
 // trustedPackages reads the explicit formula and cask entries from Homebrew.
-// If the listing is unavailable, leave the receipt-based candidates unchanged.
-func trustedPackages() (formulae, casks []string) {
+func trustedPackages() (formulae, casks []string, err error) {
 	output, err := runBrewCommand("trust", "--json=v1")
 	if err != nil {
-		return nil, nil
+		return nil, nil, fmt.Errorf("list Homebrew package trust: %w", err)
 	}
 	var entries struct {
 		Formulae []string `json:"formulae"`
 		Casks    []string `json:"casks"`
 	}
 	if err := json.Unmarshal([]byte(output), &entries); err != nil {
-		return nil, nil
+		return nil, nil, fmt.Errorf("parse Homebrew package trust: %w", err)
 	}
-	return entries.Formulae, entries.Casks
+	// Homebrew prints both arrays, even when empty. A missing or null array
+	// (or a null/empty entry) isn't evidence that nothing was trusted.
+	if entries.Formulae == nil || entries.Casks == nil ||
+		slices.Contains(entries.Formulae, "") || slices.Contains(entries.Casks, "") {
+		return nil, nil, &Error{Message: "invalid Homebrew package trust listing: expected arrays of formula and cask names"}
+	}
+	return entries.Formulae, entries.Casks, nil
 }
 
 // ListUntrustedTaps returns untrusted taps that have at least one installed
 // package still to trust, with qualified package names ready for `brew trust`.
+// If the trust listing is unavailable, receipts alone cannot tell which
+// packages are already trusted, so the check returns an error instead.
 func ListUntrustedTaps() ([]UntrustedTap, error) {
 	output, err := runBrewCommand("tap-info", "--installed", "--json")
 	if err != nil {
@@ -166,7 +172,10 @@ func ListUntrustedTaps() ([]UntrustedTap, error) {
 	}
 	formulaeByTap := installedFormulaeByTap(filepath.Join(prefix, "Cellar"))
 	casksByTap := installedCasksByTap(filepath.Join(prefix, "Caskroom"))
-	trustedFormulae, trustedCasks := trustedPackages()
+	trustedFormulae, trustedCasks, err := trustedPackages()
+	if err != nil {
+		return nil, err
+	}
 
 	var result []UntrustedTap
 	for _, name := range names {

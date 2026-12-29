@@ -42,21 +42,22 @@ func TestBrewTrustBannerNamesThePackages(t *testing.T) {
 	tests := []struct {
 		name            string
 		formulae, casks []string
-		want            string
+		message, action string
 	}{
 		{"one", []string{"ublue-os/tap/bluefin-cli"}, nil,
-			"Homebrew skips bluefin-cli because ublue-os/tap is not trusted. Trust the tap to update its packages again."},
+			"Homebrew skips bluefin-cli because ublue-os/tap is not trusted.", "Trust bluefin-cli"},
 		{"two kinds", []string{"ublue-os/tap/bluefin-cli"}, []string{"ublue-os/tap/jetbrains-toolbox"},
-			"Homebrew skips bluefin-cli and jetbrains-toolbox because ublue-os/tap is not trusted. Trust the tap to update its packages again."},
+			"Homebrew skips bluefin-cli and jetbrains-toolbox because ublue-os/tap is not trusted.", "Trust 2 packages"},
 		{"many", []string{"t/a/a", "t/a/b", "t/a/c", "t/a/d", "t/a/e"}, nil,
-			"Homebrew skips a, b, c and 2 more because ublue-os/tap is not trusted. Trust the tap to update its packages again."},
+			"Homebrew skips a, b, c and 2 more because ublue-os/tap is not trusted.", "Trust 5 packages"},
 		{"none", nil, nil,
-			"Homebrew skips its packages because ublue-os/tap is not trusted. Trust the tap to update its packages again."},
+			"Homebrew skips its packages because ublue-os/tap is not trusted.", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := BrewTrustBanner("ublue-os/tap", tt.formulae, tt.casks); got != tt.want {
-				t.Errorf("got  %q\nwant %q", got, tt.want)
+			message, action := BrewTrustBanner("ublue-os/tap", tt.formulae, tt.casks)
+			if message != tt.message || action != tt.action {
+				t.Errorf("got %q, %q; want %q, %q", message, action, tt.message, tt.action)
 			}
 		})
 	}

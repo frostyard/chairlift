@@ -1006,7 +1006,7 @@ func TestBrewBundlesWorkWithoutBrewGroup(t *testing.T) {
 }
 
 func TestBrewTrustBannerFlow(t *testing.T) {
-	banner := "Homebrew skips bbrew because valkyrie00/bbrew is not trusted. Trust the tap to update its packages again."
+	banner := "Homebrew skips bbrew because valkyrie00/bbrew is not trusted."
 	for _, tc := range []struct {
 		name      string
 		dry       bool
@@ -1028,7 +1028,7 @@ func TestBrewTrustBannerFlow(t *testing.T) {
 			if !tt.HasText(banner) {
 				t.Fatalf("no banner in %q", tt.Texts())
 			}
-			if err := tt.Click("Trust tap"); err != nil {
+			if err := tt.Click("Trust bbrew"); err != nil {
 				t.Fatal(err)
 			}
 			if texts := h.dialogTexts(); !slices.Contains(texts, "Trust packages from valkyrie00/bbrew?") || !slices.Contains(texts, "1 installed: bbrew") {
@@ -1076,7 +1076,7 @@ func TestBrewTrustBannerCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if tt.HasText("Trust tap") {
+	if tt.HasText("Trust bbrew") {
 		t.Error("the closed banner still shows")
 	}
 	if !strings.Contains(h.b.Source().Status().Note, "outdated") {
@@ -1085,7 +1085,7 @@ func TestBrewTrustBannerCloses(t *testing.T) {
 	h.b.Source().Refresh()
 	h.idle()
 	tt.Frame()
-	if !tt.HasText("Trust tap") {
+	if !tt.HasText("Trust bbrew") {
 		t.Error("a new check does not show the banner again")
 	}
 }

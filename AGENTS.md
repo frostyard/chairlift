@@ -487,7 +487,9 @@ An agent must not break these:
   without moving focus or reading lines.
 - **Homebrew tap and package trust are separate.** For taps on their
   default GitHub remote, checks exclude individually trusted packages. Trust
-  actions grant trust to the listed packages, not to the whole tap.
+  actions grant trust to the listed packages, not to the whole tap. The banner
+  button names one package or counts several. A failed or unreadable package
+  trust listing leaves trust unknown and withdraws the tap warnings and actions.
 - **Homebrew update actions preserve known state.** Per-package upgrades and
   the top-level metadata update use `internal/views/actionstate` gates before
   spawning work. Failures and dry-run previews restore their controls without
