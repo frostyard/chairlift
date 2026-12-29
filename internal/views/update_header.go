@@ -13,7 +13,7 @@ import (
 // Features card share.
 type updateFacts struct {
 	sources              int
-	checking             bool
+	checking, running    bool
 	restart, shutdown    bool
 	ready, held, waiting int
 	// unanswered names each source that cannot show that its last check
@@ -38,6 +38,10 @@ func updateFactsOf(srcs []UpdateSource) updateFacts {
 			continue
 		}
 		f.sources++
+		if st.Running {
+			f.running = true
+			continue // This run supersedes the system image's previous result.
+		}
 		f.checking = f.checking || st.Checking
 		f.restart = f.restart || st.Restart
 		f.shutdown = f.shutdown || st.Shutdown
@@ -80,6 +84,9 @@ func updateFactsOf(srcs []UpdateSource) updateFacts {
 // parts are the true facts but the time, in the header's order.
 func (f updateFacts) parts() []string {
 	var parts []string
+	if f.running {
+		parts = append(parts, strings.ToLower(imageRunningText))
+	}
 	if f.checking {
 		parts = append(parts, "checking…")
 	}
@@ -132,7 +139,7 @@ func (f updateFacts) words(now time.Time) (lead, rest string) {
 	// Beside an unchecked Homebrew the time is that of the rest, so all of the
 	// rest must have answered.
 	restMissed := f.brewUnchecked && len(f.unanswered)+len(f.notChecked) > 0
-	if !f.checking && !f.undated && !restMissed && !f.checkedAt.IsZero() {
+	if !f.running && !f.checking && !f.undated && !restMissed && !f.checkedAt.IsZero() {
 		checked := strings.TrimPrefix(pageview.LastChecked(f.checkedAt, now, time.Local), "Last ")
 		if f.brewUnchecked {
 			checked = "the rest " + checked
@@ -162,7 +169,11 @@ func updateHeader(srcs []UpdateSource, now time.Time) string {
 // cannot check.
 func (e *Env) pageFacts(srcs []UpdateSource) updateFacts {
 	f := updateFactsOf(srcs)
-	f.restart = f.restart || (e.imageStaged != nil && e.imageStaged())
+	if e.imageState != nil {
+		running, staged := e.imageState()
+		f.running = f.running || running
+		f.restart = f.restart || (!running && staged)
+	}
 	f.brewUnchecked = e.brewUnchecked != nil && e.brewUnchecked()
 	return f
 }

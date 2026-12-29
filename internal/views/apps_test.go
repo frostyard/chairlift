@@ -536,7 +536,7 @@ func TestSnapshotApps(t *testing.T) {
 	frostui.SetIcons(frostui.NewIcons(nil))
 	defer frostui.SetIcons(nil)
 	for _, dark := range []bool{false, true} {
-		fx := newAppsFixture(t, appsConfig(true, ""), true)
+		fx := appsWithSoftwareSources(t)
 		fx.page.bundles = func() bool { return true }
 		fx.page.search = func() bool { return true }
 		fx.page.chosen.Set("flatpak:system:org.mozilla.firefox")
@@ -547,6 +547,7 @@ func TestSnapshotApps(t *testing.T) {
 			{ID: navigation.Overview, Title: "Overview", Icon: "view-grid"},
 			{ID: navigation.Updates, Title: "Updates", Icon: "software-update-available", Badge: "4"},
 			{ID: navigation.Apps, Title: "Apps", Icon: "package-x-generic"},
+			{ID: navigation.Features, Title: "Features", Icon: "application-x-addon"},
 		}}}
 		tt := ui.NewTesterWith(func() {
 			shell.View(frostui.Frame{

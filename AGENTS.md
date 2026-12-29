@@ -281,7 +281,11 @@ An agent must not break these:
   reported” instead. Keep deployment read and refresh errors visible.
 - **OS staging execution has one owner.** `internal/bootc` owns the fixed
   system image request, dry run and guarded legacy fallback. It shares the
-  Varlink transport with updex. `internal/stageexec` owns merged output and
+  Varlink transport with updex. Status reads never call the service or take
+  the stager lock: `internal/sysupdate` reads the local runtime state. The
+  opening observer stops at the first image request in the window; the
+  request and ordinary checks keep their own status and error handling.
+  `internal/stageexec` owns merged output and
   process handling only for the legacy path; its result tags stay in the
   raw progress events, not in display text.
 - **System-integration split.** The
@@ -403,7 +407,12 @@ An agent must not break these:
   schema: a new schema version is a new copy with new enums and hints, never
   an edit. Every enum value of the hinted fields and every known code needs a
   hint. Dismiss goes through `actionmsg.ProblemDismiss` (dry run writes and
-  hides nothing). `CHAIRLIFT_PROBLEMS_FIXTURES` is honored only with
+  hides nothing). **Dismiss N shown** only covers the confirmed cards in one
+  section, and its one store write must not evict earlier dismissals. Local
+  crash cards use one dismissal ID per program name and signal, and older
+  full-path dismissals still apply. **Dismiss group** uses the same eviction
+  as single **Dismiss**. The filter is presentation only.
+  `CHAIRLIFT_PROBLEMS_FIXTURES` is honored only with
   `--dry-run`, and `problems: page built ...` is a log contract (ADR-0008).
   Missing or unreadable system results must not become an all-clear.
   The window polls the system results file with the system group enabled;

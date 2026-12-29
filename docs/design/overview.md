@@ -436,8 +436,10 @@ calls `org.gnome.SessionManager.Inhibit` with the logout flag, then
 `Uninhibit` with the returned cookie and closes the connection. GNOME also
 cleans up the hold if the connection goes away. With no session manager,
 the job goes ahead without a warning. GNOME can name ChairLift and show why
-in its logout and restart confirmations; this doesn't block logind or
-cover commands such as `systemctl reboot`.
+in its logout and restart confirmations. While the GNOME inhibitor is held,
+`systemctl reboot` from a terminal is refused with “user session inhibited”,
+even with `sudo`. `systemctl reboot -i` ignores the inhibitor and restarts
+after authentication. ChairLift does not take a logind block inhibitor.
 
 ### Tool availability on a goroutine
 
@@ -1387,18 +1389,27 @@ and [the bootc wrapper](./package-managers.md#bootc-internalbootc).
 ### System image staging (the image source)
 
 `System` (`internal/views/system.go`) owns the deployments and the "System
-image" update source (`imageSource`). `System.loadDeployments` reads them on a
-goroutine under a `RefreshGate` generation, when `system_page`'s
-`bootc_status_group` or `updates_page`'s `bootc_updates_group` asks for them.
+image" update source (`imageSource`). Deployments are read on a goroutine
+when `system_page`'s `bootc_status_group` or `updates_page`'s
+`bootc_updates_group` asks for them. For an explicit check,
+`System.loadDeployments` guards the read with a `RefreshGate` generation.
 `System.compose` turns them, with the host facts, into `SystemInfo`, which
 the Overview hero, the status bar, the rail's host card and Maintenance read.
+The opening read checks the staging lock and deployments without prompting.
+Only if the lock is held does it poll until release, then read deployments
+again. Focus never triggers a read. The observer stops on window close or
+when an image request is queued, and discards any results it has not applied.
+The job's reply and the ordinary deployment reads then own the status and
+errors as usual.
 
 The source requires the bootc updates group and a staging backend. The
 source's item offers to look for a newer image (`UpdateItem.Look`); it does
 not indicate one exists.
 It runs with Update
 everything, but the Updates page draws no row for it. Only a held image has a row. While the source is available, `imageSource.Extra`
-draws the "Check and download" button. A staged image is the source's note
+draws the "Check and download" button. When the opening observer reports a
+held lock, the header and source card say "An update is running" and the
+button cannot start another run. A staged image is the source's note
 (`pageview.StagedNote`) and the Overview's "Restart to finish" state;
 ChairLift never restarts the computer itself.
 
@@ -2040,7 +2051,11 @@ report send. Closing the window stops the poll.
   with a 10-second timeout; ChairLift stops reading at 4 MiB of output,
   kills coredumpctl and logs an error. Only the current UID's entries are
   kept; "No coredumps found" (exit 1) and a missing coredumpctl are an empty
-  list.
+  list. Clean absolute paths outside `/usr` collapse by program basename
+  and signal number before the display cap. The card's count, last time and
+  folders are derived from the undismissed full-path members. This local
+  grouping doesn't alter report validation or the full-path inputs to the
+  system duplicate rule.
 - The S8 app records of the user journal: ChairLift runs journalctl itself
   with std `problems.Read`'s arguments (`problems.JournalArgs`: `--user`,
   the last 90 days, at most 500 entries) and a 10-second timeout, and gives
@@ -2076,14 +2091,17 @@ found", "No system check results yet", "System checks could not be read"), or on
 title and subtitle of `pageview.ProblemCardText` (`problems.Title`, in plain
 words, such as "An update could not be prepared" or "Frostmail stopped
 unexpectedly", and the subject and when it was last seen), and a count pill
-toned by severity. Opened, it shows `pageview.ProblemDetails`: "What it
+toned by severity. For grouped local crashes the count is part of the
+subtitle (and its accessible description), and the open card lists the
+program folders. Opened, it shows `pageview.ProblemDetails`: "What it
 means" (`problems.Hint`: a hint for each kind, each value of the hinted enums
 and each known code; an unknown code gets its class's hint), "Recorded
 values", and "On this computer" (details.json values, units, messages, the
 program path, and an app record's `MESSAGE`, `_COMM` and unit), then when it
 was first seen and its actions. Text is drawn as plain text (MyGo parses no
-markup), and the view composes no problem text of its own. The rail badge is
-the number of problems shown, in the warning tone.
+markup). The rail badge is the undismissed count before filtering, in the
+warning tone. The search field above the lists filters their cards by name,
+kind and details without changing reporting or the badge.
 
 - **Copy details** (`Problems.copyDetails`) puts `problems.DetailsText(item)`
   on the clipboard through the window (`c.WriteClipboard`). It is local text:
@@ -2094,6 +2112,16 @@ the number of problems shown, in the warning tone.
   goroutine, then removes the card; see "Dry-run mode" for
   `actionmsg.ProblemDismiss`. A dismissed item shows again when its last
   time is after the dismissal. Dismissals stay off the job queue.
+- **Dismiss group** uses the same `Seen.Dismiss` path and eviction as
+  **Dismiss**. It writes one ID for the program name and signal. The
+  recorded time covers all paths in the group through that time. Prior
+  per-path dismissals still apply. Later crashes can bring the group back,
+  including in a load that overlaps the dismissal.
+- **Dismiss N shown** confirms the exact visible set in one section and
+  calls `Seen.DismissMany` on a worker. The whole set is saved in one atomic
+  replacement, or none of it is saved; a batch cannot evict older
+  dismissals. It records one ID per counted card through that card's last
+  displayed time. Dry run writes and hides nothing.
 - **Reload problems** (the header's button and the palette) reads the
   problems again; it keeps the consent and the sent log in memory, so a
   reload never overwrites a newer choice of the user.

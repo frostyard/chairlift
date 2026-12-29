@@ -11,9 +11,10 @@ import (
 // Queue methods (including onIdle) run on the UI thread.
 type sessionJobs struct {
 	*frostui.Jobs
-	inhibit func() func()
-	batch   *sessionBatch
-	closing <-chan struct{}
+	inhibit        func() func()
+	onImageRequest func()
+	batch          *sessionBatch
+	closing        <-chan struct{}
 }
 
 // sessionBatch is shared by the workers of one serial batch. Each worker
@@ -38,6 +39,12 @@ func (q *sessionJobs) Enqueue(jobs ...*frostui.Job) { q.enqueue(false, jobs...) 
 func (e *Env) enqueueSoftwareChange(jobs ...*frostui.Job) { e.Jobs.enqueue(true, jobs...) }
 
 func (q *sessionJobs) enqueue(installing bool, jobs ...*frostui.Job) {
+	for _, j := range jobs {
+		if j.Source == string(SourceImage) && q.onImageRequest != nil {
+			q.onImageRequest()
+			break
+		}
+	}
 	if q.inhibit != nil && len(jobs) > 0 {
 		if q.batch == nil {
 			q.batch = &sessionBatch{closing: q.closing}

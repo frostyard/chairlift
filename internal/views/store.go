@@ -1,6 +1,7 @@
 package views
 
 import (
+	"context"
 	"slices"
 
 	"github.com/frostyard/chairlift/internal/navigation"
@@ -32,7 +33,7 @@ type Store struct {
 func NewStore(env *Env) *Store {
 	s := &Store{Env: env}
 	s.System = NewSystem(env)
-	env.imageStaged = func() bool { return s.System.Info().Staged.Present }
+	env.imageState = func() (bool, bool) { return s.System.imageRunning, s.System.Info().Staged.Present }
 	s.Live = NewLive(env)
 	s.Features = NewFeatures(env)
 	s.Flatpak = NewFlatpak(env)
@@ -54,11 +55,11 @@ func NewStore(env *Env) *Store {
 
 // Start begins every domain's first load. Each domain loads only what its
 // enabled groups need.
-func (s *Store) Start() {
+func (s *Store) Start(ctx context.Context) {
 	if page, ok := s.pages[navigation.Overview].(*overviewPage); ok {
 		page.loadHealthApp()
 	}
-	s.System.Start()
+	s.System.Start(ctx)
 	s.Live.Start()
 	s.Features.Start()
 	s.Flatpak.Start()

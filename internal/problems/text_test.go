@@ -62,7 +62,7 @@ func TestDetailsTextUserItems(t *testing.T) {
 	}
 	tool := fixtureCrashes(t, env)[1]
 	text = DetailsText(tool)
-	for _, want := range []string{"Source: your crash records (coredumpctl)", "  exe: tool (not valid: not a program under /usr)", "  Program: /home/brian/bin/tool"} {
+	for _, want := range []string{"Source: your crash records (coredumpctl)", "  exe: tool (not valid: not a program under /usr)", "  Program folders:\n    /home/brian/bin"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("crash details text does not contain %q:\n%s", want, text)
 		}

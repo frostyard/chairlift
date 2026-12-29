@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "internal/views/problems.go and internal/problems/seen.go",
+  "correction": "An atomic batch of path IDs was treated as sufficient to dismiss a local crash group. The batch can fail at store capacity or for a group with more folders than the store limit. Single group dismissal must use one program-and-signal ID and the same eviction as single-card dismissal.",
+  "evidence": "TestProblemsDismissLocalCrashGroup/full_store and /1001_folders failed at c5a7c5e3 before the fix.",
+  "promoted_to": "docs/specs/problems-page.md"
+}

@@ -61,7 +61,7 @@ Unknown top-level keys are ignored. `generated` that is not RFC 3339 gives
 | Origin | ID | Group |
 | --- | --- | --- |
 | `OriginSystem` | the file's `id` (`^[0-9a-f]{16}$`) | System |
-| `OriginUserCrash` | `crash-` + 16 hex digits of sha256(exe path, signal) | Apps |
+| `OriginUserCrash` | `crash-` + 16 hex digits of sha256(exe path, signal); grouped local cards have a separate display ID from the basename and signal number | Apps |
 | `OriginAppRecord` | `app-` + 16 hex digits of sha256(the grouping key) | Apps |
 
 Each list is sorted newest last time first and holds at most 200 items
@@ -129,8 +129,12 @@ source=disabled`.
    clean, and its basename matches the v1 `exe` pattern; the payload holds
    the basename. Signal numbers map 4 `SIGILL`, 5 `SIGTRAP`, 6 `SIGABRT`,
    7 `SIGBUS`, 8 `SIGFPE`, 11 `SIGSEGV`, 31 `SIGSYS`, anything else `other`.
-   Entries of another UID are dropped. Equal (exe path, signal) entries are
-   1 item with a count, the first and the last time.
+   Entries of another UID are dropped. A clean absolute executable path
+   outside `/usr` groups by basename and signal number. The card counts the
+   crashes from all undismissed full-path members and shows their earliest
+   and latest times and their program folders. Grouping happens before the
+   display cap. Programs under `/usr` and unidentifiable paths keep the
+   existing full-path and v1 signal grouping. Local groups are not reportable.
 6. App records are the records that std's reader accepted (it drops forged
    ones; the count goes to a log line only). They are grouped by app ID,
    version, class, code, and the first 3 frames or the location; the newest
@@ -139,7 +143,8 @@ source=disabled`.
 7. Merge: a system `crash` item and a user crash item with the same exe
    basename and signal, where a time of the user item lies in
    [`first_seen` − 1 minute, `last_seen` + 1 minute], show once: the user
-   item in the Apps group.
+   item in the Apps group. This comparison still uses the capped full-path
+   crash list and v1 signals, before presentation grouping or dismissal.
 8. details.json, `MESSAGE`, paths and trusted journald fields are local
    display text. They appear in the open problem card and in "Copy details"
    (`problems.DetailsText`), never in a payload. Each message is cut to 1024
@@ -151,17 +156,22 @@ source=disabled`.
    `frostyard.problem/1` document under 8 KB with only validated schema
    fields. `NewReportID` uses `crypto/rand`.
 10. Dismiss writes by a temporary file and a rename, file mode 0600, folder
-    mode 0700, at most 1000 ids (the oldest dismissals go first). An item is
-    hidden while its last time is not after its dismiss time. The dismiss
-    time is the later of now and the item's last time. A failed write keeps
-    the card and shows an error toast. A load begun before a live dismissal
-    succeeded may still hold the problem: its publication leaves it out of
-    the page and out of the items an automatic send considers (counted as
-    hidden). The first load begun after the dismissal read the dismiss
-    store, which decides from then on.
-11. Under `--dry-run` Dismiss writes nothing and hides nothing; the toast is
-    `[DRY-RUN] Preview: dismiss <title> — no changes made` and the log line
-    `[DRY-RUN] would dismiss problem <id>`.
+    mode 0700, at most 1000 IDs. Single **Dismiss** and **Dismiss group**
+    record the later of now and the card's last time; the oldest dismissals
+    go first at the limit. A local crash card takes one ID for its program
+    name and signal number, regardless of how many folders it lists.
+    **Dismiss N shown** records one ID and last time per confirmed card in
+    one write. If the batch would exceed the limit, it fails without dropping
+    any previous dismissal. A failed write leaves all cards in place and
+    shows an error. A member is hidden if its last time is not after the
+    recorded time of its group or its full-path dismissal. Old `other` IDs
+    for signals outside the v1 enum still apply per path. A later crash can
+    show the group again. An ungrouped item is hidden only while its last
+    time is not after the recorded time.
+    A load that overlaps a successful dismissal also hides the covered
+    occurrences when it publishes, including from future automatic sends.
+11. Under `--dry-run`, no dismissal action writes or hides anything.
+    Each shows a preview toast and logs the action it would take.
 12. The fixture hook is ignored, with 1 log line, without `--dry-run` or
     with a path that is not absolute (`problems.DecideFixtures`).
 13. `internal/problems` imports no network package (`net`, `net/...`,
@@ -176,8 +186,7 @@ source=disabled`.
 
 The page (`problems_view.go`) shows the problem lists on the left and the
 reporting card beside them; with both data groups off the reporting card
-stands alone. Every text comes from `internal/views/pageview`; the view
-composes none of its own. The page header's subtitle is
+stands alone. The card text is built in `internal/views/pageview`. The page header's subtitle is
 `ProblemsSubtitle`, and its reload button (and the palette's "Reload
 problems") runs `Problems.Reload`. While the window is open with the system
 group enabled, ChairLift checks the file metadata every five seconds on a
@@ -185,6 +194,18 @@ worker. A changed, new or removed results file triggers the existing list
 load without the manual reload announcement or an automatic report send.
 A poll does not start a second load while one is in progress. The app list
 does not have its own poll; use **Reload problems** to reread it on demand.
+
+**Filter problems** above the lists matches case-insensitive words in the
+problem name, kind and details. Clearing the field restores all undismissed
+cards; the filter does not change report candidates, source statuses, or the
+problem count outside the lists. **Dismiss N shown** counts the matching
+cards in its section only, including their visible summaries when their
+details are closed. A folder match selects its whole crash card; dismissing
+that card covers the group through its latest displayed crash. The section
+button asks for confirmation with Cancel focused. Confirming or canceling
+returns keyboard focus to **Filter problems**. If the counted set changes
+before confirmation, or a dismissal ID is shared with an uncounted row, it
+dismisses nothing.
 
 Each data group is a section: a header with its icon, its title and note
 (`ProblemsSystemSection`/`ProblemsSystemSectionNote`,
@@ -196,19 +217,25 @@ the outcome, or 1 card per problem. A problem card is a button
 (`ui.ButtonBase`, so the keyboard and screen readers reach it) whose header
 shows the kind's icon, the title and subtitle of `ProblemCardText` ("<subject>
 · last seen <when>"), and a count pill ("once" or "<n> times") toned by
-`ProblemSeverity`. A click opens the card: the hint and the rows of
+`ProblemSeverity`. A grouped crash puts its count in the subtitle so it is
+part of the button's accessible description. Opening a card shows the hint
+and the rows of
 `ProblemDetails` (the recorded values and what this computer adds, selectable,
 in a monospace font on the kit's code face), "First seen <when>", and the
 actions **Copy details**
 (`problems.DetailsText` on the window's clipboard), **Report…**
 (`ReportButtonLabel`, or a disabled **Sent**, `ReportedLabel`, after a send
-this run), and **Dismiss**.
+this run), and **Dismiss**. A grouped crash shows its local folders in a
+keyboard-scrollable, read-only text area and offers **Dismiss group** instead.
+An `integrity_error` describes a kernel storage
+or verification report. The subsystem is the collector's classification,
+not proof that the signed system image differs from the files on disk.
 
 The palette also offers "Turn problem reports on/off" while the reporting
 group is on and, in Auto mode, "Send pending reports".
 
-Reload announces its start and, after publishing, the count of shown problems
-(after dismissals). Opening a problem reads its “What it means” explanation,
+Reload announces its start and, after publishing, the undismissed count
+(before filtering). Opening a problem reads its “What it means” explanation,
 not recorded values or log text. Startup and redraws do not repeat these
 announcements.
 

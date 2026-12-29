@@ -24,7 +24,9 @@ ChairLift is a desktop app for people who run [Snow Linux](https://github.com/fr
 - **First run.** On images that start the welcome window at login, GNOME shows it with ChairLift’s name and icon. The wizard checks the connection each time you open its network step. If you’re offline, reconnect and choose **Check Again**, or continue without starter apps and install them later from **Apps → Not installed**.
 - **Screen readers.** ChairLift announces the selected page. Alt+number and palette navigation move focus into the new page, honoring a command's specific target (such as the Homebrew search field). The rail's arrow keys keep focus in the rail. Check and reload buttons (including Check and download, Check installed apps again, and the wizard's Check Again) keep focus while busy. Focus returns to the tile or list switch that opened a feature confirmation; if turning a feature off removes its focused tile, focus goes to that feature’s list switch. On Apps, closing an Install or Uninstall confirmation (including **Install selected apps** in **Not installed**) returns focus to its button when it is still present. In the first-run wizard, the focused Start button carries the welcome text. Activating Start opens the connectivity step, where Back receives focus. Later steps announce their titles and instructions. ChairLift also announces manual update checks (including Features-only checks), problem reload counts and expanded explanations, console opening and closing, and first-run install progress and failures.
 
-On GNOME, the Log Out and Restart dialogs name ChairLift when it is installing apps or updating the system image, features, Flatpaks, or Homebrew packages. This is a desktop warning, not a system-wide restart block.
+On GNOME, the Log Out and Restart dialogs name ChairLift when it is installing apps or updating the system image, features, Flatpaks, or Homebrew packages. While that work is running in GNOME, `systemctl reboot` from a terminal is refused. `systemctl reboot -i` ignores the session inhibitor and restarts after authentication.
+
+On Snow, a newly opened ChairLift shows an already-running system image update and follows it until it finishes. It checks what is staged for restart without asking for a password.
 
 Dismissing the administrator password prompt while staging a system image or running a privileged cleanup cancels that action without a failure notification.
 
@@ -69,7 +71,7 @@ ChairLift stages a bootc image through a fixed helper and its own PolicyKit poli
 
 ## Privacy
 
-The Problems page picks up new system check results while ChairLift is open. A missing results file is not an all-clear. ChairLift sends nothing until you turn "Send problem reports" on. Then it asks before each report, or sends automatically within a daily limit: [docs/specs/problem-reporting.md](docs/specs/problem-reporting.md).
+On the Problems page, filter by name, kind, or text, then use **Dismiss N shown** to dismiss the matches in one section. Crashes outside `/usr` from the same program and signal share a card. Open it to see the folders or dismiss the group until the program crashes with that signal again. The page picks up new system check results while ChairLift is open. A missing results file is not an all-clear. ChairLift sends nothing until you turn "Send problem reports" on. Then it asks before each report, or sends automatically within a daily limit: [docs/specs/problem-reporting.md](docs/specs/problem-reporting.md).
 
 ## Credits
 

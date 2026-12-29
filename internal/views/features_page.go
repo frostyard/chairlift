@@ -104,7 +104,8 @@ func featureLine(name, subtitle string) (line, version string) {
 // off at a glance, and a list with each feature's state, version, update
 // and switch.
 type featuresView struct {
-	f *Features
+	f      *Features
+	system *System
 	// A confirmation can outlive the element that opened it. Return to
 	// the same kind of control, for the same feature, in the new view.
 	returnTo    featureSwitchID
@@ -128,7 +129,7 @@ type featureSwitchID struct {
 }
 
 // NewFeaturesPage returns the Features page.
-func NewFeaturesPage(s *Store) Page { return &featuresView{f: s.Features} }
+func NewFeaturesPage(s *Store) Page { return &featuresView{f: s.Features, system: s.System} }
 
 // View makes the page.
 func (p *featuresView) View(entry EntryFocus) {
@@ -164,7 +165,12 @@ func (p *featuresView) View(entry EntryFocus) {
 	if f.available() && f.loaded {
 		subtitle = fmt.Sprintf("%d of %d on · %s", f.onCount(), len(f.features), featuresBlurb)
 	}
-	frostui.PageHeader("Features", subtitle, func() { p.actions(entry, retryFinished) })
+	ui.Column().Style(s.Gap(frostui.SpaceXS), s.Align(s.Stretch)).Children(func() {
+		frostui.PageHeader("Features", subtitle, func() { p.actions(entry, retryFinished) })
+		if guide := softwareGuide(f.env, p.system); guide != "" {
+			softwareGuideLink(guide).Style(s.FontSize(textSize(12.5)), s.AlignSelf(s.Start))
+		}
+	})
 
 	switch {
 	case !f.enabled():

@@ -84,7 +84,7 @@ func ovStore(t *testing.T, cfg *config.Config, dryRun bool, f *sysFake) (*Store,
 	env, q := sysEnv(t, cfg, dryRun)
 	s := NewStore(env)
 	f.install(s.System)
-	s.System.Start()
+	s.System.Start(t.Context())
 	q.until(t, "the system load", func() bool { return s.System.loaded && !s.System.checking })
 	p := s.Page(navigation.Overview).(*overviewPage)
 	p.launch = func(string) error { return errors.New("no launch in tests") }

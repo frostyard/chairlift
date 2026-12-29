@@ -3,7 +3,6 @@ package views
 import (
 	"fmt"
 	"log"
-	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -175,11 +174,7 @@ func (b *Brew) DrawBundles() {
 	ui.Column().Style(s.Gap(frostui.SpaceL), s.Align(s.Stretch)).Children(func() {
 		ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.Gap(frostui.SpaceXS)).Children(func() {
-				from := ""
-				if len(bd.dirs) > 0 {
-					from = " from " + strings.Join(bd.dirs, ", ")
-				}
-				frostui.Muted("Curated Brewfiles" + from + ". Installing one runs brew bundle for your user; nothing needs administrator rights.").Style(s.Wrap(true))
+				frostui.Muted("Install sets of command-line tools and fonts together for your account.").Style(s.Wrap(true))
 				if bd.loaded && bd.presentation.Description != bd.plain && len(bd.items) > 0 {
 					// Discovery warnings, and that Homebrew is missing.
 					frostui.Toned(bd.presentation.Description, frostui.Warning).Style(s.Wrap(true))

@@ -72,7 +72,7 @@ func TestProblemRow(t *testing.T) {
 		{"app code", problemItem(problems.KindAppProblem, 1, last, validField("app_id", "org.frostyard.Frostmail"),
 			validField("class", "error"), validField("code", "store.migrate_failed")),
 			Row{"Frostmail reported an error", "Today at 03:00 · store.migrate_failed"}},
-		{"no context", problemItem(problems.KindIntegrityError, 1, last), Row{"System files failed an integrity check", "Today at 03:00"}},
+		{"no context", problemItem(problems.KindIntegrityError, 1, last), Row{"A storage problem was reported", "Today at 03:00"}},
 		{"unknown kind", problems.Item{Kind: "disk_full", Count: 1, LastSeen: last},
 			Row{"An unknown problem was recorded", "Today at 03:00 · kind disk_full"}},
 	}

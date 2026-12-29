@@ -309,3 +309,40 @@ func TestSystemLookFromTheOverviewKeepsTheRunCard(t *testing.T) {
 		})
 	}
 }
+
+func TestSystemCardFollowsAnUpdateStartedOutsideTheWindow(t *testing.T) {
+	f := newSysFake()
+	f.bootcScript = true // Snow, where bootc status itself needs root.
+	f.stagerActive = true
+	s, p, q, tt := sysCard(t, f)
+	ovHas(t, tt, "An update is running")
+	ovHasNot(t, tt, "Not checked yet", "Restart to finish")
+	ovHas(t, ui.NewTester(ovView(p), 1360, 1500), "An update is running")
+	button, ok := tt.AccessByRole(ui.RoleButton, imageCheckLabel)
+	if !ok || !button.Busy {
+		t.Fatalf("the check and download button is not busy: %+v", button)
+	}
+	if err := tt.Click(imageCheckLabel); err != nil {
+		t.Fatal(err)
+	}
+	src := s.System.Source()
+	if s.Env.Jobs.Busy() || len(src.Jobs(imageItemKey)) != 0 || len(s.EverythingJobs()) != 0 {
+		t.Fatal("another image update could be queued while the stager is running")
+	}
+
+	f.mu.Lock()
+	f.stagerActive = false
+	f.suStatus = *sysRecordStaged(sysRecCurrent1)
+	f.mu.Unlock()
+
+	q.until(t, "staging to finish without pressing Check now", func() bool {
+		return s.System.Info().Staged.Present && !src.Status().Running
+	})
+	tt.Frame()
+	ovHas(t, tt, "Restart to finish")
+	ovHasNot(t, tt, "An update is running", "Not checked yet")
+	ovHas(t, ui.NewTester(ovView(p), 1360, 1500), "Restart to finish")
+	if checks, stages := f.counts(); checks != 0 || stages != 0 || len(s.Env.Activity.Recent(1)) != 0 {
+		t.Fatalf("observing the stager called bootc status %d times, staged %d times, or recorded activity", checks, stages)
+	}
+}

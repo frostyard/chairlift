@@ -127,13 +127,31 @@ func TestHintOfSystemKinds(t *testing.T) {
 	}
 }
 
+func TestStorageProblemHintsDescribeTheRecord(t *testing.T) {
+	for _, tt := range []struct{ subsystem, want string }{
+		{"composefs", "The record names composefs, which is used for the system image."},
+		{"fs-verity", "The record names file verification (fs-verity)."},
+		{"dm-verity", "The record names block verification (dm-verity)."},
+		{"other", "The record does not name a verification subsystem."},
+	} {
+		t.Run(tt.subsystem, func(t *testing.T) {
+			record := problemJSON("00000000000000aa", KindIntegrityError, `{"subsystem":"`+tt.subsystem+`","count":"1"}`)
+			item := ParseSystem([]byte(systemDoc(record))).Items[0]
+			want := "The kernel reported a problem reading or checking stored data. " + tt.want
+			if got := Hint(item); got != want {
+				t.Errorf("Hint() = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestTitles(t *testing.T) {
 	file := fixtureSystem(t)
 	want := map[string]string{
 		"2b4cfb6309b48807": "The computer started an older system version",
 		"27d5ac0722e592bf": "A system service failed",
 		"955a8fafd851cd82": "The disk needed extra steps to unlock",
-		"b9022b0f28891801": "System files failed an integrity check",
+		"b9022b0f28891801": "A storage problem was reported",
 		"2b32f07ed829da93": "An app reported a problem",
 		"2d92745c3c95a97f": "Frostmail reported an error",
 		"658d8b6145a2afc2": "A program stopped unexpectedly",

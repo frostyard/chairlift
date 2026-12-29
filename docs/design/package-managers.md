@@ -1131,8 +1131,9 @@ image"), which applies when the last status read found a host of an enabled
 updates group's kind with a staging backend (`System.sourceAvailable`), and
 shows as checking while the first read runs. The
 card's "Check and download" button (the source's `Extra`, there while the source is available) and the "Check and download the system image" command queue
-`System.stageJob`. A stage request while its job waits or runs does nothing
-(`Jobs.Pending`). The job calls `bootc.StageUpdate`, sets each `EventMessage` as the job's progress status, and then
+`System.stageJob`. A stage request does nothing while its job waits or runs
+(`Jobs.Pending`), or while the opening observer shows an already-running
+update. The job calls `bootc.StageUpdate`, sets each `EventMessage` as the job's progress status, and then
 re-reads the deployments (`readDeployments`) with a fresh context, in both
 modes. `System.finishStage` applies the result on the UI thread: it takes a
 new generation from the deployments' `RefreshGate` (so an older status read
@@ -1177,6 +1178,15 @@ a status read. There is no reliable unprivileged substitute on this path:
 `GetStatus()` reads `/run/snosi/update-check` and `/run/snosi/update-staged`
 without privileges. A missing file is treated as absent; read errors are
 logged. The staged semaphore takes precedence over the check outcome.
+
+`StagerRunning()` compares the device and inode of Snow’s
+`/run/snosi/update-stage.lock` with held exclusive flock entries in
+`/proc/locks`. Lock-file presence is not proof of a running update: the file
+persists. Neither the listening socket nor an active per-connection service
+unit is evidence that the stager has started. The observer does not connect
+to the socket, open the lock file or acquire the lock. If the opening read
+cannot determine whether the lock is held, it logs the error and leaves
+contention handling to the stager.
 
 ## Updex (`internal/updex/updex.go`)
 

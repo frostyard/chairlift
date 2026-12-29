@@ -18,6 +18,7 @@ const (
 	ProblemsSystemSection     = "System"
 	ProblemsSystemSectionNote = "from snosi-health checks"
 	ProblemsAppsSection       = "Your apps"
+	ProblemFoldersTitle       = "Program folders (on this computer)"
 	ProblemsAppsSectionNote   = "crashes and problems frostyard apps recorded in the last 90 days"
 	// ReportingCardTitle heads the reporting card.
 	ReportingCardTitle = "Problem reports"
@@ -34,14 +35,14 @@ const (
 	SeverityInfo Severity = iota
 	// SeverityWarning is a problem the user may want to look at.
 	SeverityWarning
-	// SeverityDanger is a problem with the system's integrity.
+	// SeverityDanger is a reported storage or verification problem.
 	SeverityDanger
 )
 
 // ProblemSeverity returns the severity of a problem from its kind and, for
 // some kinds, a validated value:
 //
-//   - integrity_error is danger: files do not match the signed image.
+//   - integrity_error is danger: the kernel reported a storage or verification problem.
 //   - tpm_unlock that unlocked after a retry, and an app error (not a
 //     panic), only inform; an unknown kind informs too.
 //   - every other kind is a warning.
@@ -93,6 +94,11 @@ func ProblemCardText(it problems.Item, now time.Time, loc *time.Location) Proble
 	} else {
 		card.Subtitle = capitalize(when)
 	}
+	if it.LocalCrashGroup() {
+		// The disclosure description is read by screen readers; the
+		// trailing count pill isn't part of that description.
+		card.Subtitle = card.Count + " · " + card.Subtitle
+	}
 	if !it.FirstSeen.IsZero() {
 		card.FirstSeen = "First seen " + whenText(it.FirstSeen, now, loc)
 	}
@@ -119,7 +125,7 @@ func ProblemSubject(it problems.Item) string {
 	}
 	switch it.Kind {
 	case problems.KindCrash:
-		return it.ValidString("signal")
+		return it.CrashSignalText()
 	case problems.KindIntegrityError:
 		return it.ValidString("subsystem")
 	case problems.KindTPMUnlock:

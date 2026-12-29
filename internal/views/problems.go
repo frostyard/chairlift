@@ -67,14 +67,11 @@ type Problems struct {
 	refresh actionstate.RefreshGate
 	// loadGen is the generation of the newest load begun.
 	loadGen uint64
-	// dismissed holds the problems dismissed live in this run, each with
-	// the newest load generation begun when its dismissal was written. A
-	// load that began by then may have read the problem before the dismiss
-	// store hid it, so its publication leaves the problem out, of the page
-	// and of what an automatic send may report. A load that began after it
-	// read the store, which decides from then on, so its publication
-	// forgets the entry.
-	dismissed map[string]uint64
+	// Live dismissals also cover stale loads that began before the write.
+	dismissed   map[string]problemDismissal
+	batchBusy   bool
+	filter      *ui.Signal[string]
+	focusFilter bool
 
 	systemStamp  systemResultStamp
 	seen         *problems.Seen
@@ -148,7 +145,8 @@ func NewProblems(env *Env) *Problems {
 		reportingOn: env.Enabled(problemsPage, "problems_reporting_group"),
 		open:        map[string]bool{},
 		dismissing:  map[string]bool{},
-		dismissed:   map[string]uint64{},
+		dismissed:   map[string]problemDismissal{},
+		filter:      ui.NewSignal(""),
 		reportBusy:  map[string]bool{},
 		reported:    map[string]bool{},
 	}
@@ -409,15 +407,13 @@ func (p *Problems) dismiss(item problems.Item, title string) {
 		p.env.Toast(decision.Toast)
 		return
 	}
-	if p.dismissing[item.ID] || p.seen == nil {
+	if p.batchBusy || p.dismissing[item.ID] || p.seen == nil {
 		return
 	}
 	p.dismissing[item.ID] = true
 	seen, id := p.seen, item.ID
 	at := problems.DismissAt(item, p.env.Now())
-	Go(p.env, func() error {
-		return seen.Dismiss(id, at)
-	}, func(err error) {
+	Go(p.env, func() error { return seen.Dismiss(id, at) }, func(err error) {
 		delete(p.dismissing, id)
 		if err != nil {
 			log.Printf("problems: dismiss %s: %v", id, err)
@@ -425,28 +421,35 @@ func (p *Problems) dismiss(item problems.Item, title string) {
 			return
 		}
 		if decision.Hide {
-			p.dismissed[id] = p.loadGen
-			p.hide(id)
+			p.hideDismissals(map[string]time.Time{id: at})
 		}
 		p.env.ToastSuccess(decision.Toast)
 		p.env.Record("problems", "Dismissed a problem", title)
 	})
 }
 
-// hide removes a dismissed problem from its section, counts it as hidden,
-// and takes it out of what an automatic send may report, as
-// `chairlift --send-pending-reports` never reports a dismissed problem.
-// It builds new slices: a send goroutine may hold the old ones.
-func (p *Problems) hide(id string) {
+// hideDismissals updates both the lists and the input to future automatic
+// sends after the store write. A newer occurrence from an overlapping load
+// stays in the list. A send goroutine may still hold the old slices.
+func (p *Problems) hideDismissals(batch map[string]time.Time) {
+	for id, at := range batch {
+		p.dismissed[id] = problemDismissal{gen: p.loadGen, through: at}
+		delete(p.open, id)
+	}
 	var n int
-	p.system, n = withoutID(p.system, id)
+	p.system, n = withoutDismissed(p.system, batch)
 	p.systemHidden += n
-	p.apps, n = withoutID(p.apps, id)
+	p.apps, n = withoutDismissed(p.apps, batch)
 	p.appsHidden += n
-	delete(p.open, id)
 	p.reportingMu.Lock()
-	p.reportingItems, _ = withoutID(p.reportingItems, id)
+	// Preserve the same system-then-app ordering used when a load publishes.
+	p.reportingItems = append(append([]problems.Item(nil), p.system...), p.apps...)
 	p.reportingMu.Unlock()
+}
+
+type problemDismissal struct {
+	gen     uint64
+	through time.Time
 }
 
 // withoutLiveDismissals returns items without the problems dismissed in
@@ -456,35 +459,27 @@ func (p *Problems) withoutLiveDismissals(items []problems.Item, gen uint64) ([]p
 	if len(p.dismissed) == 0 {
 		return items, 0
 	}
-	out := make([]problems.Item, 0, len(items))
-	for _, it := range items {
-		if at, ok := p.dismissed[it.ID]; ok && gen <= at {
-			continue
-		}
-		out = append(out, it)
-	}
-	return out, len(items) - len(out)
+	return problems.FilterDismissals(items, func(id string) (time.Time, bool) {
+		d, ok := p.dismissed[id]
+		return d.through, ok && gen <= d.gen
+	})
 }
 
 // forgetLiveDismissals drops the dismissals written before the load with
 // generation gen began: that load read the dismiss store, which hides them
 // until they happen again.
 func (p *Problems) forgetLiveDismissals(gen uint64) {
-	for id, at := range p.dismissed {
-		if at < gen {
+	for id, d := range p.dismissed {
+		if d.gen < gen {
 			delete(p.dismissed, id)
 		}
 	}
 }
 
-// withoutID returns a new slice of items without those with id, and how
-// many it dropped.
-func withoutID(items []problems.Item, id string) ([]problems.Item, int) {
-	out := make([]problems.Item, 0, len(items))
-	for _, it := range items {
-		if it.ID != id {
-			out = append(out, it)
-		}
-	}
-	return out, len(items) - len(out)
+// withoutDismissed returns the remaining items and how many were hidden.
+func withoutDismissed(items []problems.Item, batch map[string]time.Time) ([]problems.Item, int) {
+	return problems.FilterDismissals(items, func(id string) (time.Time, bool) {
+		at, ok := batch[id]
+		return at, ok
+	})
 }

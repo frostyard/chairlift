@@ -39,6 +39,18 @@ func ProblemDismiss(dryRun bool, id, title string) ProblemDismissDecision {
 	}
 }
 
+// ProblemsDismissShown gives the result text of a section dismissal. Like
+// a single dismissal it previews without writing or hiding in dry run.
+func ProblemsDismissShown(dryRun bool, count int, section string) ProblemDismissDecision {
+	if dryRun {
+		return ProblemDismissDecision{
+			Toast: fmt.Sprintf("[DRY-RUN] Would dismiss %d shown in %s — no changes made", count, section),
+			Log:   fmt.Sprintf("[DRY-RUN] would dismiss %d shown in %s", count, section),
+		}
+	}
+	return ProblemDismissDecision{Persist: true, Hide: true, Toast: fmt.Sprintf("Dismissed %d in %s", count, section)}
+}
+
 // ProblemDismissFailed is the error toast of a dismissal whose write
 // failed; the row stays.
 func ProblemDismissFailed(title string, err error) string {

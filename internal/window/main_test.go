@@ -553,7 +553,7 @@ func TestMainPicksUpSystemCheckResultsWhileOpen(t *testing.T) {
 		publish(`{"format":1,"schema":"frostyard.problem/1","generated":"2026-12-28T04:08:00Z","problems":[
 			{"id":"0123456789abcdef","kind":"integrity_error","first_seen":"2026-12-28T04:08:00Z","last_seen":"2026-12-28T04:08:00Z"}
 		]}`)
-		if !tt.HasText("System files failed an integrity check") || tt.HasText("No system check results yet") || !tt.HasText("1 problem") {
+		if !tt.HasText("A storage problem was reported") || tt.HasText("No system check results yet") || !tt.HasText("1 problem") {
 			t.Fatalf("Problems after publishing a result: %q", tt.Texts())
 		}
 		m.Navigate(navigation.Overview)
