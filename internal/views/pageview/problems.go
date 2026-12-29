@@ -204,7 +204,7 @@ func ProblemDetails(it problems.Item) []Row {
 	if len(it.Local.Units) > 0 {
 		local = append(local, "Units: "+strings.Join(it.Local.Units, ", "))
 	}
-	if it.Local.ExePath != "" {
+	if it.Local.ExePath != "" && len(it.Local.CrashFolders) == 0 {
 		local = append(local, "Program: "+it.Local.ExePath)
 	}
 	if it.Local.Comm != "" {
@@ -219,6 +219,9 @@ func ProblemDetails(it problems.Item) []Row {
 	local = append(local, it.Local.Messages...)
 	if len(local) > 0 {
 		rows = append(rows, Row{Title: "On this computer", Subtitle: strings.Join(local, "\n")})
+	}
+	if len(it.Local.CrashFolders) > 0 {
+		rows = append(rows, Row{Title: ProblemFoldersTitle, Subtitle: strings.Join(it.Local.CrashFolders, "\n")})
 	}
 	return rows
 }

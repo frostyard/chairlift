@@ -64,6 +64,8 @@ type Local struct {
 	// ExePath is the executable path: details.json's extra.exe_path, or the
 	// path that coredumpctl reported.
 	ExePath string
+	// CrashFolders are the display paths of folders in a local crash group.
+	CrashFolders []string
 	// Messages are up to 5 journal texts of details.json.
 	Messages []string
 	// Message is the MESSAGE of the newest app problem record.
@@ -77,8 +79,8 @@ type Local struct {
 // Item is 1 problem as the Problems page shows it.
 type Item struct {
 	// ID is the snosi-health id (16 hex digits) of a system item, or
-	// "crash-" or "app-" and 16 hex digits for a user item. Dismiss keys on
-	// it.
+	// "crash-" or "app-" and 16 hex digits for a user item. Dismiss uses this
+	// ID, including the program-and-signal ID of a local crash group.
 	ID     string
 	Origin Origin
 	// Kind is the problem kind. KnownKind is false for a kind that is not
@@ -106,6 +108,12 @@ type Item struct {
 
 	// times holds the entry times of a user crash group, for the merge rule.
 	times []time.Time
+
+	// Local crash presentation and legacy dismissals. A group has members
+	// with full-path IDs; legacyCrashID is a read-only alias for a member.
+	crashMembers  []Item
+	legacyCrashID string
+	localSignal   string
 }
 
 // Field returns the field name, or false when the item has no such field.

@@ -45,6 +45,12 @@ func (p *Problems) confirmDismissShown(section problemSection, title string, sho
 		return
 	}
 	question, body := pageview.DismissShownQuestion(len(shown), title)
+	for _, it := range shown {
+		if it.LocalCrashGroup() {
+			body += " A grouped crash includes all the folders listed in its card."
+			break
+		}
+	}
 	p.env.Dialogs.Ask(frostui.Confirm{
 		Title:       question,
 		Body:        body,
@@ -63,9 +69,7 @@ func (p *Problems) dismissShown(section problemSection, title string, shown []pr
 		return
 	}
 	current := p.shownIn(section, p.filter.Peek())
-	if !slices.EqualFunc(shown, current, func(a, b problems.Item) bool {
-		return a.ID == b.ID && a.LastSeen.Equal(b.LastSeen) && a.Count == b.Count
-	}) {
+	if !slices.EqualFunc(shown, current, problems.Item.SameDismissalTarget) {
 		p.env.Toast("The shown problems changed. Review the list and try again.")
 		return
 	}
@@ -83,12 +87,11 @@ func (p *Problems) dismissShown(section problemSection, title string, shown []pr
 	// records with the same ID, so don't proceed if any weren't counted.
 	for _, items := range [][]problems.Item{p.system, p.apps} {
 		for _, it := range items {
-			count, ok := remaining[it.ID]
-			if ok && count == 0 {
-				p.env.ToastError(actionmsg.ProblemDismissFailed("the shown problems", errors.New("a problem ID is shared with a row outside this group")))
-				return
-			}
-			if ok {
+			if count, ok := remaining[it.ID]; ok {
+				if count == 0 {
+					p.env.ToastError(actionmsg.ProblemDismissFailed("the shown problems", errors.New("a problem ID is shared with a row outside this group")))
+					return
+				}
 				remaining[it.ID]--
 			}
 		}

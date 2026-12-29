@@ -51,7 +51,7 @@ func DetailsText(it Item) string {
 	}
 
 	local := it.Local
-	if len(local.Values)+len(local.Units)+len(local.Messages) > 0 || local.ExePath != "" ||
+	if len(local.Values)+len(local.Units)+len(local.Messages)+len(local.CrashFolders) > 0 || local.ExePath != "" ||
 		local.Message != "" || local.Comm != "" || local.Unit != "" {
 		line("")
 		line("Local details (never sent):")
@@ -61,7 +61,12 @@ func DetailsText(it Item) string {
 		if len(local.Units) > 0 {
 			line("  Units: %s", strings.Join(local.Units, ", "))
 		}
-		if local.ExePath != "" {
+		if len(local.CrashFolders) > 0 {
+			line("  Program folders:")
+			for _, folder := range local.CrashFolders {
+				line("    %s", folder)
+			}
+		} else if local.ExePath != "" {
 			line("  Program: %s", local.ExePath)
 		}
 		if local.Comm != "" {

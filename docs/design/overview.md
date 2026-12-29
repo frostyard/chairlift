@@ -2045,7 +2045,11 @@ report send. Closing the window stops the poll.
   with a 10-second timeout; ChairLift stops reading at 4 MiB of output,
   kills coredumpctl and logs an error. Only the current UID's entries are
   kept; "No coredumps found" (exit 1) and a missing coredumpctl are an empty
-  list.
+  list. Clean absolute paths outside `/usr` collapse by program basename
+  and signal number before the display cap. The card's count, last time and
+  folders are derived from the undismissed full-path members. This local
+  grouping doesn't alter report validation or the full-path inputs to the
+  system duplicate rule.
 - The S8 app records of the user journal: ChairLift runs journalctl itself
   with std `problems.Read`'s arguments (`problems.JournalArgs`: `--user`,
   the last 90 days, at most 500 entries) and a 10-second timeout, and gives
@@ -2081,7 +2085,9 @@ found", "No system check results yet", "System checks could not be read"), or on
 title and subtitle of `pageview.ProblemCardText` (`problems.Title`, in plain
 words, such as "An update could not be prepared" or "Frostmail stopped
 unexpectedly", and the subject and when it was last seen), and a count pill
-toned by severity. Opened, it shows `pageview.ProblemDetails`: "What it
+toned by severity. For grouped local crashes the count is part of the
+subtitle (and its accessible description), and the open card lists the
+program folders. Opened, it shows `pageview.ProblemDetails`: "What it
 means" (`problems.Hint`: a hint for each kind, each value of the hinted enums
 and each known code; an unknown code gets its class's hint), "Recorded
 values", and "On this computer" (details.json values, units, messages, the
@@ -2100,11 +2106,16 @@ kind and details without changing reporting or the badge.
   goroutine, then removes the card; see "Dry-run mode" for
   `actionmsg.ProblemDismiss`. A dismissed item shows again when its last
   time is after the dismissal. Dismissals stay off the job queue.
+- **Dismiss group** uses the same `Seen.Dismiss` path and eviction as
+  **Dismiss**. It writes one ID for the program name and signal. The
+  recorded time covers all paths in the group through that time. Prior
+  per-path dismissals still apply. Later crashes can bring the group back,
+  including in a load that overlaps the dismissal.
 - **Dismiss N shown** confirms the exact visible set in one section and
   calls `Seen.DismissMany` on a worker. The whole set is saved in one atomic
   replacement, or none of it is saved; a batch cannot evict older
-  dismissals. Only the counted occurrences are covered. Dry run writes and
-  hides nothing.
+  dismissals. It records one ID per counted card through that card's last
+  displayed time. Dry run writes and hides nothing.
 - **Reload problems** (the header's button and the palette) reads the
   problems again; it keeps the consent and the sent log in memory, so a
   reload never overwrites a newer choice of the user.
