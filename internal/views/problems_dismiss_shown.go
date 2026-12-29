@@ -50,7 +50,11 @@ func (p *Problems) confirmDismissShown(section problemSection, title string, sho
 		Body:        body,
 		Action:      pageview.DismissShownLabel(len(shown)),
 		Destructive: true, // Make Cancel the default.
-		OnConfirm:   p.then(func() { p.dismissShown(section, title, shown) }),
+		OnConfirm: p.then(func() {
+			p.focusFilter = true
+			p.dismissShown(section, title, shown)
+		}),
+		OnCancel: p.then(func() { p.focusFilter = true }),
 	})
 }
 
@@ -98,7 +102,6 @@ func (p *Problems) dismissShown(section problemSection, title string, shown []pr
 		return
 	}
 	p.batchBusy = true
-	p.focusFilter = true // The originating button may disappear.
 	seen := p.seen
 	Go(p.env, func() error { return seen.DismissMany(batch) }, func(err error) {
 		p.batchBusy = false

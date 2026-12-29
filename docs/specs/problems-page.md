@@ -189,9 +189,10 @@ problem name, kind and details. Clearing the field restores all undismissed
 cards; the filter does not change report candidates, source statuses, or the
 problem count outside the lists. **Dismiss N shown** counts the matching
 cards in its section only, including their visible summaries when their
-details are closed. It asks for confirmation with Cancel focused. If the
-counted set changes before confirmation, or an uncounted row shares a
-counted row's ID, it dismisses nothing.
+details are closed. It asks for confirmation with Cancel focused. Confirming
+or canceling returns keyboard focus to **Filter problems**. If the counted
+set changes before confirmation, or an uncounted row shares a counted row's
+ID, it dismisses nothing.
 
 Each data group is a section: a header with its icon, its title and note
 (`ProblemsSystemSection`/`ProblemsSystemSectionNote`,

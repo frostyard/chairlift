@@ -75,8 +75,15 @@ func TestProblemsDismissShownFilterAndConfirm(t *testing.T) {
 		t.Fatal("the dialog must identify the section and focus Cancel")
 	}
 	h.tt.Key(0, ui.KeyEnter)
-	if h.p.batchBusy || h.p.seen.Len() != 0 || !h.tt.Focused(accessible) {
-		t.Fatal("cancel changed the store or lost focus")
+	if h.p.batchBusy || h.p.seen.Len() != 0 || !h.tt.Focused("Filter problems") {
+		t.Fatal("cancel changed the store or did not return focus to the filter")
+	}
+	h.tt.Type(" ")
+	if got := h.p.filter.Peek(); got != "SiDeCaR " {
+		t.Fatalf("typing after cancellation changed the filter to %q, want SiDeCaR with a trailing space", got)
+	}
+	if err := h.tt.Focus(accessible); err != nil {
+		t.Fatal(err)
 	}
 	h.tt.Key(0, ui.KeyEnter)
 	h.tt.Key(0, ui.KeyTab)
@@ -119,6 +126,44 @@ func TestProblemsDismissShownFilterAndConfirm(t *testing.T) {
 	}
 }
 
+func TestProblemsDismissShownKeepsFocusWhenWriteFinishesBeforeLayout(t *testing.T) {
+	h, _, _ := batchProblems(t, false)
+	h.tt.Close()
+	h.tt = ui.NewTester(func() {
+		pageView(h.env, h.page)()
+		ui.OnFrame(func(ui.Frame) bool {
+			if !h.p.batchBusy {
+				return true
+			}
+			// Apply the write result before the first layout after closing
+			// the dialog, as a fast write on the desktop can do.
+			select {
+			case fn := <-h.posts:
+				fn()
+			case <-time.After(10 * time.Second):
+				t.Fatal("timed out waiting for the dismiss write")
+			}
+			return false
+		})
+	}, 1360, 900)
+	t.Cleanup(h.tt.Close)
+
+	typeProblemFilter(t, h, "sidecar")
+	if err := h.tt.Focus("Dismiss 198 shown in Your apps"); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	h.tt.Key(0, ui.KeyTab)
+	h.tt.Key(0, ui.KeyEnter)
+	if h.p.batchBusy || len(h.p.apps) != 2 {
+		t.Fatal("the keyboard-confirmed batch did not finish before layout")
+	}
+	h.tt.Type(" more")
+	if got := h.p.filter.Peek(); got != "sidecar more" {
+		t.Fatalf("typing after confirmation changed the filter to %q, want sidecar more", got)
+	}
+}
+
 func TestProblemsDismissShownDryRunIsSectionOnly(t *testing.T) {
 	h, _, _ := batchProblems(t, true)
 	h.click("Dismiss 200 shown in Your apps")
@@ -126,6 +171,9 @@ func TestProblemsDismissShownDryRunIsSectionOnly(t *testing.T) {
 		t.Fatal("unfiltered action counted a different section")
 	}
 	h.click("Dismiss 200 shown")
+	if !h.tt.Focused("Filter problems") {
+		t.Fatal("the dry-run confirmation did not return focus to the filter")
+	}
 	if len(h.p.apps) != 200 || len(h.p.system) != 1 || h.p.seen.Len() != 0 || h.p.batchBusy {
 		t.Fatal("dry run changed the lists or store")
 	}

@@ -83,8 +83,10 @@ func (v *problemsView) View(entry EntryFocus) {
 			ui.Column().Key("problem-lists").Style(s.Grow(1), s.Basis(0), s.MinWidth(420), s.Gap(10), s.Align(s.Stretch)).Children(func() {
 				filter := ui.SearchField(p.filter).Placeholder("Filter problems by name, kind, or text").Label("Filter problems")
 				if p.focusFilter {
-					p.focusFilter = false
 					filter.AutoFocus()
+					// A fast dismiss write can rebuild the field again before
+					// AutoFocus runs. Only the rendered field consumes the request.
+					ui.AfterFrame(func() { p.focusFilter = false })
 				}
 				ui.Dynamic(func() {
 					query := p.filter.Get()
