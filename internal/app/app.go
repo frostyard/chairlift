@@ -170,7 +170,7 @@ func openMain(o Options) *mygo.Window {
 	log.Printf("window: built (%s)", main.Describe())
 	ctx, stop := context.WithCancel(context.Background())
 	win.OnClosed(stop)
-	store.Start()
+	store.Start(ctx)
 	store.Problems.WatchSystemResults(ctx)
 	return win
 }

@@ -429,7 +429,7 @@ func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, 
 	short := facts.short()
 	st = frostui.Stage{Title: src.Title(), Icon: src.Icon(), Empty: strings.ToUpper(short[:1]) + short[1:]}
 	switch {
-	case status.Checking:
+	case status.Running, status.Checking:
 	case status.Err != "":
 		st.Empty = "Check failed"
 	case updatesUnchecked(status) && !status.Restart:
@@ -517,6 +517,9 @@ func (p *updatesPage) sourceCard(src UpdateSource) {
 		})
 		src.Extra()
 		switch {
+		case status.Running:
+			frostui.Loading(imageRunningText)
+			return
 		case status.Checking:
 			frostui.Loading("Checking for updates…")
 		case status.Err != "":

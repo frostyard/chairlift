@@ -59,6 +59,7 @@ type systemBackends struct {
 
 	// Unprivileged status records from the stager.
 	sysupdateStatus func() sysupdate.Status
+	stagerRunning   func() (bool, error)
 }
 
 func defaultSystemBackends() systemBackends {
@@ -72,6 +73,7 @@ func defaultSystemBackends() systemBackends {
 		bootcStage:          bootc.StageUpdate,
 		bootcDryRun:         bootc.IsDryRun,
 		sysupdateStatus:     sysupdate.GetStatus,
+		stagerRunning:       sysupdate.StagerRunning,
 	}
 }
 
@@ -195,6 +197,10 @@ type System struct {
 	checking    bool
 	refreshGate actionstate.RefreshGate
 
+	// The opening read and its follow-up, separate from the request path.
+	stopImageObservation context.CancelFunc
+	imageRunning         bool
+
 	// The last live stage run of this session found nothing newer, until
 	// another record or run.
 	runCurrent bool
@@ -215,18 +221,19 @@ type System struct {
 func NewSystem(env *Env) *System {
 	s := &System{env: env, systemBackends: defaultSystemBackends()}
 	s.src = &imageSource{s: s}
+	env.Jobs.onImageRequest = s.endImageObservation
 	return s
 }
 
 // Start begins the first load: the host facts always, the deployments when
 // a group that shows them is enabled.
-func (s *System) Start() {
+func (s *System) Start(ctx context.Context) {
 	if s.started {
 		return
 	}
 	s.started = true
 	Go(s.env, s.readFacts, s.applyFacts)
-	s.loadDeployments()
+	s.observeImageOnOpen(ctx)
 }
 
 // Info is what the Overview hero, status bar and Maintenance show. It
@@ -694,6 +701,9 @@ func (src *imageSource) Blurb() string {
 
 func (src *imageSource) Status() SourceStatus {
 	s := src.s
+	if s.imageRunning {
+		return SourceStatus{Available: s.sourceAvailable(), Running: true}
+	}
 	st := SourceStatus{
 		// Until the first load knows better, the image counts as being checked.
 		Available: s.sourceAvailable() || s.DeploymentsLoading(),
@@ -731,7 +741,7 @@ func (src *imageSource) Status() SourceStatus {
 func (src *imageSource) Items() []UpdateItem {
 	s := src.s
 	held := s.deps.held()
-	if !s.sourceAvailable() || (!s.imageOffered() && !held) {
+	if !s.sourceAvailable() || s.imageRunning || (!s.imageOffered() && !held) {
 		return nil
 	}
 	title := s.info.OSName
@@ -754,7 +764,7 @@ func (src *imageSource) Items() []UpdateItem {
 // the registry for a newer image, and it needs root, so a check here never
 // prompts.
 func (src *imageSource) Refresh() {
-	if src.s.checking {
+	if src.s.checking || src.s.imageRunning {
 		return
 	}
 	src.s.loadDeployments()
@@ -762,7 +772,7 @@ func (src *imageSource) Refresh() {
 
 func (src *imageSource) Jobs(keys ...string) []*frostui.Job {
 	s := src.s
-	if !s.sourceAvailable() || s.env.Jobs.Pending(string(SourceImage), imageItemKey) {
+	if !s.sourceAvailable() || src.stageBlocked() {
 		return nil
 	}
 	if len(keys) == 0 {
@@ -779,11 +789,13 @@ func (src *imageSource) Jobs(keys ...string) []*frostui.Job {
 	return nil
 }
 
+func (src *imageSource) stageBlocked() bool {
+	s := src.s
+	return s.imageRunning || s.env.Jobs.Pending(string(SourceImage), imageItemKey)
+}
+
 // Update queues the image check. Its backend handles PolicyKit.
 func (src *imageSource) Update(key string) {
-	if src.s.env.Jobs.Pending(string(SourceImage), imageItemKey) {
-		return
-	}
 	if jobs := src.Jobs(key); len(jobs) > 0 {
 		src.s.env.enqueueSoftwareChange(jobs...)
 	}
@@ -796,9 +808,8 @@ func (src *imageSource) Extra() {
 	if !sys.sourceAvailable() {
 		return
 	}
-	busy := func() bool { return sys.env.Jobs.Pending(string(SourceImage), imageItemKey) }
 	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
 		frostui.Muted("The check runs as administrator and downloads a newer image when there is one.").Style(s.Grow(1))
-		BusyButton(frostui.LabeledButton("view-refresh", imageCheckLabel, false), busy, func() { src.Update(imageItemKey) })
+		BusyButton(frostui.LabeledButton("view-refresh", imageCheckLabel, false), src.stageBlocked, func() { src.Update(imageItemKey) })
 	})
 }

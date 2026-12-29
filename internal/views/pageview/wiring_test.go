@@ -15,7 +15,7 @@ var viewDomains = map[string][]string{
 	"shared":      {"env.go", "source.go", "store.go", "themed.go", "install_progress.go", "focus.go", "session_jobs.go"},
 	"apps":        {"apps.go", "flatpak.go", "flatpak_defaults.go", "brew.go", "brew_apps.go", "brew_bundles.go", "brew_search.go", "brew_source.go"},
 	"updates":     {"updates.go", "update_header.go", "firmware.go"},
-	"overview":    {"overview.go", "system.go", "live.go"},
+	"overview":    {"overview.go", "system.go", "system_watch.go", "live.go"},
 	"features":    {"features.go", "features_page.go", "update_start.go"},
 	"problems":    {"problems.go", "problems_reporting.go", "problems_view.go", "problems_watch.go"},
 	"maintenance": {"maintenance.go", "maintenance_view.go"},

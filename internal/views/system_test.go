@@ -130,7 +130,9 @@ type sysFake struct {
 	statusErr              error
 	statusReads            int
 
-	suStatus sysupdate.Status
+	suStatus     sysupdate.Status
+	stagerActive bool
+	lockReads    int
 
 	stageLines []string
 	stageErr   error
@@ -176,6 +178,12 @@ func (f *sysFake) install(s *System) {
 	s.bootcDryRun = func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.dryRun }
 	s.bootcStage = func(_ context.Context, ch chan<- bootc.ProgressEvent) (bootc.StageResult, error) { return f.stage(ch) }
 	s.sysupdateStatus = func() sysupdate.Status { f.mu.Lock(); defer f.mu.Unlock(); return f.suStatus }
+	s.stagerRunning = func() (bool, error) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.lockReads++
+		return f.stagerActive, nil
+	}
 }
 
 // stage acts as the stage script: it prints its lines, and a live run that
@@ -242,7 +250,7 @@ func sysStart(t *testing.T, env *Env, q *sysPosts, f *sysFake) *System {
 	t.Helper()
 	s := NewSystem(env)
 	f.install(s)
-	s.Start()
+	s.Start(t.Context())
 	q.until(t, "the first load", func() bool { return s.loaded && !s.checking })
 	return s
 }
@@ -507,6 +515,75 @@ func TestSystemStageFailureKeepsTheItem(t *testing.T) {
 	if hist := env.Jobs.History(); len(hist) != 1 || hist[0].State != frostui.JobFailed {
 		t.Errorf("history = %+v", hist)
 	}
+}
+
+func TestSystemBusyReplyDoesNotFollowTheOtherRun(t *testing.T) {
+	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
+	f := newSysFake()
+	f.bootcHost, f.bootcScript = true, true
+	f.status = sysBootcStatus("2026.11.05", "", "")
+	const busy = "Another run has the system image updater in use. Try again after it finishes."
+	f.stageErr = &bootc.StageServiceError{Message: busy}
+	s := sysStart(t, env, q, f)
+	src := s.Source()
+
+	// The other request acquired the lock after the opening snapshot.
+	f.mu.Lock()
+	f.stagerActive = true
+	f.mu.Unlock()
+	src.Update(imageItemKey)
+	q.until(t, "the Busy reply", func() bool { return !env.Jobs.Busy() })
+	if st := src.Status(); st.Err != busy || st.Running || st.Restart || len(src.Jobs(imageItemKey)) == 0 {
+		t.Fatalf("after Busy: %+v; want the service error and retry available", st)
+	}
+
+	f.mu.Lock()
+	f.stagerActive = false
+	f.status = sysBootcStatus("2026.11.05", "2026.11.08", "")
+	f.mu.Unlock()
+	// Let an observation interval elapse. The window must not follow the
+	// other run, replace the Busy error or claim a newly staged image.
+	time.Sleep(imageRuntimePoll + 50*time.Millisecond)
+	q.drain()
+	if st := src.Status(); st.Err != busy || st.Running || st.Restart {
+		t.Fatalf("after the other run ended: %+v; want the same Busy result", st)
+	}
+	f.mu.Lock()
+	reads, lockReads, stages := f.statusReads, f.lockReads, f.stages
+	f.mu.Unlock()
+	if reads != 2 || lockReads != 1 || stages != 1 {
+		t.Fatalf("got %d deployment reads, %d lock reads, %d requests; want 2, 1, 1", reads, lockReads, stages)
+	}
+
+	// An explicit Check now still reads deployments and clears the request
+	// failure, as on main.
+	src.Refresh()
+	q.until(t, "the manual status read", func() bool { return !s.checking })
+	if st := src.Status(); !st.Restart || st.Running || st.Err != "" {
+		t.Fatalf("after the manual check: %+v; want staged and no error", st)
+	}
+}
+
+func TestSystemRequestRejectsAnAlreadyPostedObservation(t *testing.T) {
+	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
+	f := newSysFake()
+	f.bootcScript = true
+	s := sysStart(t, env, q, f)
+
+	// Model a follow-up read queued for publication before the image
+	// request was queued. The UI has not applied that result yet.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.stopImageObservation = cancel
+	d := deployments{kind: KindBootc, stageable: true}
+	d.fromSnosiBootc(*sysRecordStaged(sysRecCurrent1))
+	s.postObservedImage(ctx, d, false)
+	s.Source().Update(imageItemKey)
+	q.drain()
+	if ctx.Err() == nil || s.Info().Staged.Present {
+		t.Fatal("the image request did not cancel the pending observation")
+	}
+	q.until(t, "the image request", func() bool { return !env.Jobs.Busy() })
 }
 
 func TestSystemBootcStatusErrorIsShown(t *testing.T) {
