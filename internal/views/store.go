@@ -54,8 +54,7 @@ func NewStore(env *Env) *Store {
 	return s
 }
 
-// Start begins every domain's first load. Each domain loads only what its
-// enabled groups need.
+// Start begins every domain's first load.
 func (s *Store) Start(ctx context.Context) {
 	if page, ok := s.pages[navigation.Overview].(*overviewPage); ok {
 		page.loadHealthApp()
