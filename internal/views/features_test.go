@@ -165,6 +165,7 @@ type featuresHarness struct {
 	ui   *featuresUIThread
 	fake *fakeUpdex
 	f    *Features
+	st   *Store
 	page Page
 }
 
@@ -176,7 +177,8 @@ func newFeaturesHarness(t *testing.T, cfg *config.Config, dryRun bool, fake *fak
 	env.Now = func() time.Time { return time.Date(2026, 11, 10, 9, 30, 0, 0, time.Local) }
 	f := NewFeatures(env)
 	fake.install(f)
-	return &featuresHarness{env: env, ui: u, fake: fake, f: f, page: NewFeaturesPage(&Store{Env: env, Features: f})}
+	st := &Store{Env: env, Features: f, System: NewSystem(env)}
+	return &featuresHarness{env: env, ui: u, fake: fake, f: f, st: st, page: NewFeaturesPage(st)}
 }
 
 func (h *featuresHarness) start(t *testing.T) {
@@ -1717,6 +1719,7 @@ func TestSnapshotFeatures(t *testing.T) {
 	features = append(features, fakeFeature("bitwarden", "Bitwarden password manager desktop application", false, ""))
 	for _, dark := range []bool{false, true} {
 		h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: features, checks: checks})
+		softwareGuideHost(t, h.st, "snow")
 		h.start(t)
 		name := "features-light"
 		if dark {

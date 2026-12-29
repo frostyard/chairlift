@@ -192,18 +192,21 @@ func (p *appsPage) View(entry EntryFocus) {
 	if len(tabs) > 0 && !slices.ContainsFunc(tabs, func(t appsTab) bool { return t.id == p.tab }) {
 		p.tab = tabs[0].id
 	}
-	frostui.PageHeader("Apps", appsSubtitle(entries, fp, br), func() {
-		if appID, name, ok := p.center(); ok {
-			center := frostui.LabeledButton("system-software-install", "Open "+name, false).
-				Tooltip("Open the application manager to install and manage applications").
-				OnClick(func() { p.s.Flatpak.LaunchApp(appID) })
-			entry.Offer(center)
-		}
-		// The tabs share the header row until Not installed makes five
-		// controls: at the minimum width and large text they would not fit.
-		if !p.defaults() {
-			p.tabBar(entry, tabs)
-		}
+	ui.Column().Style(s.Gap(frostui.SpaceXS), s.Align(s.Stretch)).Children(func() {
+		frostui.PageHeader("Apps", appsSubtitle(entries, fp, br), func() {
+			if appID, name, ok := p.center(); ok {
+				center := frostui.LabeledButton("system-software-install", "Open "+name, false).
+					Tooltip("Open the application manager to install and manage applications").
+					OnClick(func() { p.s.Flatpak.LaunchApp(appID) })
+				entry.Offer(center)
+			}
+			// The tabs share the header row until Not installed makes five
+			// controls: at the minimum width and large text they would not fit.
+			if !p.defaults() {
+				p.tabBar(entry, tabs)
+			}
+		})
+		p.softwareIntro(fp)
 	})
 	if p.defaults() {
 		p.tabBar(entry, tabs)
