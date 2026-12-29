@@ -85,7 +85,7 @@ tool applies, and "Update everything" runs every source except firmware.
   next restart
 - `flatpak_updates_group`: Available Flatpak application updates (user and system)
 - `brew_updates_group`: Outdated Homebrew packages, and the update of Homebrew itself
-- `brew_trust_group`: Show banners on the Homebrew card for taps flagged by the Homebrew 6 trust check. If this is off but `brew_updates_group` is on, look for tap trust help in the terminal with `brew trust --help`.
+- `brew_trust_group`: Show banners on the Homebrew card when the Homebrew 6 trust check finds installed packages still to trust. If the check fails, ChairLift reports that it could not check and offers no trust button. If this is off but `brew_updates_group` is on, look for tap trust help in the terminal with `brew trust --help`.
 - `firmware_updates_group`: Device firmware updates from the Linux Vendor
   Firmware Service (fwupd), installed one device at a time after a
   confirmation; only shown when the `fwupdmgr` client is installed

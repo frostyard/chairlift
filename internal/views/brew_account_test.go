@@ -78,7 +78,7 @@ func TestOtherAccountsHomebrewIsExplainedAndNotOffered(t *testing.T) {
 	}
 
 	check("Overview", tester(navigation.Overview))
-	check("Updates", tester(navigation.Updates), "Update metadata", "Trust tap")
+	check("Updates", tester(navigation.Updates), "Update metadata", "Trust bbrew")
 
 	apps := tester(navigation.Apps)
 	check("Installed", apps, "No apps installed")

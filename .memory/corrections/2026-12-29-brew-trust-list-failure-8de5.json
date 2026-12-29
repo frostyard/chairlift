@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "internal/homebrew and internal/views Homebrew trust checks",
+  "correction": "The check treated receipt-based candidates as untrusted when brew trust --json=v1 failed or returned invalid data. Receipts show installation, not trust; a failed listing leaves package trust unknown and the UI must not keep showing trust warnings or offering trust actions from a previous check.",
+  "evidence": "Homebrew 6.0.22 in an isolated user config reports frostyard/tap/nsl under formulae after per-package trust, while tap-info still reports frostyard/tap as untrusted. TestTrustPackagesThenListUntrustedTaps and TestFailedBrewTrustRecheckWithdrawsWarnings cover failed listings and the UI retry.",
+  "promoted_to": "docs/design/package-managers.md"
+}

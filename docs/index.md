@@ -25,7 +25,7 @@ when you click them.
 | Page | Description |
 |------|-------------|
 | **Overview** | The system image with its deployment chain (rollback, booted, staged) and its one main action (Check now, Update everything, or Review), figures for updates, problems, features and free space, live processor and memory use, the disk, the system details, and what ChairLift changed recently. Always shown. |
-| **Updates** | One update run across every source — the system image (staged with bootc, applies on restart), features, Flatpak, Homebrew and firmware — drawn as a pipeline, then a card per source. "Update everything" leaves out held packages and firmware, which installs device by device after a confirmation. The Homebrew trust check can show banners with a Trust tap action. |
+| **Updates** | One update run across every source — the system image (staged with bootc, applies on restart), features, Flatpak, Homebrew and firmware — drawn as a pipeline, then a card per source. "Update everything" leaves out held packages and firmware, which installs device by device after a confirmation. Homebrew trust banners offer to trust one named package or a count of packages, not a whole tap. If ChairLift cannot check trust, it says so instead of showing those banners. |
 | **Apps** | Installed: every Flatpak app and Homebrew formula and cask in one sortable, filterable table, with an inspector to update, open, pin or unpin, and uninstall. Bundles: curated Brewfiles to install. Find more: Homebrew search and install. Not installed: missing defaults from the image’s core list and the first-run starter list, when available. Check the ones you want and select Install selected apps. Core apps install for everyone if allowed, otherwise for your account only when the user Flatpak group is enabled. Starter apps install for your account only. If you are offline, connect and try again. The software center (Bazaar by default) is for finding other Flatpak apps. |
 | **Features** | Turn system features managed by updex on or off, after a confirmation, and update them. |
 | **Problems** | Problems recorded on this computer — Snow's system checks (`snosi-health`), crashes of your programs, and frostyard app problems — each with a hint, Copy details, Dismiss and Report…. Reporting is opt-in and off by default; then each report is either shown before it is sent or sent automatically, at most 20 a day plus one weekly count ([ADR-0015](adr/0015-problems-page-and-opt-in-reporting.md), [specs/problem-reporting.md](specs/problem-reporting.md)). |
@@ -72,7 +72,7 @@ Runtime visibility depends on the group:
   and their cleanups are left out when the tool is not installed;
 - when Homebrew belongs to another account and yours cannot write to it, the
   pages say so and offer no Homebrew actions;
-- the Homebrew untrusted-tap banners show only when actionable taps exist;
+- the Homebrew trust banners show only when the check finds installed packages still to trust;
 - the Features page says that the feature manager is not available when
   updex has no features here.
 

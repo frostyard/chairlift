@@ -231,7 +231,7 @@ func TestBrewTapStatusIsSeparateFromCheckFailures(t *testing.T) {
 			ovHasNot(t, ov, "Everything is up to date", "up to date")
 			if c.groupOff {
 				ovHasNot(t, ov, "Review Homebrew taps")
-				ovHasNot(t, upd, "Trust tap")
+				ovHasNot(t, upd, "Trust chairlift")
 			}
 			var spoken string
 			h.env.SetAnnouncer(func(text string) { spoken = text })
@@ -241,6 +241,57 @@ func TestBrewTapStatusIsSeparateFromCheckFailures(t *testing.T) {
 				t.Errorf("spoken %q, want %q", spoken, c.header)
 			}
 		})
+	}
+}
+
+func TestFailedBrewTrustRecheckWithdrawsWarnings(t *testing.T) {
+	const tap = "frostyard/tap"
+	f := newFakeBrew()
+	f.outdated = nil
+	f.taps = []homebrew.UntrustedTap{{Name: tap,
+		Formulae: []string{tap + "/nsl"}, Casks: []string{tap + "/chairlift"}}}
+	h := startBrew(t, f, groupBrewUpdates, groupBrewTrust)
+	s := NewStore(h.env)
+	s.Brew = h.b
+	s.SourcesOverride = func() []UpdateSource { return []UpdateSource{h.b.Source()} }
+	updates := ui.NewTester(pageView(h.env, s.Page(navigation.Updates)), 1360, 900)
+	overview := ui.NewTester(ovView(s.Page(navigation.Overview).(*overviewPage)), 1360, 900)
+	const warning = "Homebrew skips nsl and chairlift because frostyard/tap is not trusted."
+	ovHas(t, updates, warning, "Trust 2 packages")
+	ovHas(t, overview, "Review Homebrew taps")
+
+	// Even if a check supplies candidates with its error, don't offer them.
+	f.set(func(f *fakeBrew) { f.tapsErr = errors.New("unknown option: --json=v1") })
+	s.CheckAll()
+	h.idle()
+	updates.Frame()
+	overview.Frame()
+	const failed = "Could not check Homebrew (taps)"
+	ovHas(t, updates, failed)
+	ovHas(t, overview, failed)
+	ovHasNot(t, updates, warning, "Trust 2 packages", "Homebrew: frostyard/tap is not trusted", "Up to date", "Everything is up to date")
+	ovHasNot(t, overview, "Review Homebrew taps", "Everything is up to date")
+	for _, command := range h.b.Commands() {
+		if command.ID == "brew.trust."+tap {
+			t.Errorf("failed check still offers %q in the palette", command.Title)
+		}
+	}
+
+	// A subsequent successful check can offer just the remaining package.
+	f.set(func(f *fakeBrew) { f.tapsErr, f.taps[0].Formulae = nil, nil })
+	s.CheckAll()
+	h.idle()
+	updates.Frame()
+	ovHas(t, updates, "Trust chairlift")
+	ovHasNot(t, updates, failed, "Trust 2 packages")
+	if err := updates.Click("Trust chairlift"); err != nil {
+		t.Fatal(err)
+	}
+	h.confirm("Trust")
+	h.jobsDone()
+	h.idle()
+	if got := f.count("trust frostyard/tap frostyard/tap/chairlift"); got != 1 {
+		t.Errorf("trust calls for the listed cask = %d, want 1", got)
 	}
 }
 
