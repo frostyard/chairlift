@@ -57,6 +57,21 @@ func TestParseUpdateCheckOutcomes(t *testing.T) {
 			want: UpdateCheck{Outcome: OutcomeUnknown, CheckedAt: "t", Image: "i"},
 		},
 		{
+			name: "locked stage after a failure",
+			data: "outcome=failed\nstaged_locked=true\nrollback_queued=false\n",
+			want: UpdateCheck{Outcome: OutcomeFailed, StagedLocked: true},
+		},
+		{
+			name: "queued rollback flag",
+			data: "outcome=failed\nstaged_locked=false\nrollback_queued=true\n",
+			want: UpdateCheck{Outcome: OutcomeFailed, RollbackQueued: true},
+		},
+		{
+			name: "queued rollback outcome without flags",
+			data: "outcome=rollback-queued\n",
+			want: UpdateCheck{Outcome: OutcomeUnknown, RollbackQueued: true},
+		},
+		{
 			name: "empty data",
 			data: "",
 			want: UpdateCheck{Outcome: OutcomeUnknown},

@@ -40,12 +40,13 @@ Groups with `enabled: false` are hidden from the UI, and their data is never loa
 their built-in values. Unknown page, group, or field names and wrong field
 types are errors. Changes require restarting ChairLift.
 
-When every group that a page of the window shows is disabled, the page is
-omitted from the rail, the command palette's "Go to" commands, the shortcuts
-dialog, and the Alt+number bindings. Alt+number is compacted over the
-remaining pages in rail order (Overview, Updates, Apps, Features, Problems,
-Maintenance). The Overview always shows. Help is a dialog, not a page, and is
-always reachable.
+When every group of a configurable page is disabled, the page is omitted
+from the rail, the command palette's "Go to" commands, the shortcuts dialog,
+and the Alt+number bindings. What's new has no group; it appears only with a
+readable notes file from the running Snow or Snowfield image. Alt+number is
+compacted over the visible pages (Overview, Updates, What's new, Apps,
+Features, Problems, Maintenance). The Overview always shows. Help is a
+dialog, not a page, and is always reachable.
 
 ## Pages and Groups
 
@@ -172,7 +173,8 @@ it on
 ([ADR-0015](adr/0015-problems-page-and-opt-in-reporting.md),
 [specs/problems-page.md](specs/problems-page.md),
 [specs/problem-reporting.md](specs/problem-reporting.md)). The page sits
-between Features and Maintenance, so with every page visible it is `Alt+5`.
+between Features and Maintenance, so with every page visible it is `Alt+6`
+(`Alt+5` if only What's new is absent).
 
 | Group | Key | Description |
 |-------|-----|-------------|

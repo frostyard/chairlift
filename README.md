@@ -11,12 +11,13 @@ ChairLift is a desktop app for people who run [Snow Linux](https://github.com/fr
 
 **Documentation:** [frostyard.org/docs/tools/chairlift](https://frostyard.org/docs/tools/chairlift/)
 
-![The Overview page in the dark theme: the six pages in the rail, the system image, the updates waiting, live processor and memory use, the disk and recent activity](data/screenshots/overview.png)
+![The Overview page in the dark theme: the pages in the rail, the system image, the updates waiting, live processor and memory use, the disk and recent activity](data/screenshots/overview.png)
 
 ## What it does
 
 - **Overview.** The running image and its deployment chain, the updates waiting, live processor and memory use, free space, and what ChairLift changed recently. Under Rollback, “No previous version” means bootc confirmed the slot is empty. A fresh Snow install shows “Not reported”: `bootc status` requires administrator rights, so ChairLift can’t tell whether there is a previous version. Live readings refresh without replacing the page’s action buttons.
 - **Updates.** One run across the system image (bootc), features, Flatpak, Homebrew and firmware, with each step's state. Feature updates can take effect without restarting. Firmware asks first, device by device, then reads the device's own report to distinguish a completed install, a pending restart, and a failure.
+- **What's new.** On Snow and Snowfield images that ship notes, see what changed in the running image and what comes with the next restart. The page works offline; expand the package lists for details when they are available. With What's new in the rail, the shortcuts below it move by one (Apps is Alt+4 instead of Alt+3 when the preceding pages are visible).
 - **Apps.** Every installed Flatpak app and Homebrew package in one table, curated Brewfile bundles, and Homebrew search. Flatpak row updates and removals affect only the selected branch and installation. On images that publish defaults, go to **Apps → Not installed** to choose missing core or starter apps and install them from Flathub. If you cannot install a core app for everyone, ChairLift can install it for your account only. Nothing is installed automatically. If you already have Thunderbird under its old Flatpak ID, neither first run nor **Not installed** offers a second copy.
 - **Features, Problems and Maintenance.** Turn on and install a system feature with one administrator authorization, see problems recorded on this computer, and run cleanups.
 - **Command palette, console and status bar.** Ctrl K finds and runs an action, Ctrl J shows the console, and the status bar shows the running job. The bar's free-space number can be out of date until the job ends; Overview still shows live free space.
@@ -30,7 +31,7 @@ On Snow, a newly opened ChairLift shows an already-running system image update a
 
 Dismissing the administrator password prompt while staging a system image or running a privileged cleanup cancels that action without a failure notification.
 
-Every card sits behind a configuration group, so other distributions can turn off what they do not ship: [CONFIG.md](CONFIG.md).
+Configuration groups let other distributions turn off what they do not ship; What's new instead follows the running image's notes file: [CONFIG.md](CONFIG.md).
 
 ![The Updates page in the light theme during an update run: each source's steps and state, with firmware waiting to be confirmed](data/screenshots/updates.png)
 
@@ -62,10 +63,10 @@ ChairLift is written in Go on [MyGo](https://mygo.egoist.dev), which draws its o
 
 - `cmd/chairlift`, `cmd/chairlift-first-run` (the first-run gate)
 - `internal/app` and `internal/window`: the application, the command-center window and the first-run wizard
-- `internal/views`: the six pages and their state, drawn with the [frostui](https://github.com/frostyard/frostui) UI kit
+- `internal/views`: the command-center pages and their state, drawn with the [frostui](https://github.com/frostyard/frostui) UI kit
 - `internal/cmdlog`: the command tracer behind the console
 - `internal/homebrew`, `flatpak`, `fwupd`, `bootc`, `updex`: the backends
-- `internal/config`, `navigation`, `problems`, `reporting`: configuration, pages, problem records, reports
+- `internal/config`, `navigation`, `problems`, `reporting`, `whatsnew`: configuration, page inventory, problem records, reports, and local image notes
 
 ChairLift stages a bootc image through a fixed helper and its own PolicyKit policy. Changes to updex features go through updex's service. System Flatpak changes use Flatpak’s existing authorization. The configuration is read from `/etc/chairlift/config.yml`, then `/usr/share/chairlift/config.yml`, then `config.yml` beside the executable or in the current working directory (a development fallback). See [docs/design/overview.md](docs/design/overview.md).
 

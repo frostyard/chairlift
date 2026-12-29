@@ -42,33 +42,34 @@ opening a window. On Linux, `frostui.SetAppID` sets GLib's program name;
 GTK derives the Wayland app ID and X11 `WM_CLASS` from that name. The E2E
 test checks the `WM_CLASS` instance.
 
-### The six pages and their visibility
+### The command-center pages and their visibility
 
 `internal/navigation/navigation.go` is the only inventory; the window, the
 palette and the shortcuts dialog all read it. A page shows when any of its
-configuration groups is enabled, except the Overview, which always shows so the
-window always has a page. Shortcuts are assigned over the **visible** pages, so
+configuration groups is enabled. The Overview always shows, and What's new
+shows with readable running-image notes. Shortcuts are assigned over the **visible** pages, so
 `Alt+1`…`Alt+N` are compacted and change when a page disappears.
 
 | Page | Config page key | Groups whose `enabled` shows it | Notes |
 | --- | --- | --- | --- |
 | Overview | `system_page` | `system_info_group`, `bootc_status_group`, `health_group` | Always shows; `system_page` configures its cards |
 | Updates | `updates_page` | `bootc_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group` | |
+| What's new | — | — | Read-only; the running Snow or Snowfield notes file controls visibility. Waiting notes and package history are optional. |
 | Apps | `applications_page` | `applications_installed_group`, `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group`, `brew_bundles_group` | The Not installed tab is not a group of its own: core offers need the system Flatpak group and the image's manifest, starter offers need `first_run_apps_group` and both Flatpak groups. It does not show the page by itself. |
 | Features | `features_page` | `features_group` | |
 | Problems | `problems_page` | `problems_system_group`, `problems_apps_group`, `problems_reporting_group` | See [specs/problems-page.md](../specs/problems-page.md) |
 | Maintenance | `maintenance_page` | `maintenance_cleanup_group`, `maintenance_brew_group`, `maintenance_flatpak_group` | `maintenance_optimization_group` is deprecated: schema-only, renders nothing, keeps no page visible |
 
-Defaults are `internal/config/defaultConfig()`: every group of the six pages is
+Defaults are `internal/config/defaultConfig()`: every configurable group is
 enabled except `maintenance_cleanup_group`. Help is not a page: `help_page` /
 `help_resources_group` configures the F1/menu dialog, which is always
 reachable. `first_run_page` is a non-navigation page: the wizard reads it, the
 rail never lists it.
 
 A configuration error is fail-closed (ADR-0003): `disabledConfig()` turns every
-group of every page off, so the window keeps only the always-shown Overview,
-and a persistent `Configuration error` toast stays until the file is fixed and
-ChairLift restarts.
+group of every page off, so only Overview and, if supported by the image,
+What's new remain. A persistent `Configuration error` toast stays until the
+file is fixed and ChairLift restarts.
 
 ### The first-run wizard: ordered steps and branches
 

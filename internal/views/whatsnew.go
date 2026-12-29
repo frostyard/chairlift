@@ -1,0 +1,187 @@
+package views
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/frostyard/chairlift/internal/navigation"
+	"github.com/frostyard/chairlift/internal/whatsnew"
+	"github.com/frostyard/frostui"
+)
+
+type whatsNewPage struct {
+	system *System
+	// Keep an expanded comparison open across unrelated window redraws.
+	open map[string]bool
+}
+
+func (p *whatsNewPage) View(_ EntryFocus) {
+	running := p.system.runningNotes
+	frostui.PageHeader("What's new", running.ImageName()+", day by day, newest first", nil)
+	loc := time.Local
+	now := p.system.now().In(loc)
+	waiting := p.system.deps.waitingNotes
+	if len(waiting.Notes) > 0 || (waiting.Packages != nil && len(waiting.Packages.Changes) > 0) {
+		frostui.Card().Key("waiting").Children(func() {
+			frostui.CardHeader("After the next restart", "Downloaded and ready. Restart when it suits you.", func() {
+				frostui.Pill("Comes with restart", frostui.Warning)
+			})
+			p.days(whatsnew.Days(waiting.Notes, nil, loc), now)
+			if waiting.Packages != nil {
+				frostui.RowDivider()
+				whatsNewRow("Packages", func() {
+					p.packages("waiting:"+p.system.deps.stagedID, "What this update changes on this computer", waiting.Packages)
+				})
+			}
+		})
+	}
+	frostui.Card().Key("running").Children(func() {
+		frostui.CardHeader("On this computer", "This is running now.", func() {
+			frostui.IconPill("object-select", "You have this", frostui.Accent)
+		})
+		days := whatsnew.Days(running.Notes(), p.system.packageHistory, loc)
+		p.days(days, now)
+		if len(days) == 0 {
+			frostui.Muted("This image has no recent notes.")
+		}
+	})
+}
+
+func (p *whatsNewPage) days(days []whatsnew.Day, now time.Time) {
+	for _, day := range days {
+		frostui.RowDivider().Key("divider:" + day.Date)
+		date, _ := time.Parse(time.DateOnly, day.Date)
+		label, packageSubtitle := date.Format("Monday 2 January"), "Updated on this computer that day"
+		if day.Date == now.Format(time.DateOnly) {
+			label, packageSubtitle = date.Format("Today, 2 January"), "Updated on this computer today"
+		} else if date.Year() != now.Year() {
+			label = date.Format("2 January 2006")
+		}
+		whatsNewRow(label, func() {
+			for _, note := range day.Notes {
+				text := note.Text
+				if note.Category == "Security" {
+					text = "Security: " + text
+				}
+				ui.Row().Key(note.ID).Style(s.Gap(frostui.SpaceS), s.Align(s.Start)).Children(func() {
+					frostui.Toned("•", frostui.Accent).AccessHidden(true)
+					frostui.Body(text).Style(s.Grow(1), s.Wrap(true))
+				})
+			}
+			for _, boot := range day.Boots {
+				subtitle := packageSubtitle
+				if len(day.Boots) > 1 {
+					subtitle += " at " + boot.At.In(now.Location()).Format("15:04")
+				}
+				p.packages("boot:"+boot.Sequence, subtitle, boot.Packages)
+			}
+		})
+	}
+}
+
+func whatsNewRow(label string, content func()) {
+	ui.Row().Key(label).Style(s.Gap(frostui.SpaceM), s.Align(s.Start)).Children(func() {
+		frostui.Strong(label).Role(ui.RoleHeading).Style(s.Width(190), s.Shrink(0), s.Wrap(true))
+		ui.Column().Style(s.Grow(1), s.Gap(frostui.SpaceXS), s.Align(s.Stretch)).Children(content)
+	})
+}
+
+func (p *whatsNewPage) packages(key, subtitle string, diff *whatsnew.PackageDiff) {
+	ui.Column().Key(key).Style(s.Gap(frostui.SpaceXS), s.Align(s.Stretch)).Children(func() {
+		frostui.Muted(subtitle)
+		if len(diff.Changes) == 0 {
+			frostui.Muted("No package changes")
+			return
+		}
+		for _, pkg := range diff.Changes {
+			if pkg.Key {
+				ui.Row().Key(pkg.Name).Style(s.Gap(frostui.SpaceS), s.Align(s.Start)).Children(func() {
+					frostui.Body(packageDisplayName(pkg.Name)).Style(s.Width(205), s.Shrink(0), s.Wrap(true))
+					frostui.Mono(packageTransition(pkg)).Style(s.Grow(1), s.Wrap(true))
+				})
+			}
+		}
+		open := ui.NewSignal(p.open[key])
+		label := fmt.Sprintf("All %d package changes", len(diff.Changes))
+		if len(diff.Changes) == 1 {
+			label = "Show the package change"
+		}
+		ui.Row().Children(func() {
+			ui.ButtonBase().Style(s.Direction(s.Horizontal), s.Gap(frostui.SpaceXS), s.Align(s.Center),
+				s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover))).
+				Label(label).Description(subtitle).Expanded(open).OnClick(func() {
+				on := !open.Peek()
+				if p.open == nil {
+					p.open = make(map[string]bool)
+				}
+				p.open[key] = on
+				open.Set(on)
+			}).Children(func() {
+				ui.Show(open, func() { frostui.Icon("pan-down") }, func() { frostui.Icon("pan-end") })
+				frostui.Toned(label, frostui.Accent)
+			})
+		})
+		ui.Show(open, func() {
+			var text strings.Builder
+			for i, pkg := range diff.Changes {
+				if i > 0 {
+					text.WriteByte('\n')
+				}
+				fmt.Fprintf(&text, "%s  %s", pkg.Name, packageTransition(pkg))
+			}
+			frostui.Mono(text.String()).Style(s.Wrap(true), s.Padding(frostui.SpaceM),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+		})
+	})
+}
+
+func packageDisplayName(name string) string {
+	switch name {
+	case "frostyard-chairlift":
+		return "ChairLift"
+	case "frostyard-updex":
+		return "updex (add-ons)"
+	case "gnome-shell":
+		return "GNOME Shell"
+	case "firmware-amd-graphics":
+		return "AMD graphics firmware"
+	default:
+		return name
+	}
+}
+
+func packageTransition(pkg whatsnew.PackageChange) string {
+	switch {
+	case pkg.From == "":
+		return "Added " + pkg.To
+	case pkg.To == "":
+		return "Removed " + pkg.From
+	default:
+		return pkg.From + " → " + pkg.To
+	}
+}
+
+func (p *whatsNewPage) Commands() []frostui.Command   { return nil }
+func (p *whatsNewPage) Badge() (string, frostui.Tone) { return "", frostui.Neutral }
+
+// imageNotesLink is a single navigation line; its count is the number of
+// waiting notes, not packages, jobs, or separate updates.
+func (src *imageSource) imageNotesLink() {
+	count := len(src.s.deps.waitingNotes.Notes)
+	if count == 0 {
+		return
+	}
+	label := fmt.Sprintf("%d changes come with the restart", count)
+	if count == 1 {
+		label = "1 change comes with the restart"
+	}
+	ui.Row().Children(func() {
+		frostui.Body(label).Style(s.TextColor(s.Palette.Accent), s.Cursor(s.CursorPointer)).
+			Role(ui.RoleLink).Focusable().Description("Open What's new").
+			OnClick(func() { src.s.env.Navigate(navigation.WhatsNew) })
+	})
+}

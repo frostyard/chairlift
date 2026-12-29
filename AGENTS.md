@@ -6,10 +6,11 @@ written in idiomatic Go on [MyGo](https://mygo.egoist.dev)
 (`github.com/egoist/mygo`, 1.0), which draws its own widgets on GTK 4
 loaded at run time with purego — **no CGO**
 ([ADR-0017](docs/adr/0017-mygo-command-center-window.md)). The window is a
-command center: a top bar with a command palette, a left rail of six pages
-(Overview, Updates, Apps, Features, Problems, Maintenance), a console that
+command center: a top bar with a command palette, a left rail (Overview, Updates,
+What's new when available, Apps, Features, Problems, Maintenance), a console that
 streams every command ChairLift runs, and a status bar. The UI is
-YAML-configuration-driven; every card sits behind its configuration group.
+YAML-configuration-driven except for the read-only What's new page, which
+comes from local Snow image data.
 
 ## Build, test, lint
 
@@ -239,7 +240,7 @@ An agent must not break these:
   `chairlift --first-run` uses the application ID
   `org.frostyard.ChairLift.FirstRun` (set with `frostui.SetAppID` and its own
   single-instance lock) and the wizard in `internal/window/firstrun*.go`; the
-  six pages and `internal/navigation` do not know it. While Progress runs,
+  main pages and `internal/navigation` do not know it. While Progress runs,
   the app vetoes the window's close (`FirstRun.CanClose`) and shows a toast
   explaining when it can close. `firstrun.MarkDone` is the only writer of
   the markers (`chairlift/first-run.done` and, until ADR-0014's dated end
@@ -439,9 +440,10 @@ An agent must not break these:
   unchanged, and is guarded by `internal/firstrun` tests in new files.
 - **Navigation behavior has one authority.** Page order, titles, icons, and
   the advertised and bound shortcuts live in the pure `internal/navigation`
-  package. It also decides page visibility from static group configuration:
-  omit a page when all of its groups are disabled, always keep the Overview,
-  and compact Alt+number over visible pages. Help is a dialog (F1), not a
+  package. It decides page visibility from static group configuration and
+  the running image's notes: omit a configured page when all of its groups
+  are disabled, show What's new only with readable running notes, always
+  keep the Overview, and compact Alt+number over visible pages. Help is a dialog (F1), not a
   page, and `help_page` configures its links. The rail selects directly in
   the shell. Palette commands, page links (`Env.Navigate`) and shortcuts go
   through `Main.Navigate`, which applies `navigation.Resolve`. The palette
@@ -517,6 +519,14 @@ An agent must not break these:
   Updates header or the Features result, even if the user has moved to
   another page. All manual update-check entry points share this tracker;
   automatic refreshes do not register announcements.
+- **What's new is read-only and offline.** `internal/whatsnew` reads Snosi's
+  fixed files; no commands, writes or network calls belong in it. The
+  running image file sets page visibility before shortcuts bind. Use a
+  digest-matched sidecar only for a staged deployment that can apply;
+  readable bootc status takes priority over the stager's local records.
+  Missing staged files or package history must not hide the running notes
+  or invent a package diff. The System image card's link counts new note
+  IDs, not packages or updates. See [design](docs/design/overview.md#whats-new).
 - **Config-driven visibility is real.** Any group can be disabled in config
   (`config.IsGroupEnabled(page, group)`), so its widgets may never be
   constructed. Code that runs after an async action must not assume a widget

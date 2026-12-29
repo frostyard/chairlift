@@ -17,6 +17,7 @@ const (
 const (
 	Overview    = "overview"
 	Updates     = "updates"
+	WhatsNew    = "whats-new"
 	Apps        = "apps"
 	Features    = "features"
 	Problems    = "problems"
@@ -90,6 +91,11 @@ var items = []Item{
 		},
 	},
 	{
+		Name:  WhatsNew,
+		Title: "What's new",
+		Icon:  "text-x-generic",
+	},
+	{
 		Name:       Apps,
 		Title:      "Apps",
 		Icon:       "package-x-generic",
@@ -156,13 +162,12 @@ func Items() []Item {
 	return compact(items)
 }
 
-// VisibleItems filters the canonical inventory using static group
-// configuration and compacts the Alt+number shortcuts over the result. The
-// Overview always shows, so the window always has a page.
-func VisibleItems(enabled func(page, group string) bool) []Item {
+// VisibleItems filters by static group configuration and whether the running
+// image has readable notes. Alt+number shortcuts compact over the result.
+func VisibleItems(enabled func(page, group string) bool, hasImageNotes bool) []Item {
 	visible := make([]Item, 0, len(items))
 	for _, item := range items {
-		if item.AlwaysShow || anyGroupEnabled(item, enabled) {
+		if item.AlwaysShow || (item.Name == WhatsNew && hasImageNotes) || anyGroupEnabled(item, enabled) {
 			visible = append(visible, item)
 		}
 	}

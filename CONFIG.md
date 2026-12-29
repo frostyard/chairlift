@@ -2,11 +2,13 @@
 
 ChairLift can be configured to show or hide specific feature groups, making it more portable across different Linux distributions.
 
-ChairLift's window is a command center: a left rail of six pages (Overview,
-Updates, Apps, Features, Problems, Maintenance), a command palette, a console
+ChairLift's window is a command center: a left rail (Overview,
+Updates, What's new when available, Apps, Features, Problems, Maintenance), a command palette, a console
 and a status bar, with Help as a dialog. The configuration keeps its page
 names (`system_page`, `applications_page`, ...), which no longer match the
 window's pages one to one; each section below says where its groups show.
+What's new has no group: it appears when the running Snow or Snowfield image
+ships a readable notes file.
 
 ## Configuration File Location
 

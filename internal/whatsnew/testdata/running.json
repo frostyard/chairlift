@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "image_id": "snow",
+  "suite": "trixie",
+  "key_packages": [
+    "linux-image-*",
+    "firmware-amd-graphics",
+    "libwebkit2gtk-*",
+    "sudo",
+    "frostyard-chairlift",
+    "frostyard-updex"
+  ],
+  "notes": [
+    {
+      "id": "both:abcd1234:10",
+      "merged_at": "2026-12-24T14:00:00.000Z",
+      "suite": "both",
+      "category": "Fixed",
+      "text": "An update check no longer cancels a queued rollback."
+    },
+    {
+      "id": "both:abcd1234:11",
+      "merged_at": "2026-12-24T14:00:00.000Z",
+      "suite": "both",
+      "category": "Fixed",
+      "text": "Homebrew setup on the first start now recovers if it was interrupted."
+    }
+  ]
+}

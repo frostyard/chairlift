@@ -137,7 +137,7 @@ are listed in [org-adrs.md](org-adrs.md).
 ### Design
 
 - [design/overview.md](design/overview.md) — architecture entry point:
-  purpose, the command-center window and its six pages, dependency flow, key
+  purpose, the command-center window and its pages, dependency flow, key
   patterns (the UI thread, the serial job queue, dry run, the console, the
   palette, the status bar, live figures, recent activity), the Problems page,
   the first-run mode, configuration, build and release (formerly
@@ -153,7 +153,7 @@ are listed in [org-adrs.md](org-adrs.md).
   defects and reviews (formerly the lesson files in `docs/agents/skills/`);
   code comments link its anchors
 - [design/mygo-parity-baseline.md](design/mygo-parity-baseline.md) — the
-  shipped MyGo behavior: both window IDs, the six pages
+  shipped MyGo behavior: both window IDs, the command-center pages
   and their visibility, the first-run steps, marker and dry-run rules, the
   default close outcomes, both package shapes and the PolicyKit boundaries,
   plus the fixture commands that replay them and what issue #289 leaves open

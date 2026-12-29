@@ -718,7 +718,7 @@ func ovShell(store *Store, page Page) func() {
 			env.Version()
 			var nav frostui.NavSection
 			nav.Title = "System"
-			for _, item := range navigation.VisibleItems(env.Enabled) {
+			for _, item := range navigation.VisibleItems(env.Enabled, false) {
 				ni := frostui.NavItem{ID: item.Name, Title: item.Title, Icon: item.Icon}
 				if item.Name == navigation.Updates {
 					if n, _ := store.UpdateCount(); n > 0 {
