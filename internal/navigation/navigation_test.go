@@ -16,14 +16,14 @@ func TestCanonicalPageOrderIsTheCommandCenter(t *testing.T) {
 	for _, item := range Items() {
 		got = append(got, item.Name)
 	}
-	want := []string{Overview, Updates, Apps, Features, Problems, Maintenance}
+	want := []string{Overview, Updates, WhatsNew, Apps, Features, Problems, Maintenance}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("page order = %v, want %v", got, want)
 	}
 }
 
 func TestResolveFindsOnlyVisiblePages(t *testing.T) {
-	visible := VisibleItems(func(page, group string) bool { return page == "features_page" })
+	visible := VisibleItems(func(page, group string) bool { return page == "features_page" }, false)
 	if item, ok := Resolve(Features, visible); !ok || item.Title != "Features" {
 		t.Fatalf("Resolve(features) = %+v, %v", item, ok)
 	}
@@ -35,15 +35,15 @@ func TestResolveFindsOnlyVisiblePages(t *testing.T) {
 }
 
 func TestOverviewAlwaysShows(t *testing.T) {
-	got := VisibleItems(func(page, group string) bool { return false })
+	got := VisibleItems(func(page, group string) bool { return false }, false)
 	if len(got) != 1 || got[0].Name != Overview {
 		t.Fatalf("VisibleItems(all disabled) = %#v, want the Overview only", got)
 	}
 	if got[0].Display() != "Alt+1" {
 		t.Errorf("Overview keys = %q, want Alt+1", got[0].Display())
 	}
-	if got := VisibleItems(nil); len(got) != 1 {
-		t.Errorf("VisibleItems(nil) = %v", got)
+	if got := VisibleItems(nil, false); len(got) != 1 {
+		t.Errorf("VisibleItems(nil, false) = %v", got)
 	}
 }
 
@@ -52,7 +52,7 @@ func TestVisiblePagesKeepEachGroup(t *testing.T) {
 		for _, enabledGroup := range page.Groups {
 			got := VisibleItems(func(configPage, group string) bool {
 				return configPage == page.ConfigPage && group == enabledGroup
-			})
+			}, true)
 			found := false
 			for _, item := range got {
 				found = found || item.Name == page.Name
@@ -67,7 +67,7 @@ func TestVisiblePagesKeepEachGroup(t *testing.T) {
 func TestVisiblePagesCompactShortcuts(t *testing.T) {
 	got := VisibleItems(func(page, group string) bool {
 		return page == "problems_page" || page == "maintenance_page"
-	})
+	}, false)
 	want := map[string]string{Overview: "Alt+1", Problems: "Alt+2", Maintenance: "Alt+3"}
 	if len(got) != len(want) {
 		t.Fatalf("visible = %v", got)

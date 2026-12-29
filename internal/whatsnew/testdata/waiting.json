@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "image_id": "snow",
+  "suite": "trixie",
+  "key_packages": [
+    "linux-image-*",
+    "firmware-amd-graphics",
+    "libwebkit2gtk-*",
+    "sudo",
+    "frostyard-chairlift",
+    "frostyard-updex"
+  ],
+  "notes": [
+    {
+      "id": "both:abcd1234:1",
+      "merged_at": "2026-12-28T14:00:00.000Z",
+      "suite": "both",
+      "category": "Fixed",
+      "text": "A USB drive now shows up once in Files, not twice."
+    },
+    {
+      "id": "both:abcd1234:2",
+      "merged_at": "2026-12-28T14:00:00.000Z",
+      "suite": "both",
+      "category": "Fixed",
+      "text": "Files no longer shows add-ons as extra drives."
+    },
+    {
+      "id": "both:abcd1234:3",
+      "merged_at": "2026-12-28T14:00:00.000Z",
+      "suite": "both",
+      "category": "Fixed",
+      "text": "At startup, the disk passphrase prompt waits until you answer it."
+    },
+    {
+      "id": "both:abcd1234:4",
+      "merged_at": "2026-12-28T14:00:00.000Z",
+      "suite": "both",
+      "category": "Fixed",
+      "text": "With the light style, window buttons and more apps are now light."
+    },
+    {
+      "id": "both:abcd1234:5",
+      "merged_at": "2026-12-27T14:00:00.000Z",
+      "suite": "both",
+      "category": "Fixed",
+      "text": "The login screen now says Snow."
+    },
+    {
+      "id": "both:abcd1234:6",
+      "merged_at": "2026-12-27T14:00:00.000Z",
+      "suite": "both",
+      "category": "Fixed",
+      "text": "Bazaar, the app store, no longer starts by itself when you log in."
+    },
+    {
+      "id": "both:abcd1234:7",
+      "merged_at": "2026-12-27T14:00:00.000Z",
+      "suite": "both",
+      "category": "Fixed",
+      "text": "The startup menu shows the build number of each version."
+    },
+    {
+      "id": "both:abcd1234:8",
+      "merged_at": "2026-12-26T14:00:00.000Z",
+      "suite": "both",
+      "category": "Fixed",
+      "text": "A service you turned off stays off after an update."
+    },
+    {
+      "id": "both:abcd1234:9",
+      "merged_at": "2026-12-25T14:00:00.000Z",
+      "suite": "both",
+      "category": "Security",
+      "text": "Snow ships a fix for a sudo security flaw."
+    },
+    {
+      "id": "both:abcd1234:10",
+      "merged_at": "2026-12-24T14:00:00.000Z",
+      "suite": "both",
+      "category": "Fixed",
+      "text": "An update check no longer cancels a queued rollback."
+    },
+    {
+      "id": "both:abcd1234:11",
+      "merged_at": "2026-12-24T14:00:00.000Z",
+      "suite": "both",
+      "category": "Fixed",
+      "text": "Homebrew setup on the first start now recovers if it was interrupted."
+    }
+  ]
+}

@@ -42,7 +42,7 @@ func TestDeprecatedOptimizationGroupDoesNotKeepMaintenanceVisible(t *testing.T) 
 		t.Fatalf("loadFromPath() error = %v, want nil", loadErr)
 	}
 
-	visible := navigation.VisibleItems(cfg.IsGroupEnabled)
+	visible := navigation.VisibleItems(cfg.IsGroupEnabled, false)
 	for _, item := range visible {
 		if item.Name == "maintenance" {
 			t.Fatalf("Maintenance page visible with only %s enabled; it renders nothing", deprecatedOptimizationGroup)

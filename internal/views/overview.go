@@ -167,7 +167,7 @@ func overviewImageLine(info SystemInfo) string {
 }
 
 func (p *overviewPage) visible(page string) bool {
-	_, ok := navigation.Resolve(page, navigation.VisibleItems(p.s.Env.Enabled))
+	_, ok := navigation.Resolve(page, p.s.VisiblePages())
 	return ok
 }
 

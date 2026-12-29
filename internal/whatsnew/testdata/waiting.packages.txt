@@ -1,0 +1,9 @@
+Listing...
+firmware-amd-graphics/stable,now 20261124-1~bpo13+1 all [installed]
+firmware-atheros/stable,now 20261124-1~bpo13+1 all [installed]
+frostyard-chairlift/stable,now 0.21.0 amd64 [installed]
+frostyard-updex/stable,now 2.7.0 amd64 [installed]
+libfoo:amd64/stable,now 1.0 amd64 [installed]
+libwidget/stable,now 2:1.0+deb13u2 amd64 [installed]
+linux-image-amd64/stable,now 7.3.9 amd64 [installed]
+sudo/stable,now 1.9.16p2-3+deb13u9 amd64 [installed]

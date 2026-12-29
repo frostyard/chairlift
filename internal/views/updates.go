@@ -531,6 +531,9 @@ func (p *updatesPage) sourceCard(src UpdateSource) {
 		} else if status.Note != "" {
 			frostui.Muted(status.Note).Style(s.Wrap(true))
 		}
+		if image, ok := src.(*imageSource); ok {
+			image.imageNotesLink()
+		}
 		if len(items) == 0 {
 			if src.ID() == SourceImage && status.Note != "" && !status.Restart {
 				return // The note said it all.
