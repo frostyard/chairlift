@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/frostyard/chairlift/internal/launchmode"
 )
 
 // firstRunPurePackages are the packages of the first-run gate binary and the
@@ -163,10 +165,43 @@ func containsString(list []string, want string) bool {
 	return false
 }
 
+const firstRunDesktopFile = launchmode.FirstRunAppID + ".desktop"
+
+// TestFirstRunDesktopIdentity checks the metadata GNOME uses to identify the
+// welcome window without adding it to the app grid or bypassing the gate.
+func TestFirstRunDesktopIdentity(t *testing.T) {
+	src := "data/" + firstRunDesktopFile
+	entry, ok := strings.CutPrefix(readRepoFile(t, src), "[Desktop Entry]\n")
+	if !ok {
+		t.Fatalf("%s is missing its Desktop Entry group", src)
+	}
+	got := strings.Split(strings.TrimSpace(entry), "\n")
+	want := []string{
+		"Type=Application",
+		"Name=ChairLift",
+		"Icon=" + launchmode.AppID,
+		"Exec=chairlift-first-run",
+		"Terminal=false",
+		"NoDisplay=true",
+		"StartupWMClass=" + launchmode.FirstRunAppID,
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("%s fields = %q, want %q", src, got, want)
+	}
+
+	stage := t.TempDir()
+	out := runMakeInstallDryRun(t, stage, "PREFIX=/usr")
+	dst := filepath.Join(stage, "usr/share/applications", firstRunDesktopFile)
+	if line := "install -Dm644 " + src + " " + dst; !slices.Contains(strings.Split(out, "\n"), line) {
+		t.Errorf("make -n install is missing %q", line)
+	}
+}
+
 // TestNoAutostartEntryShips proves ChairLift starts nothing on its own: no
-// package entry and no install line names an autostart file, and the
-// repository holds no autostart or first-run .desktop file. The image that
-// wants a first run ships the trigger (ADR-0014).
+// data path, package entry or install line names an autostart file. The
+// image that wants a first run ships the trigger (ADR-0014).
 func TestNoAutostartEntryShips(t *testing.T) {
 	cfg := loadGoreleaserConfig(t)
 	if len(cfg.Nfpms) == 0 {
@@ -200,9 +235,8 @@ func TestNoAutostartEntryShips(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		name := strings.ToLower(d.Name())
-		if strings.Contains(name, "autostart") || strings.Contains(name, "firstrun") || strings.Contains(name, "first-run") {
-			t.Errorf("data/ holds a first-run or autostart file: %s", path)
+		if strings.Contains(strings.ToLower(d.Name()), "autostart") {
+			t.Errorf("data/ holds an autostart path: %s", path)
 		}
 		return nil
 	})

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ChairLift
+Icon=org.frostyard.ChairLift
+Exec=chairlift-first-run
+Terminal=false
+NoDisplay=true
+StartupWMClass=org.frostyard.ChairLift.FirstRun

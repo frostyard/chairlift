@@ -203,6 +203,7 @@ func TestExactPoliciesProgramsAndPackageContents(t *testing.T) {
 		"config.yml",
 		"data/chairlift-wrapper.sh",
 		"data/org.frostyard.ChairLift.desktop",
+		"data/" + firstRunDesktopFile,
 		"data/icons/**/*",
 		"data/org.frostyard.ChairLift.bootc.policy",
 	})
@@ -220,6 +221,7 @@ func TestExactPoliciesProgramsAndPackageContents(t *testing.T) {
 			"ids=[chairlift chairlift-first-run]",
 			"./data/chairlift-wrapper.sh -> /usr/bin/chairlift-wrapper" + mode0755,
 			"./data/org.frostyard.ChairLift.desktop -> /usr/share/applications/org.frostyard.ChairLift.desktop",
+			"./data/" + firstRunDesktopFile + " -> /usr/share/applications/" + firstRunDesktopFile,
 			"./data/icons/hicolor/scalable/apps/org.frostyard.ChairLift.svg -> /usr/share/icons/hicolor/scalable/apps/org.frostyard.ChairLift.svg",
 			"./data/icons/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg -> /usr/share/icons/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg",
 		}, common...),

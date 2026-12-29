@@ -216,6 +216,7 @@ func TestInstalledBundle(t *testing.T) {
 	for _, path := range []string{
 		"usr/share/chairlift/config.yml",
 		"usr/share/applications/org.frostyard.ChairLift.desktop",
+		"usr/share/applications/" + firstRunWindowClass + ".desktop",
 		"usr/share/icons/hicolor/scalable/apps/org.frostyard.ChairLift.svg",
 		"usr/share/icons/hicolor/symbolic/apps/org.frostyard.ChairLift-symbolic.svg",
 		"usr/share/polkit-1/actions/org.frostyard.ChairLift.bootc.policy",
