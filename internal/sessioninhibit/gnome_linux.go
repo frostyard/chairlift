@@ -1,4 +1,4 @@
-// Package sessioninhibit asks GNOME to name ChairLift in its logout and
+// Package sessioninhibit asks GNOME to name Snow Manager in its logout and
 // restart confirmations while a software change is running.
 package sessioninhibit
 

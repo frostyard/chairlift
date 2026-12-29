@@ -2342,7 +2342,7 @@ distribution nothing starts on its own.
   --first-run` (plus `--dry-run`).
 - The GUI package and `make install` install `org.frostyard.ChairLift.FirstRun.desktop`
   under `share/applications`. Its `NoDisplay=true` keeps it out of the app
-  grid; GNOME can still match the window to the ChairLift name and icon.
+  grid; GNOME can still match the window to the name and icon.
   Its `Exec` uses the same gate as the login trigger.
 - snosi ships the trigger on Snow and Snowfield:
   `/etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.desktop` with
