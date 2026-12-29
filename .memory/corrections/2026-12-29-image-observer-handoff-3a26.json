@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "internal/views/system_watch.go",
+  "correction": "The shared staging lock was treated as part of every deployment read, including after a request returned Busy. The lock can describe somebody else's run. An opening observer must give up ownership when an image request is queued; the request and ordinary checks own the status after that.",
+  "evidence": "At 01cca327 the job readback sampled the lock and SourceStatus suppressed the request error while it was held. TestSystemBusyReplyDoesNotFollowTheOtherRun and TestSystemRequestRejectsAnAlreadyPostedObservation cover the handoff.",
+  "promoted_to": "docs/design/overview.md"
+}

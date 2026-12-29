@@ -281,7 +281,11 @@ An agent must not break these:
   reported” instead. Keep deployment read and refresh errors visible.
 - **OS staging execution has one owner.** `internal/bootc` owns the fixed
   system image request, dry run and guarded legacy fallback. It shares the
-  Varlink transport with updex. `internal/stageexec` owns merged output and
+  Varlink transport with updex. Status reads never call the service or take
+  the stager lock: `internal/sysupdate` reads the local runtime state. The
+  opening observer stops at the first image request in the window; the
+  request and ordinary checks keep their own status and error handling.
+  `internal/stageexec` owns merged output and
   process handling only for the legacy path; its result tags stay in the
   raw progress events, not in display text.
 - **System-integration split.** The

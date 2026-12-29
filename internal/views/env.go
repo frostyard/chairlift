@@ -61,8 +61,9 @@ type Env struct {
 	toaster  func(ui.Toast)
 	navigate func(page string)
 	announce func(string)
-	// imageStaged reports a staged system image; nil where there is no System.
-	imageStaged func() bool
+	// imageState reports an active stager and a staged image even when the
+	// image update source is off; nil where there is no System.
+	imageState func() (running, staged bool)
 	// brewUnchecked reports that Homebrew updates are on but this account
 	// cannot check them (Brew.UpdatesNotice); nil where there is no Brew.
 	brewUnchecked func() bool

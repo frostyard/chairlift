@@ -333,7 +333,7 @@ func TestHeaderWaitsForTheFirstLoads(t *testing.T) {
 		env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
 		s := NewSystem(env)
 		newSysFake().install(s)
-		s.Start()
+		s.Start(t.Context())
 		check(t, s.Source(), func() { q.until(t, "the first load", func() bool { return !s.checking }) })
 	})
 }

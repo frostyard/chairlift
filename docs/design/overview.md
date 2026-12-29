@@ -1383,18 +1383,27 @@ and [the bootc wrapper](./package-managers.md#bootc-internalbootc).
 ### System image staging (the image source)
 
 `System` (`internal/views/system.go`) owns the deployments and the "System
-image" update source (`imageSource`). `System.loadDeployments` reads them on a
-goroutine under a `RefreshGate` generation, when `system_page`'s
-`bootc_status_group` or `updates_page`'s `bootc_updates_group` asks for them.
+image" update source (`imageSource`). Deployments are read on a goroutine
+when `system_page`'s `bootc_status_group` or `updates_page`'s
+`bootc_updates_group` asks for them. For an explicit check,
+`System.loadDeployments` guards the read with a `RefreshGate` generation.
 `System.compose` turns them, with the host facts, into `SystemInfo`, which
 the Overview hero, the status bar, the rail's host card and Maintenance read.
+The opening read checks the staging lock and deployments without prompting.
+Only if the lock is held does it poll until release, then read deployments
+again. Focus never triggers a read. The observer stops on window close or
+when an image request is queued, and discards any results it has not applied.
+The job's reply and the ordinary deployment reads then own the status and
+errors as usual.
 
 The source requires the bootc updates group and a staging backend. The
 source's item offers to look for a newer image (`UpdateItem.Look`); it does
 not indicate one exists.
 It runs with Update
 everything, but the Updates page draws no row for it. Only a held image has a row. While the source is available, `imageSource.Extra`
-draws the "Check and download" button. A staged image is the source's note
+draws the "Check and download" button. When the opening observer reports a
+held lock, the header and source card say "An update is running" and the
+button cannot start another run. A staged image is the source's note
 (`pageview.StagedNote`) and the Overview's "Restart to finish" state;
 ChairLift never restarts the computer itself.
 

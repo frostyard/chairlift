@@ -64,6 +64,8 @@ type SourceStatus struct {
 	Available bool
 	// Checking is true while a check runs.
 	Checking bool
+	// Running is a system image stager holding the system-wide lock.
+	Running bool
 	// Err is the last check's failure, "" when it worked.
 	Err string
 	// CheckedAt is when the last check ended, zero before one did. For

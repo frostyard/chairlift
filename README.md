@@ -26,6 +26,8 @@ ChairLift is a desktop app for people who run [Snow Linux](https://github.com/fr
 
 On GNOME, the Log Out and Restart dialogs name ChairLift when it is installing apps or updating the system image, features, Flatpaks, or Homebrew packages. While that work is running in GNOME, `systemctl reboot` from a terminal is refused. `systemctl reboot -i` ignores the session inhibitor and restarts after authentication.
 
+On Snow, a newly opened ChairLift shows an already-running system image update and follows it until it finishes. It checks what is staged for restart without asking for a password.
+
 Dismissing the administrator password prompt while staging a system image or running a privileged cleanup cancels that action without a failure notification.
 
 Every card sits behind a configuration group, so other distributions can turn off what they do not ship: [CONFIG.md](CONFIG.md).
