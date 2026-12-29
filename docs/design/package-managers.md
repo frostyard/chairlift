@@ -368,10 +368,9 @@ Its exported outcomes are:
   its ID only until the Overview's desktop lookup supplies the installed
   entry's localized name ("Mission Center" of
   `io.missioncenter.MissionCenter`; an ID with no capitals stays as it is).
-- `Feature` maps the updex description/name to title/subtitle (the Features
-  page's palette entries, confirmations and Updates page items take its
-  title; the Features page uses the same title as the starting point for its
-  [row text](overview.md#features-page)).
+- `Feature` maps the updex description/name to title/subtitle. Its title is
+  the fallback when a row has no written name (see
+  [Features page](overview.md#features-page)).
 - `HelpResources` emits Website, Report Issues, and Community Discussions in
   that fixed order while omitting every unconfigured URL; the Help dialog
   lists them.
@@ -1219,7 +1218,7 @@ Manages system features (add-on software/configuration modules). Unlike other wr
 ### Key types
 
 Type aliases to `github.com/frostyard/updex/v2/updex`:
-- **`Feature`** (`FeatureInfo`) — ID, description, enabled flag, documentation URL. The Features page uses the description for its row text and the URL in the open details (see [Features page](overview.md#features-page)).
+- **`Feature`** (`FeatureInfo`) — ID, origin, description, enabled flag and documentation URL. The Features page uses the listing's ID and origin to join optional image copy; its description and URL are the fallback (see [Features page](overview.md#features-page)).
 - **`FeatureCheck`** (`CheckFeaturesResult`) — feature name plus `Results []CheckResult`, one entry per component, each carrying its own update-available flag and versions. There is no feature-level update flag: a feature has an update when *any* of its components does (see [`internal/views/featurestatus`](#view-layer-feature-update-status-internalviewsfeaturestatus))
 - **`CheckResult`** — component name, current/available versions, and a structured per-component error when that component could not be checked; `NeedsImage` is `"needs image >= <version>"` when the component's newest staged image is not linked and `features update` would not link it, which is a wait for a newer OS image and not an error (updex ADR-0016; see [`internal/views/featurestatus`](#view-layer-feature-update-status-internalviewsfeaturestatus))
 - **`FeatureUpdate`** (`UpdateFeaturesResult`) — feature name plus `Results []TransferUpdate`, the per-feature result of the update command; `RefreshSkipped` is host-wide

@@ -15,6 +15,7 @@ import (
 
 	"github.com/frostyard/chairlift/internal/activity"
 	"github.com/frostyard/chairlift/internal/config"
+	"github.com/frostyard/chairlift/internal/featurecatalog"
 	"github.com/frostyard/chairlift/internal/updex"
 	"github.com/frostyard/frostui"
 	"github.com/frostyard/frostui/frostuitest"
@@ -88,6 +89,7 @@ func (u *fakeUpdex) wait(ctx context.Context) error {
 }
 
 func (u *fakeUpdex) install(f *Features) {
+	f.catalog = func() map[string]featurecatalog.Entry { return nil }
 	f.installed = func() bool { return !u.missing }
 	f.list = func(context.Context) ([]updex.Feature, error) {
 		u.record("list")

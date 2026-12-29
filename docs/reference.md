@@ -161,8 +161,11 @@ Each action has:
 
 **On now** shows the features that are on. Select a chip to open and focus
 its row below. You can also select the name in **All features** (Enter or
-Space on the keyboard) to show or hide the catalog's details and link.
-Neither action changes the switch.
+Space on the keyboard) to show or hide the description, feature ID, and
+available links. Neither action changes the switch. The name and short line
+on Snow come from the running image's catalogue, when present, and are
+available offline. Otherwise the page uses the description and link from
+updex's listing.
 
 Feature operations (enable, disable, update) require administrator
 authentication through PolicyKit. updex's own service does the work; it needs

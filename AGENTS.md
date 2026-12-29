@@ -470,6 +470,11 @@ An agent must not break these:
   buttons focusable and busy even when their busy state replaces other content;
   reject repeat activation rather than using MyGo `Disabled`, which removes
   focus. Feature chips only open a row and move focus to its disclosure.
+  **Feature copy is optional and offline.** Read Snosi's fixed catalogue
+  path in the listing worker. Join by ID only for image definitions from
+  updex; a missing file or entry leaves the updex copy in place. The
+  catalogue never controls availability, status or the ID sent to a job.
+  See [ADR-0027](docs/adr/0027-read-written-feature-copy-from-the-image.md).
   Return from a feature confirmation to its list switch; use that switch
   if a focused chip or update button disappears. Keep a row's disclosure
   state and focus across refreshes without scrolling. Return from Apps Install, Uninstall, Pin, Unpin and Brewfile

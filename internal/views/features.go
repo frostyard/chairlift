@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/frostyard/chairlift/internal/featurecatalog"
 	"github.com/frostyard/chairlift/internal/updex"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/actionstate"
@@ -31,12 +32,12 @@ const featuresUpdateKey = "/update"
 // feature on or off. The Updates page leaves those jobs out of its run.
 const featureToggleKey = "/toggle/"
 
-// featureRow is one feature of the last listing, copied from updex's
-// FeatureInfo.
+// featureRow is one feature of the last listing, with optional image copy.
 type featureRow struct {
 	Name          string
 	Description   string
 	Documentation string
+	Copy          featurecatalog.Entry
 	On            bool
 	// Masked features cannot be turned on or off: updex refuses them.
 	Masked bool
@@ -60,6 +61,7 @@ type Features struct {
 
 	// The backends, replaced in tests. installed is
 	// updex.IsInstalledCached: it lists the feature definitions once.
+	catalog   func() map[string]featurecatalog.Entry
 	installed func() bool
 	list      func(ctx context.Context) ([]updex.Feature, error)
 	check     func(ctx context.Context) ([]updex.FeatureCheck, error)
@@ -116,6 +118,7 @@ type Features struct {
 func NewFeatures(env *Env) *Features {
 	f := &Features{
 		env:       env,
+		catalog:   featurecatalog.Read,
 		installed: updex.IsInstalledCached,
 		list:      updex.ListFeatures,
 		check:     updex.CheckFeatures,
@@ -147,6 +150,7 @@ func (f *Features) Start() {
 type featureListing struct {
 	missing  bool
 	features []updex.Feature
+	catalog  map[string]featurecatalog.Entry
 	err      error
 }
 
@@ -160,7 +164,7 @@ func (f *Features) load() {
 	generation := f.listGate.Begin()
 	f.featureCheck.Begin()
 	f.loading, f.checking = true, false
-	installed, list := f.installed, f.list
+	installed, list, catalog := f.installed, f.list, f.catalog
 	Go(f.env, func() featureListing {
 		if !installed() {
 			return featureListing{missing: true}
@@ -168,7 +172,10 @@ func (f *Features) load() {
 		ctx, cancel := updex.DefaultContext()
 		defer cancel()
 		features, err := list(ctx)
-		return featureListing{features: features, err: err}
+		if err != nil || len(features) == 0 {
+			return featureListing{err: err}
+		}
+		return featureListing{features: features, catalog: catalog()}
 	}, func(r featureListing) {
 		if !f.listGate.IsCurrent(generation) {
 			return
@@ -209,6 +216,9 @@ func (f *Features) load() {
 				Masked:        feat.Masked,
 				Version:       featureVersion(feat),
 				Transfers:     feat.Transfers,
+			}
+			if feat.Origin == updex.FeatureOriginImage {
+				row.Copy = r.catalog[feat.Name]
 			}
 			f.features = append(f.features, row)
 			f.baseSubtitles[feat.Name] = baseSubtitle(row)

@@ -489,14 +489,26 @@ falls back to the stager's `/run/snosi` records.
 
 ### Features page
 
-The Features page follows [ADR-0026](../adr/0026-separate-feature-details-from-switches.md).
-`Features.load` copies the catalog's `Description` and `Documentation`
-into the listing. The view uses the description as the title, splitting off
-its existing purpose text when the phrase separates at a dash or after the
-product name. No description falls back to the ID; a single unsplit phrase
-keeps the ID beneath it. The open disclosure reveals the ID if not already
-under the title, and a safe catalog link if supplied. The catalog's links
-to the Frostyard home page say “Frostyard website”.
+[ADR-0026](../adr/0026-separate-feature-details-from-switches.md) separates
+reading from turning on a feature.
+[ADR-0027](../adr/0027-read-written-feature-copy-from-the-image.md) adds the
+base image's written copy. After a successful updex list, the listing worker
+reads `/usr/share/snosi/feature-catalog.json` once (schema 1, bounded, no
+network). It publishes copy on the same listing generation as the rows.
+The join uses the exact ID of already listed features whose updex origin is
+`image`; third-party catalogue and local definitions keep their own text
+and links even if an ID matches. Neither link validity nor read failures
+change what can be installed or what is on.
+
+The row uses the written name and summary; opening it shows the full
+description, ID, and available project, documentation, and license links
+(absolute HTTPS, no credentials). A missing or unreadable file, unknown
+schema or missing or invalid copy entry keeps the updex fallback. There the
+row uses the listing's description as title, splitting off purpose text
+when the phrase separates at a dash or after the name. No description
+falls back to the ID; a single unsplit phrase keeps the ID beneath it. Its
+open row gives the ID if needed and the usable listing link if supplied;
+the Frostyard home page says “Frostyard website”.
 
 The strip shows only features reported on. A chip opens the row's disclosure
 and takes the keyboard there. Tab moves between the disclosure, the separate
@@ -505,8 +517,9 @@ expanded state, not a checked or switch role. Its accessible description
 carries the same catalog subline and update status as the visible row,
 because the disclosure's text children are not separate accessibility nodes.
 It keeps its state by feature ID over re-lists; restoration of focus by
-feature ID and control does not scroll. A deliberate chip jump reveals
-the focused row if it is out of sight.
+feature ID and control does not scroll. A removed focused link returns
+focus to the disclosure. A deliberate chip jump reveals the focused row
+if it is out of sight.
 
 ### Dry-run mode
 

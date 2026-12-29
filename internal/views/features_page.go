@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -56,9 +57,12 @@ func featureIcon(name string) string {
 	return "application-x-addon"
 }
 
-// featureTitle is what a feature is called: its description, as the old
-// page titled its rows, or its name when it has none.
+// featureTitle uses written copy when present, otherwise updex's description
+// or, failing that, the feature ID.
 func featureTitle(row featureRow) string {
+	if row.Copy.Name != "" {
+		return row.Copy.Name
+	}
 	if title := strings.TrimSpace(pageview.Feature(row.Name, row.Description).Title); title != "" {
 		return title
 	}
@@ -75,10 +79,13 @@ func featureDescription(row featureRow) string {
 	return d
 }
 
-// featureRowText uses the catalog's own words. A product followed by its
-// purpose, or an explicit dash between the two, gives us a second line.
-// If the catalog gives us just one phrase, show it whole with the ID below.
+// featureRowText prefers the written name and summary. Without them, split
+// updex's description if it separates the product and purpose, or keep
+// the whole phrase with the ID below.
 func featureRowText(row featureRow) (title, subline string) {
+	if row.Copy.Name != "" {
+		return row.Copy.Name, row.Copy.Summary
+	}
 	title = featureTitle(row)
 	if featureDescription(row) == "" {
 		return title, ""
@@ -96,8 +103,11 @@ func featureRowText(row featureRow) (title, subline string) {
 }
 
 // featureLabel is what assistive technology calls a feature's switch:
-// its name and its description.
+// its written name, or the old label made from the ID and description.
 func featureLabel(row featureRow) string {
+	if row.Copy.Name != "" {
+		return row.Copy.Name
+	}
 	if d := featureDescription(row); d != "" {
 		return row.Name + ", " + d
 	}
@@ -151,6 +161,8 @@ const (
 	featureChip
 	featureDisclosure
 	featureDocLink
+	featureProjectLink
+	featureLicenseLink
 )
 
 type featureControl struct {
@@ -200,8 +212,8 @@ func (p *featuresView) View(entry EntryFocus) {
 			if !row.On {
 				focus.part = featureSwitch
 			}
-		case featureDocLink:
-			if target, _ := featureLink(row.Documentation); target == "" {
+		case featureDocLink, featureProjectLink, featureLicenseLink:
+			if !slices.ContainsFunc(featureRowLinks(row), func(link featureDetailLink) bool { return link.part == focus.part }) {
 				focus.part = featureDisclosure
 			}
 		}
@@ -526,20 +538,50 @@ func (p *featuresView) listRow(row featureRow, focus featureControl) ui.Element 
 		})
 		disclosure.Panel(func(panel ui.Element) {
 			panel.Style(s.Padding(0, frostui.SpaceS, frostui.SpaceM, frostui.SpaceL), s.Gap(frostui.SpaceXS))
-			target, text := featureLink(row.Documentation)
-			if subline != row.Name || target == "" {
+			links := featureRowLinks(row)
+			if row.Copy.Name != "" {
+				frostui.Muted(row.Copy.Description).Style(s.Wrap(true))
+			}
+			if row.Copy.Name != "" || subline != row.Name || len(links) == 0 {
 				frostui.Muted("Feature ID: " + row.Name).Style(s.Wrap(true))
 			}
-			if target != "" {
-				link := ui.Link(text, target).Label(title+" "+strings.ToLower(text)).
+			for _, link := range links {
+				el := ui.Link(link.label, link.target).Key(link.label).Label(title+" "+strings.ToLower(link.label)).
 					Style(s.Underline(true), s.Wrap(true), s.AlignSelf(s.Start))
-				p.trackFeatureFocus(link, featureControl{row.Name, featureDocLink}, focus)
+				p.trackFeatureFocus(el, featureControl{row.Name, link.part}, focus)
 			}
 		})
 	})
 }
 
-// A catalog can link to a website, not to commands, local files or arbitrary
+type featureDetailLink struct {
+	part          featurePart
+	label, target string
+}
+
+func featureRowLinks(row featureRow) []featureDetailLink {
+	if row.Copy.Name == "" {
+		if target, label := featureLink(row.Documentation); target != "" {
+			return []featureDetailLink{{featureDocLink, label, target}}
+		}
+		return nil
+	}
+	// The catalogue reader already validates the URL for each known kind.
+	links := row.Copy.Links
+	var result []featureDetailLink
+	for _, link := range []featureDetailLink{
+		{featureProjectLink, "Project website", links.Project},
+		{featureDocLink, "Documentation", links.Documentation},
+		{featureLicenseLink, "License", links.License},
+	} {
+		if link.target != "" {
+			result = append(result, link)
+		}
+	}
+	return result
+}
+
+// A legacy catalog can link to a website, not to commands, local files or arbitrary
 // URI schemes. Do not open anything until the user activates the link.
 func featureLink(raw string) (target, label string) {
 	u, err := url.Parse(strings.TrimSpace(raw))
