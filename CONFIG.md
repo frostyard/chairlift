@@ -2,11 +2,13 @@
 
 ChairLift can be configured to show or hide specific feature groups, making it more portable across different Linux distributions.
 
-ChairLift's window is a command center: a left rail of six pages (Overview,
-Updates, Apps, Features, Problems, Maintenance), a command palette, a console
+ChairLift's window is a command center: a left rail (Overview,
+Updates, What's new when available, Apps, Features, Problems, Maintenance), a command palette, a console
 and a status bar, with Help as a dialog. The configuration keeps its page
 names (`system_page`, `applications_page`, ...), which no longer match the
 window's pages one to one; each section below says where its groups show.
+What's new has no group: it appears when the running Snow or Snowfield image
+ships a readable notes file.
 
 ## Configuration File Location
 
@@ -63,8 +65,8 @@ dialog (F1), not a page: it is always reachable, and with
 ### System Page (`system_page`): the Overview
 
 - `system_info_group`: The System details card: this computer (host name,
-  model, kernel, Secure Boot, uptime, image) and the fields of
-  `/etc/os-release`
+  model, kernel, Secure Boot, uptime, image) and the operating system from
+  `/etc/os-release`, with named links and technical metadata under **More**.
 - `bootc_status_group`: The system image hero with the deployment chain
   (rollback, booted, staged) on a bootc host, and the
   read-only deployment chain on the Maintenance page
@@ -273,7 +275,10 @@ install -D -m 644 config.yml debian/tmp/usr/share/chairlift/config.yml
 
 ## Notes
 
-- Groups with `enabled: false` are completely hidden from the UI, and their data is never loaded
+- Groups with `enabled: false` are hidden and don't request data. With both
+  `bootc_status_group` and `bootc_updates_group` disabled, ChairLift doesn't
+  load shared deployment status or show a system-image restart reminder.
+  What's new can still read staged image notes for its own page.
 - A configuration file is applied as an overlay on top of the built-in
   defaults, field by field, not as a full replacement:
   - An omitted `enabled` key inherits that group's documented default

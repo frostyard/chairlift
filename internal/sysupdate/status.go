@@ -41,6 +41,8 @@ type UpdateCheck struct {
 	Image          string
 	RunningVersion string
 	RemoteVersion  string
+	StagedLocked   bool
+	RollbackQueued bool
 }
 
 // StagedUpdate is the parsed /run/snosi/update-staged semaphore.
@@ -87,6 +89,8 @@ func ParseUpdateCheck(data []byte) UpdateCheck {
 		Image:          fields["image"],
 		RunningVersion: fields["running_version"],
 		RemoteVersion:  fields["remote_version"],
+		StagedLocked:   fields["staged_locked"] == "true",
+		RollbackQueued: fields["rollback_queued"] == "true" || fields["outcome"] == "rollback-queued",
 	}
 	switch outcome := CheckOutcome(fields["outcome"]); outcome {
 	case OutcomeCurrent, OutcomeStaged, OutcomeFailed, OutcomeHeldRollback:

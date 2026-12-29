@@ -43,6 +43,7 @@ type overviewPage struct {
 	healthID, healthName string
 	healthResolved       bool
 	healthLoading        bool
+	osDetailsOpen        bool
 
 	// checkNow is the mounted button, if the current state offers it. Its
 	// element ID is also the basis for its accessibility object's identity.
@@ -167,7 +168,7 @@ func overviewImageLine(info SystemInfo) string {
 }
 
 func (p *overviewPage) visible(page string) bool {
-	_, ok := navigation.Resolve(page, navigation.VisibleItems(p.s.Env.Enabled))
+	_, ok := navigation.Resolve(page, p.s.VisiblePages())
 	return ok
 }
 
@@ -844,6 +845,7 @@ func computerRows(info SystemInfo, built string) []frostui.KeyValue {
 // operating system's os-release, whose URLs open in the browser.
 func (p *overviewPage) detailsCard(info SystemInfo, wide bool) {
 	entries, ok := p.s.System.OSRelease()
+	details := pageview.OSReleaseDetails(entries)
 	sideCard(wide, 2).Children(func() {
 		frostui.CardHeader("System details", "This computer and its operating system", nil)
 		ui.Row().Style(s.Gap(frostui.SpaceXL), s.Align(s.Start)).Children(func() {
@@ -864,7 +866,26 @@ func (p *overviewPage) detailsCard(info SystemInfo, wide bool) {
 			})
 			ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(frostui.SpaceS), s.Align(s.Stretch)).Children(func() {
 				frostui.Caption("Operating system")
-				osReleaseRows(entries)
+				if details.Name != "" {
+					frostui.Strong(details.Name).Style(s.Wrap(true))
+				}
+				if details.Base != "" {
+					frostui.Muted(details.Base).Style(s.Wrap(true))
+				}
+				if len(details.Links) > 0 {
+					ui.Column().Style(s.Gap(frostui.SpaceS), s.Align(s.Start)).Children(func() {
+						for _, link := range details.Links {
+							ui.Link(link.Title, link.URL).Tooltip(link.URL).
+								Style(s.Underline(true), s.FontSize(textSize(detailsStyle().FontSize)))
+						}
+					})
+				}
+				if len(details.More) > 0 {
+					open := ui.NewSignal(p.osDetailsOpen)
+					ui.Collapsible("More", open, func() {
+						osReleaseRows(details.More)
+					}).Key("os-release-more").OnChange(func() { p.osDetailsOpen = open.Peek() })
+				}
 				if !ok {
 					frostui.Muted("Not available")
 				}
@@ -880,8 +901,8 @@ func detailsStyle() frostui.KeyValuesStyle {
 	return frostui.KeyValuesStyle{KeyWidth: 120, Gap: 6, FontSize: 13}
 }
 
-// osReleaseRows draws os-release's fields as KeyValues does in
-// detailsStyle, with the URL fields as links.
+// osReleaseRows draws the technical fields under More as KeyValues does in
+// detailsStyle, keeping any extra URL fields clickable.
 func osReleaseRows(entries []pageview.OSReleaseEntry) {
 	st := detailsStyle()
 	ui.Column().Style(s.Gap(st.Gap), s.Align(s.Stretch)).Children(func() {

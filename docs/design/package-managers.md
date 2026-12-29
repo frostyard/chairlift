@@ -380,8 +380,13 @@ Its exported outcomes are:
 - `ParseOSRelease` ignores comments, blank lines, and lines without `=`;
   splits a retained line at its first `=`; removes quote characters at the
   value's edges;
-  title-cases the key; marks `*URL` fields as links; and returns scanner
-  failures. `ShortDigest` leaves digests of 19 characters or fewer unchanged
+  preserves the key and a title-cased label; marks `*URL` fields as links;
+  and returns scanner failures. `OSReleaseDetails` presents the OS name
+  and labels the available image URLs Website, Documentation, Get help, and
+  Report a bug. For a known Snosi product that lists Debian in `ID_LIKE`,
+  it adds a Debian base line with the major version and codename when
+  available, not the older sysext fallback version. It puts the other
+  fields under **More**. `ShortDigest` leaves digests of 19 characters or fewer unchanged
   and truncates longer values to 19 characters plus an ellipsis.
 - The Problems page ([ADR-0015](../adr/0015-problems-page-and-opt-in-reporting.md)):
   `Problem` returns an item's title (`problems.Title`) and a subtitle from

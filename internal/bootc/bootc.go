@@ -79,8 +79,9 @@ type ImageStatus struct {
 
 // Deployment is one entry in status (booted, staged, or rollback).
 type Deployment struct {
-	Image  *ImageStatus `json:"image"`
-	Pinned bool         `json:"pinned"`
+	Image        *ImageStatus `json:"image"`
+	Pinned       bool         `json:"pinned"`
+	DownloadOnly bool         `json:"downloadOnly"`
 }
 
 // ImageRef returns the deployment's image reference, or "" if unknown.
@@ -122,9 +123,10 @@ type SpecInfo struct {
 
 // StatusInfo is the status section of bootc status.
 type StatusInfo struct {
-	Booted   *Deployment `json:"booted"`
-	Staged   *Deployment `json:"staged"`
-	Rollback *Deployment `json:"rollback"`
+	Booted         *Deployment `json:"booted"`
+	Staged         *Deployment `json:"staged"`
+	Rollback       *Deployment `json:"rollback"`
+	RollbackQueued bool        `json:"rollbackQueued"`
 }
 
 // Status is the parsed output of `bootc status --format json`.

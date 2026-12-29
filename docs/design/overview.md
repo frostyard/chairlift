@@ -5,7 +5,7 @@ Living design document (formerly `yeti/OVERVIEW.md`; folded into `docs/` per
 
 ## Purpose
 
-ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management GUI written in Go on [MyGo](https://mygo.egoist.dev) (`github.com/egoist/mygo`, 1.0), which draws its own widgets on GTK 4 loaded at run time with purego — no CGO ([ADR-0017](../adr/0017-mygo-command-center-window.md)). One window manages the OS image (staged via Snow’s SystemImage service), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups. The window is a command center: a top bar with a command palette, a left rail of six pages (Overview, Updates, Apps, Features, Problems, Maintenance), a console that shows commands and human-readable output (see [The console](#the-console-internalcmdlog) for the few that bypass it), and a status bar; Help is a dialog. The UI is YAML-configuration-driven: every card sits behind its configuration group, which makes ChairLift portable to other Linux distributions by toggling groups off. A separate first-run mode (`chairlift --first-run`, started by the pure-Go `chairlift-first-run` gate) replaces SNOW First Setup on images that ship its trigger; see [First-run mode](#first-run-mode). The Problems page shows the problems that the system checks, the user's crashes and frostyard apps recorded on this computer, and sends nothing until the user opts in to reporting; see [Problems page](#problems-page). The UI kit the window is drawn with is a module of its own, `github.com/frostyard/frostui`; see [frostui.md](./frostui.md).
+ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management GUI written in Go on [MyGo](https://mygo.egoist.dev) (`github.com/egoist/mygo`, 1.0), which draws its own widgets on GTK 4 loaded at run time with purego — no CGO ([ADR-0017](../adr/0017-mygo-command-center-window.md)). One window manages the OS image (staged via Snow’s SystemImage service), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups. The window is a command center: a top bar with a command palette, a left rail (Overview, Updates, What's new when available, Apps, Features, Problems, Maintenance), a console that shows commands and human-readable output (see [The console](#the-console-internalcmdlog) for the few that bypass it), and a status bar; Help is a dialog. The UI is YAML-configuration-driven: configurable cards sit behind their groups, which makes ChairLift portable to other Linux distributions by toggling groups off. A separate first-run mode (`chairlift --first-run`, started by the pure-Go `chairlift-first-run` gate) replaces SNOW First Setup on images that ship its trigger; see [First-run mode](#first-run-mode). The Problems page shows the problems that the system checks, the user's crashes and frostyard apps recorded on this computer, and sends nothing until the user opts in to reporting; see [Problems page](#problems-page). The UI kit the window is drawn with is a module of its own, `github.com/frostyard/frostui`; see [frostui.md](./frostui.md).
 
 ## Architecture
 
@@ -20,7 +20,7 @@ internal/window/main.go         Command-center window: frostui shell, rail, pale
 internal/window/firstrun*.go    First-run wizard: state and flow (firstrun.go), drawing
         │                       (firstrun_view.go), the optional Reporting step (firstrun_reporting.go)
         │
-internal/views/                 The six pages and the state they share, drawn through frostui
+internal/views/                 The command-center pages and the state they share, drawn through frostui
         │   env.go source.go store.go                  Env, the contracts (Page, UpdateSource, ...), Store
         │   overview.go system.go live.go              Overview; deployments, image source, live sampler
         │   updates.go firmware.go                     Updates; the firmware source
@@ -36,7 +36,7 @@ internal/views/                 The six pages and the state they share, drawn th
         │                       ├── internal/views/featurestatus/ │ table-tested
         │                       └── internal/views/pageview/      ┘
         │
-        ├── internal/navigation/ The six pages in rail order, shortcuts, page visibility, pure navigation transitions
+        ├── internal/navigation/ Page inventory in rail order, shortcuts, page visibility, pure navigation transitions
         ├── internal/cmdlog/    Command tracer: the backends report each command, its output and its end; the console subscribes
         ├── internal/sysinfo/   Host facts: /proc readings, statfs, uptime, kernel, DMI model, Secure Boot state
         ├── internal/activity/  ChairLift's own record of what it changed ($XDG_STATE_HOME/chairlift/activity.jsonl)
@@ -107,7 +107,8 @@ No package may load a UI library at init: MyGo loads GTK only in `App.Run`
 `selfreport.CodeConfigLoadFailed` and the error stays in `Env.ConfigErr`),
 builds `views.NewEnv`, wires the console (`wireConsole`, see
 [The console](#the-console-internalcmdlog)), opens the activity record,
-builds `views.NewStore` and `window.NewMain`, creates the MyGo window
+builds `views.NewStore`, loads the running image notes for navigation,
+builds `window.NewMain`, and creates the MyGo window
 (1360×880, at least 1040×640, title bar hidden) with `Main.View` as its
 content, attaches the poster, logs `window: built (pages=…)` and calls
 `Store.Start`.
@@ -121,7 +122,8 @@ before the window is created never loses its result.
 
 **`window.Main`** (`internal/window/main.go`) holds the `Env`, the `Store`, the
 `frostui.Shell` and the visible `navigation.Items`. `NewMain` takes the
-visible pages from `navigation.VisibleItems(env.Enabled)`, sets
+visible pages from `Store.VisiblePages` (`navigation.VisibleItems` with
+the enabled groups and the running notes capability), sets
 `Env.Navigate` to `Main.Navigate`, and reads the Help links. `Main.View` runs
 once, as MyGo 1.0 runs every view: it hands toasts to the window
 (`Env.SetToaster`, which first shows the toasts queued before the window
@@ -205,9 +207,10 @@ is the loader helper (see [UI thread](#the-ui-thread-envpost-and-go)).
 backend, each owned by its file — `System` (`system.go`), `Live` (`live.go`),
 `Features` (`features.go`), `Flatpak` (`flatpak.go`), `Brew` (`brew*.go`),
 `Firmware` (`firmware.go`), `Problems` (`problems.go`,
-`problems_reporting.go`) and `Maint` (`maintenance.go`) — and the six pages.
+`problems_reporting.go`) and `Maint` (`maintenance.go`) — and the command-center pages.
 `NewStore` builds them and loads nothing; `Store.Start` starts each domain's
-first load, and each domain loads only what its enabled groups need.
+first load, and each domain loads what its enabled groups or image-specific
+views need.
 `Store.Page(id)` returns a page by its navigation ID. `Store.Sources`,
 `Store.UpdateCount`, `Store.EverythingJobs`, `Store.UpdateEverything`,
 `Store.CheckAll` and `Store.Checking` work across the update sources.
@@ -277,7 +280,7 @@ rule that window packages hold no tests, and kept the leaf packages.
 
 ### Pages
 
-The window has six pages in the rail, in this order (`internal/navigation`).
+The window lists its visible pages in this order (`internal/navigation`).
 Help is not a page, and neither is the first-run wizard
 (`internal/window/firstrun*.go`), which `internal/navigation` does not list.
 
@@ -285,6 +288,7 @@ Help is not a page, and neither is the first-run wizard
 | ----------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview    | `overview.go` (with `system.go`, `live.go`)                | The system image hero (OS name, channel, Secure Boot, the deployment chain Rollback → Booted → Staged, the update state and its main action: Check now, Update everything or Review), a strip of figures (Updates, Problems, Features on, Free space), the live chart and the disk card, System details and Recent activity | `system_page`: `bootc_status_group` (the hero), `system_info_group` (System details), `health_group` (the live chart and the system monitor button). Always shown |
 | Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run as a pipeline of every source's jobs, and one card per available source with a row per item                                                                                                                                              | `updates_page`: `bootc_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
+| What's new  | `whatsnew.go` (with `system.go` and `internal/whatsnew`) | Running notes, new notes in an applicable staged image, and local package comparisons ([What's new](#whats-new)) | None: requires a readable running notes file |
 | Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles; Find more: Homebrew search and install; Not installed: offer to install missing core or starter apps (see [Default apps after setup](#default-apps-after-setup)); the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Find more), `brew_bundles_group` (Bundles), `flatpak_system_group` (core offer); both Flatpak groups and `first_run_page`'s `first_run_apps_group` (starter offer) |
 | Features    | `features_page.go` (with `features.go`)                    | A toggle tile per feature that is on, a list of every feature with its state, version, update line and switch, Check for updates and Update features; toggles ask first                                                                                                                   | `features_page`: `features_group`                                                                                                                                |
 | Problems    | `problems_view.go` (with `problems.go`, `problems_reporting.go`) | The system and apps problem lists as expandable cards, and the reporting card ([Problems page](#problems-page))                                                                                                                                                                    | `problems_page`: `problems_system_group`, `problems_apps_group`, `problems_reporting_group`                                                                      |
@@ -298,7 +302,8 @@ outdated packages with `brew_updates_group` and the untrusted-tap banners
 with `brew_trust_group`, each without the other); each `applications_page`
 group is a kind of row or a tab of Apps; `first_run_page` configures only the
 first run. `navigation.VisibleItems` shows a page when any of its groups is
-enabled; the Overview always shows, so the window always has a page.
+enabled, plus What's new when the image ships supported notes. The Overview
+always shows, so the window always has a page.
 `maintenance_page`'s deprecated `maintenance_optimization_group` is in no page's list. Cards that
 read another page's groups check them too: the Overview's Updates, Problems and
 Features figures appear only while those pages are visible, and Maintenance shows the deployment chain only with
@@ -509,7 +514,7 @@ Per-wrapper mechanics:
 
 ### Configuration-driven UI visibility
 
-Every card checks its own group with `Env.Enabled(page, group)` (`config.IsGroupEnabled`) before it draws, and every domain checks the groups it serves before it loads: a disabled group's card is never drawn and its data never read. Groups default to enabled if not specified in config. `maintenance_cleanup_group` defaults to disabled in the default config. Code that runs after an async action must not assume another group's state exists: the Homebrew groups are independent of each other (`brew_bundles_group` works without `brew_group`, `brew_trust_group` without `brew_updates_group`), and `Brew.loadOutdated`, reachable from a tap's trust and from the Apps actions, checks its own group first.
+Every card checks its own group with `Env.Enabled(page, group)` (`config.IsGroupEnabled`) before it draws: a disabled group's card is never drawn. Groups default to enabled if not specified in config. `maintenance_cleanup_group` defaults to disabled in the default config. Code that runs after an async action must not assume another group's state exists: the Homebrew groups are independent of each other (`brew_bundles_group` works without `brew_group`, `brew_trust_group` without `brew_updates_group`), and `Brew.loadOutdated`, reachable from a tap's trust and from the Apps actions, checks its own group first.
 
 `internal/config/config.go` builds the effective `*Config` by overlaying a
 parsed file onto `defaultConfig()` field by field, not by replacing it
@@ -1393,9 +1398,11 @@ and [the bootc wrapper](./package-managers.md#bootc-internalbootc).
 ### System image staging (the image source)
 
 `System` (`internal/views/system.go`) owns the deployments and the "System
-image" update source (`imageSource`). Deployments are read on a goroutine
-when `system_page`'s `bootc_status_group` or `updates_page`'s
-`bootc_updates_group` asks for them. For an explicit check,
+image" update source (`imageSource`). Shared deployments are read on a
+goroutine only when `system_page`'s `bootc_status_group` or `updates_page`'s
+`bootc_updates_group` asks for them. With both groups disabled, including
+when configuration fails closed, the shared deployment and stager state
+stay empty. For an explicit check,
 `System.loadDeployments` guards the read with a `RefreshGate` generation.
 `System.compose` turns them, with the host facts, into `SystemInfo`, which
 the Overview hero, the status bar, the rail's host card and Maintenance read.
@@ -1493,6 +1500,52 @@ A live flash or staged flash is recorded in the activity. The gate resets
 last, in every case. Every call is unprivileged — fwupd's own PolicyKit
 actions authorize the daemon — which is decision record
 [ADR-0012](../adr/0012-firmware-updates-use-fwupds-own-polkit.md).
+
+### What's new
+
+`internal/whatsnew` implements Snosi's
+[local reader contract](https://github.com/frostyard/snosi/blob/0fee923e3ea359fbca148a89cccd98effca6cfb1/docs/integration-contracts.md#snow-whats-new-files).
+Before building the window, `System.LoadImageNotes` selects Snow or Snowfield
+from `/usr/lib/os-release`, reads `/usr/share/frostyard/<IMAGE_ID>.whats-new.json`
+(schema 1) and the running image's frozen package inventory. A readable empty
+notes file still enables the page; an absent, unreadable or unsupported file
+does not. The first-run window never reads these files.
+
+Shared deployment reads also refresh the waiting data at startup, on a
+status check, and after staging. With both bootc groups disabled, What's new
+instead takes a one-time snapshot on startup. It uses the same status reader
+but publishes only the waiting notes and package comparison to its own page:
+it does not observe the staging lock, fill `SystemInfo`, or produce a shared
+restart reminder. Both paths prefer readable bootc status even if it disagrees
+with the stager's records. For root-only bootc status, use the
+stager's last observed digest from `/run/snosi/update-staged` and the locked
+and rollback flags in `/run/snosi/update-check`. This fallback cannot see
+manual deployment changes that haven't been observed by the stager. A known
+locked stage, queued rollback or unmatched sidecar supplies no waiting data.
+Read the symlink once and match the backing directory and its `identity`
+before reading either payload. Subtract running note IDs from waiting IDs;
+the System image card links to the page with this note count, without
+changing update counts or badges. The notes and package comparison can each
+be unavailable independently.
+
+Package diffs compare the frozen inventories, retaining architecture
+qualifiers and exact versions. The image's `key_packages` globs select the
+summary; the disclosure contains all changed, added and removed packages.
+In both lists, each row is a single accessible text label with the package
+name, version change, and the local boot day (and time if there were multiple
+comparisons that day) or next-restart context. The visible layout is the same.
+On startup a worker also reads up to ten snapshots in
+`/var/lib/snosi-package-history`, comparing consecutive sequence numbers.
+A rollback can reverse a comparison and a clock change can reverse capture
+timestamps; neither changes which snapshots are consecutive. Running notes
+and waiting comparisons never use history as a substitute for the running
+image. Missing history or sidecar files (including on older images or with
+an old stager) do not hide running notes or imply an empty comparison.
+
+The view groups notes by local merge day and history by local boot capture
+day, newest day first. Only a note written in the `Security` category is
+labelled security. Package versions are not classified. The page uses no
+network, privilege escalation, or new commands and writes nothing.
 
 ### The Updates page and the update counts
 
@@ -1693,6 +1746,14 @@ state from its EFI variable (`ParseSecureBoot`). `System.readFacts` reads the
 host facts once at start (os-release, host name, kernel, model, Secure Boot,
 uptime, which `System.Info` then advances with the clock).
 
+In System details, `pageview.OSReleaseDetails` uses those same release
+fields for the operating system's name, published links and (on Snosi) a
+line like "Based on Debian 14 (forky)". Unset links do not show; the link
+tooltip shows the destination the image publishes. **More** starts closed
+and reveals the other metadata. Its open state survives an Overview
+redraw. This presentation is separate from the image and version fields
+used by the hero or updates.
+
 `Live` (`internal/views/live.go`) samples on a goroutine of its own for the
 app's life, through a `sysinfo.Sampler` of the home directory's file system.
 With `system_page`'s `health_group` on it samples everything each second and
@@ -1880,8 +1941,9 @@ own flag.
 order, titles, icons, the advertised shortcuts and the page-selection
 transition. Each `navigation.Item` maps a page to the configuration groups
 that show content on it; `navigation.VisibleItems` filters that inventory
-with `Config.IsGroupEnabled`, always keeps the Overview (`AlwaysShow`), and
-assigns compacted Alt+number keys over the visible pages.
+with `Config.IsGroupEnabled` and the running notes capability, always keeps
+the Overview (`AlwaysShow`), and assigns compacted Alt+number keys over the
+visible pages.
 `navigation.Shortcuts(visible)` is the one list of shortcuts: "Go to <page>"
 for each visible page, then the general ones. `internal/window` uses it for
 the rail, the bindings and the shortcuts dialog, so the bound and the
@@ -1891,7 +1953,8 @@ The shortcuts are:
 
 - `Alt+1` through `Alt+N` → the first through Nth visible page in rail
   order, with omitted pages leaving no gaps (with every page visible:
-  Overview 1, Updates 2, Apps 3, Features 4, Problems 5, Maintenance 6)
+  Overview 1, Updates 2, What's new 3, Apps 4, Features 5, Problems 6,
+  Maintenance 7)
 - `Ctrl+K` → the command palette
 - `Ctrl+J` → show or hide the console
 - `Ctrl+R` → check for updates (`Store.CheckAll`)
@@ -2011,7 +2074,7 @@ records on this computer and sends nothing until the user turns reporting on
 
 `internal/navigation` lists `problems` (title "Problems", icon
 `dialog-warning`, config page `problems_page`) between Features and
-Maintenance, so with every page visible it is Alt+5. Its groups are
+Maintenance, so with every page visible it is Alt+6. Its groups are
 `problems_system_group`, `problems_apps_group` and
 `problems_reporting_group`, all enabled by default. The page is omitted when
 all 3 are off, also after a configuration error (ADR-0003). `Problems`
@@ -2648,7 +2711,7 @@ the configuration page, not always the page of the window that shows it (see
 
 | Page                | Group                            | Controls                                                                                                                                                                                                |
 | ------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `system_page`       | `system_info_group`              | The Overview's System details card: the computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the fields of `/etc/os-release`                                         |
+| `system_page`       | `system_info_group`              | The Overview's System details card: the computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the operating system from `/etc/os-release`, with named links and technical metadata under **More** |
 | `system_page`       | `bootc_status_group`             | The Overview's system image hero with the deployment chain, and Maintenance's read-only deployment chain                              |
 | `system_page`       | `health_group`                   | The Overview's live processor and memory chart and system monitor button. `app_id` is a desktop ID or ordered list; the default tries GNOME System Monitor, then KDE System Monitor. |
 | `updates_page`      | `bootc_updates_group`            | The system image source on a bootc host — stage via the SystemImage service or the old-image fallback, apply on restart                                      |

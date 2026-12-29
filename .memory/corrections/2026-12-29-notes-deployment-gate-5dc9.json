@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "internal/views",
+  "correction": "A readable What's new file was treated as another reason to enable shared deployment status. It only enables the notes page: with both bootc groups disabled, the page may take a private snapshot but must not publish shared deployments or stager activity.",
+  "evidence": "At ecf3d536, TestWhatsNewDoesNotPublishDisabledDeployments reproduced staged state in the shared update status with both bootc groups disabled, including with a fail-closed configuration.",
+  "promoted_to": "AGENTS.md"
+}

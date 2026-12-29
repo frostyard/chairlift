@@ -15,7 +15,7 @@ point.
 ## The window
 
 The window is a command center: a top bar with a command palette (Ctrl K),
-a left rail of six pages, a console that shows the commands ChairLift runs
+a left rail, a console that shows the commands ChairLift runs
 and their output (Ctrl J), and a status bar with the running image, the
 running job, the updates and problems waiting and the free space. Every
 change runs in one queue, one at a time. Installs, uninstalls, pins, feature
@@ -26,6 +26,7 @@ when you click them.
 |------|-------------|
 | **Overview** | The system image with its deployment chain (rollback, booted, staged) and its one main action (Check now, Update everything, or Review), figures for updates, problems, features and free space, live processor and memory use, the disk, the system details, and what ChairLift changed recently. Always shown. |
 | **Updates** | One update run across every source — the system image (staged with bootc, applies on restart), features, Flatpak, Homebrew and firmware — drawn as a pipeline, then a card per source. "Update everything" leaves out held packages and firmware, which installs device by device after a confirmation. Homebrew trust banners offer to trust one named package or a count of packages, not a whole tap. If ChairLift cannot check trust, it says so instead of showing those banners. |
+| **What's new** | Read Snow or Snowfield release notes offline, by day. If an applicable staged image has new notes, the System image card links to this page. Package changes are shown when the image provides the comparison data. The page is hidden on images that do not have readable notes. |
 | **Apps** | Installed: every Flatpak app and Homebrew formula and cask in one sortable, filterable table, with an inspector to update, open, pin or unpin, and uninstall. Bundles: curated Brewfiles to install. Find more: Homebrew search and install. Not installed: missing defaults from the image’s core list and the first-run starter list, when available. Check the ones you want and select Install selected apps. Core apps install for everyone if allowed, otherwise for your account only when the user Flatpak group is enabled. Starter apps install for your account only. If you are offline, connect and try again. The software center (Bazaar by default) is for finding other Flatpak apps. |
 | **Features** | Turn system features managed by updex on or off, after a confirmation, and update them. |
 | **Problems** | Problems recorded on this computer — Snow's system checks (`snosi-health`), crashes of your programs, and frostyard app problems — each with a hint, Copy details, Dismiss and Report…. Reporting is opt-in and off by default; then each report is either shown before it is sent or sent automatically, at most 20 a day plus one weekly count ([ADR-0015](adr/0015-problems-page-and-opt-in-reporting.md), [specs/problem-reporting.md](specs/problem-reporting.md)). |
@@ -35,8 +36,8 @@ On a fresh Snow install, **Rollback** shows **Not reported** in Overview and
 Maintenance. `bootc status` requires administrator rights on Snow, so
 ChairLift cannot tell whether a previous version is available.
 
-A page is omitted when all of its groups are disabled; the Overview always
-shows, so the window always has a page. **Help** is a dialog (F1, the main
+A configurable page is omitted when all of its groups are disabled. What's
+new instead follows the running image's notes. The Overview always shows. **Help** is a dialog (F1, the main
 menu or the palette) with links to the project website and issue tracker by
 default. It shows a Community Discussions link only if a chat URL is
 configured. **About ChairLift** and **Keyboard shortcuts** are dialogs too.
@@ -45,7 +46,7 @@ configured. **About ChairLift** and **Keyboard shortcuts** are dialogs too.
 
 | Shortcut | Action |
 |----------|--------|
-| `Alt+1` … `Alt+N` | Open the first through Nth visible page in rail order; omitted pages leave no gaps |
+| `Alt+1` … `Alt+N` | Open the first through Nth visible page in rail order; omitted pages leave no gaps. What's new moves the shortcuts below it by one when it appears. |
 | `Ctrl+K` | Command palette |
 | `Ctrl+J` | Show or hide the console |
 | `Ctrl+R` | Check for updates |

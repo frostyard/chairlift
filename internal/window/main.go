@@ -49,7 +49,7 @@ type Main struct {
 // NewMain builds the main window's state from the configuration in env.
 func NewMain(env *views.Env, store *views.Store) *Main {
 	m := &Main{Env: env, Store: store}
-	m.Items = navigation.VisibleItems(env.Enabled)
+	m.Items = store.VisiblePages()
 	m.Shell.Brand = frostui.Brand{Name: "ChairLift", Tagline: "Snow Linux command center", Logo: ui.MustParseSVG(logoSVG)}
 	m.Navigate(m.Items[0].Name)
 	m.Shell.Dialogs = env.Dialogs

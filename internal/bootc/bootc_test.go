@@ -95,6 +95,13 @@ func TestParseStatusBootedWithStaged(t *testing.T) {
 	}
 }
 
+func TestParseStatusApplicabilityFlags(t *testing.T) {
+	status, err := parseStatus([]byte(`{"status":{"staged":{"downloadOnly":true},"rollbackQueued":true}}`))
+	if err != nil || status.Status.Staged == nil || !status.Status.Staged.DownloadOnly || !status.Status.RollbackQueued {
+		t.Fatalf("bootc apply-at-restart flags lost: %+v, %v", status, err)
+	}
+}
+
 func TestDeploymentNilSafe(t *testing.T) {
 	var d *Deployment
 	if d.ImageRef() != "" || d.Version() != "" || d.Timestamp() != "" || d.Digest() != "" {

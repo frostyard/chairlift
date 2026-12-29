@@ -36,16 +36,20 @@ page_name:
     # Optional per-group fields (see below)
 ```
 
-Groups with `enabled: false` are hidden from the UI, and their data is never loaded. Missing entries inherit
+Groups with `enabled: false` are hidden and don't request data. With both
+`bootc_status_group` and `bootc_updates_group` disabled, ChairLift doesn't load
+shared deployment status or show a system-image restart reminder. What's new
+can still read staged image notes for its own page. Missing entries inherit
 their built-in values. Unknown page, group, or field names and wrong field
 types are errors. Changes require restarting ChairLift.
 
-When every group that a page of the window shows is disabled, the page is
-omitted from the rail, the command palette's "Go to" commands, the shortcuts
-dialog, and the Alt+number bindings. Alt+number is compacted over the
-remaining pages in rail order (Overview, Updates, Apps, Features, Problems,
-Maintenance). The Overview always shows. Help is a dialog, not a page, and is
-always reachable.
+When every group of a configurable page is disabled, the page is omitted
+from the rail, the command palette's "Go to" commands, the shortcuts dialog,
+and the Alt+number bindings. What's new has no group; it appears only with a
+readable notes file from the running Snow or Snowfield image. Alt+number is
+compacted over the visible pages (Overview, Updates, What's new, Apps,
+Features, Problems, Maintenance). The Overview always shows. Help is a
+dialog, not a page, and is always reachable.
 
 ## Pages and Groups
 
@@ -53,7 +57,7 @@ always reachable.
 
 | Group | Key | Description |
 |-------|-----|-------------|
-| System details | `system_info_group` | The System details card: this computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the fields of `/etc/os-release` |
+| System details | `system_info_group` | The System details card: this computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the operating system from `/etc/os-release`, with named links and technical metadata under **More** |
 | Image status | `bootc_status_group` | The system image hero: OS name, channel, Secure Boot and the deployment chain (rollback, booted, staged: version, digest, pin) on a bootc host; also Maintenance's read-only deployment chain |
 | Health | `health_group` | The live processor and memory chart (sampled each second) and the button that launches a system monitor application |
 
@@ -172,7 +176,8 @@ it on
 ([ADR-0015](adr/0015-problems-page-and-opt-in-reporting.md),
 [specs/problems-page.md](specs/problems-page.md),
 [specs/problem-reporting.md](specs/problem-reporting.md)). The page sits
-between Features and Maintenance, so with every page visible it is `Alt+5`.
+between Features and Maintenance, so with every page visible it is `Alt+6`
+(`Alt+5` if only What's new is absent).
 
 | Group | Key | Description |
 |-------|-----|-------------|

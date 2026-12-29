@@ -159,6 +159,7 @@ func openMain(o Options) *mygo.Window {
 		env.Activity = l
 	}
 	store := views.NewStore(env)
+	store.System.LoadImageNotes(os.DirFS("/"))
 	main := window.NewMain(env, store)
 	main.Quit = mygo.App.Quit
 	win := mygo.NewWindow(mygo.WindowOptions{

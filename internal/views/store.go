@@ -45,6 +45,7 @@ func NewStore(env *Env) *Store {
 	s.pages = map[string]Page{
 		navigation.Overview:    NewOverviewPage(s),
 		navigation.Updates:     NewUpdatesPage(s),
+		navigation.WhatsNew:    &whatsNewPage{system: s.System},
 		navigation.Apps:        NewAppsPage(s),
 		navigation.Features:    NewFeaturesPage(s),
 		navigation.Problems:    NewProblemsPage(s),
@@ -53,8 +54,7 @@ func NewStore(env *Env) *Store {
 	return s
 }
 
-// Start begins every domain's first load. Each domain loads only what its
-// enabled groups need.
+// Start begins every domain's first load.
 func (s *Store) Start(ctx context.Context) {
 	if page, ok := s.pages[navigation.Overview].(*overviewPage); ok {
 		page.loadHealthApp()
@@ -67,6 +67,11 @@ func (s *Store) Start(ctx context.Context) {
 	s.Firmware.Start()
 	s.Problems.Start()
 	s.Maint.Start()
+}
+
+// VisiblePages is the shared navigation inventory for this window.
+func (s *Store) VisiblePages() []navigation.Item {
+	return navigation.VisibleItems(s.Env.Enabled, s.System.runningNotes.Available())
 }
 
 // Page returns the page with a navigation ID, nil for an unknown one.

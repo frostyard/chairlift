@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/actionstate"
 	"github.com/frostyard/chairlift/internal/views/pageview"
+	"github.com/frostyard/chairlift/internal/whatsnew"
 	"github.com/frostyard/frostui"
 )
 
@@ -93,11 +95,12 @@ type hostFacts struct {
 
 // deployments are what one status read found from bootc or the stager's records.
 type deployments struct {
-	kind      string
-	stageable bool   // the image has a stager or the service
-	err       string // the status read failed (bootc)
-	imageRef  string
-	builtAt   string // the booted image's build time (bootc)
+	waitingNotes waitingImageNotes
+	kind         string
+	stageable    bool   // the image has a stager or the service
+	err          string // the status read failed (bootc)
+	imageRef     string
+	builtAt      string // the booted image's build time (bootc)
 	// rollbackUnknown: the source cannot tell the rollback.
 	rollbackUnknown bool
 	// refreshErr is the error of a read that failed after a good one: the
@@ -185,6 +188,12 @@ func (d *deployments) fromRecord(st sysupdate.Status) {
 // host facts. It belongs to the UI thread.
 type System struct {
 	env *Env
+	// The running notes and their source are set before the window opens
+	// and stay immutable; only waiting data follows deployment refreshes.
+	notesRoot      fs.FS
+	runningNotes   whatsnew.Running
+	packageHistory []whatsnew.BootChange
+	privateWaiting waitingImageNotes // What's new only, with both bootc groups off.
 	systemBackends
 
 	started  bool
@@ -225,14 +234,21 @@ func NewSystem(env *Env) *System {
 	return s
 }
 
-// Start begins the first load: the host facts always, the deployments when
-// a group that shows them is enabled.
+// LoadImageNotes runs before window construction: the running image decides
+// whether the page and its shortcut exist for this window's lifetime.
+func (s *System) LoadImageNotes(root fs.FS) {
+	s.notesRoot, s.runningNotes = root, whatsnew.ReadRunning(root)
+}
+
+// Start begins the first load: host facts always, shared deployments only
+// when a bootc group is enabled, and private notes data for What's new.
 func (s *System) Start(ctx context.Context) {
 	if s.started {
 		return
 	}
 	s.started = true
 	Go(s.env, s.readFacts, s.applyFacts)
+	s.startImageNotes(ctx)
 	s.observeImageOnOpen(ctx)
 }
 
@@ -282,8 +298,8 @@ func (s *System) now() time.Time {
 	return time.Now()
 }
 
-// wantsDeployments reports whether either the hero or the bootc updates group
-// needs deployment status.
+// wantsDeployments reports whether either bootc group needs shared deployment
+// status. The presence of image notes does not enable those groups.
 func (s *System) wantsDeployments() bool {
 	return s.env.Enabled("system_page", "bootc_status_group") || s.env.Enabled("updates_page", "bootc_updates_group")
 }
@@ -361,6 +377,13 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 		}
 		d.fromBootc(status)
 		d.fromRecord(s.sysupdateStatus())
+		// Live status wins for notes, even if the card has stale semaphore
+		// information. A locked image has been downloaded but cannot boot.
+		if status != nil && !status.Status.RollbackQueued {
+			if staged := status.Status.Staged; staged != nil && !staged.DownloadOnly {
+				d.waitingNotes = s.readWaitingNotes(staged.Digest())
+			}
+		}
 	case s.bootcStageAvailable():
 		// Newer bootc answers `bootc status` only as root, so the
 		// unprivileged boot gate reads false on a bootc host. The snosi
@@ -372,7 +395,11 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 		// from os-release.
 		d.kind = KindBootc
 		d.stageable = true
-		d.fromSnosiBootc(s.sysupdateStatus())
+		record := s.sysupdateStatus()
+		d.fromSnosiBootc(record)
+		if record.Staged != nil && (record.Check == nil || (!record.Check.StagedLocked && !record.Check.RollbackQueued)) {
+			d.waitingNotes = s.readWaitingNotes(record.Staged.Digest)
+		}
 	}
 	return d
 }
@@ -440,6 +467,7 @@ func (s *System) applyDeployments(d deployments) {
 		// A failed read after a good one keeps what is known.
 		kept := s.deps
 		kept.refreshErr = d.err
+		kept.waitingNotes = waitingImageNotes{} // No current evidence for the waiting digest.
 		d = kept
 	}
 	s.deps, s.depsLoaded = d, true
