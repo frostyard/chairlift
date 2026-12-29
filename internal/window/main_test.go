@@ -14,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/cmdlog"
@@ -163,6 +164,47 @@ func TestMainStartsWithFocusInOverview(t *testing.T) {
 	tt.Key(0, ui.KeyTab)
 	wantFocused(t, tt, ui.RoleButton, "Check now")
 }
+
+func TestMainPageEntryFocusKeepsHeadingsAtTop(t *testing.T) {
+	m, post := newTestMainPost(t)
+	source := &tallUpdatesSource{}
+	m.Store.SourcesOverride = func() []views.UpdateSource { return []views.UpdateSource{source} }
+	tt := ui.NewTester(func() {
+		post.bind(ui.Current())
+		m.View()
+	}, 1280, 800)
+	heading := func(title string) ui.Rect {
+		t.Helper()
+		h, ok := tt.AccessByRole(ui.RoleHeading, title)
+		if !ok {
+			t.Fatalf("missing %s heading", title)
+		}
+		return h.Bounds
+	}
+
+	wantFocused(t, tt, ui.RoleGroup, "Overview content")
+	overview := heading("Overview")
+	tt.Key(ui.Alt, ui.Key2)
+	wantFocused(t, tt, ui.RoleButton, "Check now")
+	updates := heading("Updates")
+
+	// Compare with the headings after explicitly scrolling to the top.
+	tt.Scroll(ui.Point{X: 600, Y: 400}, 0, -800)
+	if want := heading("Updates"); updates != want {
+		t.Errorf("Updates heading on first Alt+2 = %v, want %v", updates, want)
+	}
+	m.Navigate(navigation.Overview) // A page change without an entry focus request.
+	tt.Frame()
+	if want := heading("Overview"); overview != want {
+		t.Errorf("Overview heading on startup = %v, want %v", overview, want)
+	}
+}
+
+// Keep Updates tall enough that switching pages cannot clamp away an
+// unintended scroll offset from Overview.
+type tallUpdatesSource struct{ pageProbe }
+
+func (*tallUpdatesSource) Extra() { ui.Box().Style(s.Height(1000)) }
 
 func TestMainRailArrowsKeepFocusInTheRail(t *testing.T) {
 	m, tt := newTestMain(t)

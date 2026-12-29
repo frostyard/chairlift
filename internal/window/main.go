@@ -166,7 +166,9 @@ func (m *Main) View() {
 	})
 	// Startup focuses the region without putting an action under Enter.
 	// Later, only command navigation transfers focus into the page.
+	// Neither should scroll the page to reveal its focus target.
 	initial := true
+	entryFocus := ui.FocusOptions{PreventScroll: true}
 	m.Shell.View(frostui.Frame{
 		Nav:     m.nav,
 		Actions: m.actions,
@@ -191,7 +193,7 @@ func (m *Main) View() {
 					Role(ui.RoleGroup).Label(item.Title + " content").TabStop(false)
 				if initial {
 					initial = false
-					region.AutoFocus()
+					region.AutoFocus(entryFocus)
 				}
 				region.Children(func() {
 					ui.Dynamic(func() {
@@ -213,7 +215,7 @@ func (m *Main) View() {
 						// Entry focus is a fallback. A page can focus a control
 						// now or request AutoFocus when the frame lays out.
 						if !ui.Untrack(region.FocusWithin) {
-							target.Focus()
+							target.Focus(entryFocus)
 						}
 					})
 				})
