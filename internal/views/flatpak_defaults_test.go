@@ -475,6 +475,36 @@ func TestDefaultAppsUserFlathubFailureStopsStarterInstalls(t *testing.T) {
 	}
 }
 
+func TestDefaultAppsCancelReturnsKeyboardFocus(t *testing.T) {
+	x := defaultAppsStart(t, defaultAppsConfig(t, true, true, false), defaultCoreList, &fpFake{present: true}, true)
+	tt := ui.NewTesterWith(pageView(x.env, x.page), 800, 720, ui.TesterOptions{})
+	defaultClick(t, tt, "Not installed")
+	defaultClick(t, tt, "Bazaar")
+	const install = "Install selected apps"
+	if err := tt.Focus(install); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !x.env.Dialogs.Showing() {
+		t.Fatal("Enter did not open the install confirmation")
+	}
+	// A page redraw while the dialog has focus must not lose the return target.
+	x.env.Changed()
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if x.env.Dialogs.Showing() || x.env.Jobs.Busy() || !x.f.defaults.selected["io.github.kolunmi.Bazaar"] {
+		t.Fatal("Escape must close the confirmation without queuing a job or clearing the selection")
+	}
+	wantBusyButtonFocus(t, tt, install, false)
+
+	tt.Key(0, ui.KeyTab)
+	x.env.Changed()
+	tt.Frame()
+	if !tt.Focused("Bazaar") {
+		t.Fatal("a later redraw must not pull focus back from the next control")
+	}
+}
+
 func TestDefaultAppsConfirmationFiltersRefreshedOffer(t *testing.T) {
 	k := &fpFake{present: true}
 	x := defaultAppsStart(t, defaultAppsConfig(t, true, true, true), defaultCoreList, k, false)

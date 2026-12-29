@@ -456,8 +456,10 @@ An agent must not break these:
   focus. Return from a feature confirmation to the originating tile or list
   switch; use the list switch if a focused tile or update button
   disappears. Return from Apps Install and Uninstall confirmations to the
-  originating button when it is still present, without scrolling. The first-run
-  wizard shares its visible step headings with its spoken introductions.
+  originating button when it is still present, without scrolling. This includes
+  **Install selected apps** in **Not installed**, which stays focusable but
+  rejects repeat activation while asking. The first-run wizard shares its
+  visible step headings with its spoken introductions.
   Connectivity starts a fresh worker check on every entry, not on Welcome.
   Back remains usable during a check and an abandoned check must not publish
   into a later visit. Offline users can retry or continue without starter apps.
