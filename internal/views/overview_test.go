@@ -754,7 +754,7 @@ func ovShell(store *Store, page Page) func() {
 			Nav:     nav,
 			Content: func() { ui.Dynamic(func() { env.Version(); page.View(nil) }) },
 			RailFooter: func() {
-				frostui.JobCard(env.Jobs)
+				frostui.JobCard(env.Jobs.Jobs)
 				ui.Dynamic(func() {
 					env.Version()
 					info := store.System.Info()

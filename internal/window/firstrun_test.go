@@ -705,12 +705,17 @@ func TestFirstRunAppsKeepTheirScrollWhenASwitchFlips(t *testing.T) {
 }
 
 func TestFirstRunCannotCloseWhileProgressRuns(t *testing.T) {
-	f := newFRFixture(t, frOptions{online: true, apps: true, gated: true})
+	f := newFRFixture(t, frOptions{online: true, apps: true, gated: true, fail: map[string]error{"org.mozilla.firefox": errors.New("install failed")}})
+	var holds, releases atomic.Int32
+	f.fr.inhibitApps = func() func() {
+		holds.Add(1)
+		return sync.OnceFunc(func() { releases.Add(1) })
+	}
 	f.toConnectivity()
 	f.click(i18n.T(i18n.MsgNext))
 	f.click(i18n.T(i18n.MsgNext))
-	if !f.fr.CanClose() {
-		t.Fatal("the window refuses to close before Progress")
+	if !f.fr.CanClose() || holds.Load() != 0 {
+		t.Fatal("the window is already held before Progress")
 	}
 	f.click(i18n.T(i18n.MsgNext))
 	f.wantStep(firstrun.StepProgress)
@@ -718,6 +723,9 @@ func TestFirstRunCannotCloseWhileProgressRuns(t *testing.T) {
 		t.Fatal("the window may close while the actions run")
 	}
 	f.settle("the first action", func() bool { return len(f.fr.states) > 0 && f.fr.states[0] == firstrun.ActionRunning })
+	if holds.Load() != 1 || releases.Load() != 0 {
+		t.Fatal("the first action ran without a hold")
+	}
 	f.wantText(i18n.T(i18n.MsgSettingUpFlathub), i18n.T(i18n.MsgInstalling)+" Firefox")
 	if f.tt.HasText(i18n.T(i18n.MsgBack)) || !f.nextDisabled() {
 		t.Error("Progress offers Back or Next while it runs")
@@ -727,10 +735,13 @@ func TestFirstRunCannotCloseWhileProgressRuns(t *testing.T) {
 	if f.fr.states[0] != firstrun.ActionSucceeded || f.fr.CanClose() {
 		t.Errorf("states %v, CanClose %v", f.fr.states, f.fr.CanClose())
 	}
+	if holds.Load() != 1 || releases.Load() != 0 {
+		t.Fatal("the install did not inherit the hold")
+	}
 	close(f.gate)
 	f.settle("the Done step", func() bool { return f.step() == firstrun.StepDone })
-	if !f.fr.CanClose() {
-		t.Error("the window still refuses to close after Progress")
+	if !f.fr.CanClose() || holds.Load() != 1 || releases.Load() != 1 {
+		t.Error("the window or session is still held after the failed install")
 	}
 }
 

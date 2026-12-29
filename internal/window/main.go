@@ -172,7 +172,7 @@ func (m *Main) View() {
 		Actions: m.actions,
 		Menu:    m.menu,
 		RailFooter: func() {
-			frostui.JobCard(m.Env.Jobs)
+			frostui.JobCard(m.Env.Jobs.Jobs)
 			ui.Dynamic(func() {
 				m.Env.Version()
 				m.hostCard()

@@ -774,7 +774,7 @@ func (src *imageSource) Update(key string) {
 		return
 	}
 	if jobs := src.Jobs(key); len(jobs) > 0 {
-		src.s.env.Jobs.Enqueue(jobs...)
+		src.s.env.enqueueSoftwareChange(jobs...)
 	}
 }
 

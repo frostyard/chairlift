@@ -130,7 +130,7 @@ func (b *Brew) runBundle(bd *brewBundle) {
 	bd.running = true
 	install := b.be.bundleInstall
 	name, path := bd.Name, bd.Path
-	b.enqueue("bundle:"+path, "Installing the "+name+" bundle", func() error { return install(path) }, func(err error) {
+	b.enqueue("bundle:"+path, "Installing the "+name+" bundle", true, func() error { return install(path) }, func(err error) {
 		bd.running = false
 		if brewCanceled(err) {
 			bd.gate.Reset()
