@@ -130,13 +130,13 @@ func Load(ctx context.Context, opts Options) Snapshot {
 		applyDetails(system, details)
 	}
 
-	var crashes, apps []Item
+	var crashes, mergeCandidates, apps []Item
 	if opts.Apps {
-		crashes, snap.CoredumpErr = loadCrashes(ctx, opts, env)
+		crashes, mergeCandidates, snap.CoredumpErr = loadCrashes(ctx, opts, env)
 		apps, snap.JournalDropped, snap.JournalTruncated, snap.JournalErr = loadAppRecords(ctx, opts, env)
 	}
 	if opts.System {
-		system, snap.Merged = MergeCrashes(system, crashes)
+		system, snap.Merged = MergeCrashes(system, mergeCandidates)
 		snap.SystemItems, snap.SystemHidden = FilterSeen(system, opts.Seen)
 	}
 	if opts.Apps {
@@ -152,9 +152,8 @@ func Load(ctx context.Context, opts Options) Snapshot {
 
 // loadCrashes reads the user's crashes: the coredumps.json fixture, or
 // coredumpctl with CommandTimeout.
-func loadCrashes(ctx context.Context, opts Options, env Envelope) ([]Item, error) {
+func loadCrashes(ctx context.Context, opts Options, env Envelope) (crashes, mergeCandidates []Item, err error) {
 	var data []byte
-	var err error
 	if opts.Fixtures.Use {
 		data, err = readFixture(filepath.Join(opts.Fixtures.Dir, "coredumps.json"), maxCommandOutput)
 	} else {
@@ -167,13 +166,18 @@ func loadCrashes(ctx context.Context, opts Options, env Envelope) ([]Item, error
 		data, err = runCoredumpctl(cctx, opts.streamFunc(), bin)
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	entries, err := ParseCoredumps(data)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return CrashItems(entries, opts.UID, env), nil
+	if opts.System {
+		// Presentation grouping must not change which system rows the
+		// existing full-path merge rule considers duplicates.
+		mergeCandidates = crashItems(entries, opts.UID, env, false)
+	}
+	return CrashItems(entries, opts.UID, env), mergeCandidates, nil
 }
 
 // loadAppRecords reads the app problem records of the user journal: the

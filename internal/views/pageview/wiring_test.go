@@ -12,12 +12,12 @@ import (
 // non-test Go file of the package must belong to one domain, so a new file
 // cannot escape the checks below.
 var viewDomains = map[string][]string{
-	"shared":      {"env.go", "source.go", "store.go", "themed.go", "install_progress.go", "focus.go", "session_jobs.go"},
+	"shared":      {"env.go", "source.go", "store.go", "themed.go", "install_progress.go", "focus.go", "session_jobs.go", "software_guide.go"},
 	"apps":        {"apps.go", "flatpak.go", "flatpak_defaults.go", "brew.go", "brew_apps.go", "brew_bundles.go", "brew_search.go", "brew_source.go"},
 	"updates":     {"updates.go", "update_header.go", "firmware.go"},
 	"overview":    {"overview.go", "system.go", "system_watch.go", "live.go"},
 	"features":    {"features.go", "features_page.go", "update_start.go"},
-	"problems":    {"problems.go", "problems_reporting.go", "problems_view.go", "problems_watch.go"},
+	"problems":    {"problems.go", "problems_dismiss_shown.go", "problems_reporting.go", "problems_view.go", "problems_watch.go"},
 	"maintenance": {"maintenance.go", "maintenance_view.go"},
 }
 
@@ -124,6 +124,8 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 				"pageview.ProblemDetails(",
 				"pageview.ProblemsSystemStatus(",
 				"pageview.ProblemsAppsStatus(",
+				"pageview.FilterProblems(",
+				"pageview.DismissShownLabel(",
 				"pageview.ReportingDescription(",
 				"pageview.ReportingWhat(",
 				"pageview.ReportingCountRow(",
@@ -131,6 +133,7 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 				"pageview.ReportOffered(",
 				"pageview.ReportSummary(",
 				"actionmsg.ProblemDismiss(",
+				"actionmsg.ProblemsDismissShown(",
 				"actionmsg.Report(",
 				"actionmsg.ReportingConsent(",
 				"problems.DetailsText(",

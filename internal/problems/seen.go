@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -101,8 +102,7 @@ func (s *Seen) Hidden(it Item) bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	at, ok := s.at[it.ID]
-	return ok && !it.LastSeen.After(at)
+	return it.allDismissed(s.lookup)
 }
 
 // Dismiss records id as dismissed at at and writes the store: a temporary
@@ -110,17 +110,36 @@ func (s *Seen) Hidden(it Item) bool {
 // with mode 0700. On a write failure the store in memory keeps the
 // dismissal out, so a retry can succeed and Hidden stays as the file says.
 func (s *Seen) Dismiss(id string, at time.Time) error {
-	if !itemIDRe.MatchString(id) {
-		return fmt.Errorf("problems: %q is not an item id", id)
+	return s.dismiss(map[string]time.Time{id: at}, true)
+}
+
+// DismissMany records the entire set in one replacement of the store. It
+// refuses a batch that would evict a previous dismissal. On any error the
+// dismissals in memory and on disk stay as they were.
+func (s *Seen) DismissMany(batch map[string]time.Time) error {
+	return s.dismiss(batch, false)
+}
+
+func (s *Seen) dismiss(batch map[string]time.Time, evictOldest bool) error {
+	if len(batch) == 0 {
+		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := make(map[string]time.Time, len(s.at)+1)
-	for k, v := range s.at {
-		next[k] = v
+	next := maps.Clone(s.at)
+	for id, at := range batch {
+		if !itemIDRe.MatchString(id) {
+			return fmt.Errorf("problems: %q is not an item id", id)
+		}
+		if prev, ok := next[id]; !ok || at.After(prev) {
+			next[id] = at.UTC()
+		}
 	}
-	next[id] = at.UTC()
-	trimSeen(next)
+	if evictOldest {
+		trimSeen(next)
+	} else if len(next) > MaxSeen {
+		return fmt.Errorf("the dismiss store cannot fit this group without forgetting earlier dismissals (limit: %d)", MaxSeen)
+	}
 	if err := writeSeen(s.path, next); err != nil {
 		return err
 	}
@@ -214,16 +233,78 @@ func DismissAt(it Item, now time.Time) time.Time {
 	return now
 }
 
-// FilterSeen returns the items that are not hidden and the number hidden.
+func (s *Seen) lookup(id string) (time.Time, bool) {
+	at, ok := s.at[id]
+	return at, ok
+}
+
+// FilterSeen returns the visible items and the number of fully hidden
+// cards. A partially hidden local group shows only its surviving members.
 func FilterSeen(items []Item, s *Seen) ([]Item, int) {
+	if s == nil {
+		return items, 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return FilterDismissals(items, s.lookup)
+}
+
+// FilterDismissals applies a dismiss lookup to a snapshot. It also handles
+// stale loads that may still contain members covered by a live dismissal.
+func FilterDismissals(items []Item, at func(string) (time.Time, bool)) ([]Item, int) {
 	visible := make([]Item, 0, len(items))
-	hidden := 0
+	partial := false
 	for _, it := range items {
-		if s.Hidden(it) {
-			hidden++
+		if it.LocalCrashGroup() {
+			// One cutoff covers every path of this program and signal.
+			groupAt, hasGroup := at(it.ID)
+			if hasGroup && !it.LastSeen.After(groupAt) {
+				continue
+			}
+			var kept []Item
+			for i, member := range it.crashMembers {
+				if (hasGroup && !member.LastSeen.After(groupAt)) || member.allDismissed(at) {
+					if kept == nil {
+						kept = append(make([]Item, 0, len(it.crashMembers)-1), it.crashMembers[:i]...)
+					}
+				} else if kept != nil {
+					kept = append(kept, member)
+				}
+			}
+			if kept != nil {
+				if len(kept) == 0 {
+					continue
+				}
+				it = localCrashItem(it.ID, kept)
+				partial = true
+			}
+		} else if it.allDismissed(at) {
 			continue
 		}
 		visible = append(visible, it)
 	}
-	return visible, hidden
+	if partial {
+		sortItems(visible)
+	}
+	return visible, len(items) - len(visible)
+}
+
+func (it Item) allDismissed(at func(string) (time.Time, bool)) bool {
+	cutoff, found := at(it.ID)
+	if found && !it.LastSeen.After(cutoff) {
+		return true
+	}
+	if it.LocalCrashGroup() {
+		for _, member := range it.crashMembers {
+			if (!found || member.LastSeen.After(cutoff)) && !member.allDismissed(at) {
+				return false
+			}
+		}
+		return true
+	}
+	if it.legacyCrashID != "" {
+		t, ok := at(it.legacyCrashID)
+		return ok && !it.LastSeen.After(t)
+	}
+	return false
 }

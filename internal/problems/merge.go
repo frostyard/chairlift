@@ -42,13 +42,26 @@ func matchesUserCrash(sys Item, user []Item) bool {
 		if u.Kind != KindCrash || u.ValidString("signal") != signal {
 			continue
 		}
-		if path.Base(u.Local.ExePath) != exe {
-			continue
-		}
-		for _, t := range u.times {
-			if !t.Before(from) && !t.After(to) {
-				return true
+		if u.LocalCrashGroup() {
+			for _, member := range u.crashMembers {
+				if crashInWindow(member, exe, from, to) {
+					return true
+				}
 			}
+		} else if crashInWindow(u, exe, from, to) {
+			return true
+		}
+	}
+	return false
+}
+
+func crashInWindow(u Item, exe string, from, to time.Time) bool {
+	if path.Base(u.Local.ExePath) != exe {
+		return false
+	}
+	for _, t := range u.times {
+		if !t.Before(from) && !t.After(to) {
+			return true
 		}
 	}
 	return false
