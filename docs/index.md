@@ -139,7 +139,7 @@ sudo make install
   no automation plugin)
 - `chairlift-first-run` — pure-Go first-run gate; it loads no UI library
 
-`make install` installs binaries, desktop file, icons, PolicyKit policy, and maintainer configuration defaults to `PREFIX`
+`make install` installs binaries, desktop entries (including the first-run window’s hidden entry), icons, PolicyKit policy, and maintainer configuration defaults to `PREFIX`
 (default `/usr`), and no autostart entry. The maintainer configuration is installed at
 `/usr/share/chairlift/config.yml`; `/etc/chairlift/config.yml` is reserved for
 administrator overrides and is never created or overwritten by ChairLift's
