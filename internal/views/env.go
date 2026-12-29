@@ -47,7 +47,7 @@ type Env struct {
 	// postUI is the underlying post without Changed, for Live's own signals.
 	postUI func(fn func())
 
-	Jobs     *frostui.Jobs
+	Jobs     *sessionJobs
 	Console  *frostui.Console
 	Dialogs  *frostui.Dialogs
 	Activity *activity.Log
@@ -88,7 +88,8 @@ func NewEnv(cfg *config.Config, dryRun bool, post func(func())) *Env {
 		})
 	}
 	e.Console = frostui.NewConsole(5000)
-	e.Jobs = frostui.NewJobs(post, e.Console)
+	e.Jobs = &sessionJobs{Jobs: frostui.NewJobs(post, e.Console)}
+	e.Jobs.OnIdle = e.Jobs.onIdle
 	return e
 }
 

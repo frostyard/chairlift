@@ -308,15 +308,20 @@ func brewCanceled(err error) bool { return errors.Is(err, context.Canceled) }
 // a stop could not end the command: every Homebrew job is Unstoppable. The
 // window stays open while it runs, and Stop drops only the jobs queued
 // after it, which end with context.Canceled (brewCanceled).
-func (b *Brew) enqueue(key, title string, run func() error, done func(err error)) {
-	b.env.Jobs.Enqueue(&frostui.Job{
+func (b *Brew) enqueue(key, title string, installing bool, run func() error, done func(err error)) {
+	job := &frostui.Job{
 		Source:      brewJobSource,
 		Key:         key,
 		Title:       title,
 		Unstoppable: true,
 		Run:         func(context.Context, *frostui.Progress) error { return run() },
 		Done:        done,
-	})
+	}
+	if installing {
+		b.env.enqueueSoftwareChange(job)
+	} else {
+		b.env.Jobs.Enqueue(job)
+	}
 }
 
 // pending reports whether a Homebrew job of key waits or runs.
@@ -378,7 +383,7 @@ func (b *Brew) ExportBrewfile() {
 func (b *Brew) runExport(path string) {
 	b.export.running = "Exporting…"
 	dump := b.be.bundleDump
-	b.enqueue("brewfile", "Exporting Homebrew packages to "+path, func() error { return dump(path, true) }, func(err error) {
+	b.enqueue("brewfile", "Exporting Homebrew packages to "+path, false, func() error { return dump(path, true) }, func(err error) {
 		b.export.restore()
 		if brewCanceled(err) {
 			return

@@ -241,7 +241,7 @@ func (b *Brew) UpgradeAll() {
 		b.env.Toast("Nothing to upgrade")
 		return
 	}
-	b.env.Jobs.Enqueue(jobs...)
+	b.env.enqueueSoftwareChange(jobs...)
 }
 
 // upgradeJob returns the job that upgrades name, or nil when its upgrade or
@@ -333,7 +333,7 @@ func (b *Brew) UpdateMetadata() {
 		return
 	}
 	m.running = "Updating…"
-	b.enqueue("metadata", "Updating Homebrew metadata", b.be.update, func(err error) {
+	b.enqueue("metadata", "Updating Homebrew metadata", true, b.be.update, func(err error) {
 		if brewCanceled(err) {
 			m.restore()
 			return
@@ -390,7 +390,7 @@ func (b *Brew) runTrust(tap homebrew.UntrustedTap, packages string, a *brewActio
 	tap.Formulae = append([]string(nil), tap.Formulae...)
 	tap.Casks = append([]string(nil), tap.Casks...)
 	trust := b.be.trust
-	b.enqueue("tap:"+tap.Name, "Trusting "+tap.Name, func() error { return trust(tap) }, func(err error) {
+	b.enqueue("tap:"+tap.Name, "Trusting "+tap.Name, false, func() error { return trust(tap) }, func(err error) {
 		if brewCanceled(err) {
 			a.restore()
 			return
@@ -533,7 +533,7 @@ func (s *brewSource) Jobs(keys ...string) []*frostui.Job {
 
 func (s *brewSource) Update(key string) {
 	if jobs := s.Jobs(key); len(jobs) > 0 {
-		s.b.env.Jobs.Enqueue(jobs...)
+		s.b.env.enqueueSoftwareChange(jobs...)
 	}
 }
 

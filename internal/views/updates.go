@@ -358,7 +358,7 @@ func (p *updatesPage) updateEverything() {
 		p.env.Toast("Nothing to update")
 		return
 	}
-	p.env.Jobs.Enqueue(jobs...)
+	p.env.enqueueSoftwareChange(jobs...)
 	p.noteBatch()
 	p.env.Changed()
 }
@@ -376,7 +376,7 @@ func (p *updatesPage) updateSource(src UpdateSource) {
 		p.env.Toast("Nothing to update")
 		return
 	}
-	p.env.Jobs.Enqueue(jobs...)
+	p.env.enqueueSoftwareChange(jobs...)
 	p.noteBatch()
 	p.env.Changed()
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/frostyard/chairlift/internal/homebrew"
 	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/selfreport"
+	"github.com/frostyard/chairlift/internal/sessioninhibit"
 	"github.com/frostyard/chairlift/internal/updex"
 	"github.com/frostyard/chairlift/internal/views"
 	"github.com/frostyard/chairlift/internal/window"
@@ -144,6 +145,7 @@ func openMain(o Options) *mygo.Window {
 	p := &poster{}
 	post := p.post
 	env := views.NewEnv(cfg, o.DryRun, post)
+	env.SetJobInhibitor(func() func() { return sessioninhibit.Hold("Installing or updating software") })
 	env.DesktopApps = mygo.Shell.InstalledApps
 	if cfgErr != nil {
 		env.ConfigErr = cfgErr

@@ -556,7 +556,7 @@ func (f *Features) toggle(name, title string, on bool) {
 		}
 		f.toggled(name, title, on, err)
 	}
-	f.env.Jobs.Enqueue(job)
+	f.env.enqueueSoftwareChange(job)
 }
 
 // toggled applies a finished toggle job on the UI thread.
@@ -592,7 +592,7 @@ func (f *Features) UpdateAll() {
 	if !f.available() || f.updating() {
 		return
 	}
-	f.env.Jobs.Enqueue(f.updateJob())
+	f.env.enqueueSoftwareChange(f.updateJob())
 }
 
 // updateJob is the job that updates every feature that is on, through

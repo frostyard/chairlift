@@ -414,6 +414,25 @@ Updates page's button and its palette command call
 `updatesPage.updateEverything`, which does the same and keeps the batch for
 its pipeline.
 
+### GNOME logout and restart warnings
+
+Live image stages, feature changes and updates, Flatpak installs and updates,
+and Homebrew installs and updates go through `Env.enqueueSoftwareChange`.
+The first such job acquires a GNOME session inhibitor on its worker before
+running. Consecutive software jobs share it; another kind of job releases
+it before running, and an idle queue releases it on a worker. Dropping a
+queued job doesn't take out a hold or release a running job's hold. The
+first-run wizard holds one for its app actions, releasing it before draining
+the style writer and writing the completion markers. Dry runs do not inhibit.
+
+`internal/sessioninhibit` uses GIO on a private session D-Bus connection. It
+calls `org.gnome.SessionManager.Inhibit` with the logout flag, then
+`Uninhibit` with the returned cookie and closes the connection. GNOME also
+cleans up the hold if the connection goes away. With no session manager,
+the job goes ahead without a warning. GNOME can name ChairLift and show why
+in its logout and restart confirmations; this doesn't block logind or
+cover commands such as `systemctl reboot`.
+
 ### Tool availability on a goroutine
 
 The first load of each domain checks its tool on a goroutine, because even a

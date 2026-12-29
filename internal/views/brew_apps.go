@@ -306,7 +306,7 @@ func (b *Brew) runPin(name string, pin bool, row *brewAction) {
 		run = b.be.pin
 	}
 	row.running = verb + "ning…"
-	b.enqueue(brewKey(homebrew.Formula, name), fmt.Sprintf("%sning %s", verb, name), func() error { return run(name) }, func(err error) {
+	b.enqueue(brewKey(homebrew.Formula, name), fmt.Sprintf("%sning %s", verb, name), false, func() error { return run(name) }, func(err error) {
 		dryRun := b.dryRun()
 		decision := actionstate.PackagePin(err == nil, dryRun)
 		if b.finishMutation(row, decision, err, errorPrefix, actionmsg.Pin(dryRun, name, pin), completed, dryRun) {
@@ -335,7 +335,7 @@ func (b *Brew) runUninstall(kind homebrew.PackageKind, name string, row *brewAct
 	row.running = "Uninstalling…"
 	uninstall := b.be.uninstall
 	cask := kind == homebrew.Cask
-	b.enqueue(brewKey(kind, name), "Uninstalling "+name, func() error { return uninstall(name, cask) }, func(err error) {
+	b.enqueue(brewKey(kind, name), "Uninstalling "+name, false, func() error { return uninstall(name, cask) }, func(err error) {
 		dryRun := b.dryRun()
 		decision := actionstate.PackageUninstall(err == nil, dryRun)
 		if b.finishMutation(row, decision, err, "Uninstall failed", actionmsg.Uninstall(dryRun, name), "Uninstalled", dryRun) {

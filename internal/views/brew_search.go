@@ -119,7 +119,7 @@ func (b *Brew) runInstall(result homebrew.SearchResult, a *brewAction) {
 	a.running = "Installing…"
 	install := b.be.install
 	name, cask := result.Name, result.Kind == homebrew.Cask
-	b.enqueue(brewKey(result.Kind, name), "Installing "+name, func() error { return install(name, cask) }, func(err error) {
+	b.enqueue(brewKey(result.Kind, name), "Installing "+name, true, func() error { return install(name, cask) }, func(err error) {
 		if brewCanceled(err) {
 			a.restore()
 			return

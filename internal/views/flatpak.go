@@ -676,7 +676,7 @@ func (f *Flatpak) updateJobs(keys ...string) []*frostui.Job {
 // or runs.
 func (f *Flatpak) queueUpdate(key string) {
 	if jobs := f.updateJobs(key); len(jobs) > 0 {
-		f.env.Jobs.Enqueue(jobs...)
+		f.env.enqueueSoftwareChange(jobs...)
 	}
 }
 

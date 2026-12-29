@@ -129,7 +129,7 @@ func (s *Store) UpdateEverything() {
 		s.Env.Toast("Nothing to update")
 		return
 	}
-	s.Env.Jobs.Enqueue(jobs...)
+	s.Env.enqueueSoftwareChange(jobs...)
 }
 
 // CheckAll starts a check of every source.

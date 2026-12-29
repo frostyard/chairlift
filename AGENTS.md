@@ -337,7 +337,11 @@ An agent must not break these:
   toast says why: MyGo fires `OnClose` for the close button and for
   `App.Quit`, which SIGINT and SIGTERM call, so one guard covers them. A
   stoppable job, or an `Unstoppable` one that only waits in the queue, does
-  not hold the window.
+  not hold the window. Submit protected software jobs with
+  `Env.enqueueSoftwareChange` so GNOME can warn before logout or restart;
+  the first-run worker holds its own inhibitor only while it runs app actions.
+  Keep session D-Bus calls off the UI thread and never use a logind block
+  inhibitor for this warning.
 - **Every command shows in the console.** The backends announce each
   external command and its end through `internal/cmdlog`
   (`Start`/`End`, `DryRun` for previews) and tee its output when it is

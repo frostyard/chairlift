@@ -17,6 +17,7 @@ import (
 	"github.com/frostyard/chairlift/internal/i18n"
 	"github.com/frostyard/chairlift/internal/reporting"
 	"github.com/frostyard/chairlift/internal/selfreport"
+	"github.com/frostyard/chairlift/internal/sessioninhibit"
 )
 
 // FirstRun is the window of `chairlift --first-run` (ADR-0014): a calm
@@ -61,6 +62,7 @@ type FirstRun struct {
 	dial          firstrun.DialFunc
 	listApps      func(context.Context, bool) ([]flatpak.Application, error)
 	run           firstrun.Runner
+	inhibitApps   func() func()
 	launch        func(firstrun.SettingsPanel) error
 	setAppearance func(firstrun.ColorScheme)
 
@@ -108,6 +110,7 @@ type firstRunDeps struct {
 	dial          firstrun.DialFunc
 	listApps      func(context.Context, bool) ([]flatpak.Application, error)
 	run           firstrun.Runner
+	inhibitApps   func() func()
 	launch        func(firstrun.SettingsPanel) error
 	setAppearance func(firstrun.ColorScheme)
 	saveConsent   func(string, reporting.Consent) error
@@ -157,6 +160,7 @@ func NewFirstRun(post func(func())) *FirstRun {
 		dial:          firstrun.DefaultDial,
 		listApps:      flatpak.ListApplicationsContext,
 		run:           firstrun.FlatpakRunner,
+		inhibitApps:   func() func() { return sessioninhibit.Hold(i18n.T(i18n.MsgInstallingDefaultApps)) },
 		launch:        firstrun.LaunchSettings,
 		setAppearance: forceAppearance,
 		saveConsent:   reporting.SaveConsent,
@@ -184,6 +188,7 @@ func newFirstRun(post func(func()), d firstRunDeps) *FirstRun {
 		dial:            d.dial,
 		listApps:        d.listApps,
 		run:             d.run,
+		inhibitApps:     d.inhibitApps,
 		launch:          d.launch,
 		setAppearance:   d.setAppearance,
 		reportingRecord: d.consent,
@@ -355,7 +360,7 @@ func (w *FirstRun) startProgress() {
 	dryRun := firstrun.IsDryRun()
 	skipped := w.flow.AppsSkippedOffline()
 	paths, pathsErr := w.paths, w.pathsErr
-	post := w.post
+	post, inhibitApps := w.post, w.inhibitApps
 	// RunProgress runs the actions, waits for the color-scheme writer to
 	// drain, then records the completion (also when some actions failed)
 	// before the Done step shows and the window may close again.
@@ -372,6 +377,16 @@ func (w *FirstRun) startProgress() {
 		AppsSkipped: skipped,
 	}
 	go func() {
+		if !dryRun && len(actions) != 0 && inhibitApps != nil {
+			if release := inhibitApps(); release != nil {
+				defer release() // also disconnect if an action panics
+				drain := steps.Drain
+				steps.Drain = func() {
+					release() // the last install ended; no hold for marker writes
+					drain()
+				}
+			}
+		}
 		decision, done := firstrun.RunProgress(actions, steps)
 		// CompleteAt logs nothing itself; its Log line carries the dry-run
 		// preview, the markers written, or the failure, which the Done

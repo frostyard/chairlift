@@ -259,7 +259,7 @@ func (f *Flatpak) enqueueDefaultInstall(actions []firstrun.Action) {
 	userFallback := f.userOn()
 	var report firstrun.Report // the queue publishes these to Done after Run
 	var installed []firstrun.App
-	f.env.Jobs.Enqueue(&frostui.Job{
+	f.env.enqueueSoftwareChange(&frostui.Job{
 		Source: string(SourceFlatpak), Key: defaultAppsJobKey, Title: i18n.T(i18n.MsgInstallingDefaultApps), Unstoppable: true,
 		Run: func(ctx context.Context, p *frostui.Progress) error {
 			p.Set(-1, i18n.T(i18n.MsgCheckingDefaultConnection))
