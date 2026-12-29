@@ -181,6 +181,10 @@ func (m *Main) View() {
 			})
 		},
 		Content: func() {
+			// The shell keeps a single scroller around Content. Anchor at
+			// its top edge, above the shell's SpaceXL page padding, so
+			// aligning here restores the padding as well as the heading.
+			top := ui.Box().Style(s.Position(s.Absolute), s.Top(-frostui.SpaceXL), s.Width(0), s.Height(0))
 			ui.DynamicOn(m.Shell.Selected, func(id string) {
 				pending := m.focusPage == id
 				m.focusPage = ""
@@ -194,6 +198,8 @@ func (m *Main) View() {
 				if initial {
 					initial = false
 					region.AutoFocus(entryFocus)
+				} else {
+					top.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start, NearestContainer: true})
 				}
 				region.Children(func() {
 					ui.Dynamic(func() {
