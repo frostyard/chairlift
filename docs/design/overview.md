@@ -2274,8 +2274,9 @@ still finish.
 `FinishProgress`. `openFirstRun` registers `OnClose` on the window and calls
 `PreventDefault` while `FirstRun.CanClose()` is false, so a close — the
 window's close button, `mygo.App.Quit`, or SIGTERM — is refused while the
-Flatpak actions and the marker write run. After Progress ends, close works
-normally, and the Done step's Exit calls `mygo.App.Quit`.
+Flatpak actions and the marker write run. A refused close shows one toast
+asking the user to wait until setup finishes. After Progress ends, close
+works normally, and the Done step's Exit calls `mygo.App.Quit`.
 
 ### Steps and flow
 

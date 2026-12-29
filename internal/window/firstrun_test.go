@@ -732,8 +732,14 @@ func TestFirstRunCannotCloseWhileProgressRuns(t *testing.T) {
 	}
 	f.gate <- struct{}{}
 	f.settle("the second action", func() bool { return f.fr.states[1] == firstrun.ActionRunning })
-	if f.fr.states[0] != firstrun.ActionSucceeded || f.fr.CanClose() {
-		t.Errorf("states %v, CanClose %v", f.fr.states, f.fr.CanClose())
+	if canClose := f.fr.CanClose(); f.fr.states[0] != firstrun.ActionSucceeded || canClose {
+		t.Errorf("states %v, CanClose %v", f.fr.states, canClose)
+	}
+	f.loop.Flush()
+	f.tt.Frame()
+	const notice = "You can close this window once setup finishes, including any app installs."
+	if got := strings.Count(strings.Join(f.tt.Texts(), "\n"), notice); got != 1 {
+		t.Errorf("want one close refusal toast after repeated attempts, got %d in %q", got, f.tt.Texts())
 	}
 	if holds.Load() != 1 || releases.Load() != 0 {
 		t.Fatal("the install did not inherit the hold")
