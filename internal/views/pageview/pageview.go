@@ -36,6 +36,7 @@ func (c Command) Privileged() bool { return c.Name == "pkexec" }
 
 // OSReleaseEntry is one parsed field from an os-release file.
 type OSReleaseEntry struct {
+	Key   string
 	Title string
 	Value string
 	IsURL bool
@@ -218,6 +219,7 @@ func ParseOSRelease(reader io.Reader) ([]OSReleaseEntry, error) {
 		readableKey = cases.Title(language.English).String(strings.ToLower(readableKey))
 
 		entries = append(entries, OSReleaseEntry{
+			Key:   key,
 			Title: readableKey,
 			Value: value,
 			IsURL: strings.HasSuffix(key, "URL"),

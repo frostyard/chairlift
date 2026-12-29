@@ -63,8 +63,8 @@ dialog (F1), not a page: it is always reachable, and with
 ### System Page (`system_page`): the Overview
 
 - `system_info_group`: The System details card: this computer (host name,
-  model, kernel, Secure Boot, uptime, image) and the fields of
-  `/etc/os-release`
+  model, kernel, Secure Boot, uptime, image) and the operating system from
+  `/etc/os-release`, with named links and technical metadata under **More**.
 - `bootc_status_group`: The system image hero with the deployment chain
   (rollback, booted, staged) on a bootc host, and the
   read-only deployment chain on the Maintenance page

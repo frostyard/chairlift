@@ -1692,6 +1692,14 @@ state from its EFI variable (`ParseSecureBoot`). `System.readFacts` reads the
 host facts once at start (os-release, host name, kernel, model, Secure Boot,
 uptime, which `System.Info` then advances with the clock).
 
+In System details, `pageview.OSReleaseDetails` uses those same release
+fields for the operating system's name, published links and (on Snosi) a
+line like "Based on Debian 14 (forky)". Unset links do not show; the link
+tooltip shows the destination the image publishes. **More** starts closed
+and reveals the other metadata. Its open state survives an Overview
+redraw. This presentation is separate from the image and version fields
+used by the hero or updates.
+
 `Live` (`internal/views/live.go`) samples on a goroutine of its own for the
 app's life, through a `sysinfo.Sampler` of the home directory's file system.
 With `system_page`'s `health_group` on it samples everything each second and
@@ -2647,7 +2655,7 @@ the configuration page, not always the page of the window that shows it (see
 
 | Page                | Group                            | Controls                                                                                                                                                                                                |
 | ------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `system_page`       | `system_info_group`              | The Overview's System details card: the computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the fields of `/etc/os-release`                                         |
+| `system_page`       | `system_info_group`              | The Overview's System details card: the computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the operating system from `/etc/os-release`, with named links and technical metadata under **More** |
 | `system_page`       | `bootc_status_group`             | The Overview's system image hero with the deployment chain, and Maintenance's read-only deployment chain                              |
 | `system_page`       | `health_group`                   | The Overview's live processor and memory chart and system monitor button. `app_id` is a desktop ID or ordered list; the default tries GNOME System Monitor, then KDE System Monitor. |
 | `updates_page`      | `bootc_updates_group`            | The system image source on a bootc host — stage via the SystemImage service or the old-image fallback, apply on restart                                      |
