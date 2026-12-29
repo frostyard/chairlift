@@ -1521,10 +1521,12 @@ Homebrew that belongs to another account (`Env.pageFacts`). It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
 held, waiting for a newer system, what could not be checked, what was not
 checked yet, "Homebrew not checked" for another account's Homebrew, and the
-oldest successful check time ("the rest checked …" then; not while a check runs).
+oldest successful check time (not while a check runs).
 For Features that is the last check that answered for every feature. No time
 shows when a source still counts something although its check failed or never
-answered for everything. "Everything is up to date" shows only when none but the time is true. A source
+answered for everything. Beside "Homebrew not checked" the time reads "the
+rest checked …", and shows only when every other source that applies answered
+for everything. "Everything is up to date" shows only when none but the time is true. A source
 that applies, or whose first load does not know yet, counts; during that load
 it is checking. "Could not check" covers failed
 checks (`SourceStatus.Err`), sources without an answer to whether

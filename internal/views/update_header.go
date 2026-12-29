@@ -129,7 +129,10 @@ func (f updateFacts) words(now time.Time) (lead, rest string) {
 	default:
 		parts = []string{"everything is up to date"}
 	}
-	if !f.checking && !f.undated && !f.checkedAt.IsZero() {
+	// Beside an unchecked Homebrew the time is that of the rest, so all of the
+	// rest must have answered.
+	restMissed := f.brewUnchecked && len(f.unanswered)+len(f.notChecked) > 0
+	if !f.checking && !f.undated && !restMissed && !f.checkedAt.IsZero() {
 		checked := strings.TrimPrefix(pageview.LastChecked(f.checkedAt, now, time.Local), "Last ")
 		if f.brewUnchecked {
 			checked = "the rest " + checked

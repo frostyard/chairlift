@@ -176,25 +176,46 @@ func TestOwnHomebrewShowsNoNotice(t *testing.T) {
 // TestOtherAccountsHomebrewIsNeverUpToDate: with every other source current,
 // the Overview, the Updates page and Check now say that Homebrew was not
 // checked, with the system card on or off, and with no other source at all.
+// They say that the rest was checked only when all of it was.
 func TestOtherAccountsHomebrewIsNeverUpToDate(t *testing.T) {
 	updIcons(t)
 	st, _ := otherAccountStore(t, true)
 	flatpak := ovFake(SourceFlatpak, time.Now())
+	firmware := func(st SourceStatus) UpdateSource {
+		st.Available = true
+		return &ovSource{id: SourceFirmware, title: "Firmware", st: st}
+	}
 	for _, tc := range []struct {
 		name string
 		hero bool
 		srcs []UpdateSource
+		// want is what Check now says, up to the time when rest.
+		want string
+		rest bool
 	}{
-		{"system card", true, []UpdateSource{flatpak}},
-		{"no system card", false, []UpdateSource{flatpak}},
-		{"only Homebrew", true, nil},
+		{"system card", true, []UpdateSource{flatpak}, "Homebrew not checked", true},
+		{"no system card", false, []UpdateSource{flatpak}, "Homebrew not checked", true},
+		{"only Homebrew", true, nil, "Homebrew not checked", false},
+		{"another source failed", true, []UpdateSource{flatpak, firmware(SourceStatus{Err: "offline"})},
+			"Could not check Firmware · Homebrew not checked", false},
+		{"another source answered in part", true, []UpdateSource{flatpak, firmware(SourceStatus{CheckedAt: time.Now(), Unanswered: []string{"dock"}})},
+			"Could not check Firmware (dock) · Homebrew not checked", false},
+		{"another source not checked yet", true, []UpdateSource{flatpak, firmware(SourceStatus{Unknown: true, NotChecked: true})},
+			"Not checked yet: Firmware · Homebrew not checked", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st.SourcesOverride = func() []UpdateSource { return tc.srcs }
 			st.Env.Config.SystemPage["bootc_status_group"] = config.GroupConfig{Enabled: tc.hero}
 			for _, page := range []string{navigation.Overview, navigation.Updates} {
 				tt := ui.NewTester(pageView(st.Env, st.Page(page)), 1360, 1000)
-				ovHas(t, tt, "Homebrew not checked", brewOtherAccountText)
+				if !tt.HasText("Homebrew not checked") || !tt.HasText(brewOtherAccountText) {
+					t.Errorf("%s does not say that Homebrew was not checked, and why: %q", page, tt.Texts())
+				}
+				// Without the system card the Overview has only the short figure.
+				rest := tc.rest && (tc.hero || page == navigation.Updates)
+				if got := tt.HasText("the rest checked"); got != rest {
+					t.Errorf("%s says that the rest was checked: %v, want %v: %q", page, got, rest, tt.Texts())
+				}
 				for _, text := range tt.Texts() {
 					// A source's own card may say that the source is current.
 					if strings.HasPrefix(text, "Everything is up to date") || text == "up to date" || strings.Contains(text, "No update source") {
@@ -205,9 +226,12 @@ func TestOtherAccountsHomebrewIsNeverUpToDate(t *testing.T) {
 			var said []string
 			st.Env.SetAnnouncer(func(text string) { said = append(said, text) })
 			st.CheckAll()
-			if len(said) == 0 || !strings.HasPrefix(said[len(said)-1], "Homebrew not checked") ||
-				(tc.srcs != nil && !strings.Contains(said[len(said)-1], " · the rest checked ")) {
-				t.Errorf("Check now says %q", said)
+			if len(said) == 0 {
+				t.Fatal("Check now says nothing")
+			}
+			got, _, rest := strings.Cut(said[len(said)-1], " · the rest checked ")
+			if got != tc.want || rest != tc.rest {
+				t.Errorf("Check now says %q, want %q, with the rest checked: %v", said, tc.want, tc.rest)
 			}
 		})
 	}
