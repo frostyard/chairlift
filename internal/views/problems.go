@@ -412,9 +412,20 @@ func (p *Problems) dismiss(item problems.Item, title string) {
 	}
 	p.dismissing[item.ID] = true
 	seen, id := p.seen, item.ID
-	at := problems.DismissAt(item, p.env.Now())
+	var batch map[string]time.Time
+	if item.LocalCrashGroup() {
+		batch = make(map[string]time.Time)
+		for member, last := range item.DismissalTargets() {
+			batch[member] = last
+		}
+	} else {
+		batch = map[string]time.Time{id: problems.DismissAt(item, p.env.Now())}
+	}
 	Go(p.env, func() error {
-		return seen.Dismiss(id, at)
+		if item.LocalCrashGroup() {
+			return seen.DismissMany(batch)
+		}
+		return seen.Dismiss(id, batch[id])
 	}, func(err error) {
 		delete(p.dismissing, id)
 		if err != nil {
@@ -423,7 +434,8 @@ func (p *Problems) dismiss(item problems.Item, title string) {
 			return
 		}
 		if decision.Hide {
-			p.hideDismissals(map[string]time.Time{id: at})
+			delete(p.open, id)
+			p.hideDismissals(batch)
 		}
 		p.env.ToastSuccess(decision.Toast)
 		p.env.Record("problems", "Dismissed a problem", title)
@@ -444,7 +456,8 @@ func (p *Problems) hideDismissals(batch map[string]time.Time) {
 	p.apps, n = withoutDismissed(p.apps, batch)
 	p.appsHidden += n
 	p.reportingMu.Lock()
-	p.reportingItems, _ = withoutDismissed(p.reportingItems, batch)
+	// Preserve the same system-then-app ordering used when a load publishes.
+	p.reportingItems = append(append([]problems.Item(nil), p.system...), p.apps...)
 	p.reportingMu.Unlock()
 }
 
@@ -460,14 +473,10 @@ func (p *Problems) withoutLiveDismissals(items []problems.Item, gen uint64) ([]p
 	if len(p.dismissed) == 0 {
 		return items, 0
 	}
-	out := make([]problems.Item, 0, len(items))
-	for _, it := range items {
-		if d, ok := p.dismissed[it.ID]; ok && gen <= d.gen && !it.LastSeen.After(d.through) {
-			continue
-		}
-		out = append(out, it)
-	}
-	return out, len(items) - len(out)
+	return problems.FilterDismissals(items, func(id string) (time.Time, bool) {
+		d, ok := p.dismissed[id]
+		return d.through, ok && gen <= d.gen
+	})
 }
 
 // forgetLiveDismissals drops the dismissals written before the load with
@@ -483,11 +492,8 @@ func (p *Problems) forgetLiveDismissals(gen uint64) {
 
 // withoutDismissed returns the remaining items and how many were hidden.
 func withoutDismissed(items []problems.Item, batch map[string]time.Time) ([]problems.Item, int) {
-	out := make([]problems.Item, 0, len(items))
-	for _, it := range items {
-		if at, ok := batch[it.ID]; !ok || it.LastSeen.After(at) {
-			out = append(out, it)
-		}
-	}
-	return out, len(items) - len(out)
+	return problems.FilterDismissals(items, func(id string) (time.Time, bool) {
+		at, ok := batch[id]
+		return at, ok
+	})
 }

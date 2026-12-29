@@ -214,8 +214,12 @@ func (p *Problems) problemCard(key problemKey, it problems.Item, now time.Time) 
 	open := ui.NewSignal(p.open[id])
 	frostui.DisclosureCard(open, frostui.Disclosure{
 		Icon: problemIcon(it), Title: text.Title, Subtitle: text.Subtitle,
-		Trailing: func() { frostui.Pill(text.Count, severityTone(text.Severity)) },
-		Body:     func() { p.problemBody(it, text) },
+		Trailing: func() {
+			if !it.LocalCrashGroup() {
+				frostui.Pill(text.Count, severityTone(text.Severity))
+			}
+		},
+		Body: func() { p.problemBody(it, text) },
 		OnToggle: func(o bool) {
 			if o {
 				p.open[id] = true
@@ -245,7 +249,12 @@ func (p *Problems) problemBody(it problems.Item, text pageview.ProblemCard) {
 			for i, row := range details[1:] {
 				ui.Column().Key(i).Style(s.Gap(3), s.Align(s.Stretch)).Children(func() {
 					frostui.Caption(row.Title)
-					frostui.Mono(row.Subtitle).Style(s.Wrap(true)).Selectable()
+					if row.Title == pageview.ProblemFoldersTitle {
+						ui.TextArea(ui.NewSignal(row.Subtitle)).ReadOnly(true).Lines(1, 10).
+							Label(row.Title).Style(s.Font("monospace"), s.FontSize(textSize(12)), s.MinHeight(0))
+					} else {
+						frostui.Mono(row.Subtitle).Style(s.Wrap(true)).Selectable()
+					}
 				})
 			}
 		})
@@ -263,7 +272,11 @@ func (p *Problems) problemBody(it problems.Item, text pageview.ProblemCard) {
 				p.reportItem(it, text.Title)
 			}))
 		}
-		frostui.LabeledButton("view-conceal", "Dismiss", false).Disabled(p.batchBusy || p.dismissing[it.ID]).OnClick(p.then(func() {
+		label := "Dismiss"
+		if it.LocalCrashGroup() {
+			label = "Dismiss group"
+		}
+		frostui.LabeledButton("view-conceal", label, false).Disabled(p.batchBusy || p.dismissing[it.ID]).OnClick(p.then(func() {
 			p.dismiss(it, text.Title)
 		}))
 	})

@@ -408,8 +408,10 @@ An agent must not break these:
   an edit. Every enum value of the hinted fields and every known code needs a
   hint. Dismiss goes through `actionmsg.ProblemDismiss` (dry run writes and
   hides nothing). **Dismiss N shown** only covers the confirmed cards in one
-  section, and its one store write must not evict earlier dismissals. The
-  filter is presentation only. `CHAIRLIFT_PROBLEMS_FIXTURES` is honored only with
+  section, and its one store write must not evict earlier dismissals. Local
+  crash cards group by program name and signal, but both dismissal actions
+  write the represented full-path members atomically and honor older
+  full-path dismissals. The filter is presentation only. `CHAIRLIFT_PROBLEMS_FIXTURES` is honored only with
   `--dry-run`, and `problems: page built ...` is a log contract (ADR-0008).
   Missing or unreadable system results must not become an all-clear.
   The window polls the system results file with the system group enabled;

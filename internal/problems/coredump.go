@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"os/exec"
 	"path"
+	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // CoredumpArgs are the arguments of the user crash query: the short JSON
@@ -164,41 +167,87 @@ func ReportableExe(exePath string) (string, bool) {
 	return base, true
 }
 
-// crashGroup collects the coredump entries of 1 executable and signal.
+// crashGroup collects the coredump entries of 1 executable path and signal.
 type crashGroup struct {
 	exe    string
 	signal string
 	times  []time.Time
 }
 
-// CrashItems groups the entries of uid by executable path and signal into
-// items, newest first, at most MaxItems. Entries of other UIDs are dropped.
+// CrashItems groups the entries of uid into items, newest first, at most
+// MaxItems. Known paths outside /usr group by basename and signal; other
+// paths keep the full-path grouping used for reportable crashes.
 func CrashItems(entries []CoredumpEntry, uid int, env Envelope) []Item {
-	groups := map[string]*crashGroup{}
-	var order []string
+	return crashItems(entries, uid, env, true)
+}
+
+func crashItems(entries []CoredumpEntry, uid int, env Envelope, groupLocal bool) []Item {
+	type pathSignal struct {
+		exe, signal string
+		localSignal int
+	}
+	byPath := map[pathSignal]*crashGroup{}
 	for _, e := range entries {
 		if e.UID != uid {
 			continue
 		}
-		signal := SignalName(e.Signal)
-		key := e.Exe + "\x00" + signal
-		g, ok := groups[key]
-		if !ok {
-			g = &crashGroup{exe: e.Exe, signal: signal}
-			groups[key] = g
-			order = append(order, key)
+		key := pathSignal{exe: e.Exe, signal: SignalName(e.Signal)}
+		if groupLocal && localCrashPath(e.Exe) {
+			key.localSignal = e.Signal
+		}
+		g := byPath[key]
+		if g == nil {
+			g = &crashGroup{exe: e.Exe, signal: key.signal}
+			byPath[key] = g
 		}
 		g.times = append(g.times, e.Time)
 	}
-	items := make([]Item, 0, len(order))
-	for _, key := range order {
-		items = append(items, crashItem(groups[key], env))
+	items := make([]Item, 0, len(byPath))
+	local := map[string][]Item{}
+	for key, g := range byPath {
+		it := crashItem(g, env)
+		if !groupLocal || !localCrashPath(g.exe) {
+			items = append(items, it)
+			continue
+		}
+		// A v1 "other" dismissal used to apply to all such signals at
+		// this path. Honor it, but don't write it for new dismissals.
+		if g.signal == "other" {
+			it.legacyCrashID = it.ID
+			it.ID = hashID("crash-", "local-path-signal", g.exe, strconv.Itoa(key.localSignal))
+		}
+		it.Local.CrashFolders = []string{cutText(path.Dir(g.exe), maxUnitLen)}
+		it.localSignal = localSignalText(key.localSignal)
+		it.Fields[1].Display = it.localSignal
+		id := hashID("crash-", "local-program-signal", path.Base(g.exe), strconv.Itoa(key.localSignal))
+		local[id] = append(local[id], it)
+	}
+	for id, members := range local {
+		// Keep the membership order stable for comparisons on reload.
+		sortItems(members)
+		items = append(items, localCrashItem(id, members))
 	}
 	sortItems(items)
 	if len(items) > MaxItems {
 		items = items[:MaxItems]
 	}
 	return items
+}
+
+// Group only identifiable, clean absolute paths. No filesystem lookups:
+// the executable may no longer exist.
+func localCrashPath(exe string) bool {
+	return path.IsAbs(exe) && path.Clean(exe) == exe && exe != "/" && exe != "/usr" && !strings.HasPrefix(exe, "/usr/")
+}
+
+func localSignalText(n int) string {
+	if n == 0 {
+		return "Unknown signal"
+	}
+	if name := unix.SignalName(unix.Signal(n)); name != "" {
+		return name
+	}
+	return fmt.Sprintf("Signal %d", n)
 }
 
 // crashItem builds the item of 1 crash group.

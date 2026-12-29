@@ -45,6 +45,12 @@ func (p *Problems) confirmDismissShown(section problemSection, title string, sho
 		return
 	}
 	question, body := pageview.DismissShownQuestion(len(shown), title)
+	for _, it := range shown {
+		if it.LocalCrashGroup() {
+			body += " A grouped crash includes all the folders listed in its card."
+			break
+		}
+	}
 	p.env.Dialogs.Ask(frostui.Confirm{
 		Title:       question,
 		Body:        body,
@@ -63,9 +69,7 @@ func (p *Problems) dismissShown(section problemSection, title string, shown []pr
 		return
 	}
 	current := p.shownIn(section, p.filter.Peek())
-	if !slices.EqualFunc(shown, current, func(a, b problems.Item) bool {
-		return a.ID == b.ID && a.LastSeen.Equal(b.LastSeen) && a.Count == b.Count
-	}) {
+	if !slices.EqualFunc(shown, current, problems.Item.SameDismissalTarget) {
 		p.env.Toast("The shown problems changed. Review the list and try again.")
 		return
 	}
@@ -74,22 +78,25 @@ func (p *Problems) dismissShown(section problemSection, title string, shown []pr
 	for _, it := range shown {
 		// Cover the occurrence the user saw, not a new crash that happens
 		// while the store write is in progress.
-		if at, ok := batch[it.ID]; !ok || it.LastSeen.After(at) {
-			batch[it.ID] = it.LastSeen
+		for id, last := range it.DismissalTargets() {
+			if at, ok := batch[id]; !ok || last.After(at) {
+				batch[id] = last
+			}
+			remaining[id]++
 		}
-		remaining[it.ID]++
 	}
 	// A malformed source can repeat an ID. The store can't distinguish two
 	// records with the same ID, so don't proceed if any weren't counted.
 	for _, items := range [][]problems.Item{p.system, p.apps} {
 		for _, it := range items {
-			count, ok := remaining[it.ID]
-			if ok && count == 0 {
-				p.env.ToastError(actionmsg.ProblemDismissFailed("the shown problems", errors.New("a problem ID is shared with a row outside this group")))
-				return
-			}
-			if ok {
-				remaining[it.ID]--
+			for id := range it.DismissalTargets() {
+				if count, ok := remaining[id]; ok {
+					if count == 0 {
+						p.env.ToastError(actionmsg.ProblemDismissFailed("the shown problems", errors.New("a problem ID is shared with a row outside this group")))
+						return
+					}
+					remaining[id]--
+				}
 			}
 		}
 	}
@@ -110,6 +117,9 @@ func (p *Problems) dismissShown(section problemSection, title string, shown []pr
 			return
 		}
 		if decision.Hide {
+			for _, it := range shown {
+				delete(p.open, it.ID)
+			}
 			p.hideDismissals(batch)
 		}
 		p.env.ToastSuccess(decision.Toast)

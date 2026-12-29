@@ -61,7 +61,7 @@ Unknown top-level keys are ignored. `generated` that is not RFC 3339 gives
 | Origin | ID | Group |
 | --- | --- | --- |
 | `OriginSystem` | the file's `id` (`^[0-9a-f]{16}$`) | System |
-| `OriginUserCrash` | `crash-` + 16 hex digits of sha256(exe path, signal) | Apps |
+| `OriginUserCrash` | `crash-` + 16 hex digits of sha256(exe path, signal); grouped local cards have a separate display ID from the basename and signal number | Apps |
 | `OriginAppRecord` | `app-` + 16 hex digits of sha256(the grouping key) | Apps |
 
 Each list is sorted newest last time first and holds at most 200 items
@@ -129,8 +129,12 @@ source=disabled`.
    clean, and its basename matches the v1 `exe` pattern; the payload holds
    the basename. Signal numbers map 4 `SIGILL`, 5 `SIGTRAP`, 6 `SIGABRT`,
    7 `SIGBUS`, 8 `SIGFPE`, 11 `SIGSEGV`, 31 `SIGSYS`, anything else `other`.
-   Entries of another UID are dropped. Equal (exe path, signal) entries are
-   1 item with a count, the first and the last time.
+   Entries of another UID are dropped. A clean absolute executable path
+   outside `/usr` groups by basename and signal number. The card counts the
+   crashes from all undismissed full-path members and shows their earliest
+   and latest times and their program folders. Grouping happens before the
+   display cap. Programs under `/usr` and unidentifiable paths keep the
+   existing full-path and v1 signal grouping. Local groups are not reportable.
 6. App records are the records that std's reader accepted (it drops forged
    ones; the count goes to a log line only). They are grouped by app ID,
    version, class, code, and the first 3 frames or the location; the newest
@@ -139,7 +143,8 @@ source=disabled`.
 7. Merge: a system `crash` item and a user crash item with the same exe
    basename and signal, where a time of the user item lies in
    [`first_seen` − 1 minute, `last_seen` + 1 minute], show once: the user
-   item in the Apps group.
+   item in the Apps group. This comparison still uses the capped full-path
+   crash list and v1 signals, before presentation grouping or dismissal.
 8. details.json, `MESSAGE`, paths and trusted journald fields are local
    display text. They appear in the open problem card and in "Copy details"
    (`problems.DetailsText`), never in a payload. Each message is cut to 1024
@@ -153,13 +158,17 @@ source=disabled`.
 10. Dismiss writes by a temporary file and a rename, file mode 0600, folder
     mode 0700, at most 1000 IDs. Single Dismiss records the later of now and
     the item's last time; the oldest dismissals go first at the limit.
-    **Dismiss N shown** records the confirmed cards' last times in one write.
-    If the batch would exceed the limit, it fails without dropping any previous
-    dismissal. A failed write leaves all cards in place and shows an error.
-    An item is hidden only while its last time is not after the recorded time.
+    **Dismiss group** and **Dismiss N shown** record the last time of each
+    represented full-path member or ungrouped item in one write. If the batch
+    would exceed the limit, it fails without dropping any previous dismissal.
+    A failed write leaves all cards in place and shows an error. Old crash IDs
+    are honored per member, including the old `other` ID for signals outside
+    the v1 enum. New dismissals for those local signals use distinct
+    full-path IDs by signal number. A member or ungrouped item is hidden
+    only while its last time is not after the recorded time.
     A load that overlaps a successful dismissal also hides the covered
     occurrences when it publishes, including from future automatic sends.
-11. Under `--dry-run`, neither dismissal action writes nor hides anything.
+11. Under `--dry-run`, no dismissal action writes or hides anything.
     Each shows a preview toast and logs the action it would take.
 12. The fixture hook is ignored, with 1 log line, without `--dry-run` or
     with a path that is not absolute (`problems.DecideFixtures`).
@@ -189,10 +198,11 @@ problem name, kind and details. Clearing the field restores all undismissed
 cards; the filter does not change report candidates, source statuses, or the
 problem count outside the lists. **Dismiss N shown** counts the matching
 cards in its section only, including their visible summaries when their
-details are closed. It asks for confirmation with Cancel focused. Confirming
-or canceling returns keyboard focus to **Filter problems**. If the counted
-set changes before confirmation, or an uncounted row shares a counted row's
-ID, it dismisses nothing.
+details are closed. A folder match selects its whole crash card; dismissing
+that card covers every member it represents. The section button asks for
+confirmation with Cancel focused. Confirming or canceling returns keyboard
+focus to **Filter problems**. If the counted set changes before confirmation,
+or a dismissal ID is shared with an uncounted row, it dismisses nothing.
 
 Each data group is a section: a header with its icon, its title and note
 (`ProblemsSystemSection`/`ProblemsSystemSectionNote`,
@@ -204,13 +214,17 @@ the outcome, or 1 card per problem. A problem card is a button
 (`ui.ButtonBase`, so the keyboard and screen readers reach it) whose header
 shows the kind's icon, the title and subtitle of `ProblemCardText` ("<subject>
 · last seen <when>"), and a count pill ("once" or "<n> times") toned by
-`ProblemSeverity`. A click opens the card: the hint and the rows of
+`ProblemSeverity`. A grouped crash puts its count in the subtitle so it is
+part of the button's accessible description. Opening a card shows the hint
+and the rows of
 `ProblemDetails` (the recorded values and what this computer adds, selectable,
 in a monospace font on the kit's code face), "First seen <when>", and the
 actions **Copy details**
 (`problems.DetailsText` on the window's clipboard), **Report…**
 (`ReportButtonLabel`, or a disabled **Sent**, `ReportedLabel`, after a send
-this run), and **Dismiss**. An `integrity_error` describes a kernel storage
+this run), and **Dismiss**. A grouped crash shows its local folders in a
+keyboard-scrollable, read-only text area and offers **Dismiss group** instead.
+An `integrity_error` describes a kernel storage
 or verification report. The subsystem is the collector's classification,
 not proof that the signed system image differs from the files on disk.
 
