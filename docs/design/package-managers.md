@@ -1454,8 +1454,8 @@ every domain; each is described with its caller above:
   `decision := actionmsg.FeatureToggle(f.env.DryRun, on, name, err)` once after
   the `updex.EnableFeature`/`DisableFeature` job. `AskToggle` asks first;
   the job result decides the toast and what is recorded, while the switch
-  and tile take their state from the next listing and check. Under dry-run
-  nothing was called and the row and tile keep the listing. After an
+  takes its state from the next listing and check. Under dry-run
+  nothing was called and the row keeps the listing. After an
   `*updex.OutcomeUnknownError` the toggle's job ends without an
   error and with a title
   that ends in "result unknown", because the queue
