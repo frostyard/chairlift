@@ -3,7 +3,6 @@ package problems
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -67,24 +66,31 @@ func TestLocalCrashGroupingAndLegacyDismissals(t *testing.T) {
 	if hidden != 0 || len(visible) != 5 || group.Count != 199 || len(group.Local.CrashFolders) != 199 || !group.LastSeen.Equal(entries[198].Time) {
 		t.Fatal("the legacy dismissal did not hide just its own path and update the group's count, folders and latest time")
 	}
-	if err := seen.DismissMany(maps.Collect(group.DismissalTargets())); err != nil {
+	// A section dismissal records the latest displayed time. Only the legacy
+	// path ID covers the newer crash that was already hidden on that card.
+	dismissedAt := group.LastSeen
+	if err := seen.DismissMany(map[string]time.Time{group.ID: dismissedAt}); err != nil {
 		t.Fatal(err)
 	}
 	seen, err := LoadSeen(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if visible, hidden := FilterSeen(items, seen); len(visible) != 4 || hidden != 1 || seen.Len() != 200 {
+	if !seen.Hidden(items[0]) {
+		t.Fatal("group and legacy cutoffs together must hide the whole card")
+	}
+	if visible, hidden := FilterSeen(items, seen); len(visible) != 4 || hidden != 1 || seen.Len() != 2 {
 		t.Fatalf("got %d visible cards, %d hidden cards and %d persisted IDs", len(visible), hidden, seen.Len())
 	}
 
 	entries = append(entries,
-		CoredumpEntry{Time: entries[199].Time.Add(time.Second), UID: 7, Signal: 6, Exe: entries[0].Exe},
-		CoredumpEntry{Time: base, UID: 7, Signal: 6, Exe: "/opt/another/sidecar"},
+		CoredumpEntry{Time: dismissedAt.Add(time.Second), UID: 7, Signal: 6, Exe: entries[0].Exe},
+		CoredumpEntry{Time: dismissedAt.Add(2 * time.Second), UID: 7, Signal: 6, Exe: "/opt/another/sidecar"},
+		CoredumpEntry{Time: dismissedAt, UID: 7, Signal: 6, Exe: "/opt/old/sidecar"},
 	)
 	visible, _ = FilterSeen(CrashItems(entries, 7, env), seen)
 	if got := visible[0]; got.ID != group.ID || got.Count != 3 || !slices.Equal(got.Local.CrashFolders, []string{"/opt/another", "/tmp/build-000"}) {
-		t.Fatalf("expected the returning path and the never-dismissed path (not other dismissed folders), got %d crashes in %v", got.Count, got.Local.CrashFolders)
+		t.Fatalf("expected the two paths with newer crashes (not older folders), got %d crashes in %v", got.Count, got.Local.CrashFolders)
 	}
 }
 
@@ -97,7 +103,7 @@ func TestLocalCrashOtherSignalsUseDistinctTargetsAndReadLegacy(t *testing.T) {
 		t.Fatal("different local signals were lumped together as other")
 	}
 	seen := NewSeen(filepath.Join(t.TempDir(), "seen.json"))
-	if err := seen.DismissMany(maps.Collect(items[0].DismissalTargets())); err != nil {
+	if err := seen.Dismiss(items[0].ID, at); err != nil {
 		t.Fatal(err)
 	}
 	if !seen.Hidden(items[0]) || seen.Hidden(items[1]) {

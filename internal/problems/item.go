@@ -79,8 +79,8 @@ type Local struct {
 // Item is 1 problem as the Problems page shows it.
 type Item struct {
 	// ID is the snosi-health id (16 hex digits) of a system item, or
-	// "crash-" or "app-" and 16 hex digits for a user item. Dismiss keys on it except for
-	// local crash groups, which persist their member IDs instead.
+	// "crash-" or "app-" and 16 hex digits for a user item. Dismiss uses this
+	// ID, including the program-and-signal ID of a local crash group.
 	ID     string
 	Origin Origin
 	// Kind is the problem kind. KnownKind is false for a kind that is not

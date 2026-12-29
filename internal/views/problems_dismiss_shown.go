@@ -78,25 +78,21 @@ func (p *Problems) dismissShown(section problemSection, title string, shown []pr
 	for _, it := range shown {
 		// Cover the occurrence the user saw, not a new crash that happens
 		// while the store write is in progress.
-		for id, last := range it.DismissalTargets() {
-			if at, ok := batch[id]; !ok || last.After(at) {
-				batch[id] = last
-			}
-			remaining[id]++
+		if at, ok := batch[it.ID]; !ok || it.LastSeen.After(at) {
+			batch[it.ID] = it.LastSeen
 		}
+		remaining[it.ID]++
 	}
 	// A malformed source can repeat an ID. The store can't distinguish two
 	// records with the same ID, so don't proceed if any weren't counted.
 	for _, items := range [][]problems.Item{p.system, p.apps} {
 		for _, it := range items {
-			for id := range it.DismissalTargets() {
-				if count, ok := remaining[id]; ok {
-					if count == 0 {
-						p.env.ToastError(actionmsg.ProblemDismissFailed("the shown problems", errors.New("a problem ID is shared with a row outside this group")))
-						return
-					}
-					remaining[id]--
+			if count, ok := remaining[it.ID]; ok {
+				if count == 0 {
+					p.env.ToastError(actionmsg.ProblemDismissFailed("the shown problems", errors.New("a problem ID is shared with a row outside this group")))
+					return
 				}
+				remaining[it.ID]--
 			}
 		}
 	}
@@ -117,9 +113,6 @@ func (p *Problems) dismissShown(section problemSection, title string, shown []pr
 			return
 		}
 		if decision.Hide {
-			for _, it := range shown {
-				delete(p.open, it.ID)
-			}
 			p.hideDismissals(batch)
 		}
 		p.env.ToastSuccess(decision.Toast)

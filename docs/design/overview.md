@@ -2106,16 +2106,16 @@ kind and details without changing reporting or the badge.
   goroutine, then removes the card; see "Dry-run mode" for
   `actionmsg.ProblemDismiss`. A dismissed item shows again when its last
   time is after the dismissal. Dismissals stay off the job queue.
-- **Dismiss group** writes the open local crash card's full-path member IDs
-  and last times via one `Seen.DismissMany`. Prior per-path dismissals still
-  hide their own members; a new folder or later recurrence is not hidden by
-  the group ID. An overlapping load may publish a smaller, updated group.
+- **Dismiss group** uses the same `Seen.Dismiss` path and eviction as
+  **Dismiss**. It writes one ID for the program name and signal. The
+  recorded time covers all paths in the group through that time. Prior
+  per-path dismissals still apply. Later crashes can bring the group back,
+  including in a load that overlaps the dismissal.
 - **Dismiss N shown** confirms the exact visible set in one section and
   calls `Seen.DismissMany` on a worker. The whole set is saved in one atomic
   replacement, or none of it is saved; a batch cannot evict older
-  dismissals. Only the counted cards and their represented group members
-  are covered. Dry run writes and
-  hides nothing.
+  dismissals. It records one ID per counted card through that card's last
+  displayed time. Dry run writes and hides nothing.
 - **Reload problems** (the header's button and the palette) reads the
   problems again; it keeps the consent and the sent log in memory, so a
   reload never overwrites a newer choice of the user.

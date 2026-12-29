@@ -1,10 +1,6 @@
 package problems
 
-import (
-	"iter"
-	"slices"
-	"time"
-)
+import "slices"
 
 // localCrashItem builds a local-only card from the remaining members, in
 // newest-first order. The folders are for display only, never for identity.
@@ -42,23 +38,6 @@ func (it Item) CrashSignalText() string {
 		return it.localSignal
 	}
 	return it.ValidString("signal")
-}
-
-// DismissalTargets yields the IDs to persist and their latest displayed
-// occurrences. A local crash card persists its full-path member IDs, not
-// its display ID, so a different folder is not dismissed by association.
-func (it Item) DismissalTargets() iter.Seq2[string, time.Time] {
-	return func(yield func(string, time.Time) bool) {
-		if !it.LocalCrashGroup() {
-			yield(it.ID, it.LastSeen)
-			return
-		}
-		for _, member := range it.crashMembers {
-			if !yield(member.ID, member.LastSeen) {
-				return
-			}
-		}
-	}
 }
 
 // SameDismissalTarget checks both the card and the members the user saw.

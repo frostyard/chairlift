@@ -412,21 +412,8 @@ func (p *Problems) dismiss(item problems.Item, title string) {
 	}
 	p.dismissing[item.ID] = true
 	seen, id := p.seen, item.ID
-	var batch map[string]time.Time
-	if item.LocalCrashGroup() {
-		batch = make(map[string]time.Time)
-		for member, last := range item.DismissalTargets() {
-			batch[member] = last
-		}
-	} else {
-		batch = map[string]time.Time{id: problems.DismissAt(item, p.env.Now())}
-	}
-	Go(p.env, func() error {
-		if item.LocalCrashGroup() {
-			return seen.DismissMany(batch)
-		}
-		return seen.Dismiss(id, batch[id])
-	}, func(err error) {
+	at := problems.DismissAt(item, p.env.Now())
+	Go(p.env, func() error { return seen.Dismiss(id, at) }, func(err error) {
 		delete(p.dismissing, id)
 		if err != nil {
 			log.Printf("problems: dismiss %s: %v", id, err)
@@ -434,8 +421,7 @@ func (p *Problems) dismiss(item problems.Item, title string) {
 			return
 		}
 		if decision.Hide {
-			delete(p.open, id)
-			p.hideDismissals(batch)
+			p.hideDismissals(map[string]time.Time{id: at})
 		}
 		p.env.ToastSuccess(decision.Toast)
 		p.env.Record("problems", "Dismissed a problem", title)

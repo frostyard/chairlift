@@ -256,9 +256,14 @@ func FilterDismissals(items []Item, at func(string) (time.Time, bool)) ([]Item, 
 	partial := false
 	for _, it := range items {
 		if it.LocalCrashGroup() {
+			// One cutoff covers every path of this program and signal.
+			groupAt, hasGroup := at(it.ID)
+			if hasGroup && !it.LastSeen.After(groupAt) {
+				continue
+			}
 			var kept []Item
 			for i, member := range it.crashMembers {
-				if member.allDismissed(at) {
+				if (hasGroup && !member.LastSeen.After(groupAt)) || member.allDismissed(at) {
 					if kept == nil {
 						kept = append(make([]Item, 0, len(it.crashMembers)-1), it.crashMembers[:i]...)
 					}
@@ -285,15 +290,16 @@ func FilterDismissals(items []Item, at func(string) (time.Time, bool)) ([]Item, 
 }
 
 func (it Item) allDismissed(at func(string) (time.Time, bool)) bool {
+	cutoff, found := at(it.ID)
+	if found && !it.LastSeen.After(cutoff) {
+		return true
+	}
 	if it.LocalCrashGroup() {
 		for _, member := range it.crashMembers {
-			if !member.allDismissed(at) {
+			if (!found || member.LastSeen.After(cutoff)) && !member.allDismissed(at) {
 				return false
 			}
 		}
-		return true
-	}
-	if t, ok := at(it.ID); ok && !it.LastSeen.After(t) {
 		return true
 	}
 	if it.legacyCrashID != "" {

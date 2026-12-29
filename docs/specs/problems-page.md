@@ -156,16 +156,18 @@ source=disabled`.
    `frostyard.problem/1` document under 8 KB with only validated schema
    fields. `NewReportID` uses `crypto/rand`.
 10. Dismiss writes by a temporary file and a rename, file mode 0600, folder
-    mode 0700, at most 1000 IDs. Single Dismiss records the later of now and
-    the item's last time; the oldest dismissals go first at the limit.
-    **Dismiss group** and **Dismiss N shown** record the last time of each
-    represented full-path member or ungrouped item in one write. If the batch
-    would exceed the limit, it fails without dropping any previous dismissal.
-    A failed write leaves all cards in place and shows an error. Old crash IDs
-    are honored per member, including the old `other` ID for signals outside
-    the v1 enum. New dismissals for those local signals use distinct
-    full-path IDs by signal number. A member or ungrouped item is hidden
-    only while its last time is not after the recorded time.
+    mode 0700, at most 1000 IDs. Single **Dismiss** and **Dismiss group**
+    record the later of now and the card's last time; the oldest dismissals
+    go first at the limit. A local crash card takes one ID for its program
+    name and signal number, regardless of how many folders it lists.
+    **Dismiss N shown** records one ID and last time per confirmed card in
+    one write. If the batch would exceed the limit, it fails without dropping
+    any previous dismissal. A failed write leaves all cards in place and
+    shows an error. A member is hidden if its last time is not after the
+    recorded time of its group or its full-path dismissal. Old `other` IDs
+    for signals outside the v1 enum still apply per path. A later crash can
+    show the group again. An ungrouped item is hidden only while its last
+    time is not after the recorded time.
     A load that overlaps a successful dismissal also hides the covered
     occurrences when it publishes, including from future automatic sends.
 11. Under `--dry-run`, no dismissal action writes or hides anything.
@@ -199,10 +201,11 @@ cards; the filter does not change report candidates, source statuses, or the
 problem count outside the lists. **Dismiss N shown** counts the matching
 cards in its section only, including their visible summaries when their
 details are closed. A folder match selects its whole crash card; dismissing
-that card covers every member it represents. The section button asks for
-confirmation with Cancel focused. Confirming or canceling returns keyboard
-focus to **Filter problems**. If the counted set changes before confirmation,
-or a dismissal ID is shared with an uncounted row, it dismisses nothing.
+that card covers the group through its latest displayed crash. The section
+button asks for confirmation with Cancel focused. Confirming or canceling
+returns keyboard focus to **Filter problems**. If the counted set changes
+before confirmation, or a dismissal ID is shared with an uncounted row, it
+dismisses nothing.
 
 Each data group is a section: a header with its icon, its title and note
 (`ProblemsSystemSection`/`ProblemsSystemSectionNote`,
