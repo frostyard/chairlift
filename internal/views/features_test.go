@@ -243,7 +243,7 @@ func TestFeaturesListThenCheck(t *testing.T) {
 	}
 
 	tt := ui.NewTester(h.view, 1360, 2000)
-	for _, want := range []string{"Features", "2 of 6 on · system extensions that add to /usr without changing the image", "On now", "Docker", "Containers", "28.5.1", "Update available for docker (v28.5.1 → v28.5.2)", "Update features", "Check for updates", "1 ready · checked today at 09:30"} {
+	for _, want := range []string{"Features", "2 of 6 on · extra apps and tools you can turn on or off", "On now", "Docker", "Containers", "28.5.1", "Update available for docker (v28.5.1 → v28.5.2)", "Update features", "Check for updates", "1 ready · checked today at 09:30"} {
 		if !tt.HasText(want) {
 			t.Errorf("page lacks %q; it shows %q", want, tt.Texts())
 		}

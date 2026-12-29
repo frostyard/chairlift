@@ -501,9 +501,12 @@ to the Frostyard home page say “Frostyard website”.
 The strip shows only features reported on. A chip opens the row's disclosure
 and takes the keyboard there. Tab moves between the disclosure, the separate
 update and switch controls, and any revealed link. The disclosure uses MyGo's
-expanded state, not a checked or switch role. It keeps its state by feature
-ID over re-lists; restoration of focus by feature ID and control does not
-scroll. A deliberate chip jump reveals the focused row if it is out of sight.
+expanded state, not a checked or switch role. Its accessible description
+carries the same catalog subline and update status as the visible row,
+because the disclosure's text children are not separate accessibility nodes.
+It keeps its state by feature ID over re-lists; restoration of focus by
+feature ID and control does not scroll. A deliberate chip jump reveals
+the focused row if it is out of sight.
 
 ### Dry-run mode
 

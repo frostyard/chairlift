@@ -18,7 +18,7 @@ import (
 )
 
 // featuresBlurb says what features are, under the page's title.
-const featuresBlurb = "system extensions that add to /usr without changing the image"
+const featuresBlurb = "extra apps and tools you can turn on or off"
 
 // featureIcons are the icons of the features Snow Linux ships, by feature
 // name. A feature not listed gets the generic add-on icon.
@@ -461,7 +461,9 @@ func (p *featuresView) listRow(row featureRow, focus featureControl) ui.Element 
 			if row.On {
 				tone = frostui.Accent
 			}
-			details.trigger = disclosure.Trigger.Label(title+" details").
+			// MyGo exposes the disclosure as one control, not its text
+			// children. Give it the same catalog and status lines it draws.
+			details.trigger = disclosure.Trigger.Label(title+" details").Description(subline).Description(line).
 				Style(s.Grow(1), s.Basis(0), s.Align(s.Center), s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceXS),
 					s.Radius(frostui.RadiusChip), s.Hover(s.Background(s.Palette.SurfaceHover))).
 				Children(func() {

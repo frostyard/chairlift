@@ -460,7 +460,7 @@ func (f *Features) Refresh() {
 }
 
 // AskToggle asks whether to turn a feature on (on true) or off, and queues
-// the change when the user agrees. The switch and tile follow the listing,
+// the change when the user agrees. The switch and On now strip follow the listing,
 // not the requested setting.
 func (f *Features) AskToggle(name string, on bool) {
 	f.askToggle(name, on, nil)

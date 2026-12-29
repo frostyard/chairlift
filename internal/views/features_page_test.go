@@ -190,6 +190,50 @@ func TestFeaturesShowWhatTheCatalogActuallySays(t *testing.T) {
 	}
 }
 
+func TestFeatureDisclosureExposesCatalogTextAndUpdateStatus(t *testing.T) {
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{
+		features: []updex.Feature{
+			fakeFeature("docker", "Docker Containers", true, "28.5.1"),
+			fakeFeature("dev", "Development Tools", true, "2026.10"),
+			fakeFeature("tailscale", "Tailscale VPN", true, "1.9"),
+		},
+		checks: []updex.FeatureCheck{
+			{Feature: "docker", Results: []updex.CheckResult{
+				{Component: "docker", CurrentVersion: "28.5.1", NeedsImage: "needs image >= 2026.11.20"},
+			}},
+			{Feature: "dev", Results: []updex.CheckResult{
+				{Component: "dev", CurrentVersion: "2026.10", PendingReboot: true},
+			}},
+			// The check did not answer for Tailscale's transfer.
+		},
+	})
+	h.start(t)
+	tt := ui.NewTester(h.view, 1000, 750)
+	t.Cleanup(tt.Close)
+	for _, tc := range []struct {
+		title, description string
+	}{
+		{"Docker", "Containers\nWaiting for a newer OS image (docker: needs image >= 2026.11.20)"},
+		{"Development Tools", "dev\nChanges apply after reboot"},
+		{"Tailscale", "VPN\nCould not check"},
+	} {
+		label := tc.title + " details"
+		for _, expanded := range []bool{false, true} {
+			if expanded {
+				if err := tt.Focus(label); err != nil {
+					t.Fatal(err)
+				}
+				tt.Key(0, ui.KeyEnter)
+			}
+			a := featureAccess(t, tt, ui.RoleDisclosure, label)
+			if a.Description != tc.description || a.Expanded != expanded {
+				t.Errorf("%s, expanded=%v: description = %q (want %q), expanded state = %v",
+					tc.title, expanded, a.Description, tc.description, a.Expanded)
+			}
+		}
+	}
+}
+
 func TestFeatureDocumentationAcceptsOnlyUsableHTTPS(t *testing.T) {
 	for _, raw := range []string{"", "file:///tmp/docs", "javascript:alert(1)", "https://", "https://:443", "https://name:secret@example.org", "//example.org", "http://example.org", "https://frostyard.org:abc"} {
 		if url, label := featureLink(raw); url != "" || label != "" {
