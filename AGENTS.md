@@ -469,6 +469,9 @@ An agent must not break these:
   first frame; unrelated redraws must not repeat later introductions.
   Announce console opens and closes from the shell's shared open state,
   without moving focus or reading lines.
+- **Homebrew tap and package trust are separate.** Tap checks exclude
+  individually trusted packages before deciding which taps to report. Trust
+  actions grant trust to the listed packages, not to the whole tap.
 - **Homebrew update actions preserve known state.** Per-package upgrades and
   the top-level metadata update use `internal/views/actionstate` gates before
   spawning work. Failures and dry-run previews restore their controls without

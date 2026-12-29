@@ -27,6 +27,7 @@ func TestCommandTimeout(t *testing.T) {
 		{name: "read/outdated", args: []string{"outdated", "--json=v2"}},
 		{name: "read/info", args: []string{"info", "--installed", "--json=v2", "--formula"}},
 		{name: "read/search", args: []string{"search", "--formula", "ripgrep"}},
+		{name: "read/trust", args: []string{"trust", "--json=v1"}},
 		{name: "empty args", args: nil},
 	}
 

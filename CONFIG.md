@@ -85,7 +85,7 @@ tool applies, and "Update everything" runs every source except firmware.
   next restart
 - `flatpak_updates_group`: Available Flatpak application updates (user and system)
 - `brew_updates_group`: Outdated Homebrew packages, and the update of Homebrew itself
-- `brew_trust_group`: Check for untrusted Homebrew taps with installed packages (Homebrew 6 tap trust) and show their banners on the Homebrew card. If this is off but `brew_updates_group` is on, look for tap trust help in the terminal with `brew trust --help`.
+- `brew_trust_group`: Check for untrusted Homebrew taps with installed packages left to trust (Homebrew 6 tap trust) and show their banners on the Homebrew card. If this is off but `brew_updates_group` is on, look for tap trust help in the terminal with `brew trust --help`.
 - `firmware_updates_group`: Device firmware updates from the Linux Vendor
   Firmware Service (fwupd), installed one device at a time after a
   confirmation; only shown when the `fwupdmgr` client is installed
