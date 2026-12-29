@@ -168,10 +168,9 @@ again stays present while the app inventory loads, and Check Again stays
 present while the wizard retries connectivity. The
 last two retry buttons need not remain once the failure is resolved. A
 successful feature-list retry moves focus to the header check if the retry
-button goes away. Both the feature tile and the list switch
-request focus back on confirmation or cancellation by feature name and control
-kind. The busy tile retains focus while a job runs; if it then disappears while
-focused, focus follows the feature to its list switch. The header's and a
+button goes away. A feature switch requests focus back on confirmation or
+cancellation by feature ID. If an external change removes a focused **On now**
+chip, focus follows the feature to its list switch. The header's and a
 row's update button stay focusable and busy while the update runs
 (`BusyButton`), so the password dialog returns the keyboard to the button that
 was pressed. If the update removes that button, focus moves to the feature's
@@ -290,7 +289,7 @@ Help is not a page, and neither is the first-run wizard
 | Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run as a pipeline of every source's jobs, and one card per available source with a row per item                                                                                                                                              | `updates_page`: `bootc_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
 | What's new  | `whatsnew.go` (with `system.go` and `internal/whatsnew`) | Running notes, new notes in an applicable staged image, and local package comparisons ([What's new](#whats-new)) | None: requires a readable running notes file |
 | Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles; Find more: Homebrew search and install; Not installed: offer to install missing core or starter apps (see [Default apps after setup](#default-apps-after-setup)); the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Find more), `brew_bundles_group` (Bundles), `flatpak_system_group` (core offer); both Flatpak groups and `first_run_page`'s `first_run_apps_group` (starter offer) |
-| Features    | `features_page.go` (with `features.go`)                    | A toggle tile per feature that is on, a list of every feature with its state, version, update line and switch, Check for updates and Update features; toggles ask first                                                                                                                   | `features_page`: `features_group`                                                                                                                                |
+| Features    | `features_page.go` (with `features.go`)                    | Wrapping On now chips that open and focus the matching row; one list with expandable details, version, update line and separate switch for each entry; Check for updates and Update features; switches ask first                                                                                  | `features_page`: `features_group`                                                                                                                                |
 | Problems    | `problems_view.go` (with `problems.go`, `problems_reporting.go`) | The system and apps problem lists as expandable cards, and the reporting card ([Problems page](#problems-page))                                                                                                                                                                    | `problems_page`: `problems_system_group`, `problems_apps_group`, `problems_reporting_group`                                                                      |
 | Maintenance | `maintenance_view.go` (with `maintenance.go`)              | The Clean up card (configured actions, Homebrew cleanup, unused Flatpak runtimes; Clean everything), the free space and, read-only, the deployment chain                                                                                                                                  | `maintenance_page`: `maintenance_cleanup_group`, `maintenance_brew_group`, `maintenance_flatpak_group`                                                          |
 
@@ -488,6 +487,24 @@ never probes, and a probe outcome that finished before the one shown is ignored 
 If the probe finds none but the system has a staging backend, ChairLift
 falls back to the stager's `/run/snosi` records.
 
+### Features page
+
+The Features page follows [ADR-0026](../adr/0026-separate-feature-details-from-switches.md).
+`Features.load` copies the catalog's `Description` and `Documentation`
+into the listing. The view uses the description as the title, splitting off
+its existing purpose text when the phrase separates at a dash or after the
+product name. No description falls back to the ID; a single unsplit phrase
+keeps the ID beneath it. The open disclosure reveals the ID if not already
+under the title, and a safe catalog link if supplied. The catalog's links
+to the Frostyard home page say “Frostyard website”.
+
+The strip shows only features reported on. A chip opens the row's disclosure
+and takes the keyboard there. Tab moves between the disclosure, the separate
+update and switch controls, and any revealed link. The disclosure uses MyGo's
+expanded state, not a checked or switch role. It keeps its state by feature
+ID over re-lists; restoration of focus by feature ID and control does not
+scroll. A deliberate chip jump reveals the focused row if it is out of sight.
+
 ### Dry-run mode
 
 Decision record: [ADR-0009](../adr/0009-dry-run-output-convention-and-single-decision-structs.md)
@@ -507,7 +524,7 @@ Per-wrapper mechanics:
 - **fwupd**: `Install` logs `[DRY-RUN] Would execute: fwupdmgr update --no-reboot-check <id>` and runs nothing, and `InstallAndVerify` returns an empty report (the console shows the line through the log tee, as a dry-run line).
 - **Homebrew tap trust**: `Brew.runTrust` (`internal/views/brew_source.go`) computes `decision := actionmsg.TapTrust(dryRun, tap.Name)` once, after a successful `homebrew.TrustPackages` call, and gates removing the tap's banner and refreshing the outdated packages on `decision.MutateUI`.
 - **Custom maintenance scripts**: `Maintenance.job` (`internal/views/maintenance.go`) calls `actionmsg.MaintenanceScript(env.DryRun, title)` once, on the UI thread before the job is queued, to get a `ScriptDecision{Execute, Toast}`: when `Execute` is false no `exec.Cmd` is ever constructed (no `pkexec`, no direct script exec) — only a `[DRY-RUN] Would execute: ...` log line and a `cmdlog.DryRun` console line — and the row reads as previewed.
-- **Features toggles**: `Features.toggled` (`internal/views/features.go`) computes `decision := actionmsg.FeatureToggle(env.DryRun, on, name, err)` once, after the `updex.EnableFeature`/`DisableFeature` call. `decision.Record` decides whether the saved setting is recorded, and `decision.Recheck` whether the page lists and checks the features again. That read, not the request or its reply, decides what the switch and tile show.
+- **Features toggles**: `Features.toggled` (`internal/views/features.go`) computes `decision := actionmsg.FeatureToggle(env.DryRun, on, name, err)` once, after the `updex.EnableFeature`/`DisableFeature` call. `decision.Record` decides whether the saved setting is recorded, and `decision.Recheck` whether the page lists and checks the features again. That read, not the request or its reply, decides what the switch and On now strip show.
 - **First run**: the first-run window reads `firstrun.IsDryRun()` once when the Progress step starts and passes it to `firstrun.CompleteAt`, whose `firstrun.Completion` decision (`WriteMarkers`, `Log`, `DoneDescription`) decides both whether the markers are written and the Done step's text (`[DRY-RUN] Preview: first run finished — no changes made`). `firstrun.ApplyColorScheme` logs `[DRY-RUN] would execute: gsettings ...`, and the Flatpak wrapper skips `remote-add` and `install`.
 - **Firmware install**: `Firmware.installJob` (`internal/views/firmware.go`) calls `fwupd.InstallAndVerify`, then builds `decision := actionmsg.FirmwareInstall(dryRun, err, report, …)` once. `decision.PublishList` decides whether the verified device list is published, `decision.RestoreControl` whether the device offers its install again, and `decision.IsError` whether the toast stays on screen. `fwupdmgr` can exit 0 without flashing a device, so the job never reads the exit status as success on its own.
 - **Problems page Dismiss**: `Problems.dismiss` (`internal/views/problems.go`) computes `decision := actionmsg.ProblemDismiss(env.DryRun, item.ID, title)` once. Under dry-run `decision.Persist` and `decision.Hide` are false: nothing is written to the dismiss store, the card stays, the toast is `[DRY-RUN] Preview: dismiss <title> — no changes made`, and the log line is `[DRY-RUN] would dismiss problem <id>`. Live, the page writes the dismissal and removes the card only after the write succeeds; a failed write keeps the card and shows `actionmsg.ProblemDismissFailed`. Recording a journal problem record (`internal/selfreport`) is logging, not a system change, so it also runs under dry-run.

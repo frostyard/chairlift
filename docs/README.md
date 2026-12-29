@@ -131,6 +131,7 @@ are listed in [org-adrs.md](org-adrs.md).
   — system image updates use Snow’s Varlink service; the fixed legacy
   stager remains only on images without the service (amends ADR-0001)
 - [adr/0025-leave-boot-entry-cleanup-to-bootc.md](adr/0025-leave-boot-entry-cleanup-to-bootc.md)
+- [adr/0026-separate-feature-details-from-switches.md](adr/0026-separate-feature-details-from-switches.md)
   — retire ChairLift’s boot entry cleanup action without rejecting existing
   configuration files or changing other maintenance scripts
 

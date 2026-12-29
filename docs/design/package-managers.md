@@ -367,7 +367,8 @@ Its exported outcomes are:
   `io.missioncenter.MissionCenter`; an ID with no capitals stays as it is).
 - `Feature` maps the updex description/name to title/subtitle (the Features
   page's palette entries, confirmations and Updates page items take its
-  title; its tiles and list show the name first, the description after it).
+  title; the Features page uses the same title as the starting point for its
+  [row text](overview.md#features-page)).
 - `HelpResources` emits Website, Report Issues, and Community Discussions in
   that fixed order while omitting every unconfigured URL; the Help dialog
   lists them.
@@ -603,7 +604,7 @@ Exported surface:
 
 **The pending-reboot rule:** updex reports `updex.CheckResult.PendingReboot` when a component's link names a version other than the merged one and it can compare the two, so the new version takes effect at the next boot. A linked version alone is not enough: when the merged version is `unknown`, the flag stays false. A reported flag is neither an update nor a wait, but it is not nothing either, so `Feature` reports it once neither of those applies and gives the row the subtitle `<name> — changes apply after reboot` — the same words as the update action's `Changes apply after reboot.` toast. A pending-reboot feature is counted as neither an update nor a wait.
 
-The subtitle branches (the hold row, shown on an enabled feature's row and tile as `held`, is not an update), in precedence order, for a feature named `<name>`:
+The subtitle branches (the hold row, shown on an enabled feature's row, is not an update), in precedence order, for a feature named `<name>`:
 
 | Situation | Subtitle |
 |-----------|----------|
@@ -1215,7 +1216,7 @@ Manages system features (add-on software/configuration modules). Unlike other wr
 ### Key types
 
 Type aliases to `github.com/frostyard/updex/v2/updex`:
-- **`Feature`** (`FeatureInfo`) — name, description, enabled flag, documentation URL
+- **`Feature`** (`FeatureInfo`) — ID, description, enabled flag, documentation URL. The Features page uses the description for its row text and the URL in the open details (see [Features page](overview.md#features-page)).
 - **`FeatureCheck`** (`CheckFeaturesResult`) — feature name plus `Results []CheckResult`, one entry per component, each carrying its own update-available flag and versions. There is no feature-level update flag: a feature has an update when *any* of its components does (see [`internal/views/featurestatus`](#view-layer-feature-update-status-internalviewsfeaturestatus))
 - **`CheckResult`** — component name, current/available versions, and a structured per-component error when that component could not be checked; `NeedsImage` is `"needs image >= <version>"` when the component's newest staged image is not linked and `features update` would not link it, which is a wait for a newer OS image and not an error (updex ADR-0016; see [`internal/views/featurestatus`](#view-layer-feature-update-status-internalviewsfeaturestatus))
 - **`FeatureUpdate`** (`UpdateFeaturesResult`) — feature name plus `Results []TransferUpdate`, the per-feature result of the update command; `RefreshSkipped` is host-wide

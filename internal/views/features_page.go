@@ -3,6 +3,7 @@ package views
 import (
 	"cmp"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"unicode"
@@ -58,7 +59,7 @@ func featureIcon(name string) string {
 // featureTitle is what a feature is called: its description, as the old
 // page titled its rows, or its name when it has none.
 func featureTitle(row featureRow) string {
-	if title := pageview.Feature(row.Name, row.Description).Title; title != "" {
+	if title := strings.TrimSpace(pageview.Feature(row.Name, row.Description).Title); title != "" {
 		return title
 	}
 	return row.Name
@@ -74,8 +75,28 @@ func featureDescription(row featureRow) string {
 	return d
 }
 
-// featureLabel is what assistive technology calls a feature's tile and
-// switch: its name, then its description, as the page shows them.
+// featureRowText uses the catalog's own words. A product followed by its
+// purpose, or an explicit dash between the two, gives us a second line.
+// If the catalog gives us just one phrase, show it whole with the ID below.
+func featureRowText(row featureRow) (title, subline string) {
+	title = featureTitle(row)
+	if featureDescription(row) == "" {
+		return title, ""
+	}
+	if name, detail, ok := strings.Cut(title, " — "); ok {
+		if name, detail = strings.TrimSpace(name), strings.TrimSpace(detail); name != "" && detail != "" {
+			return name, detail
+		}
+	}
+	if len(title) > len(row.Name) && title[len(row.Name)] == ' ' &&
+		strings.EqualFold(title[:len(row.Name)], row.Name) {
+		return title[:len(row.Name)], strings.TrimSpace(title[len(row.Name):])
+	}
+	return title, row.Name
+}
+
+// featureLabel is what assistive technology calls a feature's switch:
+// its name and its description.
 func featureLabel(row featureRow) string {
 	if d := featureDescription(row); d != "" {
 		return row.Name + ", " + d
@@ -100,17 +121,17 @@ func featureLine(name, subtitle string) (line, version string) {
 	return string(unicode.ToUpper(r)) + s[size:], ""
 }
 
-// featuresView is the Features page: a tile per feature to turn it on or
-// off at a glance, and a list with each feature's state, version, update
-// and switch.
+// featuresView is the Features page: a chip per feature that is on, and
+// a list with each feature's details, version, update and switch.
 type featuresView struct {
-	f      *Features
-	system *System
-	// A confirmation can outlive the element that opened it. Return to
-	// the same kind of control, for the same feature, in the new view.
-	returnTo    featureSwitchID
-	switchID    featureSwitchID
-	switchEl    ui.Element
+	f       *Features
+	system  *System
+	details map[string]*featureDetails
+	// Rebuilds can move rows, and a confirmation can outlive the switch
+	// that opened it. Track focus by feature and control, not position.
+	returnTo    featureControl
+	focused     featureControl
+	focusedEl   ui.Element
 	retryEl     ui.Element
 	retryReturn bool
 	// The update button that last had the focus: the feature of a row's
@@ -123,9 +144,36 @@ type featuresView struct {
 	headerFirst string
 }
 
-type featureSwitchID struct {
+type featurePart uint8
+
+const (
+	featureSwitch featurePart = iota
+	featureChip
+	featureDisclosure
+	featureDocLink
+)
+
+type featureControl struct {
 	name string
-	tile bool
+	part featurePart
+}
+
+// The open state belongs to the feature, not the rebuilt row.
+type featureDetails struct {
+	open    *ui.Signal[bool]
+	trigger ui.Element
+}
+
+func (p *featuresView) detailsOf(name string) *featureDetails {
+	if p.details == nil {
+		p.details = make(map[string]*featureDetails)
+	}
+	d := p.details[name]
+	if d == nil {
+		d = &featureDetails{open: ui.NewSignal(false)}
+		p.details[name] = d
+	}
+	return d
 }
 
 // NewFeaturesPage returns the Features page.
@@ -137,20 +185,25 @@ func (p *featuresView) View(entry EntryFocus) {
 	if entry != nil {
 		p.clearFocusReturn() // A newly entered page uses its entry target.
 	}
-	if p.returnTo.name == "" && ui.Untrack(p.switchEl.Focused) {
-		// MyGo restores by position, but a successful turn-off can
-		// remove the focused tile or shift the others. Follow its name.
-		p.returnTo = p.switchID
+	if p.returnTo.name == "" && ui.Untrack(p.focusedEl.Focused) {
+		p.returnTo = p.focused
 	}
 	p.updateReturn = p.updateReturn || ui.Untrack(p.updateEl.Focused)
 	if p.returnTo.name == "" && p.updateReturn && !p.offersUpdate() {
 		// The update worked and took its button away.
-		p.returnTo = featureSwitchID{name: cmp.Or(p.updateOf, p.headerFirst)}
+		p.returnTo = featureControl{cmp.Or(p.updateOf, p.headerFirst), featureSwitch}
 	}
 	focus := p.returnTo
-	if focus.tile {
-		if row, ok := f.row(focus.name); ok && !row.On && !f.busy(focus.name) {
-			focus.tile = false
+	if row, ok := f.row(focus.name); ok {
+		switch focus.part {
+		case featureChip:
+			if !row.On {
+				focus.part = featureSwitch
+			}
+		case featureDocLink:
+			if target, _ := featureLink(row.Documentation); target == "" {
+				focus.part = featureDisclosure
+			}
 		}
 	}
 	p.retryReturn = p.retryReturn || ui.Untrack(p.retryEl.Focused)
@@ -197,13 +250,13 @@ func (p *featuresView) View(entry EntryFocus) {
 				p.retry(entry)
 			})
 		})
-		p.tiles(focus)
+		p.onNow(focus)
 		p.list(focus)
 	}
 }
 
 func (p *featuresView) clearFocusReturn() {
-	p.returnTo = featureSwitchID{}
+	p.returnTo = featureControl{}
 	p.retryReturn = false
 	p.updateReturn = false
 }
@@ -304,94 +357,56 @@ func (p *featuresView) offersUpdate() bool {
 	return ok && p.f.rowOffersUpdate(row)
 }
 
-// tileRows are the features that get a tile: those that are on, and those
-// with a job waiting or running, so a feature being turned on does not
-// vanish from the grid until its job ended. An image ships dozens of
-// features; the list below has all of them.
-func (p *featuresView) tileRows() []featureRow {
-	var out []featureRow
-	for _, row := range p.f.features {
-		if row.On || p.f.busy(row.Name) {
-			out = append(out, row)
+// onNow shows what the last listing reports as on. Chips only navigate.
+func (p *featuresView) onNow(focus featureControl) {
+	ui.Column().Style(s.Gap(frostui.SpaceXS), s.Align(s.Stretch)).Children(func() {
+		frostui.Strong("On now").Role(ui.RoleHeading)
+		if p.f.onCount() == 0 {
+			frostui.Muted("No features are on. Turn one on in the list below.").Style(s.Wrap(true))
+			return
 		}
-	}
-	return out
-}
-
-// tiles makes a toggle tile per feature that is on (see tileRows). A
-// click asks first; the tile shows the listing until the job ran.
-func (p *featuresView) tiles(focus featureSwitchID) {
-	f := p.f
-	rows := p.tileRows()
-	if len(rows) == 0 {
-		frostui.Muted("No features are on. Turn one on in the list below.")
-		return
-	}
-	ui.Column().Style(s.Gap(frostui.SpaceS), s.Align(s.Stretch)).Children(func() {
-		frostui.TileGrid().Children(func() {
-			for _, row := range rows {
-				busy := f.busy(row.Name)
-				id, want := featureSwitchID{name: row.Name, tile: true}, !row.On
-				// The kit's busy tile keeps its switch role, shows a spinner,
-				// and rejects activation. Label it like the list switch.
-				tile := frostui.ToggleTile(featureIcon(row.Name), row.Name, p.tileSub(row, busy), row.On, busy, func() {
-					p.askSwitch(id, want)
-				}).Label(featureLabel(row)).TooltipTruncated().Key("tile:" + row.Name)
-				p.trackSwitch(tile, id, focus, busy)
+		ui.Row().Style(s.Gap(frostui.SpaceXS), s.Wrap(true), s.Align(s.Center)).Children(func() {
+			for _, row := range p.f.features {
+				if row.On {
+					p.chip(row, focus)
+				}
 			}
 		})
-		if more := len(f.features) - len(rows); more > 0 {
-			frostui.Muted(fmt.Sprintf("%d more in the list below", more))
-		}
 	})
 }
 
-// Both switch presentations ask the same question and request focus back
-// only for the control that actually opened it (not a palette action).
-func (p *featuresView) askSwitch(id featureSwitchID, want bool) {
-	p.f.askToggle(id.name, want, func() { p.returnTo = id })
+func (p *featuresView) chip(row featureRow, focus featureControl) {
+	title, _ := featureRowText(row)
+	chip := ui.ButtonBase().Key("chip:"+row.Name).Label("Show "+title+" details").
+		Style(s.Gap(frostui.SpaceXS), s.Padding(frostui.SpaceXS, frostui.SpaceS), s.Radius(frostui.RadiusChip),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface),
+			s.MaxWidth(s.Fill), s.MinWidth(0), s.Hover(s.Background(s.Palette.SurfaceHover))).
+		Children(func() {
+			frostui.Icon(featureIcon(row.Name)).Style(s.NoShrink(true))
+			frostui.Strong(title).Style(s.MinWidth(0), s.Wrap(true))
+		})
+	chip.OnClick(func() {
+		d := p.detailsOf(row.Name)
+		d.open.Set(true)
+		d.trigger.Focus(ui.FocusOptions{FocusVisible: true})
+	})
+	p.trackFeatureFocus(chip, featureControl{row.Name, featureChip}, focus)
 }
 
-func (p *featuresView) trackSwitch(el ui.Element, id, focus featureSwitchID, busy bool) {
-	el.Busy(busy).OnFocus(func(focused bool) {
+// askSwitch requests focus back only for the switch that opened the question.
+func (p *featuresView) askSwitch(name string, want bool) {
+	p.f.askToggle(name, want, func() { p.returnTo = featureControl{name, featureSwitch} })
+}
+
+func (p *featuresView) trackFeatureFocus(el ui.Element, control, focus featureControl) {
+	el.OnFocus(func(focused bool) {
 		if focused {
-			p.switchID, p.switchEl = id, el
+			p.focused, p.focusedEl = control, el
 		}
 	})
-	if id == focus {
+	if control == focus {
 		el.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
-}
-
-// tileSub is the line under a tile's title, as "On · 28.5.1 · update
-// ready".
-func (p *featuresView) tileSub(row featureRow, busy bool) string {
-	switch {
-	case busy:
-		return "Working…"
-	case row.Masked:
-		return "Masked"
-	case !row.On:
-		return "Off"
-	}
-	parts := []string{"On"}
-	status, ok := p.f.status(row.Name)
-	if v := p.version(row, status, ok); v != "" {
-		parts = append(parts, v)
-	}
-	if ok {
-		switch {
-		case status.WaitingForImage:
-			parts = append(parts, "needs newer OS")
-		case status.HasUpdate:
-			parts = append(parts, "update ready")
-		case status.PendingReboot:
-			parts = append(parts, "applies after reboot")
-		case status.Held:
-			parts = append(parts, "held")
-		}
-	}
-	return strings.Join(parts, " · ")
 }
 
 // version is the version a row shows: the listing's, or the one the check
@@ -411,7 +426,7 @@ func (p *featuresView) version(row featureRow, status featurestatus.Status, ok b
 }
 
 // list makes the card with a row per feature.
-func (p *featuresView) list(focus featureSwitchID) {
+func (p *featuresView) list(focus featureControl) {
 	f := p.f
 	frostui.Card().Style(s.Gap(0), s.Padding(6, 18)).Children(func() {
 		ui.Row().Style(s.Padding(frostui.SpaceS, 0, frostui.SpaceM, 0)).Children(func() {
@@ -425,9 +440,10 @@ func (p *featuresView) list(focus featureSwitchID) {
 }
 
 // listRow makes one feature of the list.
-func (p *featuresView) listRow(row featureRow, focus featureSwitchID) ui.Element {
+func (p *featuresView) listRow(row featureRow, focus featureControl) ui.Element {
 	f := p.f
-	title := featureTitle(row)
+	title, subline := featureRowText(row)
+	details := p.detailsOf(row.Name)
 	busy := f.busy(row.Name)
 	status, checked := f.status(row.Name)
 	subtitle := f.subtitle(row.Name)
@@ -437,65 +453,103 @@ func (p *featuresView) listRow(row featureRow, focus featureSwitchID) ui.Element
 		subtitle = f.baseSubtitles[row.Name]
 	}
 	line, _ := featureLine(row.Name, subtitle)
-	return ui.Row().Style(s.Gap(frostui.SpaceM), s.Padding(10, 0), s.Align(s.Center)).Children(func() {
-		tone := frostui.Neutral
-		if row.On {
-			tone = frostui.Accent
-		}
-		frostui.IconTile(featureIcon(row.Name), tone, 32)
-		ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(2)).Children(func() {
-			// The name first, whole; the description after it, cut to
-			// the room left.
-			ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Baseline)).Children(func() {
-				frostui.Strong(row.Name).Style(s.SingleLine(true), s.Shrink(0))
-				if d := featureDescription(row); d != "" {
-					frostui.Muted(d).Style(s.SingleLine(true), s.Shrink(1))
+	return ui.Column().Children(func() {
+		var disclosure *ui.CollapsibleParts
+		ui.Row().Style(s.Gap(frostui.SpaceM), s.Padding(frostui.SpaceXS, 0), s.Align(s.Center)).Children(func() {
+			disclosure = ui.CollapsibleBase(details.open)
+			tone := frostui.Neutral
+			if row.On {
+				tone = frostui.Accent
+			}
+			details.trigger = disclosure.Trigger.Label(title+" details").
+				Style(s.Grow(1), s.Basis(0), s.Align(s.Center), s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceXS),
+					s.Radius(frostui.RadiusChip), s.Hover(s.Background(s.Palette.SurfaceHover))).
+				Children(func() {
+					ui.Dynamic(func() {
+						icon := "go-next"
+						if details.open.Get() {
+							icon = "go-down"
+						}
+						frostui.Icon(icon).Style(s.NoShrink(true))
+					})
+					frostui.IconTile(featureIcon(row.Name), tone, 32)
+					ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(2)).Children(func() {
+						frostui.Strong(title).Style(s.Wrap(true))
+						if subline != "" {
+							frostui.Muted(subline).Style(s.Wrap(true))
+						}
+						if line != "" {
+							lineTone := frostui.Neutral
+							switch {
+							case checked && status.WaitingForImage:
+								lineTone = frostui.Warning
+							case checked && status.HasUpdate:
+								lineTone = frostui.Accent
+							}
+							frostui.Toned(line, lineTone).Style(s.Wrap(true))
+						}
+					})
+				})
+			p.trackFeatureFocus(details.trigger, featureControl{row.Name, featureDisclosure}, focus)
+			frostui.Mono(p.version(row, status, checked)).Style(s.TextColor(s.Palette.TextMuted), s.Width(110), s.SingleLine(true)).TooltipTruncated()
+			ui.Row().Style(s.Width(170), s.Gap(frostui.SpaceS), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+				// A stable slot before the switch keeps positional focus when
+				// the update action appears or goes away in a reload.
+				ui.Show(f.rowOffersUpdate(row), func() {
+					label := "Update"
+					if f.updating() {
+						label = "Updating…"
+					}
+					p.updateButton(ui.Button(label).Label("Update "+featureTitle(row)).Tooltip("Updates every feature that is on"),
+						row.Name, f.UpdateAll)
+				})
+				// Keep a focusable switch while the job runs. Its state
+				// still follows the listing, not the attempted change.
+				listed := row.On
+				on := ui.NewSignal(listed)
+				sw := ui.Switch(on, "").Label(featureLabel(row)).Disabled(row.Masked)
+				p.trackFeatureFocus(sw.Busy(busy), featureControl{row.Name, featureSwitch}, focus)
+				if busy {
+					ui.Spinner().Label("Working on " + title)
 				}
+				if row.Masked {
+					sw.Tooltip("Masked by the administrator")
+				}
+				sw.OnChange(func() {
+					want := on.Peek()
+					on.Set(listed)
+					p.askSwitch(row.Name, want)
+				})
 			})
-			if line == "" {
-				// Nothing to say beyond the switch and the version.
-				return
-			}
-			lineTone := frostui.Neutral
-			switch {
-			case checked && status.WaitingForImage:
-				lineTone = frostui.Warning
-			case checked && status.HasUpdate:
-				lineTone = frostui.Accent
-			}
-			frostui.Toned(line, lineTone).Style(s.Wrap(true))
 		})
-		frostui.Mono(p.version(row, status, checked)).Style(s.TextColor(s.Palette.TextMuted), s.Width(110), s.SingleLine(true)).TooltipTruncated()
-		ui.Row().Style(s.Width(170), s.Gap(frostui.SpaceS), s.Justify(s.End), s.Align(s.Center)).Children(func() {
-			// A stable slot before the switch keeps positional focus when
-			// the update action appears or goes away in a reload.
-			ui.Show(f.rowOffersUpdate(row), func() {
-				label := "Update"
-				if f.updating() {
-					label = "Updating…"
-				}
-				p.updateButton(ui.Button(label).Label("Update "+title).Tooltip("Updates every feature that is on"),
-					row.Name, f.UpdateAll)
-			})
-			// Keep a focusable switch while the job runs. Its state
-			// still follows the listing, not the attempted change.
-			id, listed := featureSwitchID{name: row.Name}, row.On
-			on := ui.NewSignal(listed)
-			sw := ui.Switch(on, "").Label(featureLabel(row)).Disabled(row.Masked)
-			p.trackSwitch(sw, id, focus, busy)
-			if busy {
-				ui.Spinner().Label("Working on " + title)
+		disclosure.Panel(func(panel ui.Element) {
+			panel.Style(s.Padding(0, frostui.SpaceS, frostui.SpaceM, frostui.SpaceL), s.Gap(frostui.SpaceXS))
+			target, text := featureLink(row.Documentation)
+			if subline != row.Name || target == "" {
+				frostui.Muted("Feature ID: " + row.Name).Style(s.Wrap(true))
 			}
-			if row.Masked {
-				sw.Tooltip("Masked by the administrator")
+			if target != "" {
+				link := ui.Link(text, target).Label(title+" "+strings.ToLower(text)).
+					Style(s.Underline(true), s.Wrap(true), s.AlignSelf(s.Start))
+				p.trackFeatureFocus(link, featureControl{row.Name, featureDocLink}, focus)
 			}
-			sw.OnChange(func() {
-				want := on.Peek()
-				on.Set(listed)
-				p.askSwitch(id, want)
-			})
 		})
 	})
+}
+
+// A catalog can link to a website, not to commands, local files or arbitrary
+// URI schemes. Do not open anything until the user activates the link.
+func featureLink(raw string) (target, label string) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		return "", ""
+	}
+	label = "Documentation"
+	if strings.EqualFold(u.Host, "frostyard.org") && (u.EscapedPath() == "" || u.EscapedPath() == "/") &&
+		!u.ForceQuery && u.RawQuery == "" && u.Fragment == "" {
+		label = "Frostyard website"
+	}
+	return u.String(), label
 }
 
 // Commands are the page's palette entries: turn each feature on or off
