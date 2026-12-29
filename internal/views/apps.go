@@ -181,8 +181,53 @@ func (p *appsPage) entries(fp, br AppsStatus) []AppEntry {
 	return all
 }
 
+// appActionTarget identifies a control across redraws, not by its label or
+// position: two cards can show Install, and two results can share a name.
+type appActionTarget struct {
+	tab, key string
+	action   AppAction // distinguishes actions on the same installed row
+}
+
+func installedAppAction(key string, action AppAction) appActionTarget {
+	return appActionTarget{tab: appsTabInstalled, key: key, action: action}
+}
+
+// askAppAction redraws after either answer so the buttons reflect the updated
+// action state, and requests focus if the action came from an Apps button.
+func (e *Env) askAppAction(target appActionTarget, req frostui.Confirm) {
+	afterAnswer := func(answer func()) func() {
+		return func() {
+			if answer != nil {
+				answer()
+			}
+			if target != (appActionTarget{}) {
+				e.appActionReturn = target
+			}
+			e.Changed()
+		}
+	}
+	req.OnConfirm = afterAnswer(req.OnConfirm)
+	req.OnCancel = afterAnswer(req.OnCancel)
+	e.Dialogs.Ask(req)
+}
+
+func (e *Env) restoreAppActionFocus(el ui.Element, target appActionTarget) {
+	if e.appActionReturn == target {
+		el.AutoFocus(ui.FocusOptions{PreventScroll: true})
+	}
+}
+
 // View draws the page.
 func (p *appsPage) View(entry EntryFocus) {
+	env := p.s.Env
+	if entry != nil {
+		env.appActionReturn = appActionTarget{}
+	}
+	if env.appActionReturn != (appActionTarget{}) {
+		// Keep the request through multiple redraws before layout, but
+		// never steal focus on a later frame (even if the action vanished).
+		ui.AfterFrame(func() { env.appActionReturn = appActionTarget{} })
+	}
 	fp, br := p.flatpakStatus(), p.brewStatus()
 	entries := p.entries(fp, br)
 	tabs := p.tabs(fp, br)
@@ -482,9 +527,8 @@ func (p *appsPage) inspector(e *AppEntry) {
 			return
 		}
 		frostui.RowDivider()
-		if e.Busy {
-			frostui.Loading("Working…")
-		}
+		// Keep the action positions stable when the busy line comes and goes.
+		ui.Show(e.Busy, func() { frostui.Loading("Working…") })
 		for _, a := range e.Actions {
 			p.actionButton(t, *e, a)
 		}
@@ -509,11 +553,20 @@ func (p *appsPage) actionButton(t *ui.Theme, e AppEntry, a AppAction) {
 	default:
 		return
 	}
-	// Open starts the app and changes nothing, so it stays while a job runs.
-	b.Key(int(a)).Disabled(e.Busy && a != ActOpen).OnClick(func() {
+	b.Key(int(a))
+	press := func() {
 		p.act(e, a)
 		p.changed()
-	})
+	}
+	switch a {
+	case ActPin, ActUnpin, ActUninstall:
+		// Focus can return here even while the confirmed job runs.
+		BusyButton(b, func() bool { return e.Busy }, press)
+		p.s.Env.restoreAppActionFocus(b, installedAppAction(e.Key, a))
+	default:
+		// Open starts the app and changes nothing, so it stays while a job runs.
+		b.Disabled(e.Busy && a != ActOpen).OnClick(press)
+	}
 }
 
 // act sends action to the domain of e's kind.

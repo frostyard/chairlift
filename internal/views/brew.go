@@ -361,6 +361,10 @@ func (b *Brew) ExportAvailable() bool {
 // ExportBrewfile writes every installed package to ~/Brewfile with `brew
 // bundle dump --force`, after asking: the file is replaced.
 func (b *Brew) ExportBrewfile() {
+	b.askExportBrewfile(appActionTarget{})
+}
+
+func (b *Brew) askExportBrewfile(target appActionTarget) {
 	if !b.ExportAvailable() || !b.export.take() {
 		return
 	}
@@ -371,7 +375,7 @@ func (b *Brew) ExportBrewfile() {
 		return
 	}
 	path := filepath.Join(home, "Brewfile")
-	b.env.Dialogs.Ask(frostui.Confirm{
+	b.env.askAppAction(target, frostui.Confirm{
 		Title:     "Export installed packages?",
 		Body:      fmt.Sprintf("Homebrew writes every installed formula, cask and tap to %s, replacing the file if it exists.", path),
 		Action:    "Export",

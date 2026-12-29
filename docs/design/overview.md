@@ -174,10 +174,20 @@ row's update button stay focusable and busy while the update runs
 (`BusyButton`), so the password dialog returns the keyboard to the button that
 was pressed. If the update removes that button, focus moves to the feature's
 list switch; for the header's button that is the first feature that had an
-update when it was pressed. A close refused while an
-unstoppable job runs posts a toast (`ID: "close-refused"`). The console wakes
-the window itself through its post, with at most one post pending, so a
-command that prints thousands of lines does not post thousands of times.
+update when it was pressed. In Apps, `Env.askAppAction` requests focus back
+on either answer, identifying the button by tab and action: bundle path or
+Brewfile export in Bundles, typed search result in Find more, the default-apps
+action in Not installed, or installed row key and action (Uninstall, Pin or
+Unpin) in Installed. A palette command has no originating Apps button. Cancel
+restores action availability before the page redraw, including the other
+controls in a formula's inspector. While present, the confirmation buttons
+stay focusable and reject activation when busy; returning focus does not
+scroll. The request expires after the frame even if its target is gone, as
+when the **Not installed** tab replaces its install button with progress.
+A close refused while an unstoppable job runs posts a toast
+(`ID: "close-refused"`). The console wakes the window itself through its post,
+with at most one post pending, so a command that prints thousands of lines
+does not post thousands of times.
 
 ### Views and the Store (`internal/views`)
 

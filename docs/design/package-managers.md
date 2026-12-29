@@ -117,6 +117,11 @@ resets the gate, because nothing was installed. A live success completes the
 gate (the card and its palette command then read installed), records an
 activity entry and reloads the installed inventory.
 
+**Export to ~/Brewfile** is available in Bundles when `brew_group` is enabled
+and Homebrew is installed. Its confirmation uses `Env.askAppAction` to return
+focus on either answer while the button is present. The palette runs the same
+export without requesting focus on the Bundles button.
+
 ### Typed search and install
 
 `Search` trims the query and delegates to the pure injected seam
@@ -160,9 +165,12 @@ formula's pinned state shows in the table and the inspector. Each installed
 row has one `brewAction` (an `actionstate.Gate` plus the label of what runs)
 shared by all its controls, so a pin and an uninstall cannot overlap; an
 upgrade of the same name and the row's action wait for each other
-(`rowInUse`, `upgradeInUse`). Every action asks first through `Env.Dialogs`
-(`frostui.Confirm`): pin/unpin is a plain confirmation, while uninstall is
-destructive and names whether the target is a formula or a cask.
+(`rowInUse`, `upgradeInUse`). Pin, Unpin and Uninstall ask first through
+`Env.askAppAction` (`frostui.Confirm`): pin/unpin is a plain confirmation,
+while uninstall is destructive and names whether the target is a formula or
+a cask. The focus request identifies the row and its specific action.
+Cancel releases the shared gate before the redraw, so the neighboring
+controls are usable again.
 
 After confirmation the row shows `Pinning…`, `Unpinning…` or
 `Uninstalling…`, and `runPin`/`runUninstall` queue a job that calls

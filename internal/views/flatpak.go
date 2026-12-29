@@ -409,7 +409,7 @@ func (f *Flatpak) confirmUninstall(e AppEntry) {
 	if user {
 		where = "your user installation"
 	}
-	f.env.Dialogs.Ask(frostui.Confirm{
+	f.env.askAppAction(installedAppAction(e.Key, ActUninstall), frostui.Confirm{
 		Title:       fmt.Sprintf("Uninstall %s?", e.Name),
 		Body:        fmt.Sprintf("Flatpak will remove %s from %s. Its data in ~/.var/app stays.", e.ID, where),
 		Details:     fpConfirmDetails(e),

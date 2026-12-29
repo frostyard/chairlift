@@ -464,7 +464,11 @@ An agent must not break these:
   reject repeat activation rather than using MyGo `Disabled`, which removes
   focus. Return from a feature confirmation to the originating tile or list
   switch; use the list switch if a focused tile or update button
-  disappears. The first-run
+  disappears. Return from Apps Install, Uninstall, Pin, Unpin and Brewfile
+  export confirmations to the originating button when it is still present,
+  without scrolling. This includes **Install selected apps** in **Not installed**.
+  Keep these buttons focusable while busy and reject repeat activation;
+  canceling restores action availability before the redraw. The first-run
   wizard shares its visible step headings with its spoken introductions.
   Connectivity starts a fresh worker check on every entry, not on Welcome.
   Back remains usable during a check and an abandoned check must not publish
