@@ -413,7 +413,7 @@ func (s *brewSource) ID() SourceID  { return SourceBrew }
 func (s *brewSource) Title() string { return "Homebrew" }
 func (s *brewSource) Icon() string  { return "package-x-generic" }
 func (s *brewSource) Blurb() string {
-	return "Formulae and casks installed for you. Pinned formulae and packages of untrusted taps are held."
+	return "Formulae and casks installed for you. Pinned formulae are held."
 }
 
 func (s *brewSource) Status() SourceStatus {
@@ -455,8 +455,7 @@ func (s *brewSource) Status() SourceStatus {
 	return st
 }
 
-// Items are the outdated packages. A pinned formula and a package of an
-// untrusted tap are held: Homebrew would skip them.
+// Items are the outdated packages.
 func (s *brewSource) Items() []UpdateItem {
 	b := s.b
 	if !b.enabled(brewUpdatesPage, groupBrewUpdates) || b.unusable() {

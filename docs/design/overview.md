@@ -1518,8 +1518,8 @@ also count a staged system image, whose update source can be off, and name a
 Homebrew that belongs to another account (`Env.pageFacts`). It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
 held, waiting for a newer system, what could not be checked, what was not
-checked yet, which Homebrew taps were not trusted (or that tap checks are
-off), "Homebrew not checked" for another account's Homebrew, and the oldest
+checked yet, that tap checks are off, "Homebrew not checked" for another
+account's Homebrew, and the oldest
 successful check time (not while a check runs).
 For Features that is the last check that answered for every feature. No time
 shows when a source still counts something although its check failed or never

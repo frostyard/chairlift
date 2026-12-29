@@ -194,15 +194,11 @@ so a control waiting on it is never stranded. `actionstate.OutdatedRefresh`
 decides the result: a failed check keeps the last known rows and count and
 reports `Error refreshing updates: ...` as the source's error; a successful
 one replaces them, including with none. The source's items are the outdated
-packages (`From` the installed version, `To` `Package.Latest`); a pinned
-formula and a package of an untrusted tap are held (`HeldWhy` "pinned" or
-"tap not trusted"): they count in the Updates figure but "Update
-everything" and "Update all" leave them out and their button is off. The note
+packages (`From` the installed version, `To` `Package.Latest`). The note
 comes from `pageview.BrewSourceNote`.
 
 `brewSource.Status` reports untrusted taps separately from an unanswered
-check. The shared Updates header, Overview and announcement name known
-untrusted taps even if the outdated check fails. A skipped tap rules out
+check. A skipped tap rules out
 an up-to-date summary, but does not count as an update or a check failure.
 **Review Homebrew taps** restores any dismissed trust banners and scrolls
 to the first one on Updates. This action does not run a command or grant
