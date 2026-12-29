@@ -130,6 +130,9 @@ are listed in [org-adrs.md](org-adrs.md).
 - [adr/0024-stage-system-images-through-snows-varlink-service.md](adr/0024-stage-system-images-through-snows-varlink-service.md)
   — system image updates use Snow’s Varlink service; the fixed legacy
   stager remains only on images without the service (amends ADR-0001)
+- [adr/0025-leave-boot-entry-cleanup-to-bootc.md](adr/0025-leave-boot-entry-cleanup-to-bootc.md)
+  — retire ChairLift’s boot entry cleanup action without rejecting existing
+  configuration files or changing other maintenance scripts
 
 ### Design
 

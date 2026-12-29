@@ -61,8 +61,8 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
 - `make e2e` — builds the two executables, checks the application's real
   `--help` surface (including `--first-run`), starts the dry-run window
   under a private D-Bus/Xvfb session, stages `make install` (which must hold
-  `usr/bin/chairlift-first-run`, no autostart path and none of the former
-  updex helper). It also checks
+  `usr/bin/chairlift-first-run` and its applications-directory desktop entry,
+  no autostart path and none of the former updex helper). It also checks
   `chairlift-first-run --help`, runs `--mark-done` and the gate against
   temporary homes (as `nobody` when the test runs as root), and starts
   `chairlift --first-run --dry-run` until it logs `first-run: window
@@ -239,12 +239,16 @@ An agent must not break these:
   `chairlift --first-run` uses the application ID
   `org.frostyard.ChairLift.FirstRun` (set with `frostui.SetAppID` and its own
   single-instance lock) and the wizard in `internal/window/firstrun*.go`; the
-  six pages and `internal/navigation` do not know it. While its actions run,
-  the app vetoes the window's close (`FirstRun.CanClose`). `firstrun.MarkDone` is the only writer of the markers
-  (`chairlift/first-run.done` and, until ADR-0014's dated end rule, the legacy
-  `snow-first-setup.done`), reached only through `firstrun.Complete`; reading
+  six pages and `internal/navigation` do not know it. While Progress runs,
+  the app vetoes the window's close (`FirstRun.CanClose`) and shows a toast
+  explaining when it can close. `firstrun.MarkDone` is the only writer of
+  the markers (`chairlift/first-run.done` and, until ADR-0014's dated end
+  rule, the legacy `snow-first-setup.done`), reached only through `firstrun.Complete`; reading
   the legacy marker never ends. The first run uses no pkexec and no sudo, and
-  ChairLift ships no autostart entry: the image owns the trigger. The
+  ChairLift ships no autostart entry: the image owns the trigger. The GUI
+  package installs `org.frostyard.ChairLift.FirstRun.desktop` under
+  `/usr/share/applications` with `NoDisplay=true` so GNOME identifies the
+  window as ChairLift without adding a launcher to the app grid. The
   `first-run: window presented` log line is a contract. First-run text goes
   through `internal/i18n`; a new msgid goes into `internal/i18n/msgids.go`.
   No `.po` catalog ships

@@ -187,7 +187,7 @@ Two mutually exclusive nFPM shapes come from one GoReleaser run
 
 | Shape | Build ids | Contents beyond binaries | Declares |
 | --- | --- | --- | --- |
-| `frostyard-chairlift` (self-contained) | `chairlift`, `chairlift-first-run` | desktop entry, both icons, `/usr/share/chairlift/config.yml`, the bootc policy | `conflicts: frostyard-chairlift-system-integration` |
+| `frostyard-chairlift` (self-contained) | `chairlift`, `chairlift-first-run` | both desktop entries, both icons, `/usr/share/chairlift/config.yml`, the bootc policy | `conflicts: frostyard-chairlift-system-integration` |
 | `frostyard-chairlift-system-integration` (GUI-less companion for a cask-style user install) | none (`meta: true`) | `/usr/share/chairlift/config.yml` and the bootc policy; no GUI, no desktop assets | `conflicts: frostyard-chairlift` |
 
 Both ship only as `.deb` packages and depend on `pkexec`. Only the
@@ -202,6 +202,7 @@ Fixed installed paths (`Makefile` `install`, `.goreleaser.yaml` contents):
 | `/usr/bin/chairlift`, `/usr/bin/chairlift-wrapper` | GUI package |
 | `/usr/bin/chairlift-first-run` | GUI package only, never the companion |
 | `/usr/share/applications/org.frostyard.ChairLift.desktop` | GUI package |
+| `/usr/share/applications/org.frostyard.ChairLift.FirstRun.desktop` | GUI package |
 | `/usr/share/chairlift/config.yml` | both; the administrator-owned `/etc/chairlift/config.yml` is never installed or overwritten |
 | `/usr/share/icons/hicolor/{scalable,symbolic}/apps/org.frostyard.ChairLift*.svg` | GUI package |
 | `/usr/share/polkit-1/actions/org.frostyard.ChairLift.bootc.policy` | both |
@@ -209,12 +210,13 @@ Fixed installed paths (`Makefile` `install`, `.goreleaser.yaml` contents):
 `PREFIX=/usr` is the only supported prefix (ADR-0002): polkitd reads actions
 only from `/usr/share/polkit-1/actions`.
 
-Desktop entries and autostart. The packages carry exactly one desktop entry,
-`data/org.frostyard.ChairLift.desktop`: `Exec=chairlift-wrapper`,
-`Icon=org.frostyard.ChairLift`, `StartupWMClass=org.frostyard.ChairLift`. There
-is no first-run `.desktop` file and no autostart entry in either package —
-`make e2e`'s staged install fails on any `autostart` path. The image owns the
-trigger: snosi ships
+Desktop entries and autostart. The GUI package has two desktop entries.
+`org.frostyard.ChairLift.desktop` launches `chairlift-wrapper`.
+`org.frostyard.ChairLift.FirstRun.desktop` names `chairlift-first-run` as its
+command and has `NoDisplay=true`. Both use `Name=ChairLift`,
+`Icon=org.frostyard.ChairLift`, and their own app ID for `StartupWMClass`.
+Neither package installs an autostart entry. `make e2e`'s staged install fails
+on any `autostart` path. The image owns the trigger: snosi ships
 `/etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.desktop` with
 `Exec=/usr/bin/chairlift-first-run` (ADR-0014 decision 6), so nothing starts on
 its own on another distribution.

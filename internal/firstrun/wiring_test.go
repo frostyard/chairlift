@@ -356,8 +356,8 @@ func windowFirstRunSource(t *testing.T) string {
 // FinishProgress runs only in finishProgress, which the worker posts after
 // RunProgress returned.
 func TestWindowGuardsCloseDuringProgress(t *testing.T) {
-	if body := windowFunc(t, "CanClose"); !strings.Contains(body, "return w.flow.CanClose()") {
-		t.Errorf("FirstRun.CanClose is not Flow.CanClose:\n%s", body)
+	if body := windowFunc(t, "CanClose"); !strings.Contains(body, "canClose := w.flow.CanClose()") || !strings.Contains(body, "return canClose") {
+		t.Errorf("FirstRun.CanClose does not return the Flow.CanClose decision:\n%s", body)
 	}
 	next := windowFunc(t, "goNext")
 	move := strings.Index(next, "w.flow.Next()")

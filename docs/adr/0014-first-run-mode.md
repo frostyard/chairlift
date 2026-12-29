@@ -87,8 +87,10 @@ Facts that constrain the move:
    the first snosi main image without first-setup publishes. The change that
    removes the write records that date and the ChairLift release that drops
    it in `docs/design/overview.md` ("First-run mode").
-6. **No autostart in the deb.** ChairLift ships no autostart entry and no
-   first-run `.desktop` file. The image owns the trigger: snosi ships
+6. **No autostart in the deb.** The GUI deb installs a `NoDisplay=true`
+   `org.frostyard.ChairLift.FirstRun.desktop` under `/usr/share/applications`
+   so GNOME can look up the welcome window's name and icon. It installs no
+   autostart entry. The image owns the trigger: snosi ships
    `/etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.desktop` with
    `Exec=/usr/bin/chairlift-first-run` on Snow and Snowfield (snosi
    ADR-0028). On any other distribution nothing starts on its own.

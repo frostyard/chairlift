@@ -78,6 +78,7 @@ archives:
       - config.yml
       - data/chairlift-wrapper.sh
       - data/org.frostyard.ChairLift.desktop
+      - data/org.frostyard.ChairLift.FirstRun.desktop
       - data/icons/**/*
       - data/org.frostyard.ChairLift.bootc.policy
 
@@ -154,9 +155,11 @@ nfpms:
         dst: /usr/bin/chairlift-wrapper
         file_info:
           mode: 0755
-      # Desktop file
+      # Desktop entries (the first-run entry identifies the window, not an autostart trigger)
       - src: ./data/org.frostyard.ChairLift.desktop
         dst: /usr/share/applications/org.frostyard.ChairLift.desktop
+      - src: ./data/org.frostyard.ChairLift.FirstRun.desktop
+        dst: /usr/share/applications/org.frostyard.ChairLift.FirstRun.desktop
       # Package-maintainer defaults; never install into the administrator-owned /etc path
       - src: ./config.yml
         dst: /usr/share/chairlift/config.yml

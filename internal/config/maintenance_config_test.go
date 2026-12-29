@@ -58,3 +58,33 @@ func TestLoadSkipsRetiredBootCleanup(t *testing.T) {
 			},
 		})
 }
+
+func TestLoadKeepsAuthoritativeConfigWithOnlyRetiredCleanup(t *testing.T) {
+	admin := writeConfigFile(t, `maintenance_page:
+  maintenance_cleanup_group:
+    enabled: true
+    actions:
+      - title: Clean Up Boot Entries
+        script: /usr/libexec/bls-gc
+        sudo: true
+`)
+	fallback := writeConfigFile(t, `maintenance_page:
+  maintenance_cleanup_group:
+    enabled: true
+    actions:
+      - title: Fallback cleanup
+        script: /usr/local/libexec/fallback-cleanup
+`)
+	withConfigPaths(t, []string{admin, fallback})
+
+	cfg, loadErr := Load()
+	if loadErr != nil {
+		t.Fatalf("Load() must accept a file with only the old cleanup: %v", loadErr)
+	}
+	if cfg.source != admin {
+		t.Errorf("Load() selected %q, want %q", cfg.source, admin)
+	}
+	if group := cfg.MaintenancePage["maintenance_cleanup_group"]; !group.Enabled || len(group.Actions) != 0 {
+		t.Errorf("cleanup group = %+v, want enabled with no actions", group)
+	}
+}

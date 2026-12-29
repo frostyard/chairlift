@@ -185,8 +185,9 @@ install: build
 	install -Dm755 $(BUILD_DIR)/$(BINARY_NAME) $(DESTDIR)$(BINDIR)/$(BINARY_NAME)
 	# Install wrapper script
 	install -Dm755 data/chairlift-wrapper.sh $(DESTDIR)$(BINDIR)/chairlift-wrapper
-	# Install desktop file
+	# Install desktop entries (not autostart triggers)
 	install -Dm644 data/org.frostyard.ChairLift.desktop $(DESTDIR)$(APPLICATIONSDIR)/org.frostyard.ChairLift.desktop
+	install -Dm644 data/org.frostyard.ChairLift.FirstRun.desktop $(DESTDIR)$(APPLICATIONSDIR)/org.frostyard.ChairLift.FirstRun.desktop
 	# Install package-maintainer defaults; /etc/chairlift/config.yml remains the administrator-owned override
 	install -Dm644 config.yml $(DESTDIR)$(CONFIGDIR)/config.yml
 	# Install icons
@@ -212,6 +213,7 @@ uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/$(BINARY_NAME)
 	rm -f $(DESTDIR)$(BINDIR)/chairlift-wrapper
 	rm -f $(DESTDIR)$(APPLICATIONSDIR)/org.frostyard.ChairLift.desktop
+	rm -f $(DESTDIR)$(APPLICATIONSDIR)/org.frostyard.ChairLift.FirstRun.desktop
 	rm -f $(DESTDIR)$(CONFIGDIR)/config.yml
 	rm -f $(DESTDIR)$(ICONSDIR)/hicolor/scalable/apps/org.frostyard.ChairLift.svg
 	rm -f $(DESTDIR)$(ICONSDIR)/hicolor/scalable/apps/org.frostyard.ChairLift-flower.svg
