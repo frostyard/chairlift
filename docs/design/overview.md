@@ -1531,6 +1531,9 @@ be unavailable independently.
 Package diffs compare the frozen inventories, retaining architecture
 qualifiers and exact versions. The image's `key_packages` globs select the
 summary; the disclosure contains all changed, added and removed packages.
+In both lists, each row is a single accessible text label with the package
+name, version change, and the local boot day (and time if there were multiple
+comparisons that day) or next-restart context. The visible layout is the same.
 On startup a worker also reads up to ten snapshots in
 `/var/lib/snosi-package-history`, comparing consecutive sequence numbers.
 A rollback can reverse a comparison and a clock change can reverse capture

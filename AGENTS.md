@@ -538,7 +538,9 @@ An agent must not break these:
   but must not publish shared deployments or stager activity. Missing staged
   files or package history must not hide the running notes
   or invent a package diff. The System image card's link counts new note
-  IDs, not packages or updates. See [design](docs/design/overview.md#whats-new).
+  IDs, not packages or updates. Expose each package row as one static text
+  label with the name, version change, and boot day or next-restart context.
+  See [design](docs/design/overview.md#whats-new).
 - **Config-driven visibility is real.** Any group can be disabled in config
   (`config.IsGroupEnabled(page, group)`), so its widgets may never be
   constructed. Code that runs after an async action must not assume a widget

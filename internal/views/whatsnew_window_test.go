@@ -5,8 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/chairlift/internal/navigation"
@@ -91,6 +91,22 @@ func TestWhatsNewWindowWithAndWithoutNotes(t *testing.T) {
 			if a, ok := tt.AccessByRole(ui.RoleButton, disclosure); !ok || a.Expanded || tt.HasText("libfoo:i386") {
 				t.Fatalf("full list is not initially folded: %+v, %v", a, ok)
 			}
+			when := "After the next restart"
+			if tc.mode == "after restart" {
+				when = st.Env.Now().In(time.Local).Format("Today, 2 January")
+			}
+			const visibleChange = "0.18.0 → 0.21.0"
+			assertPackageLabel(t, tt, "ChairLift, changed from 0.18.0 to 0.21.0. "+when)
+			if !tt.HasExactText("ChairLift") || !tt.HasExactText(visibleChange) {
+				t.Fatal("summary no longer shows the package name and version columns")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleText, visibleChange); ok {
+				t.Fatal("summary exposes a separate version label")
+			}
+			removed := "libfoo:i386, removed version 1.0. " + when
+			if _, ok := tt.AccessByRole(ui.RoleText, removed); ok {
+				t.Fatal("collapsed package list exposes a removed package")
+			}
 			if tc.mode == "waiting" {
 				whatsNewShot(t, tt, tc.shot)
 			} else if !tt.HasText("Updated on this computer today") {
@@ -103,11 +119,12 @@ func TestWhatsNewWindowWithAndWithoutNotes(t *testing.T) {
 			if a, ok := tt.AccessByRole(ui.RoleButton, disclosure); !ok || !a.Expanded || !a.Focused {
 				t.Fatalf("disclosure did not stay focused and announce expanded: %+v, %v", a, ok)
 			}
-			if !slices.ContainsFunc(tt.Texts(), func(text string) bool {
-				return strings.Contains(text, "libfoo:i386  Removed 1.0") && strings.Contains(text, "libwidget  Added 2:1.0+deb13u2")
-			}) {
+			if !tt.HasExactText("libfoo:i386  Removed 1.0") || !tt.HasExactText("libwidget  Added 2:1.0+deb13u2") {
 				t.Fatalf("full package list missing: %q", tt.Texts())
 			}
+			assertPackageLabel(t, tt, removed)
+			assertPackageLabel(t, tt, "libfoo:amd64, changed from 1.1 to 1.0. "+when)
+			assertPackageLabel(t, tt, "libwidget, added at version 2:1.0+deb13u2. "+when)
 			st.Env.Changed()
 			tt.Frame()
 			if a, ok := tt.AccessByRole(ui.RoleButton, disclosure); !ok || !a.Expanded {
@@ -117,6 +134,22 @@ func TestWhatsNewWindowWithAndWithoutNotes(t *testing.T) {
 				whatsNewShot(t, tt, tc.shot)
 			}
 		})
+	}
+}
+
+func assertPackageLabel(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	var count int
+	for _, a := range tt.AccessAll() {
+		if a.Name == label {
+			count++
+			if a.Role != ui.RoleText || a.Focusable {
+				t.Errorf("package label %q is not static text: %+v", label, a)
+			}
+		}
+	}
+	if count != 1 {
+		t.Errorf("package label %q appears %d times, want once", label, count)
 	}
 }
 

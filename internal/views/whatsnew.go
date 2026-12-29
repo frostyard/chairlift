@@ -3,7 +3,6 @@ package views
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -69,14 +68,15 @@ func (p *whatsNewPage) View(_ EntryFocus) {
 	waiting := p.system.waitingNotes()
 	if len(waiting.Notes) > 0 || (waiting.Packages != nil && len(waiting.Packages.Changes) > 0) {
 		frostui.Card().Key("waiting").Children(func() {
-			frostui.CardHeader("After the next restart", "Downloaded and ready. Restart when it suits you.", func() {
+			const when = "After the next restart"
+			frostui.CardHeader(when, "Downloaded and ready. Restart when it suits you.", func() {
 				frostui.Pill("Comes with restart", frostui.Warning)
 			})
 			p.days(whatsnew.Days(waiting.Notes, nil, loc), now)
 			if waiting.Packages != nil {
 				frostui.RowDivider()
 				whatsNewRow("Packages", func() {
-					p.packages("waiting:"+waiting.digest, "What this update changes on this computer", waiting.Packages)
+					p.packages("waiting:"+waiting.digest, "What this update changes on this computer", when, waiting.Packages)
 				})
 			}
 		})
@@ -115,11 +115,13 @@ func (p *whatsNewPage) days(days []whatsnew.Day, now time.Time) {
 				})
 			}
 			for _, boot := range day.Boots {
-				subtitle := packageSubtitle
+				subtitle, when := packageSubtitle, label
 				if len(day.Boots) > 1 {
-					subtitle += " at " + boot.At.In(now.Location()).Format("15:04")
+					at := " at " + boot.At.In(now.Location()).Format("15:04")
+					subtitle += at
+					when += at
 				}
-				p.packages("boot:"+boot.Sequence, subtitle, boot.Packages)
+				p.packages("boot:"+boot.Sequence, subtitle, when, boot.Packages)
 			}
 		})
 	}
@@ -132,7 +134,7 @@ func whatsNewRow(label string, content func()) {
 	})
 }
 
-func (p *whatsNewPage) packages(key, subtitle string, diff *whatsnew.PackageDiff) {
+func (p *whatsNewPage) packages(key, subtitle, when string, diff *whatsnew.PackageDiff) {
 	ui.Column().Key(key).Style(s.Gap(frostui.SpaceXS), s.Align(s.Stretch)).Children(func() {
 		frostui.Muted(subtitle)
 		if len(diff.Changes) == 0 {
@@ -141,8 +143,11 @@ func (p *whatsNewPage) packages(key, subtitle string, diff *whatsnew.PackageDiff
 		}
 		for _, pkg := range diff.Changes {
 			if pkg.Key {
-				ui.Row().Key(pkg.Name).Style(s.Gap(frostui.SpaceS), s.Align(s.Start)).Children(func() {
-					frostui.Body(packageDisplayName(pkg.Name)).Style(s.Width(205), s.Shrink(0), s.Wrap(true))
+				name := packageDisplayName(pkg.Name)
+				// A text role makes both visible columns read as one label.
+				ui.Row().Key(pkg.Name).Role(ui.RoleText).Label(packageChangeLabel(name, pkg, when)).
+					Style(s.Gap(frostui.SpaceS), s.Align(s.Start)).Children(func() {
+					frostui.Body(name).Style(s.Width(205), s.Shrink(0), s.Wrap(true))
 					frostui.Mono(packageTransition(pkg)).Style(s.Grow(1), s.Wrap(true))
 				})
 			}
@@ -168,15 +173,13 @@ func (p *whatsNewPage) packages(key, subtitle string, diff *whatsnew.PackageDiff
 			})
 		})
 		ui.Show(open, func() {
-			var text strings.Builder
-			for i, pkg := range diff.Changes {
-				if i > 0 {
-					text.WriteByte('\n')
+			ui.Column().Style(s.Align(s.Stretch), s.Padding(frostui.SpaceM), s.Background(s.Palette.Background),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+				for _, pkg := range diff.Changes {
+					frostui.Mono(pkg.Name + "  " + packageTransition(pkg)).Key(pkg.Name).Style(s.Wrap(true)).
+						Label(packageChangeLabel(pkg.Name, pkg, when))
 				}
-				fmt.Fprintf(&text, "%s  %s", pkg.Name, packageTransition(pkg))
-			}
-			frostui.Mono(text.String()).Style(s.Wrap(true), s.Padding(frostui.SpaceM),
-				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+			})
 		})
 	})
 }
@@ -205,6 +208,19 @@ func packageTransition(pkg whatsnew.PackageChange) string {
 	default:
 		return pkg.From + " → " + pkg.To
 	}
+}
+
+func packageChangeLabel(name string, pkg whatsnew.PackageChange, when string) string {
+	var change string
+	switch {
+	case pkg.From == "":
+		change = "added at version " + pkg.To
+	case pkg.To == "":
+		change = "removed version " + pkg.From
+	default:
+		change = "changed from " + pkg.From + " to " + pkg.To
+	}
+	return name + ", " + change + ". " + when
 }
 
 func (p *whatsNewPage) Commands() []frostui.Command   { return nil }
