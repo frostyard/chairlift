@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -127,8 +128,25 @@ func brewPrefix() (string, error) {
 	return strings.TrimSpace(output), nil
 }
 
-// ListUntrustedTaps returns untrusted taps that have at least one package
-// installed, with qualified package names ready for `brew trust`.
+// trustedPackages reads the explicit formula and cask entries from Homebrew.
+// If the listing is unavailable, leave the receipt-based candidates unchanged.
+func trustedPackages() (formulae, casks []string) {
+	output, err := runBrewCommand("trust", "--json=v1")
+	if err != nil {
+		return nil, nil
+	}
+	var entries struct {
+		Formulae []string `json:"formulae"`
+		Casks    []string `json:"casks"`
+	}
+	if err := json.Unmarshal([]byte(output), &entries); err != nil {
+		return nil, nil
+	}
+	return entries.Formulae, entries.Casks
+}
+
+// ListUntrustedTaps returns untrusted taps that have at least one installed
+// package still to trust, with qualified package names ready for `brew trust`.
 func ListUntrustedTaps() ([]UntrustedTap, error) {
 	output, err := runBrewCommand("tap-info", "--installed", "--json")
 	if err != nil {
@@ -148,17 +166,21 @@ func ListUntrustedTaps() ([]UntrustedTap, error) {
 	}
 	formulaeByTap := installedFormulaeByTap(filepath.Join(prefix, "Cellar"))
 	casksByTap := installedCasksByTap(filepath.Join(prefix, "Caskroom"))
+	trustedFormulae, trustedCasks := trustedPackages()
 
 	var result []UntrustedTap
 	for _, name := range names {
-		tap := UntrustedTap{
-			Name:     name,
-			Formulae: formulaeByTap[name],
-			Casks:    casksByTap[name],
+		// Homebrew stores trust entries in lowercase and separates them by kind.
+		formulae := slices.DeleteFunc(formulaeByTap[name], func(pkg string) bool {
+			return slices.Contains(trustedFormulae, strings.ToLower(pkg))
+		})
+		casks := slices.DeleteFunc(casksByTap[name], func(pkg string) bool {
+			return slices.Contains(trustedCasks, strings.ToLower(pkg))
+		})
+		if len(formulae) == 0 && len(casks) == 0 {
+			continue // no installed packages left to trust
 		}
-		if len(tap.Formulae) == 0 && len(tap.Casks) == 0 {
-			continue // nothing installed from this tap; not actionable
-		}
+		tap := UntrustedTap{Name: name, Formulae: formulae, Casks: casks}
 		sort.Strings(tap.Formulae)
 		sort.Strings(tap.Casks)
 		result = append(result, tap)

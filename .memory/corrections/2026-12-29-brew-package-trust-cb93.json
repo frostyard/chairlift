@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "internal/homebrew",
+  "correction": "An untrusted tap in tap-info was treated as proof that none of its installed packages were trusted. Homebrew can trust those packages individually without trusting the tap; this is what the Trust tap action does and why the warning used to return on recheck.",
+  "evidence": "Homebrew 6.0.22 Library/Homebrew/cmd/trust.rb (print_json), Library/Homebrew/trust.rb (trusted?), and Library/Homebrew/tap.rb (to_hash); TestTrustPackagesThenListUntrustedTaps exercises the next check with the tap flag still false.",
+  "promoted_to": "docs/design/package-managers.md"
+}

@@ -121,10 +121,18 @@ var stateChangingCommands = map[string]bool{
 	"trust":     true,
 }
 
+func isTrustList(args []string) bool {
+	return len(args) == 2 && args[0] == "trust" && args[1] == "--json=v1"
+}
+
+func changesState(args []string) bool {
+	return len(args) > 0 && stateChangingCommands[args[0]] && !isTrustList(args)
+}
+
 // commandTimeout returns the timeout class for a brew invocation: the
 // mutation timeout for state-changing commands, the read timeout otherwise.
 func commandTimeout(args []string) time.Duration {
-	if len(args) > 0 && stateChangingCommands[args[0]] {
+	if changesState(args) {
 		return mutationTimeout
 	}
 	return readTimeout
@@ -132,7 +140,7 @@ func commandTimeout(args []string) time.Duration {
 
 // runBrewCommand executes a brew command and returns the output
 func runBrewCommand(args ...string) (string, error) {
-	if len(args) > 0 && stateChangingCommands[args[0]] && dryRun {
+	if dryRun && changesState(args) {
 		msg := fmt.Sprintf("[DRY-RUN] Would execute: brew %s", strings.Join(args, " "))
 		log.Println(msg)
 		cmdlog.DryRun("brew", args...)
@@ -171,7 +179,11 @@ func runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, 
 
 	var stdout, stderr bytes.Buffer
 	trace := cmdlog.Start(exe, args...)
-	cmd.Stdout = trace.Stdout(&stdout)
+	if isTrustList(args) {
+		cmd.Stdout = &stdout // Machine-readable trust entries, not console output.
+	} else {
+		cmd.Stdout = trace.Stdout(&stdout)
+	}
 	cmd.Stderr = trace.Stderr(&stderr)
 
 	err := cmd.Run()
@@ -203,7 +215,7 @@ func runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, 
 			// match on the full text.
 			diagnostic := stderr.String()
 			message := diagnostic
-			if len(args) > 0 && stateChangingCommands[args[0]] {
+			if changesState(args) {
 				// A state-changing command splits its diagnosis across both
 				// streams: `brew bundle install` replays a failing entry's
 				// own installer output on stdout and prints only its
