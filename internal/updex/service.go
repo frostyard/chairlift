@@ -1,14 +1,11 @@
 package updex
 
 import (
-	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
-	"net"
 	"os/exec"
 	"reflect"
 	"strconv"
@@ -17,6 +14,7 @@ import (
 
 	"github.com/frostyard/chairlift/internal/cmdlog"
 	"github.com/frostyard/chairlift/internal/selfreport"
+	"github.com/frostyard/chairlift/internal/varlink"
 )
 
 // updex's root service (ADR-0020, ADR-0021). systemd listens on the socket and
@@ -139,21 +137,11 @@ func (e *OutcomeUnknownError) Error() string {
 // *NotStartedError and *OutcomeUnknownError. Under dry-run nothing is called,
 // and the results and the error are both nil.
 func UpdateFeatures(ctx context.Context) ([]FeatureUpdate, error) {
-	return updateFeatures(ctx, dialSocket(serviceSocket))
-}
-
-// dialFunc connects to updex's service.
-type dialFunc func(ctx context.Context) (net.Conn, error)
-
-func dialSocket(path string) dialFunc {
-	return func(ctx context.Context) (net.Conn, error) {
-		var d net.Dialer
-		return d.DialContext(ctx, "unix", path)
-	}
+	return updateFeatures(ctx, varlink.DialSocket(serviceSocket))
 }
 
 // updateFeatures is UpdateFeatures with the connection as a test seam.
-func updateFeatures(ctx context.Context, dial dialFunc) (results []FeatureUpdate, err error) {
+func updateFeatures(ctx context.Context, dial varlink.DialFunc) (results []FeatureUpdate, err error) {
 	err = callService(ctx, dial, updateMethod, map[string]any{}, func(message []byte) (err error) {
 		results, err = parseReply(message)
 		return err
@@ -173,19 +161,19 @@ func updateFeatures(ctx context.Context, dial dialFunc) (results []FeatureUpdate
 // and the error is nil.
 func EnableFeature(ctx context.Context, name string) error {
 	parameters := map[string]any{"feature": name, "now": true}
-	return callService(ctx, dialSocket(serviceSocket), enableMethod, parameters, parseChangeReply)
+	return callService(ctx, varlink.DialSocket(serviceSocket), enableMethod, parameters, parseChangeReply)
 }
 
 // DisableFeature only saves the off setting. It does not request an unmerge
 // or remove any files. The authorization, errors and dry-run behavior are as
 // for EnableFeature.
 func DisableFeature(ctx context.Context, name string) error {
-	return callService(ctx, dialSocket(serviceSocket), disableMethod, map[string]any{"feature": name}, parseChangeReply)
+	return callService(ctx, varlink.DialSocket(serviceSocket), disableMethod, map[string]any{"feature": name}, parseChangeReply)
 }
 
 // callService shows the call in the console, makes it and gives the reply to
 // parse. Under dry-run it only says what it would call.
-func callService(ctx context.Context, dial dialFunc, method string, parameters map[string]any, parse func([]byte) error) error {
+func callService(ctx context.Context, dial varlink.DialFunc, method string, parameters map[string]any, parse func([]byte) error) error {
 	if dryRun {
 		log.Printf("[DRY-RUN] would call: %s", method)
 		cmdlog.DryRunCall(method)
@@ -200,35 +188,30 @@ func callService(ctx context.Context, dial dialFunc, method string, parameters m
 	return err
 }
 
-// exchange makes the one call and waits for its one reply. A Varlink message
-// is a JSON object that ends with a NUL byte.
-func exchange(ctx context.Context, dial dialFunc, method string, parameters map[string]any) ([]byte, error) {
-	parameters["allowInteractiveAuthentication"] = true
-	request, err := json.Marshal(map[string]any{"method": method, "parameters": parameters})
-	if err != nil {
-		return nil, &NotStartedError{Reason: "ChairLift could not make the request", Err: err}
+// exchange keeps the feature service's availability and outcome messages.
+func exchange(ctx context.Context, dial varlink.DialFunc, method string, parameters map[string]any) ([]byte, error) {
+	message, err := varlink.Exchange(ctx, dial, method, parameters, nil)
+	if err == nil {
+		return message, nil
 	}
-	conn, err := dial(ctx)
-	if err != nil {
+	var callErr *varlink.CallError
+	if !errors.As(err, &callErr) {
+		return nil, &OutcomeUnknownError{Err: err}
+	}
+	switch callErr.Phase {
+	case varlink.Encode:
+		return nil, &NotStartedError{Reason: "ChairLift could not make the request", Err: err}
+	case varlink.Dial:
 		if systemdTooOld(ctx) {
 			log.Printf("updex service: %v", err)
 			return nil, &NotStartedError{Reason: NeedsNewerSystem}
 		}
 		return nil, &NotStartedError{Reason: "the updex service is not available", Err: err}
-	}
-	defer func() { _ = conn.Close() }()
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	defer stop()
-
-	if _, err := conn.Write(append(request, 0)); err != nil {
-		// The service runs nothing before it has the final NUL byte.
+	case varlink.Send:
 		return nil, &NotStartedError{Reason: "the updex service did not take the request", Err: err}
-	}
-	message, err := bufio.NewReader(conn).ReadBytes(0)
-	if err != nil {
+	default:
 		return nil, &OutcomeUnknownError{Err: err}
 	}
-	return message[:len(message)-1], nil
 }
 
 // refusal is the error for a reply that says why the operation did not run.
@@ -320,64 +303,16 @@ func parseReply(message []byte) ([]FeatureUpdate, error) {
 	return features, nil
 }
 
-// parseEnvelope reads the parts of a Varlink reply: the error name, which is
-// empty for a success, and the parameters. It refuses a reply that announces
-// more replies (continues): the call did not ask for them, and the operation
-// has not ended.
-func parseEnvelope(message []byte) (errorName string, parameters map[string]any, err error) {
-	var reply map[string]any
-	if err := json.Unmarshal(message, &reply); err != nil {
+// parseEnvelope accepts only a final reply for a feature call.
+func parseEnvelope(message []byte) (string, map[string]any, error) {
+	reply, err := varlink.ParseReply(message)
+	if err != nil {
 		return "", nil, err
 	}
-	if reply == nil {
-		return "", nil, errors.New("the reply is null")
+	if reply.Continues {
+		return "", nil, errors.New("the reply is not the final one")
 	}
-	if err := uniqueFields(json.NewDecoder(bytes.NewReader(message))); err != nil {
-		return "", nil, err
-	}
-	if value, ok := reply["error"]; ok {
-		if errorName, _ = value.(string); errorName == "" {
-			return "", nil, errors.New("error is not a name")
-		}
-	}
-	if value, ok := reply["continues"]; ok {
-		if more, isBool := value.(bool); !isBool || more {
-			return "", nil, errors.New("the reply is not the final one")
-		}
-	}
-	if value, ok := reply["parameters"]; ok {
-		if parameters, ok = value.(map[string]any); !ok {
-			return "", nil, errors.New("parameters is not an object")
-		}
-	}
-	return errorName, parameters, nil
-}
-
-// uniqueFields reads one JSON value and fails if an object in it has a field
-// twice. json.Unmarshal silently keeps the last one.
-func uniqueFields(d *json.Decoder) error {
-	start, err := d.Token()
-	if _, nested := start.(json.Delim); err != nil || !nested {
-		return err
-	}
-	seen := map[json.Token]bool{}
-	for d.More() {
-		if start == json.Delim('{') {
-			name, err := d.Token()
-			if err != nil {
-				return err
-			}
-			if seen[name] {
-				return fmt.Errorf("field %v is there twice", name)
-			}
-			seen[name] = true
-		}
-		if err := uniqueFields(d); err != nil {
-			return err
-		}
-	}
-	_, err = d.Token()
-	return err
+	return reply.Error, reply.Parameters, nil
 }
 
 // decodeStrict stores the decoded JSON value in target and is the one place

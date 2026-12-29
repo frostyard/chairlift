@@ -2,11 +2,13 @@
 
 ChairLift is a system-management application (a MyGo window on GTK 4). It runs with
 the rights of the user who started it. It reaches root only with
-administrator authentication. `pkexec` and the PolicyKit policy in `data/`
-cover:
+the system’s PolicyKit authorization. Snow’s SystemImage service uses its
+own `org.frostyard.SystemImage.upgrade` action for system image updates.
+`pkexec` covers:
 
-- the OS staging script `/usr/libexec/bootc-update-stage` (action
-  `org.frostyard.ChairLift.bootc.stage`);
+- the fallback on older images without the service, using the fixed
+  `/usr/libexec/bootc-update-stage` path and the action
+  `org.frostyard.ChairLift.bootc.stage` in `data/`;
 - a maintenance action marked `sudo: true` in the administrator's
   configuration, under PolicyKit's default `pkexec` action.
 

@@ -4,7 +4,7 @@
 #
 # To use this configuration:
 # 1. Install frostyard-chairlift-system-integration when the GUI is user-scoped
-# 2. Provide a trusted staging helper at /usr/libexec/bootc-update-stage
+# 2. Provide the SystemImage service or a trusted legacy helper at /usr/libexec/bootc-update-stage
 # 3. Copy this file to /etc/chairlift/config.yml
 # 4. Modify as needed for your distribution
 # 5. Restart ChairLift
@@ -22,7 +22,7 @@ system_page:
 
 updates_page:
   bootc_updates_group:
-    enabled: true  # Requires /usr/libexec/bootc-update-stage
+    enabled: true  # Requires the SystemImage service or the legacy stager
   brew_updates_group:
     enabled: false  # Hide Homebrew updates (not typically used on other distros)
   brew_trust_group:

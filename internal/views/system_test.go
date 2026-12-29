@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -135,6 +134,7 @@ type sysFake struct {
 
 	stageLines []string
 	stageErr   error
+	stageReply bootc.StageResult
 	// after is what a stage run leaves: the status read after it.
 	after   *bootc.Status
 	suAfter *sysupdate.Status
@@ -174,19 +174,19 @@ func (f *sysFake) install(s *System) {
 		return f.status, f.statusErr
 	}
 	s.bootcDryRun = func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.dryRun }
-	s.bootcStage = func(_ context.Context, ch chan<- bootc.ProgressEvent) error { return f.stage(ch) }
+	s.bootcStage = func(_ context.Context, ch chan<- bootc.ProgressEvent) (bootc.StageResult, error) { return f.stage(ch) }
 	s.sysupdateStatus = func() sysupdate.Status { f.mu.Lock(); defer f.mu.Unlock(); return f.suStatus }
 }
 
 // stage acts as the stage script: it prints its lines, and a live run that
 // works leaves the "after" state.
-func (f *sysFake) stage(ch chan<- bootc.ProgressEvent) error {
+func (f *sysFake) stage(ch chan<- bootc.ProgressEvent) (bootc.StageResult, error) {
 	defer close(ch)
 	f.mu.Lock()
 	f.stages++
-	lines, err, dry := f.stageLines, f.stageErr, f.dryRun
+	lines, reply, err, dry := f.stageLines, f.stageReply, f.stageErr, f.dryRun
 	if dry {
-		lines = []string{"[DRY-RUN] would run /usr/libexec/bootc-update-stage"}
+		lines = []string{"[DRY-RUN] would call org.frostyard.SystemImage.Upgrade"}
 	}
 	if err == nil && !dry {
 		if f.after != nil {
@@ -201,10 +201,10 @@ func (f *sysFake) stage(ch chan<- bootc.ProgressEvent) error {
 		ch <- bootc.ProgressEvent{Type: bootc.EventMessage, Message: l}
 	}
 	if err != nil {
-		return err
+		return bootc.StageResult{}, err
 	}
 	ch <- bootc.ProgressEvent{Type: bootc.EventComplete, Message: "Staging complete"}
-	return nil
+	return reply, nil
 }
 
 func (f *sysFake) counts() (reads, stages int) {
@@ -494,7 +494,7 @@ func TestSystemStageFailureKeepsTheItem(t *testing.T) {
 
 	sysRunJobs(t, env, q, s.Source().Jobs())
 	src := s.Source()
-	want := "Update failed: update staging failed (exit 1): Error: registry unreachable"
+	want := "Update failed: " + f.stageErr.Error()
 	if st := src.Status(); st.Err != want {
 		t.Errorf("Err = %q", st.Err)
 	}
@@ -645,24 +645,19 @@ func TestSystemUpdateQueuesOneStageAtATime(t *testing.T) {
 	q.until(t, "the stage to end", func() bool { return !env.Jobs.Busy() })
 }
 
-func TestSystemDismissedPasswordPromptCancelsStaging(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "pkexec"), []byte("#!/bin/sh\nexit 126\n"), 0o755); err != nil { //nolint:gosec // a test stand-in
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
+func TestSystemWithoutPermissionDoesNotStage(t *testing.T) {
 	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
 	f := newSysFake()
 	f.bootcHost, f.bootcScript = true, true
 	f.status = sysBootcStatus("2026.11.05", "", "")
 	s := sysStart(t, env, q, f)
-	s.bootcStage = bootc.StageUpdate
+	f.stageErr = bootc.ErrStageNotPermitted
 	s.Source().Update(imageItemKey)
 	q.until(t, "the stage to end", func() bool { return !env.Jobs.Busy() })
 	if history := env.Jobs.History(); len(history) != 1 || history[0].State != frostui.JobCanceled {
 		t.Errorf("job history = %+v, want one canceled job", history)
 	}
-	if toasts := env.TakeToasts(); len(toasts) != 1 || toasts[0].Type != "info" || toasts[0].Title != "System update canceled" {
+	if toasts := env.TakeToasts(); len(toasts) != 1 || toasts[0].Type != "info" || toasts[0].Title != bootc.ErrStageNotPermitted.Error() {
 		t.Errorf("toasts = %+v, want one plain cancellation", toasts)
 	}
 	if s.stageErr != "" || len(env.Activity.Recent(1)) != 0 {
@@ -769,8 +764,7 @@ func TestSystemFailedStatusKeepsTheKnownDeployments(t *testing.T) {
 	}
 }
 
-// A deadline on the stage would kill only pkexec and free the queue while
-// the stage goes on as root, so the job has none.
+// A deadline would free the queue while the service could still be staging.
 func TestSystemStageHasNoDeadline(t *testing.T) {
 	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
 	f := newSysFake()
@@ -778,11 +772,11 @@ func TestSystemStageHasNoDeadline(t *testing.T) {
 	f.status = sysBootcStatus("2026.11.05", "", "2026.10.29")
 	s := sysStart(t, env, q, f)
 	ran, hasDeadline := false, false
-	s.bootcStage = func(ctx context.Context, ch chan<- bootc.ProgressEvent) error {
+	s.bootcStage = func(ctx context.Context, ch chan<- bootc.ProgressEvent) (bootc.StageResult, error) {
 		defer close(ch)
 		ran = true
 		_, hasDeadline = ctx.Deadline()
-		return nil
+		return bootc.StageResult{}, nil
 	}
 	_ = s.stageJob().Run(context.Background(), nil)
 	if !ran {
@@ -790,5 +784,60 @@ func TestSystemStageHasNoDeadline(t *testing.T) {
 	}
 	if hasDeadline {
 		t.Error("the stage has a deadline")
+	}
+}
+
+func TestSystemStageUsesServiceAnswerRatherThanTheRefreshedSlot(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		outcomes     []string
+		message      string
+		staged       string
+		wantToast    string
+		wantActivity int
+	}{
+		{"new and unlocked", []string{"new", "unlocked"}, "The staged system image was unlocked.", "2026.11.08", "System update staged. Restart to apply.", 1},
+		{"nothing new but another run staged", []string{"nothing-new"}, "No new system image was staged.", "2026.11.08", "No new system image was staged.", 0},
+		{"going back after the download", []string{"new", "going-back"}, "The update check stopped because a rollback is queued.", "2026.11.08", "The update check stopped because a rollback is queued.", 0},
+		{"unlocked with no readable new slot", []string{"unlocked"}, "The staged system image was unlocked.", "", "System image unlocked. Restart to apply.", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
+			f := newSysFake()
+			f.bootcHost, f.bootcScript = true, true
+			f.status = sysBootcStatus("2026.11.05", "", "")
+			f.after = sysBootcStatus("2026.11.05", tc.staged, "")
+			f.stageReply = bootc.StageResult{Outcomes: tc.outcomes, Message: tc.message}
+			s := sysStart(t, env, q, f)
+			sysRunJobs(t, env, q, s.Source().Jobs())
+			if toasts := env.TakeToasts(); len(toasts) != 1 || toasts[0].Title != tc.wantToast {
+				t.Errorf("toasts = %+v, want %q", toasts, tc.wantToast)
+			}
+			if recent := env.Activity.Recent(5); len(recent) != tc.wantActivity {
+				t.Errorf("activity = %+v, want %d entries", recent, tc.wantActivity)
+			}
+			if got := s.Info().Staged.Version; got != tc.staged {
+				t.Errorf("staged version = %q, want live status %q", got, tc.staged)
+			}
+		})
+	}
+}
+
+func TestSystemLostStageReplyKeepsWarningAndDoesNotQueueAnotherRun(t *testing.T) {
+	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
+	f := newSysFake()
+	f.bootcHost, f.bootcScript = true, true
+	f.status = sysBootcStatus("2026.11.05", "", "")
+	f.stageErr = &bootc.StageServiceError{Message: "The connection to the system image update service was lost. The update may still be running."}
+	s := sysStart(t, env, q, f)
+	sysRunJobs(t, env, q, s.Source().Jobs())
+	if got := s.Source().Status().Err; got != f.stageErr.Error() {
+		t.Errorf("source error = %q", got)
+	}
+	if toasts := env.TakeToasts(); len(toasts) != 1 || toasts[0].Title != f.stageErr.Error() {
+		t.Errorf("toasts = %+v", toasts)
+	}
+	if _, stages := f.counts(); stages != 1 || env.Jobs.Busy() {
+		t.Errorf("stages = %d; queue busy = %t", stages, env.Jobs.Busy())
 	}
 }

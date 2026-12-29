@@ -68,6 +68,21 @@
       "why": "publication: the selector of the release notes that the release job passes to GoReleaser"
     },
     {
+      "glob": "internal/bootc/stage.go",
+      "level": "L1",
+      "why": "auth: selects the system image upgrade request and gates the legacy pkexec fallback"
+    },
+    {
+      "glob": "internal/varlink/client.go",
+      "level": "L1",
+      "why": "auth: frames ChairLift's authorized requests to root services"
+    },
+    {
+      "glob": "internal/views/system.go",
+      "level": "L1",
+      "why": "auth: routes system image update controls to the upgrade operation"
+    },
+    {
       "glob": "internal/updex/service.go",
       "level": "L1",
       "why": "auth: selects the feature operations and options requested of updex's root service"

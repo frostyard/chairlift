@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/frostyard/chairlift/internal/cmdlog"
+	"github.com/frostyard/chairlift/internal/varlink"
 )
 
 // fakeService listens on a socket of its own and gives every connection to
@@ -171,7 +172,7 @@ func TestUpdateFeaturesReadsEveryReply(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			service := startFakeService(t, tt.reply)
-			got, err := updateFeatures(context.Background(), dialSocket(service.path))
+			got, err := updateFeatures(context.Background(), varlink.DialSocket(service.path))
 			if o := outcome(err); o != tt.outcome {
 				t.Fatalf("outcome = %s (%v), want %s", o, err, tt.outcome)
 			}
@@ -194,7 +195,7 @@ func TestUpdateFeaturesReadsEveryReply(t *testing.T) {
 
 func TestUpdateFeaturesSendsTheRequest(t *testing.T) {
 	service := startFakeService(t, reply(`{"parameters":{"features":[]}}`))
-	if _, err := updateFeatures(context.Background(), dialSocket(service.path)); err != nil {
+	if _, err := updateFeatures(context.Background(), varlink.DialSocket(service.path)); err != nil {
 		t.Fatal(err)
 	}
 	var got any
@@ -423,7 +424,7 @@ func TestUpdateFeaturesRefusesAReplyThatIsNotFinal(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			service := startFakeService(t, reply(tc.reply))
-			got, err := updateFeatures(context.Background(), dialSocket(service.path))
+			got, err := updateFeatures(context.Background(), varlink.DialSocket(service.path))
 			if outcome(err) != tc.outcome || (tc.outcome == "unreadable" && got != nil) {
 				t.Errorf("= %+v, %v; want %s", got, err, tc.outcome)
 			}
@@ -451,7 +452,7 @@ func TestUpdateFeaturesWithoutTheService(t *testing.T) {
 		"no socket, but a place": ".",
 	} {
 		t.Run(name, func(t *testing.T) {
-			results, err := updateFeatures(context.Background(), dialSocket(path))
+			results, err := updateFeatures(context.Background(), varlink.DialSocket(path))
 			if results != nil || outcome(err) != "not started" || !strings.Contains(err.Error(), "not available") {
 				t.Errorf("= %v, %v; want the service not available", results, err)
 			}
@@ -496,7 +497,7 @@ func TestUpdateFeaturesContextEndsDuringTheCall(t *testing.T) {
 		cancel()
 		_, _ = conn.Read(make([]byte, 1)) // until the client leaves
 	})
-	_, err := updateFeatures(ctx, dialSocket(service.path))
+	_, err := updateFeatures(ctx, varlink.DialSocket(service.path))
 	if outcome(err) != "connection lost" || errors.Is(err, context.Canceled) {
 		t.Errorf("error = %v, want an unknown outcome that does not read as canceled", err)
 	}
@@ -523,9 +524,9 @@ func TestUpdateFeaturesShowsInTheConsole(t *testing.T) {
 	})
 	service := startFakeService(t, reply(`{"error":"org.varlink.service.PermissionDenied","parameters":{}}`))
 
-	_, err := updateFeatures(context.Background(), dialSocket(service.path))
+	_, err := updateFeatures(context.Background(), varlink.DialSocket(service.path))
 	SetDryRun(true)
-	_, _ = updateFeatures(context.Background(), dialSocket(service.path))
+	_, _ = updateFeatures(context.Background(), varlink.DialSocket(service.path))
 
 	if len(events) != 3 {
 		t.Fatalf("events = %+v, want a start, an end and a dry run", events)

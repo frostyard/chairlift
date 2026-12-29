@@ -127,6 +127,9 @@ are listed in [org-adrs.md](org-adrs.md).
 - [adr/0023-install-a-feature-when-turning-it-on.md](adr/0023-install-a-feature-when-turning-it-on.md)
   — enabling requests installation in the same authorized call; the page
   reads back the effective setting and extension status (amends ADR-0021)
+- [adr/0024-stage-system-images-through-snows-varlink-service.md](adr/0024-stage-system-images-through-snows-varlink-service.md)
+  — system image updates use Snow’s Varlink service; the fixed legacy
+  stager remains only on images without the service (amends ADR-0001)
 
 ### Design
 

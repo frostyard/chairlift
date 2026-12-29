@@ -381,7 +381,7 @@ func TestSelfUpdate(t *testing.T) {
 // TestBootcStage covers all four (dryRun, staged) combinations for the
 // Updates page's bootc stage-button completion toast. Under dry-run,
 // bootc.StageUpdate never re-checks or re-stages anything for real (it
-// short-circuits before pkexec), so the toast must read as an unambiguous
+// neither connects nor launches the legacy stager), so the toast must read as an unambiguous
 // preview regardless of what a live bootc.GetStatus() re-read happens to
 // report as staged — the dryRun=true cases must NOT contain either
 // non-dry-run completion string verbatim.

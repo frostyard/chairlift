@@ -65,7 +65,7 @@ configured. **About ChairLift** and **Keyboard shortcuts** are dialogs too.
 
 Runtime visibility depends on the group:
 
-- the system image source requires the bootc stage script;
+- the system image source requires Snow’s SystemImage service or the legacy bootc stager;
 - the firmware source stays out of the Updates page until `fwupdmgr` is
   installed;
 - the Flatpak and Homebrew update sources, their kinds in the Apps table,
@@ -84,7 +84,7 @@ configuration enables, not on runtime tool availability.
 | Homebrew | Package management (formulae, casks, bundles) |
 | Flatpak | List, update and uninstall installed apps. Install missing core and starter apps in **Apps → Not installed**; use the configured software center for other Flatpak apps. |
 | fwupd (`fwupdmgr`) | Firmware updates |
-| bootc + `/usr/libexec/bootc-update-stage` | Staged bootc system updates |
+| bootc + Snow’s SystemImage service (or the legacy stager) | Staged bootc system updates |
 | Updex | System feature toggles and updates |
 | System monitor | Overview opens the first installed configured monitor: GNOME System Monitor or KDE System Monitor by default |
 
@@ -119,10 +119,9 @@ Homebrew cask, releases also provide a `frostyard-chairlift-system-integration`
 maintainer configuration without installing the GUI. It intentionally
 conflicts with the self-contained `frostyard-chairlift` package. Both packages
 depend on the system's pkexec provider. Privileged actions also need a running
-PolicyKit authentication agent in the desktop session. Bootc staging
-additionally requires the distribution to provide its trusted implementation
-at `/usr/libexec/bootc-update-stage`; the integration package does not supply
-one. Updating features needs updex's service from updex
+PolicyKit authentication agent in the desktop session. Bootc staging uses Snow’s SystemImage service. On an older image without
+the service it can use a trusted `/usr/libexec/bootc-update-stage` helper;
+the integration package supplies neither updater. Updating features needs updex's service from updex
 2.5.0 or later, and turning them on and off from 2.6.0 or later, both on systemd 262
 or later. The debs do not require that version of systemd.
 

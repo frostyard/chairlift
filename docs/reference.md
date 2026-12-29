@@ -71,7 +71,7 @@ follows `features_page`'s `features_group`.
 
 | Group | Key | Description |
 |-------|-----|-------------|
-| bootc Updates | `bootc_updates_group` | Download and stage the next bootc system image update (applies on restart); shown only when bootc-booted and the fixed `/usr/libexec/bootc-update-stage` helper is present. Non-Snow distributions must provide a trusted implementation there before enabling this group; ChairLift's system-integration package does not supply one. |
+| bootc Updates | `bootc_updates_group` | Download and stage the next bootc system image update (applies on restart); shown on a bootc host with Snow’s SystemImage service or a trusted legacy `/usr/libexec/bootc-update-stage` helper. ChairLift’s system-integration package supplies neither. |
 | Flatpak Updates | `flatpak_updates_group` | Pending Flatpak application updates |
 | Homebrew Updates | `brew_updates_group` | Outdated Homebrew packages with upgrade buttons, Update all, and the update of Homebrew itself; pinned formulae and packages of untrusted taps are held |
 | Untrusted Taps | `brew_trust_group` | Banners on the Homebrew card for untrusted Homebrew taps with installed packages (Homebrew 6 tap trust); trust a tap to resume its updates. Shown only when there is something to trust |

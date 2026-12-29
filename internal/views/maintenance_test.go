@@ -878,7 +878,7 @@ func TestPrivilegedJobsCannotBeStopped(t *testing.T) {
 	env, _ := sysEnv(t, sysConfig(sysAllGroups...), false)
 	s := NewSystem(env)
 	if j := s.stageJob(); !j.Unstoppable {
-		t.Error("the stage job (pkexec stage script) is stoppable")
+		t.Error("the system image stage job is stoppable")
 	}
 	if j := NewFirmware(env).installJob(fwupd.Update{DeviceID: "dock"}, false); !j.Unstoppable {
 		t.Error("the firmware install job is stoppable")

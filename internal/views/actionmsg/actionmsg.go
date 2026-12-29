@@ -308,21 +308,8 @@ func installedFirmwareToast(name string, needsReboot, needsShutdown bool) string
 	}
 }
 
-// BootcStage returns the toast text for a click of the Updates page's
-// "Check for Updates" bootc stage button, after bootc.StageUpdate's
-// wg.Wait() returns. bootc.StageUpdate already gates the state-changing
-// part correctly: under dry-run it never invokes pkexec, emitting a
-// synthetic "[DRY-RUN] would run ..."/"Dry run complete" event pair
-// instead (internal/bootc/stage.go, tested in internal/bootc/stage_test.go).
-// But the handler's final toast used to be computed purely from a live
-// bootc.GetStatus() re-read, regardless of dryRun — so a dry-run click
-// could show "System update staged. Restart to apply." or "System is up to
-// date", either of which reads as a verified completion claim about a click
-// that, under dry-run, checked and changed nothing. When dryRun is true,
-// BootcStage returns a single, unambiguous preview string regardless of
-// staged, since staged reflects whatever bootc.GetStatus() reports about
-// real system state, not anything this click did. When dryRun is false, it
-// returns the existing staged/not-staged completion strings unchanged.
+// BootcStage is the dry-run preview or the legacy updater's staged or
+// unconfirmed toast. Dry run never infers a result from live deployment state.
 func BootcStage(dryRun bool, staged bool) string {
 	if dryRun {
 		return "[DRY-RUN] Preview: no changes made — system state was not checked or modified by this click"
@@ -342,11 +329,12 @@ const (
 	failedStageToast      = "Update check failed — nothing was staged"
 )
 
-// ImageStageEvidence is what a finished system image stage run (exit zero,
-// not canceled) found. Never infer any field from stdout/stderr, from the
-// exit status alone or from a lack of a staged deployment.
+// ImageStageEvidence separates the service's answer about this run from
+// the refreshed deployment records. Legacy runs have no service answer.
 type ImageStageEvidence struct {
-	DryRun bool
+	DryRun   bool
+	Outcomes []string
+	Message  string
 	// Staged: the re-read status shows a staged deployment.
 	Staged bool
 	// Held: the status reads a known held-rollback outcome (no staged).
@@ -367,17 +355,34 @@ type ImageStageDecision struct {
 	Toast   string
 	// Success marks the toast as a success toast.
 	Success bool
+	// RecordStage allows an activity entry if a newly staged deployment was read.
+	RecordStage bool
 }
 
-// ImageStage decides a finished run. Order: dry run (checked nothing),
-// staged, held, fresh failure, fresh current, else unconfirmed.
+// ImageStage decides a finished run by its service outcome when available,
+// and by refreshed records for a legacy run.
 // Errors and cancellation are decided before this is called.
 func ImageStage(e ImageStageEvidence) ImageStageDecision {
-	switch {
-	case e.DryRun:
+	if e.DryRun {
 		return ImageStageDecision{Toast: BootcStage(true, false)}
+	}
+	if n := len(e.Outcomes); n > 0 {
+		switch e.Outcomes[n-1] {
+		case "unlocked":
+			if e.Outcomes[0] == "new" {
+				return ImageStageDecision{Toast: stagedStageToast, Success: true, RecordStage: true}
+			}
+			return ImageStageDecision{Toast: "System image unlocked. Restart to apply.", Success: true}
+		case "nothing-new":
+			if e.FreshCurrent && !e.Staged {
+				return ImageStageDecision{Current: true, Toast: currentStageToast}
+			}
+		}
+		return ImageStageDecision{Toast: e.Message}
+	}
+	switch {
 	case e.Staged:
-		return ImageStageDecision{Toast: stagedStageToast, Success: true}
+		return ImageStageDecision{Toast: stagedStageToast, Success: true, RecordStage: true}
 	case e.Held:
 		return ImageStageDecision{Toast: heldStageToast}
 	case e.FreshFailed:

@@ -1,6 +1,6 @@
 # 0001 — Route every root mutation through pkexec at fixed absolute paths
 
-- **Status:** Accepted; amended in part by [0020](0020-update-extensions-through-updexs-varlink-service.md) (updex updates go through updex's own service) and [0021](0021-change-features-through-updexs-varlink-service.md) (turning features on and off too; the updex helper and its policy are gone)
+- **Status:** Accepted; amended in part by [0020](0020-update-extensions-through-updexs-varlink-service.md) (updex updates go through updex's own service) and [0021](0021-change-features-through-updexs-varlink-service.md) (turning features on and off too; the updex helper and its policy are gone); [0024](0024-stage-system-images-through-snows-varlink-service.md) moves system image updates to Snow’s service, retaining the fixed path only for legacy images
 - **Date:** 2026-08-12
 
 ## Context
