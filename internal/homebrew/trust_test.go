@@ -1,51 +1,54 @@
 package homebrew
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
-	"sort"
 	"testing"
 )
 
 const tapInfoJSON = `[
   {"name": "homebrew/core", "installed": true, "trusted": true},
-  {"name": "multica-ai/tap", "installed": true, "trusted": false},
-  {"name": "ublue-os/tap", "installed": true, "trusted": false},
+  {"name": "multica-ai/tap", "installed": true, "trusted": false, "remote": "https://example.org/multica", "custom_remote": true},
+  {"name": "ublue-os/tap", "installed": true, "trusted": false, "remote": "https://github.com/ublue-os/homebrew-tap", "custom_remote": false},
   {"name": "charmbracelet/tap", "installed": true, "trusted": true}
 ]`
 
-func TestParseUntrustedTapNames(t *testing.T) {
-	names, err := parseUntrustedTapNames([]byte(tapInfoJSON))
+func TestParseUntrustedTaps(t *testing.T) {
+	taps, err := parseUntrustedTaps([]byte(tapInfoJSON))
 	if err != nil {
-		t.Fatalf("parseUntrustedTapNames: %v", err)
+		t.Fatalf("parseUntrustedTaps: %v", err)
 	}
-	sort.Strings(names)
-	want := []string{"multica-ai/tap", "ublue-os/tap"}
-	if !reflect.DeepEqual(names, want) {
-		t.Errorf("got %v, want %v", names, want)
+	yes, no := true, false
+	want := []tapTrustInfo{
+		{Name: "multica-ai/tap", Remote: "https://example.org/multica", Trusted: &no, CustomRemote: &yes},
+		{Name: "ublue-os/tap", Remote: "https://github.com/ublue-os/homebrew-tap", Trusted: &no, CustomRemote: &no},
+	}
+	if !reflect.DeepEqual(taps, want) {
+		t.Errorf("got %+v, want %+v", taps, want)
 	}
 }
 
-func TestParseUntrustedTapNamesMalformed(t *testing.T) {
-	if _, err := parseUntrustedTapNames([]byte("nope")); err == nil {
+func TestParseUntrustedTapsMalformed(t *testing.T) {
+	if _, err := parseUntrustedTaps([]byte("nope")); err == nil {
 		t.Error("want error on malformed JSON")
 	}
 }
 
-// TestParseUntrustedTapNamesMissingField covers Homebrew versions older than
+// TestParseUntrustedTapsMissingField covers Homebrew versions older than
 // 6, whose `tap-info --installed --json` output has no "trusted" key at all
 // (rather than an explicit trusted: true/false). A missing key must not be
 // treated as untrusted, since brew trust doesn't even exist on those
 // versions and every tap would otherwise be misreported as untrusted.
-func TestParseUntrustedTapNamesMissingField(t *testing.T) {
+func TestParseUntrustedTapsMissingField(t *testing.T) {
 	const legacyJSON = `[{"name":"legacy/tap","installed":true}]`
-	names, err := parseUntrustedTapNames([]byte(legacyJSON))
+	taps, err := parseUntrustedTaps([]byte(legacyJSON))
 	if err != nil {
-		t.Fatalf("parseUntrustedTapNames: %v", err)
+		t.Fatalf("parseUntrustedTaps: %v", err)
 	}
-	if len(names) != 0 {
-		t.Errorf("got %v, want empty result for tap-info without a trusted field", names)
+	if len(taps) != 0 {
+		t.Errorf("got %v, want empty result for tap-info without a trusted field", taps)
 	}
 }
 
@@ -142,7 +145,7 @@ func TestTrustPackagesThenListUntrustedTaps(t *testing.T) {
 	// even after both per-package trust commands succeed.
 	script := fakeBrew(t, `
 case "$*" in
-  'tap-info --installed --json') echo '[{"name":"frostyard/tap","trusted":false}]' ;;
+  'tap-info --installed --json') echo '[{"name":"frostyard/tap","trusted":false,"remote":"https://github.com/frostyard/homebrew-tap","custom_remote":false}]' ;;
   --prefix) echo "$TEST_BREW_PREFIX" ;;
   'trust --formula frostyard/tap/demo') touch "$TEST_BREW_PREFIX/formula-trusted" ;;
   'trust --cask frostyard/tap/second') touch "$TEST_BREW_PREFIX/cask-trusted" ;;
@@ -195,6 +198,82 @@ esac`)
 				t.Fatalf("ListUntrustedTaps() = %#v, %v; want no result and an error", got, err)
 			}
 		})
+	}
+}
+
+func TestPackageTrustFollowsCurrentCustomRemote(t *testing.T) {
+	prefix := t.TempDir()
+	t.Setenv("TEST_BREW_PREFIX", prefix)
+	const tap = "example/tools"
+	const qualified = tap + "/demo"
+	const receipt = `{"source":{"tap":"example/tools"}}`
+	writeFile(t, filepath.Join(prefix, "Cellar", "demo", "1.0", "INSTALL_RECEIPT.json"), receipt)
+	writeFile(t, filepath.Join(prefix, "Caskroom", "demo", ".metadata", "INSTALL_RECEIPT.json"), receipt)
+
+	// The tap's own trusted flag stays false. The listing includes a stale
+	// tap/name entry for the same formula to catch any name-based fallback.
+	script := fakeBrew(t, `
+case "$*" in
+  'tap-info --installed --json') printf '%s\n' "$TEST_BREW_TAP_INFO" ;;
+  --prefix) echo "$TEST_BREW_PREFIX" ;;
+  'trust --json=v1') printf '%s\n' "$TEST_BREW_TRUST" ;;
+  *) echo "Unexpected brew args: $*" >&2; exit 2 ;;
+esac`)
+	if err := os.Symlink(script, filepath.Join(prefix, "brew")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", prefix+string(os.PathListSeparator)+os.Getenv("PATH"))
+	yes, no := true, false
+	const old = "https://git.example.org/Owner/tools.git"
+	const entry = "https://git.example.org/owner/tools.git/demo"
+	for _, tc := range []struct {
+		name, remote, entry string
+		custom              *bool
+		formulaTrusted      bool
+	}{
+		{"current remote", old, entry, &yes, true},
+		{"changed repository, same tap name", "https://git.example.org/owner/other.git", entry, &yes, false},
+		{"changed host", "https://another.example.org/owner/tools.git", entry, &yes, false},
+		{"self-hosted suffix differs", "https://git.example.org/Owner/tools", entry, &yes, false},
+		{"same GitHub repository over SSH", "git@github.com:example/different-tools.git", "https://github.com/example/different-tools/demo", &yes, true},
+		{"same Codeberg repository with trailing slash", "https://codeberg.org/example/tools.git/", "https://codeberg.org/example/tools/demo", &yes, true},
+		{"name cannot substitute for remote", old, qualified, &yes, false},
+		{"ambiguous remote", tap, qualified, &yes, false},
+		{"malformed URL", "https://", "https:///demo", &yes, false},
+		{"missing remote", "", entry, &yes, false},
+		{"missing custom flag", old, entry, nil, false},
+		{"default remote still accepts name", "https://github.com/example/homebrew-tools", qualified, &no, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			info, err := json.Marshal([]tapTrustInfo{{Name: tap, Remote: tc.remote, Trusted: &no, CustomRemote: tc.custom}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("TEST_BREW_TAP_INFO", string(info))
+			listing, err := json.Marshal(map[string][]string{
+				"formulae": {tc.entry, qualified},
+				"casks":    {tc.entry + "-other"}, // not demo, even if this address matches
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("TEST_BREW_TRUST", string(listing))
+			want := []UntrustedTap{{Name: tap, Formulae: []string{}, Casks: []string{qualified}}}
+			if !tc.formulaTrusted {
+				want[0].Formulae = []string{qualified}
+			}
+			if got, err := ListUntrustedTaps(); err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("ListUntrustedTaps() = %#v, %v; want %#v, nil", got, err, want)
+			}
+		})
+	}
+
+	// With both kinds trusted at the current address, a fresh check has no
+	// warning, with no dependency on an in-memory result from TrustPackages.
+	t.Setenv("TEST_BREW_TAP_INFO", `[{"name":"example/tools","remote":"`+old+`","trusted":false,"custom_remote":true}]`)
+	t.Setenv("TEST_BREW_TRUST", `{"formulae":["`+entry+`"],"casks":["`+entry+`"]}`)
+	if got, err := ListUntrustedTaps(); err != nil || len(got) != 0 {
+		t.Fatalf("ListUntrustedTaps() = %#v, %v; want no warnings", got, err)
 	}
 }
 

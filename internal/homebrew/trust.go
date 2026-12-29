@@ -3,8 +3,10 @@ package homebrew
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -18,26 +20,82 @@ type UntrustedTap struct {
 	Casks    []string
 }
 
-// parseUntrustedTapNames extracts names of untrusted taps from
-// `brew tap-info --installed --json` output. The "trusted" key was added in
-// Homebrew 6; older brew versions omit it entirely (and have no `brew
-// trust` command). Trust checks don't apply to those versions, so don't
-// treat a missing field as false.
-func parseUntrustedTapNames(data []byte) ([]string, error) {
-	var taps []struct {
-		Name    string `json:"name"`
-		Trusted *bool  `json:"trusted"`
-	}
+type tapTrustInfo struct {
+	Name         string `json:"name"`
+	Trusted      *bool  `json:"trusted"`
+	Remote       string `json:"remote"`
+	CustomRemote *bool  `json:"custom_remote"`
+}
+
+// parseUntrustedTaps keeps the current remote and Homebrew's classification
+// of it alongside each untrusted tap. Homebrew versions before 6 omit the
+// trusted field; a missing field does not mean the tap is untrusted.
+func parseUntrustedTaps(data []byte) ([]tapTrustInfo, error) {
+	var taps []tapTrustInfo
 	if err := json.Unmarshal(data, &taps); err != nil {
 		return nil, &Error{Message: fmt.Sprintf("failed to parse tap-info JSON: %v", err)}
 	}
-	var names []string
-	for _, t := range taps {
-		if t.Trusted != nil && !*t.Trusted {
-			names = append(names, t.Name)
+	return slices.DeleteFunc(taps, func(t tapTrustInfo) bool {
+		return t.Trusted == nil || *t.Trusted
+	}), nil
+}
+
+var (
+	githubRemotePrefix = regexp.MustCompile(`^(?:[a-z][a-z0-9+.-]*://(?:[^@/]+@)?github\.com/|(?:[^@/]+@)?github\.com:)`)
+	remoteHost         = regexp.MustCompile(`^(?:[a-z][a-z0-9+.-]*://)?(?:[^@/]+@)?([^/:]+)`)
+	scpRemote          = regexp.MustCompile(`^[^/:]+:.`)
+)
+
+// trustRemoteKey follows Homebrew 6.0.22 Tap.normalize_remote (tap.rb) for
+// address comparisons. Don't interpret a bare owner/repo as an address: it
+// could be an old name-based trust entry rather than trust for this remote.
+func trustRemoteKey(remote string) string {
+	remote = strings.ToLower(strings.TrimSpace(remote))
+	if strings.HasPrefix(remote, "/") || strings.HasPrefix(remote, ".") || strings.HasPrefix(remote, "~") {
+		return remote // local paths, not hosts
+	}
+	if _, _, hasScheme := strings.Cut(remote, "://"); hasScheme {
+		u, err := url.Parse(remote)
+		if err != nil || u.Scheme == "" || (u.Hostname() == "" && (u.Scheme != "file" || u.Path == "")) {
+			return ""
+		}
+	} else if !scpRemote.MatchString(remote) {
+		return ""
+	}
+
+	if prefix := githubRemotePrefix.FindString(remote); prefix != "" {
+		remote = "https://github.com/" + strings.TrimPrefix(remote, prefix)
+	}
+	// Homebrew strips these suffixes only on hosts where they don't change
+	// repository identity. In particular, don't do this on self-hosted Git.
+	if match := remoteHost.FindStringSubmatch(remote); len(match) > 1 {
+		switch match[1] {
+		case "codeberg.org", "github.com", "gitlab.com":
+			remote = strings.TrimSuffix(strings.TrimRight(remote, "/"), ".git")
 		}
 	}
-	return names, nil
+	return remote
+}
+
+func (t tapTrustInfo) withoutTrusted(packages, entries []string) []string {
+	remote := trustRemoteKey(t.Remote)
+	if t.CustomRemote == nil || remote == "" {
+		return packages // no usable evidence of which address is current
+	}
+	return slices.DeleteFunc(packages, func(pkg string) bool {
+		if !*t.CustomRemote {
+			return slices.Contains(entries, strings.ToLower(pkg))
+		}
+		// For custom remotes, require address-scoped trust even if Homebrew
+		// still accepts a stale qualified-name entry in Trust.trusted?.
+		item := strings.ToLower(strings.TrimPrefix(pkg, t.Name+"/"))
+		for _, entry := range entries {
+			if address, ok := strings.CutSuffix(entry, "/"+item); ok && trustRemoteKey(address) == remote {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 // installedFormulaeByTap maps tap name -> qualified installed formula names
@@ -158,11 +216,11 @@ func ListUntrustedTaps() ([]UntrustedTap, error) {
 	if err != nil {
 		return nil, err
 	}
-	names, err := parseUntrustedTapNames([]byte(output))
+	taps, err := parseUntrustedTaps([]byte(output))
 	if err != nil {
 		return nil, err
 	}
-	if len(names) == 0 {
+	if len(taps) == 0 {
 		return nil, nil
 	}
 
@@ -178,21 +236,15 @@ func ListUntrustedTaps() ([]UntrustedTap, error) {
 	}
 
 	var result []UntrustedTap
-	for _, name := range names {
-		// Homebrew stores trust entries in lowercase and separates them by kind.
-		formulae := slices.DeleteFunc(formulaeByTap[name], func(pkg string) bool {
-			return slices.Contains(trustedFormulae, strings.ToLower(pkg))
-		})
-		casks := slices.DeleteFunc(casksByTap[name], func(pkg string) bool {
-			return slices.Contains(trustedCasks, strings.ToLower(pkg))
-		})
+	for _, tap := range taps {
+		formulae := tap.withoutTrusted(formulaeByTap[tap.Name], trustedFormulae)
+		casks := tap.withoutTrusted(casksByTap[tap.Name], trustedCasks)
 		if len(formulae) == 0 && len(casks) == 0 {
 			continue // no installed packages left to trust
 		}
-		tap := UntrustedTap{Name: name, Formulae: formulae, Casks: casks}
-		sort.Strings(tap.Formulae)
-		sort.Strings(tap.Casks)
-		result = append(result, tap)
+		sort.Strings(formulae)
+		sort.Strings(casks)
+		result = append(result, UntrustedTap{Name: tap.Name, Formulae: formulae, Casks: casks})
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
 	return result, nil
