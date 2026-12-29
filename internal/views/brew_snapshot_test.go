@@ -59,7 +59,7 @@ func TestSnapshotBrew(t *testing.T) {
 		texts []string
 	}{
 		{"brew-search", 1150, 720, b.DrawSearch, []string{"7 results for “git”", "brew install --cask github", "Installing…", "Installed"}},
-		{"brew-bundles", 1150, 560, b.DrawBundles, []string{"cli", "Recommended CLI Tools", "21 packages", "10 packages", "+13 more", "Export to ~/Brewfile"}},
+		{"brew-bundles", 1150, 560, b.DrawBundles, []string{"Install sets of command-line tools and fonts together for your account.", "cli", "Recommended CLI Tools", "21 packages", "10 packages", "+13 more", "Export to ~/Brewfile"}},
 		{"brew-extra", 1150, 300, func() {
 			src := b.Source()
 			frostui.Card().Children(func() {

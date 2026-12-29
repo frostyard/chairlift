@@ -79,6 +79,12 @@ follows `features_page`'s `features_group`.
 
 ### Applications Page (`applications_page`): the Apps page
 
+Below the installed count on each Apps tab, ChairLift names the ways to
+add software that it found on this computer and that the configuration lets
+it show. **Features** in that sentence opens the Features page. On Snow,
+Snowfield, Sundog and Floe, **How this works** opens Frostyard's software
+guide in the browser from either page, unless `help_resources_group` is off.
+
 | Group | Key | Description |
 |-------|-----|-------------|
 | Software center | `applications_installed_group` | The button that opens the external software center used for discovery and installation |
