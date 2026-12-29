@@ -34,14 +34,14 @@ const (
 	SeverityInfo Severity = iota
 	// SeverityWarning is a problem the user may want to look at.
 	SeverityWarning
-	// SeverityDanger is a problem with the system's integrity.
+	// SeverityDanger is a reported storage or verification problem.
 	SeverityDanger
 )
 
 // ProblemSeverity returns the severity of a problem from its kind and, for
 // some kinds, a validated value:
 //
-//   - integrity_error is danger: files do not match the signed image.
+//   - integrity_error is danger: the kernel reported a storage or verification problem.
 //   - tpm_unlock that unlocked after a retry, and an app error (not a
 //     panic), only inform; an unknown kind informs too.
 //   - every other kind is a warning.

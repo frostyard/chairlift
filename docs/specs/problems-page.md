@@ -202,7 +202,9 @@ in a monospace font on the kit's code face), "First seen <when>", and the
 actions **Copy details**
 (`problems.DetailsText` on the window's clipboard), **Report…**
 (`ReportButtonLabel`, or a disabled **Sent**, `ReportedLabel`, after a send
-this run), and **Dismiss**.
+this run), and **Dismiss**. An `integrity_error` describes a kernel storage
+or verification report. The subsystem is the collector's classification,
+not proof that the signed system image differs from the files on disk.
 
 The palette also offers "Turn problem reports on/off" while the reporting
 group is on and, in Auto mode, "Send pending reports".

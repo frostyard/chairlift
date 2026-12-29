@@ -247,7 +247,7 @@ func TestProblemsLoadTheFixturesInADryRun(t *testing.T) {
 		"23 recorded on this computer, in plain words. Nothing leaves it unless you turn reports on.",
 		pageview.ProblemsSystemSection, pageview.ProblemsSystemSectionNote,
 		pageview.ProblemsAppsSection, pageview.ProblemsAppsSectionNote,
-		"System files failed an integrity check",
+		"A storage problem was reported",
 		pageview.ReportingCardTitle, pageview.ReportingOff,
 	} {
 		if !h.tt.HasText(text) {
