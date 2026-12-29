@@ -14,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/cmdlog"
@@ -163,6 +164,83 @@ func TestMainStartsWithFocusInOverview(t *testing.T) {
 	tt.Key(0, ui.KeyTab)
 	wantFocused(t, tt, ui.RoleButton, "Check now")
 }
+
+func TestMainPageEntryFocusKeepsHeadingsAtTop(t *testing.T) {
+	m, post := newTestMainPost(t)
+	source := &tallUpdatesSource{}
+	m.Store.SourcesOverride = func() []views.UpdateSource { return []views.UpdateSource{source} }
+	tt := ui.NewTester(func() {
+		post.bind(ui.Current())
+		m.View()
+	}, 1280, 640)
+	find := func(role ui.AccessRole, name string) ui.AccessInfo {
+		t.Helper()
+		a, ok := tt.AccessByRole(role, name)
+		if !ok {
+			t.Fatalf("missing %q (%v)", name, role)
+		}
+		return a
+	}
+	wantVisible := func(a ui.AccessInfo) {
+		t.Helper()
+		if a.Offscreen || a.Bounds.Empty() || a.Bounds != a.UnclippedBounds {
+			t.Errorf("%q is not fully visible: bounds %v, unclipped %v", a.Name, a.Bounds, a.UnclippedBounds)
+		}
+	}
+	page := ui.Point{X: 600, Y: 400}
+	scrollOverview := func() {
+		t.Helper()
+		tt.Scroll(page, 0, 2000)
+		if !find(ui.RoleHeading, "Overview").Offscreen {
+			t.Fatal("scrolling Overview did not hide its heading")
+		}
+	}
+	clickRail := func(title string) {
+		t.Helper()
+		tt.ClickAt(find(ui.RoleTreeItem, title).Bounds.Center())
+	}
+
+	wantFocused(t, tt, ui.RoleGroup, "Overview content")
+	overview := find(ui.RoleHeading, "Overview")
+	wantVisible(overview)
+	// An explicit scroll to the top gives the reference position.
+	tt.Scroll(page, 0, -2000)
+	if top := find(ui.RoleHeading, "Overview"); overview.Bounds != top.Bounds {
+		t.Errorf("Overview heading on startup = %v, at top = %v", overview.Bounds, top.Bounds)
+	}
+	scrollOverview()
+	m.Env.Changed()
+	tt.Frame()
+	if !find(ui.RoleHeading, "Overview").Offscreen {
+		t.Error("redrawing Overview reset its scroll position")
+	}
+	tt.Key(ui.Alt, ui.Key2)
+	wantVisible(wantFocused(t, tt, ui.RoleButton, "Check now"))
+	updates := find(ui.RoleHeading, "Updates")
+	wantVisible(updates)
+	tt.Scroll(page, 0, -2000)
+	top := find(ui.RoleHeading, "Updates").Bounds
+	if updates.Bounds != top {
+		t.Errorf("Updates heading after Alt+2 = %v, at top = %v", updates.Bounds, top)
+	}
+
+	clickRail("Overview")
+	scrollOverview()
+	clickRail("Updates")
+	wantVisible(wantFocused(t, tt, ui.RoleTreeItem, "Updates"))
+	wantVisible(find(ui.RoleButton, "Check now"))
+	updates = find(ui.RoleHeading, "Updates")
+	wantVisible(updates)
+	if updates.Bounds != top {
+		t.Errorf("Updates heading after rail click = %v, at top = %v", updates.Bounds, top)
+	}
+}
+
+// Keep Updates tall enough that switching pages cannot clamp away an
+// unintended scroll offset from Overview.
+type tallUpdatesSource struct{ pageProbe }
+
+func (*tallUpdatesSource) Extra() { ui.Box().Style(s.Height(1000)) }
 
 func TestMainRailArrowsKeepFocusInTheRail(t *testing.T) {
 	m, tt := newTestMain(t)
