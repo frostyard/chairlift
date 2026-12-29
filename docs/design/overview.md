@@ -2087,8 +2087,9 @@ and each known code; an unknown code gets its class's hint), "Recorded
 values", and "On this computer" (details.json values, units, messages, the
 program path, and an app record's `MESSAGE`, `_COMM` and unit), then when it
 was first seen and its actions. Text is drawn as plain text (MyGo parses no
-markup), and the view composes no problem text of its own. The rail badge is
-the number of problems shown, in the warning tone.
+markup). The rail badge is the undismissed count before filtering, in the
+warning tone. The search field above the lists filters their cards by name,
+kind and details without changing reporting or the badge.
 
 - **Copy details** (`Problems.copyDetails`) puts `problems.DetailsText(item)`
   on the clipboard through the window (`c.WriteClipboard`). It is local text:
@@ -2099,6 +2100,11 @@ the number of problems shown, in the warning tone.
   goroutine, then removes the card; see "Dry-run mode" for
   `actionmsg.ProblemDismiss`. A dismissed item shows again when its last
   time is after the dismissal. Dismissals stay off the job queue.
+- **Dismiss N shown** confirms the exact visible set in one section and
+  calls `Seen.DismissMany` on a worker. The whole set is saved in one atomic
+  replacement, or none of it is saved; a batch cannot evict older
+  dismissals. Only the counted occurrences are covered. Dry run writes and
+  hides nothing.
 - **Reload problems** (the header's button and the palette) reads the
   problems again; it keeps the consent and the sent log in memory, so a
   reload never overwrites a newer choice of the user.

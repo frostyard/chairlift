@@ -538,13 +538,17 @@ func TestProblemsLoadBegunBeforeADismissalKeepsItHidden(t *testing.T) {
 // begun after it, which read the dismiss store (a problem that happened
 // again shows again); that load's publication forgets it.
 func TestProblemsLiveDismissalsBindOnlyLoadsBegunBefore(t *testing.T) {
-	p := &Problems{dismissed: map[string]uint64{"0000000000000001": 2}}
+	p := &Problems{dismissed: map[string]problemDismissal{"0000000000000001": {gen: 2}}}
 	items := []problems.Item{{ID: "0000000000000001"}, {ID: "0000000000000002"}}
 	if got, n := p.withoutLiveDismissals(items, 2); n != 1 || len(got) != 1 || got[0].ID != "0000000000000002" {
 		t.Errorf("a load begun before the dismissal: %d dropped, %+v", n, got)
 	}
 	if got, n := p.withoutLiveDismissals(items, 3); n != 0 || len(got) != 2 {
 		t.Errorf("a load begun after the dismissal: %d dropped, %+v", n, got)
+	}
+	items[0].LastSeen = problemsTestNow
+	if got, n := p.withoutLiveDismissals(items, 2); n != 0 || len(got) != 2 {
+		t.Errorf("a newer occurrence in an overlapping load: %d dropped, %+v", n, got)
 	}
 	p.forgetLiveDismissals(2)
 	if len(p.dismissed) != 1 {

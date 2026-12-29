@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -110,17 +111,36 @@ func (s *Seen) Hidden(it Item) bool {
 // with mode 0700. On a write failure the store in memory keeps the
 // dismissal out, so a retry can succeed and Hidden stays as the file says.
 func (s *Seen) Dismiss(id string, at time.Time) error {
-	if !itemIDRe.MatchString(id) {
-		return fmt.Errorf("problems: %q is not an item id", id)
+	return s.dismiss(map[string]time.Time{id: at}, true)
+}
+
+// DismissMany records the entire set in one replacement of the store. It
+// refuses a batch that would evict a previous dismissal. On any error the
+// dismissals in memory and on disk stay as they were.
+func (s *Seen) DismissMany(batch map[string]time.Time) error {
+	return s.dismiss(batch, false)
+}
+
+func (s *Seen) dismiss(batch map[string]time.Time, evictOldest bool) error {
+	if len(batch) == 0 {
+		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := make(map[string]time.Time, len(s.at)+1)
-	for k, v := range s.at {
-		next[k] = v
+	next := maps.Clone(s.at)
+	for id, at := range batch {
+		if !itemIDRe.MatchString(id) {
+			return fmt.Errorf("problems: %q is not an item id", id)
+		}
+		if prev, ok := next[id]; !ok || at.After(prev) {
+			next[id] = at.UTC()
+		}
 	}
-	next[id] = at.UTC()
-	trimSeen(next)
+	if evictOldest {
+		trimSeen(next)
+	} else if len(next) > MaxSeen {
+		return fmt.Errorf("the dismiss store cannot fit this group without forgetting earlier dismissals (limit: %d)", MaxSeen)
+	}
 	if err := writeSeen(s.path, next); err != nil {
 		return err
 	}

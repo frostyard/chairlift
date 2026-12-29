@@ -81,16 +81,26 @@ func (v *problemsView) View(entry EntryFocus) {
 	ui.Row().Style(s.Gap(frostui.SpaceL), s.Align(s.Start), s.Wrap(true)).Children(func() {
 		if p.dataOn() {
 			ui.Column().Key("problem-lists").Style(s.Grow(1), s.Basis(0), s.MinWidth(420), s.Gap(10), s.Align(s.Stretch)).Children(func() {
-				if p.systemOn {
-					status := p.systemStatus(now)
-					notes := pageview.ProblemsSystemNotes(p.outcome, p.generated, len(p.system), p.systemHidden, now, p.loc)
-					p.section("system", "computer", pageview.ProblemsSystemSection, pageview.ProblemsSystemSectionNote, notes, status, p.system, now)
+				filter := ui.SearchField(p.filter).Placeholder("Filter problems by name, kind, or text").Label("Filter problems")
+				if p.focusFilter {
+					filter.AutoFocus()
+					// A fast dismiss write can rebuild the field again before
+					// AutoFocus runs. Only the rendered field consumes the request.
+					ui.AfterFrame(func() { p.focusFilter = false })
 				}
-				if p.appsOn {
-					status := p.appsStatus()
-					notes := pageview.ProblemsAppsNotes(p.appsHidden)
-					p.section("apps", "avatar-default", pageview.ProblemsAppsSection, pageview.ProblemsAppsSectionNote, notes, status, p.apps, now)
-				}
+				ui.Dynamic(func() {
+					query := p.filter.Get()
+					if p.systemOn {
+						status := p.systemStatus(now)
+						notes := pageview.ProblemsSystemNotes(p.outcome, p.generated, len(p.system), p.systemHidden, now, p.loc)
+						p.section(systemProblems, "computer", pageview.ProblemsSystemSection, pageview.ProblemsSystemSectionNote, notes, status, p.shownIn(systemProblems, query), now)
+					}
+					if p.appsOn {
+						status := p.appsStatus()
+						notes := pageview.ProblemsAppsNotes(p.appsHidden)
+						p.section(appProblems, "avatar-default", pageview.ProblemsAppsSection, pageview.ProblemsAppsSectionNote, notes, status, p.shownIn(appProblems, query), now)
+					}
+				})
 			})
 		}
 		if p.reportingOn {
@@ -108,14 +118,23 @@ func (v *problemsView) View(entry EntryFocus) {
 
 // section makes one problem list: its header with the status notes, then
 // "Loading…", the status row that stands for no items, or the cards.
-func (p *Problems) section(key, icon, title, note string, notes []string, status pageview.ProblemsStatus, items []problems.Item, now time.Time) {
+func (p *Problems) section(key problemSection, icon, title, note string, notes []string, status pageview.ProblemsStatus, items []problems.Item, now time.Time) {
 	ui.Column().Key(key).Style(s.Gap(10), s.Align(s.Stretch), s.Padding(0, 0, 6, 0)).Children(func() {
-		frostui.SectionHeader(frostui.SectionHead{Icon: icon, Title: title, Note: note, Aside: strings.Join(notes, " · "), Quiet: true})
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+			frostui.SectionHeader(frostui.SectionHead{Icon: icon, Title: title, Note: note, Aside: strings.Join(notes, " · "), Quiet: true}).Style(s.Grow(1), s.MinWidth(0))
+			if p.loaded && status.Empty == nil && len(items) != 0 {
+				label := pageview.DismissShownLabel(len(items))
+				frostui.LabeledButton("view-conceal", label, false).Label(label + " in " + title).
+					Disabled(p.dismissShownBlocked()).OnClick(func() { p.confirmDismissShown(key, title, items) })
+			}
+		})
 		switch {
 		case !p.loaded:
 			frostui.Loading(pageview.ProblemsLoading)
 		case status.Empty != nil:
 			p.emptyCard(*status.Empty, len(items) == 0 && p.outcome != problems.SourceUnreadable && p.outcome != problems.SourceMalformed)
+		case len(items) == 0:
+			p.emptyCard(pageview.ProblemsNoMatch(), true)
 		default:
 			ids := map[string]int{}
 			for _, it := range items {
@@ -244,7 +263,7 @@ func (p *Problems) problemBody(it problems.Item, text pageview.ProblemCard) {
 				p.reportItem(it, text.Title)
 			}))
 		}
-		frostui.LabeledButton("view-conceal", "Dismiss", false).Disabled(p.dismissing[it.ID]).OnClick(p.then(func() {
+		frostui.LabeledButton("view-conceal", "Dismiss", false).Disabled(p.batchBusy || p.dismissing[it.ID]).OnClick(p.then(func() {
 			p.dismiss(it, text.Title)
 		}))
 	})
