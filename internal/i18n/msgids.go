@@ -50,11 +50,12 @@ const (
 	MsgOfficeDesc       = "Documents, spreadsheets and slides"
 
 	// Progress step.
-	MsgProgress         = "Progress"
-	MsgProgressDesc     = "This can take several minutes."
-	MsgInstalling       = "Installing"
-	MsgSettingUpFlathub = "Setting up Flathub"
-	MsgInstallFailed    = "Could not install {}."
+	MsgProgress          = "Progress"
+	MsgProgressDesc      = "This can take several minutes."
+	MsgInstalling        = "Installing"
+	MsgSettingUpFlathub  = "Setting up Flathub"
+	MsgInstallFailed     = "Could not install {}."
+	MsgSetupCloseRefused = "You can close this window once setup finishes, including any app installs."
 
 	// Done step.
 	MsgFinished     = "Finished!"
@@ -140,7 +141,7 @@ var Messages = []string{
 	MsgColorScheme, MsgColorSchemeDesc, MsgLight, MsgLightMode, MsgDark, MsgDarkMode,
 	MsgApplications, MsgApplicationsDesc, MsgSelectApps,
 	MsgBrowsers, MsgBrowsersDesc, MsgUtilities, MsgUtilitiesDesc, MsgOffice, MsgOfficeDesc,
-	MsgProgress, MsgProgressDesc, MsgInstalling, MsgSettingUpFlathub, MsgInstallFailed,
+	MsgProgress, MsgProgressDesc, MsgInstalling, MsgSettingUpFlathub, MsgInstallFailed, MsgSetupCloseRefused,
 	MsgFinished, MsgFinishedDesc, MsgExit, MsgSetupFailed, MsgErrorLog, MsgDryRunFinished,
 	MsgCompletionFailed, MsgCompletionFailedDesc, MsgFinishedWithErrors,
 	MsgStarterSkippedOffline, MsgStarterIncomplete, MsgStarterIncompleteNote,

@@ -216,9 +216,18 @@ func newFirstRun(post func(func()), d firstRunDeps) *FirstRun {
 // first run's actions run (Flow.CanClose), since a close would end the app
 // and lose the Flatpak installs and the completion markers. The app vetoes
 // the window's close, and so mygo.App.Quit and SIGTERM too, while it is
-// false; it is true again once finishProgress ran.
+// false; it is true again once finishProgress ran. A refusal shows one
+// toast on the next frame.
 func (w *FirstRun) CanClose() bool {
-	return w.flow.CanClose()
+	canClose := w.flow.CanClose()
+	if !canClose {
+		w.post(func() {
+			if w.toaster != nil {
+				w.toaster(ui.Toast{ID: "close-refused", Title: i18n.T(i18n.MsgSetupCloseRefused)})
+			}
+		})
+	}
+	return canClose
 }
 
 // Presented logs the readiness marker the end-to-end test and the lab read
