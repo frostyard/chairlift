@@ -133,6 +133,9 @@ are listed in [org-adrs.md](org-adrs.md).
 - [adr/0025-leave-boot-entry-cleanup-to-bootc.md](adr/0025-leave-boot-entry-cleanup-to-bootc.md)
   — retire ChairLift’s boot entry cleanup action without rejecting existing
   configuration files or changing other maintenance scripts
+- [adr/0026-separate-feature-details-from-switches.md](adr/0026-separate-feature-details-from-switches.md)
+  — open details from the feature name or an On now chip, not the switch;
+  use the installed catalog's text and links
 
 ### Design
 

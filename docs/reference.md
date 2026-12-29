@@ -159,6 +159,11 @@ Each action has:
 |-------|-----|-------------|
 | Features | `features_group` | Toggle and update system features managed by updex; also the Updates page's features source |
 
+**On now** shows the features that are on. Select a chip to open and focus
+its row below. You can also select the name in **All features** (Enter or
+Space on the keyboard) to show or hide the catalog's details and link.
+Neither action changes the switch.
+
 Feature operations (enable, disable, update) require administrator
 authentication through PolicyKit. updex's own service does the work; it needs
 systemd 262 or later, and updex 2.5.0 or later to update or 2.6.0 or later to

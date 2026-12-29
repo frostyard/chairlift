@@ -79,7 +79,7 @@ func TestUpdateButtonRegainsFocusAfterThePasswordDialog(t *testing.T) {
 					t.Fatalf("%q still shows", button)
 				}
 				switches := featureSwitches(tt, rowSwitch)
-				if len(switches) != 2 || !switches[1].Focused {
+				if len(switches) != 1 || !switches[0].Focused {
 					t.Errorf("the focus is not on the feature's row: %+v", switches)
 				}
 			})
@@ -129,7 +129,7 @@ func TestHeaderUpdateKeepsThePressedFeatureAcrossRedraws(t *testing.T) {
 		t.Fatal(`"Update features" still shows`)
 	}
 	switches := featureSwitches(tt, "docker, Docker Containers")
-	if len(switches) != 2 || !switches[1].Focused {
+	if len(switches) != 1 || !switches[0].Focused {
 		t.Errorf("the focus is not on the row of the feature that was first: %+v", switches)
 	}
 }

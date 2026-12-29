@@ -34,9 +34,10 @@ const featureToggleKey = "/toggle/"
 // featureRow is one feature of the last listing, copied from updex's
 // FeatureInfo.
 type featureRow struct {
-	Name        string
-	Description string
-	On          bool
+	Name          string
+	Description   string
+	Documentation string
+	On            bool
 	// Masked features cannot be turned on or off: updex refuses them.
 	Masked bool
 	// Version is the version merged now, or else the one linked for the
@@ -201,12 +202,13 @@ func (f *Features) load() {
 		f.checks = make(map[string][]updex.CheckResult, len(r.features))
 		for _, feat := range r.features {
 			row := featureRow{
-				Name:        feat.Name,
-				Description: feat.Description,
-				On:          feat.Enabled && !feat.Masked,
-				Masked:      feat.Masked,
-				Version:     featureVersion(feat),
-				Transfers:   feat.Transfers,
+				Name:          feat.Name,
+				Description:   feat.Description,
+				Documentation: feat.Documentation,
+				On:            feat.Enabled && !feat.Masked,
+				Masked:        feat.Masked,
+				Version:       featureVersion(feat),
+				Transfers:     feat.Transfers,
 			}
 			f.features = append(f.features, row)
 			f.baseSubtitles[feat.Name] = baseSubtitle(row)
@@ -458,7 +460,7 @@ func (f *Features) Refresh() {
 }
 
 // AskToggle asks whether to turn a feature on (on true) or off, and queues
-// the change when the user agrees. The switch and tile follow the listing,
+// the change when the user agrees. The switch and On now strip follow the listing,
 // not the requested setting.
 func (f *Features) AskToggle(name string, on bool) {
 	f.askToggle(name, on, nil)
