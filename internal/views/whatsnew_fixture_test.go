@@ -9,7 +9,10 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/chairlift/internal/bootc"
+	"github.com/frostyard/chairlift/internal/config"
+	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysupdate"
 )
 
@@ -74,6 +77,63 @@ func WhatsNewWindowFixture(t *testing.T, mode string) *Store {
 	sys.sysupdateStatus = func() sysupdate.Status { return status }
 	sys.applyDeployments(sys.readDeployments(t.Context()))
 	return store
+}
+
+func TestWhatsNewDoesNotPublishDisabledDeployments(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		failClosed bool
+	}{
+		{name: "bootc groups disabled"},
+		{name: "invalid configuration disables all groups", failClosed: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ovIcons(t)
+			cfg := sysConfig("system_page/system_info_group", "updates_page/flatpak_updates_group")
+			if tc.failClosed {
+				cfg = sysConfig()
+			}
+			env, q := sysEnv(t, cfg, false)
+			if tc.failClosed {
+				env.ConfigErr = &config.LoadError{Kind: config.KindParseType, Path: "/etc/chairlift/config.yml"}
+			}
+			store := NewStore(env)
+			sys := store.System
+			f := ovBootc("2026.12.29")
+			f.status.Status.Staged.Image.ImageDigest = notesDigest
+			if tc.failClosed {
+				// Also exercise the stager-record path used with root-only bootc status.
+				f.bootcHost = false
+				f.suStatus.Staged = &sysupdate.StagedUpdate{Digest: notesDigest}
+			}
+			f.install(sys)
+			sys.LoadImageNotes(whatsNewRoot(t, "waiting"))
+			sys.Start(t.Context())
+
+			notes := ui.NewTester(pageView(env, store.Page(navigation.WhatsNew)), 1360, 880)
+			t.Cleanup(notes.Close)
+			q.until(t, "host facts and waiting notes", func() bool {
+				notes.Frame()
+				return sys.loaded && notes.HasExactText("After the next restart")
+			})
+			ovHas(t, notes, "On this computer", "All 7 package changes")
+			if info := sys.Info(); info.Kind != "" || info.Staged.Present || info.Booted.Present || info.Rollback.Present {
+				t.Errorf("private notes published shared deployments: %+v", info)
+			}
+			if sys.depsLoaded || sys.DeploymentsLoading() || sys.Source() != nil {
+				t.Error("shared deployments or the system image source loaded with both groups disabled")
+			}
+			if header := env.pageHeader(store.Sources()); strings.Contains(header, "Restart to finish") {
+				t.Errorf("shared updates header says %q", header)
+			}
+			f.mu.Lock()
+			lockReads := f.lockReads
+			f.mu.Unlock()
+			if lockReads != 0 {
+				t.Errorf("staging lock read %d times with both groups disabled", lockReads)
+			}
+		})
+	}
 }
 
 func TestWhatsNewOnlyUsesApplicableStage(t *testing.T) {

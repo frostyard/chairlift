@@ -275,7 +275,10 @@ install -D -m 644 config.yml debian/tmp/usr/share/chairlift/config.yml
 
 ## Notes
 
-- Groups with `enabled: false` are completely hidden from the UI, and their data is never loaded
+- Groups with `enabled: false` are hidden and don't request data. With both
+  `bootc_status_group` and `bootc_updates_group` disabled, ChairLift doesn't
+  load shared deployment status or show a system-image restart reminder.
+  What's new can still read staged image notes for its own page.
 - A configuration file is applied as an overlay on top of the built-in
   defaults, field by field, not as a full replacement:
   - An omitted `enabled` key inherits that group's documented default

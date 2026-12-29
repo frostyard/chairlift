@@ -1,6 +1,7 @@
 package views
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -8,10 +9,51 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/whatsnew"
 	"github.com/frostyard/frostui"
 )
+
+type waitingImageNotes struct {
+	whatsnew.Waiting
+	digest string
+}
+
+func (s *System) readWaitingNotes(digest string) waitingImageNotes {
+	return waitingImageNotes{Waiting: s.runningNotes.ReadWaiting(s.notesRoot, digest), digest: digest}
+}
+
+func (s *System) startImageNotes(ctx context.Context) {
+	running, root := s.runningNotes, s.notesRoot
+	if !running.Available() {
+		return
+	}
+	Go(s.env, func() []whatsnew.BootChange { return running.ReadHistory(root) }, func(history []whatsnew.BootChange) {
+		s.packageHistory = history
+	})
+	if s.wantsDeployments() {
+		return // The shared deployment refresh also supplies waiting notes.
+	}
+	// Reuse the same stage evidence, but publish only the notes. This is a
+	// startup snapshot, not the stager observation or a shared status refresh.
+	Go(s.env, func() waitingImageNotes {
+		readCtx, cancel := context.WithTimeout(ctx, bootc.DefaultTimeout)
+		defer cancel()
+		return s.readDeployments(readCtx).waitingNotes
+	}, func(waiting waitingImageNotes) {
+		if ctx.Err() == nil {
+			s.privateWaiting = waiting
+		}
+	})
+}
+
+func (s *System) waitingNotes() waitingImageNotes {
+	if s.wantsDeployments() {
+		return s.deps.waitingNotes
+	}
+	return s.privateWaiting
+}
 
 type whatsNewPage struct {
 	system *System
@@ -24,7 +66,7 @@ func (p *whatsNewPage) View(_ EntryFocus) {
 	frostui.PageHeader("What's new", running.ImageName()+", day by day, newest first", nil)
 	loc := time.Local
 	now := p.system.now().In(loc)
-	waiting := p.system.deps.waitingNotes
+	waiting := p.system.waitingNotes()
 	if len(waiting.Notes) > 0 || (waiting.Packages != nil && len(waiting.Packages.Changes) > 0) {
 		frostui.Card().Key("waiting").Children(func() {
 			frostui.CardHeader("After the next restart", "Downloaded and ready. Restart when it suits you.", func() {
@@ -34,7 +76,7 @@ func (p *whatsNewPage) View(_ EntryFocus) {
 			if waiting.Packages != nil {
 				frostui.RowDivider()
 				whatsNewRow("Packages", func() {
-					p.packages("waiting:"+p.system.deps.stagedID, "What this update changes on this computer", waiting.Packages)
+					p.packages("waiting:"+waiting.digest, "What this update changes on this computer", waiting.Packages)
 				})
 			}
 		})

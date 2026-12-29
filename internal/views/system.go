@@ -95,7 +95,7 @@ type hostFacts struct {
 
 // deployments are what one status read found from bootc or the stager's records.
 type deployments struct {
-	waitingNotes whatsnew.Waiting
+	waitingNotes waitingImageNotes
 	kind         string
 	stageable    bool   // the image has a stager or the service
 	err          string // the status read failed (bootc)
@@ -193,6 +193,7 @@ type System struct {
 	notesRoot      fs.FS
 	runningNotes   whatsnew.Running
 	packageHistory []whatsnew.BootChange
+	privateWaiting waitingImageNotes // What's new only, with both bootc groups off.
 	systemBackends
 
 	started  bool
@@ -239,19 +240,15 @@ func (s *System) LoadImageNotes(root fs.FS) {
 	s.notesRoot, s.runningNotes = root, whatsnew.ReadRunning(root)
 }
 
-// Start begins the first load: the host facts always, the deployments when
-// a group that shows them is enabled.
+// Start begins the first load: host facts always, shared deployments only
+// when a bootc group is enabled, and private notes data for What's new.
 func (s *System) Start(ctx context.Context) {
 	if s.started {
 		return
 	}
 	s.started = true
 	Go(s.env, s.readFacts, s.applyFacts)
-	if running, root := s.runningNotes, s.notesRoot; running.Available() {
-		Go(s.env, func() []whatsnew.BootChange { return running.ReadHistory(root) }, func(history []whatsnew.BootChange) {
-			s.packageHistory = history
-		})
-	}
+	s.startImageNotes(ctx)
 	s.observeImageOnOpen(ctx)
 }
 
@@ -301,10 +298,10 @@ func (s *System) now() time.Time {
 	return time.Now()
 }
 
-// wantsDeployments reports whether either the hero or the bootc updates group
-// needs deployment status.
+// wantsDeployments reports whether either bootc group needs shared deployment
+// status. The presence of image notes does not enable those groups.
 func (s *System) wantsDeployments() bool {
-	return s.runningNotes.Available() || s.env.Enabled("system_page", "bootc_status_group") || s.env.Enabled("updates_page", "bootc_updates_group")
+	return s.env.Enabled("system_page", "bootc_status_group") || s.env.Enabled("updates_page", "bootc_updates_group")
 }
 
 func (s *System) readTrimmed(path string) string {
@@ -384,7 +381,7 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 		// information. A locked image has been downloaded but cannot boot.
 		if status != nil && !status.Status.RollbackQueued {
 			if staged := status.Status.Staged; staged != nil && !staged.DownloadOnly {
-				d.waitingNotes = s.runningNotes.ReadWaiting(s.notesRoot, staged.Digest())
+				d.waitingNotes = s.readWaitingNotes(staged.Digest())
 			}
 		}
 	case s.bootcStageAvailable():
@@ -401,7 +398,7 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 		record := s.sysupdateStatus()
 		d.fromSnosiBootc(record)
 		if record.Staged != nil && (record.Check == nil || (!record.Check.StagedLocked && !record.Check.RollbackQueued)) {
-			d.waitingNotes = s.runningNotes.ReadWaiting(s.notesRoot, record.Staged.Digest)
+			d.waitingNotes = s.readWaitingNotes(record.Staged.Digest)
 		}
 	}
 	return d
@@ -470,7 +467,7 @@ func (s *System) applyDeployments(d deployments) {
 		// A failed read after a good one keeps what is known.
 		kept := s.deps
 		kept.refreshErr = d.err
-		kept.waitingNotes = whatsnew.Waiting{} // No current evidence for the waiting digest.
+		kept.waitingNotes = waitingImageNotes{} // No current evidence for the waiting digest.
 		d = kept
 	}
 	s.deps, s.depsLoaded = d, true

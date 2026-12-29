@@ -524,7 +524,9 @@ An agent must not break these:
   running image file sets page visibility before shortcuts bind. Use a
   digest-matched sidecar only for a staged deployment that can apply;
   readable bootc status takes priority over the stager's local records.
-  Missing staged files or package history must not hide the running notes
+  With both bootc groups off, What's new may take a private startup snapshot
+  but must not publish shared deployments or stager activity. Missing staged
+  files or package history must not hide the running notes
   or invent a package diff. The System image card's link counts new note
   IDs, not packages or updates. See [design](docs/design/overview.md#whats-new).
 - **Config-driven visibility is real.** Any group can be disabled in config

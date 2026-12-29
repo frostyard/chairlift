@@ -1388,9 +1388,11 @@ and [the bootc wrapper](./package-managers.md#bootc-internalbootc).
 ### System image staging (the image source)
 
 `System` (`internal/views/system.go`) owns the deployments and the "System
-image" update source (`imageSource`). Deployments are read on a goroutine
-when `system_page`'s `bootc_status_group` or `updates_page`'s
-`bootc_updates_group` asks for them. For an explicit check,
+image" update source (`imageSource`). Shared deployments are read on a
+goroutine only when `system_page`'s `bootc_status_group` or `updates_page`'s
+`bootc_updates_group` asks for them. With both groups disabled, including
+when configuration fails closed, the shared deployment and stager state
+stay empty. For an explicit check,
 `System.loadDeployments` guards the read with a `RefreshGate` generation.
 `System.compose` turns them, with the host facts, into `SystemInfo`, which
 the Overview hero, the status bar, the rail's host card and Maintenance read.
@@ -1499,9 +1501,13 @@ from `/usr/lib/os-release`, reads `/usr/share/frostyard/<IMAGE_ID>.whats-new.jso
 notes file still enables the page; an absent, unreadable or unsupported file
 does not. The first-run window never reads these files.
 
-The system deployment reads also refresh the waiting data at startup, on a
-status check, and after staging. They prefer readable bootc status even if
-it disagrees with the stager's records. For root-only bootc status, use the
+Shared deployment reads also refresh the waiting data at startup, on a
+status check, and after staging. With both bootc groups disabled, What's new
+instead takes a one-time snapshot on startup. It uses the same status reader
+but publishes only the waiting notes and package comparison to its own page:
+it does not observe the staging lock, fill `SystemInfo`, or produce a shared
+restart reminder. Both paths prefer readable bootc status even if it disagrees
+with the stager's records. For root-only bootc status, use the
 stager's last observed digest from `/run/snosi/update-staged` and the locked
 and rollback flags in `/run/snosi/update-check`. This fallback cannot see
 manual deployment changes that haven't been observed by the stager. A known

@@ -36,7 +36,10 @@ page_name:
     # Optional per-group fields (see below)
 ```
 
-Groups with `enabled: false` are hidden from the UI, and their data is never loaded. Missing entries inherit
+Groups with `enabled: false` are hidden and don't request data. With both
+`bootc_status_group` and `bootc_updates_group` disabled, ChairLift doesn't load
+shared deployment status or show a system-image restart reminder. What's new
+can still read staged image notes for its own page. Missing entries inherit
 their built-in values. Unknown page, group, or field names and wrong field
 types are errors. Changes require restarting ChairLift.
 
