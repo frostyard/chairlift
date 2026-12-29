@@ -108,6 +108,10 @@ func (b *Brew) findBundle(path string) *brewBundle {
 
 // AskBundle asks before it installs the bundle at path with `brew bundle`.
 func (b *Brew) AskBundle(path string) {
+	b.askBundle(path, appActionTarget{})
+}
+
+func (b *Brew) askBundle(path string, target appActionTarget) {
 	bd := b.findBundle(path)
 	if bd == nil || !b.bundles.homebrew || !bd.gate.TryStart() {
 		return
@@ -116,7 +120,7 @@ func (b *Brew) AskBundle(path string) {
 	if len(bd.packages) > 0 {
 		details = append(details, frostui.KeyValue{Key: "Installs", Value: pageview.BrewCount(len(bd.packages), "package", "packages")})
 	}
-	b.env.Dialogs.Ask(frostui.Confirm{
+	b.env.askAppAction(target, frostui.Confirm{
 		Title:     fmt.Sprintf("Install the %s bundle?", bd.Name),
 		Body:      "Homebrew installs every package of this Brewfile for your user with brew bundle. Nothing needs administrator rights.",
 		Details:   details,
@@ -284,10 +288,15 @@ func (b *Brew) drawBundle(item *brewBundle) {
 			switch {
 			case item.installed:
 				frostui.IconPill("object-select", "Installed", frostui.Success)
-			case item.running || b.pending("bundle:"+item.Path):
-				ui.Button("Installing…").Disabled(true)
 			default:
-				btn := frostui.PrimaryButton("Install").Label("Install the " + item.Name + " bundle").Disabled(!b.bundles.homebrew)
+				busy := item.running || b.pending("bundle:"+item.Path)
+				var btn ui.Element
+				if busy {
+					btn = ui.Button("Installing…")
+				} else {
+					btn = frostui.PrimaryButton("Install")
+				}
+				btn.Label("Install the " + item.Name + " bundle").Disabled(!b.bundles.homebrew)
 				if !b.bundles.homebrew {
 					why := b.notice()
 					if why == "" {
@@ -295,11 +304,12 @@ func (b *Brew) drawBundle(item *brewBundle) {
 					}
 					btn.Tooltip(why)
 				}
-				path := item.Path
-				btn.OnClick(func() {
-					b.AskBundle(path)
+				target := appActionTarget{appsTabBundles, item.Path}
+				BusyButton(btn, func() bool { return busy }, func() {
+					b.askBundle(item.Path, target)
 					b.env.Changed()
 				})
+				b.env.restoreAppActionFocus(btn, target)
 			}
 		})
 	})

@@ -174,7 +174,11 @@ row's update button stay focusable and busy while the update runs
 (`BusyButton`), so the password dialog returns the keyboard to the button that
 was pressed. If the update removes that button, focus moves to the feature's
 list switch; for the header's button that is the first feature that had an
-update when it was pressed. A close refused while an
+update when it was pressed. In Apps, bundle installs, Homebrew search installs
+and installed-app removals request focus back on either answer, by bundle path,
+typed search result or installed row key. The buttons stay focusable and
+reject activation while busy; returning focus does not scroll. The request
+expires after the frame even if its target is gone. A close refused while an
 unstoppable job runs posts a toast (`ID: "close-refused"`). The console wakes
 the window itself through its post, with at most one post pending, so a
 command that prints thousands of lines does not post thousands of times.

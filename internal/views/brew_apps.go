@@ -321,7 +321,7 @@ func (b *Brew) askUninstall(kind homebrew.PackageKind, name string) {
 	if b.upgradeInUse(name) || !row.take() {
 		return
 	}
-	b.env.Dialogs.Ask(frostui.Confirm{
+	b.env.askAppAction(appActionTarget{appsTabInstalled, key}, frostui.Confirm{
 		Title:       fmt.Sprintf("Uninstall %s?", name),
 		Body:        fmt.Sprintf("Homebrew will remove the %s %s and its package-managed files.", strings.ToLower(kind.DisplayName()), name),
 		Action:      "Uninstall",

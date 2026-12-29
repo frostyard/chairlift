@@ -71,6 +71,8 @@ type Env struct {
 	// updateChecks tracks only user-requested checks, not startup or
 	// background refreshes.
 	updateChecks []updateCheck
+	// appActionReturn is the Apps control to focus after its confirmation.
+	appActionReturn appActionTarget
 	// rev moves on each Changed: the pages, the rail and the status bar
 	// read it (Version) to show the state anew.
 	rev *ui.Signal[uint64]

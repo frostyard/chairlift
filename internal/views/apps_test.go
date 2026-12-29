@@ -14,6 +14,7 @@ import (
 
 	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/flatpak"
+	"github.com/frostyard/chairlift/internal/homebrew"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/frostui"
 	"github.com/frostyard/frostui/frostuitest"
@@ -685,5 +686,85 @@ func TestAppsUserScopeHasOwnVisibleLineInNarrowTable(t *testing.T) {
 		if !appsShows(tt, id) || !appsShows(tt, "Installed for you only") || !hasID || !hasScope || scopeBox.Y < idBox.Y+idBox.H || scopeBox.W < 100 || scopeBox.H < 11 {
 			t.Errorf("table width %v: app ID and scope must have separate visible lines: ID=%+v; scope=%+v; %q", width, idBox, scopeBox, tt.Texts())
 		}
+	}
+}
+
+func TestAppsConfirmationReturnsKeyboardFocus(t *testing.T) {
+	for _, tc := range []struct {
+		name, tab, chosen, button, previous string
+	}{
+		{"bundle install", appsTabBundles, "", "Install the fonts bundle", "Install the cli bundle"},
+		{"search install", appsTabSearch, "", "Install docker (cask)", "Install docker (formula)"},
+		{"Homebrew uninstall", appsTabInstalled, "formula:gh", "Uninstall", "Pin this version"},
+		{"Flatpak uninstall", appsTabInstalled, "flatpak:system:org.mozilla.firefox", "Uninstall", "Open"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var st *Store
+			var jobsDone func()
+			if tc.name == "Flatpak uninstall" {
+				fp, env, loop := fpStarted(t, fpSample(), fpConfig(true, true, true), true)
+				st = &Store{Env: env, Brew: NewBrew(env), Flatpak: fp}
+				jobsDone = func() { loop.RunUntil(t, func() bool { return !env.Jobs.Busy() }) }
+			} else {
+				fake := newFakeBrew()
+				fake.dry = true
+				fake.search["docker"] = []homebrew.SearchResult{{Name: "docker", Kind: homebrew.Formula}, {Name: "docker", Kind: homebrew.Cask}}
+				h := startBrew(t, fake, allBrewGroups...)
+				st = &Store{Env: h.env, Brew: h.b, Flatpak: NewFlatpak(h.env)}
+				jobsDone = h.jobsDone
+				if tc.tab == appsTabSearch {
+					h.b.Search("docker")
+					h.idle()
+				}
+			}
+			env := st.Env
+			p := newAppsPage(st)
+			p.tab = tc.tab
+			p.chosen.Set(tc.chosen)
+			tt := appsTester(p, false)
+			for range 20 {
+				tt.Key(0, ui.KeyTab)
+				if tt.Focused(tc.button) {
+					break
+				}
+			}
+			wantBusyButtonFocus(t, tt, tc.button, false)
+			tt.Key(0, ui.KeyEnter)
+			if !env.Dialogs.Showing() {
+				t.Fatal("Enter did not open the confirmation")
+			}
+			// The window can rebuild the page while the modal has focus.
+			env.Changed()
+			tt.Frame()
+			tt.Key(0, ui.KeyEscape)
+			if env.Dialogs.Showing() || env.Jobs.Busy() {
+				t.Fatal("Escape must cancel without queuing a job")
+			}
+			wantBusyButtonFocus(t, tt, tc.button, false)
+			tt.Key(ui.Shift, ui.KeyTab)
+			wantBusyButtonFocus(t, tt, tc.previous, false)
+			env.Changed()
+			tt.Frame()
+			wantBusyButtonFocus(t, tt, tc.previous, false)
+
+			tt.Key(0, ui.KeyTab)
+			wantBusyButtonFocus(t, tt, tc.button, false)
+			tt.Key(0, ui.KeyEnter)
+			if tc.tab == appsTabInstalled {
+				tt.Key(0, ui.KeyTab) // Destructive confirmations start on Cancel.
+			}
+			tt.Key(0, ui.KeyEnter)
+			if env.Dialogs.Showing() || !env.Jobs.Busy() {
+				t.Fatal("confirming must close the dialog and start a job")
+			}
+			wantBusyButtonFocus(t, tt, tc.button, true)
+			tt.Key(0, ui.KeyEnter)
+			if env.Dialogs.Showing() {
+				t.Fatal("the busy button must not reopen the dialog")
+			}
+			jobsDone()
+			tt.Frame()
+			wantBusyButtonFocus(t, tt, tc.button, false)
+		})
 	}
 }

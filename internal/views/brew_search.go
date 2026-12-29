@@ -105,7 +105,7 @@ func (b *Brew) askInstall(result homebrew.SearchResult) {
 		return
 	}
 	kind := strings.ToLower(result.Kind.DisplayName())
-	b.env.Dialogs.Ask(frostui.Confirm{
+	b.env.askAppAction(appActionTarget{appsTabSearch, key}, frostui.Confirm{
 		Title:     fmt.Sprintf("Install %s?", result.Name),
 		Body:      fmt.Sprintf("Homebrew will install the %s %s and run its package-defined installation steps.", kind, result.Name),
 		Details:   []frostui.KeyValue{{Key: "Command", Value: pageview.BrewInstallCommand(result.Name, result.Kind == homebrew.Cask), Mono: true}},
@@ -247,18 +247,21 @@ func (b *Brew) drawResult(r homebrew.SearchResult) {
 				frostui.IconPill("object-select", a.completed, frostui.Success)
 			case b.installedKey(r.Kind, r.Name) && (a == nil || a.running == ""):
 				frostui.IconPill("object-select", "Installed", frostui.Success)
-			case (a != nil && a.running != "") || b.pending(key):
-				label := "Installing…"
-				if a != nil && a.running != "" {
-					label = a.running
-				}
-				ui.Button(label).Disabled(true)
 			default:
-				ui.Button("Install").Label("Install " + r.Name + " (" + strings.ToLower(r.Kind.DisplayName()) + ")").
-					OnClick(func() {
-						b.askInstall(r)
-						b.env.Changed()
-					})
+				busy := (a != nil && a.running != "") || b.pending(key)
+				label := "Install"
+				if busy {
+					label = "Installing…"
+					if a != nil && a.running != "" {
+						label = a.running
+					}
+				}
+				btn := ui.Button(label).Label("Install " + r.Name + " (" + strings.ToLower(r.Kind.DisplayName()) + ")")
+				BusyButton(btn, func() bool { return busy }, func() {
+					b.askInstall(r)
+					b.env.Changed()
+				})
+				b.env.restoreAppActionFocus(btn, appActionTarget{appsTabSearch, key})
 			}
 		})
 	})

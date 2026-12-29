@@ -451,7 +451,8 @@ An agent must not break these:
   reject repeat activation rather than using MyGo `Disabled`, which removes
   focus. Return from a feature confirmation to the originating tile or list
   switch; use the list switch if a focused tile or update button
-  disappears. The first-run
+  disappears. Return from Apps Install and Uninstall confirmations to the
+  originating button when it is still present, without scrolling. The first-run
   wizard shares its visible step headings with its spoken introductions.
   Connectivity starts a fresh worker check on every entry, not on Welcome.
   Back remains usable during a check and an abandoned check must not publish
