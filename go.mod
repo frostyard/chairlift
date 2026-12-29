@@ -6,7 +6,7 @@ require (
 	github.com/ebitengine/purego v0.11.3
 	github.com/egoist/mygo v1.0.0-beta.15
 	github.com/frostyard/frostui v0.12.1
-	github.com/frostyard/std v0.5.1
+	github.com/frostyard/std v0.5.2
 	github.com/frostyard/updex/v2 v2.4.2
 	golang.org/x/text v0.45.0
 	gopkg.in/yaml.v3 v3.0.1
