@@ -155,6 +155,7 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 			domain: "overview",
 			required: []string{
 				"pageview.ParseOSRelease(",
+				"pageview.OSReleaseDetails(",
 				"pageview.ShortDigest(",
 			},
 			retired: []string{"cases.Title(", "digest[:19]"},

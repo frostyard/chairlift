@@ -326,9 +326,9 @@ BROKEN
 		t.Fatalf("ParseOSRelease() error = %v", err)
 	}
 	want := []OSReleaseEntry{
-		{Title: "Name", Value: "Snow Linux"},
-		{Title: "Version Id", Value: "42"},
-		{Title: "Home Url", Value: "https://snow.example.test", IsURL: true},
+		{Key: "NAME", Title: "Name", Value: "Snow Linux"},
+		{Key: "VERSION_ID", Title: "Version Id", Value: "42"},
+		{Key: "HOME_URL", Title: "Home Url", Value: "https://snow.example.test", IsURL: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ParseOSRelease() = %#v, want %#v", got, want)

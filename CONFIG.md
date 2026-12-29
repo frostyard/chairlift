@@ -65,8 +65,8 @@ dialog (F1), not a page: it is always reachable, and with
 ### System Page (`system_page`): the Overview
 
 - `system_info_group`: The System details card: this computer (host name,
-  model, kernel, Secure Boot, uptime, image) and the fields of
-  `/etc/os-release`
+  model, kernel, Secure Boot, uptime, image) and the operating system from
+  `/etc/os-release`, with named links and technical metadata under **More**.
 - `bootc_status_group`: The system image hero with the deployment chain
   (rollback, booted, staged) on a bootc host, and the
   read-only deployment chain on the Maintenance page
@@ -87,7 +87,7 @@ tool applies, and "Update everything" runs every source except firmware.
   next restart
 - `flatpak_updates_group`: Available Flatpak application updates (user and system)
 - `brew_updates_group`: Outdated Homebrew packages, and the update of Homebrew itself
-- `brew_trust_group`: Show banners on the Homebrew card when the Homebrew 6 trust check finds installed packages still to trust. If the check fails, ChairLift reports that it could not check and offers no trust button. If this is off but `brew_updates_group` is on, look for tap trust help in the terminal with `brew trust --help`.
+- `brew_trust_group`: Show banners on the Homebrew card when the Homebrew 6 trust check finds installed packages still to trust. If the check fails, Snow Manager reports that it could not check and offers no trust button. If this is off but `brew_updates_group` is on, look for tap trust help in the terminal with `brew trust --help`.
 - `firmware_updates_group`: Device firmware updates from the Linux Vendor
   Firmware Service (fwupd), installed one device at a time after a
   confirmation; only shown when the `fwupdmgr` client is installed

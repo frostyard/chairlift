@@ -57,7 +57,7 @@ dialog, not a page, and is always reachable.
 
 | Group | Key | Description |
 |-------|-----|-------------|
-| System details | `system_info_group` | The System details card: this computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the fields of `/etc/os-release` |
+| System details | `system_info_group` | The System details card: this computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the operating system from `/etc/os-release`, with named links and technical metadata under **More** |
 | Image status | `bootc_status_group` | The system image hero: OS name, channel, Secure Boot and the deployment chain (rollback, booted, staged: version, digest, pin) on a bootc host; also Maintenance's read-only deployment chain |
 | Health | `health_group` | The live processor and memory chart (sampled each second) and the button that launches a system monitor application |
 
@@ -78,7 +78,7 @@ follows `features_page`'s `features_group`.
 | bootc Updates | `bootc_updates_group` | Download and stage the next bootc system image update (applies on restart); shown on a bootc host with Snow’s SystemImage service or a trusted legacy `/usr/libexec/bootc-update-stage` helper. ChairLift’s system-integration package supplies neither. |
 | Flatpak Updates | `flatpak_updates_group` | Pending Flatpak application updates |
 | Homebrew Updates | `brew_updates_group` | Outdated Homebrew packages with upgrade buttons, Update all, and the update of Homebrew itself; pinned formulae and packages flagged by the tap trust check are held |
-| Untrusted Taps | `brew_trust_group` | Shows a banner when the Homebrew 6 trust check finds installed packages still to trust. The button names one package or counts several and trusts only those packages. If the trust check fails, ChairLift reports the failed check instead of offering a trust button |
+| Untrusted Taps | `brew_trust_group` | Shows a banner when the Homebrew 6 trust check finds installed packages still to trust. The button names one package or counts several and trusts only those packages. If the trust check fails, Snow Manager reports the failed check instead of offering a trust button |
 | Firmware Updates | `firmware_updates_group` | Device firmware updates from the Linux Vendor Firmware Service (fwupd), installed one device at a time after a confirmation that warns about power and the restart or shutdown the device needs, and never by "Update everything"; only one install runs at a time. A device that fwupd will not update now (for example a closed lid, a host on battery, or a recorded update error) stays in the list as held, with its reason and without an install button; held devices count in the Updates badge like every other item. After each install ChairLift reads the device's own state, not the update offer, so an update that fwupd did not apply is reported as an error and the device stays in the list; a staged update that needs a restart says so. Every call is unprivileged: the fwupd daemon authorizes the install with its own PolicyKit actions. Shown only when `fwupdmgr` is installed; enabled by default |
 
 ### Applications Page (`applications_page`): the Apps page
