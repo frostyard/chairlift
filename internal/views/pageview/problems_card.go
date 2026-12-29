@@ -143,7 +143,7 @@ func ProblemsSubtitle(shown int, loaded, dataOn, reportingOn bool, c reporting.C
 	case !loaded:
 		return ProblemsLoading
 	case shown == 0:
-		first = "No problems recorded on this computer."
+		first = "No problems to show."
 	default:
 		first = fmt.Sprintf("%d recorded on this computer, in plain words.", shown)
 	}

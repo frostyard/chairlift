@@ -134,8 +134,7 @@ type problemKey struct {
 	n  int
 }
 
-// emptyCard stands for a list with no item: "No problems found", "System
-// checks are not available on this system", or "could not be read".
+// emptyCard stands for an empty list or missing or unreadable results.
 func (p *Problems) emptyCard(row pageview.Row, fine bool) {
 	icon := "dialog-information"
 	if row.Title == pageview.ProblemsNoneFound {

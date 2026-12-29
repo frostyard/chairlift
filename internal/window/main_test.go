@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -432,6 +433,72 @@ func TestMainAnnouncesUpdateChecksFromEveryAllSourceEntry(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMainPicksUpSystemCheckResultsWhileOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fixtures := t.TempDir()
+		t.Setenv("CHAIRLIFT_PROBLEMS_FIXTURES", fixtures)
+		t.Setenv("XDG_STATE_HOME", t.TempDir())
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		m, tt := newTestMain(t)
+		p := m.Store.Problems
+		p.Start()
+		p.WatchSystemResults(t.Context())
+		synctest.Wait()
+		tt.Frame()
+		if !tt.HasText("no system check results") || tt.HasText("all clear") || tt.HasText("0 problems") {
+			t.Fatalf("Overview before the first system check: %q", tt.Texts())
+		}
+		m.Navigate(navigation.Problems)
+		tt.Frame()
+		if !tt.HasText("No system check results yet") {
+			t.Fatalf("Problems before the first system check: %q", tt.Texts())
+		}
+
+		publish := func(contents string) {
+			t.Helper()
+			tmp := filepath.Join(fixtures, "staged.json")
+			if err := os.WriteFile(tmp, []byte(contents), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(tmp, filepath.Join(fixtures, "problems.json")); err != nil {
+				t.Fatal(err)
+			}
+			// Advance past a poll and let both the stat and the reload publish.
+			time.Sleep(6 * time.Second)
+			synctest.Wait()
+			tt.Frame()
+			synctest.Wait()
+			tt.Frame()
+		}
+		publish(`{"format":1,"schema":"frostyard.problem/1","generated":"2026-12-28T04:08:00Z","problems":[
+			{"id":"0123456789abcdef","kind":"integrity_error","first_seen":"2026-12-28T04:08:00Z","last_seen":"2026-12-28T04:08:00Z"}
+		]}`)
+		if !tt.HasText("System files failed an integrity check") || tt.HasText("No system check results yet") || !tt.HasText("1 problem") {
+			t.Fatalf("Problems after publishing a result: %q", tt.Texts())
+		}
+		m.Navigate(navigation.Overview)
+		tt.Frame()
+		if !tt.HasText("1 needs attention") || tt.HasText("no system check results") || tt.HasText("all clear") {
+			t.Fatalf("Overview did not update its Problems figure: %q", tt.Texts())
+		}
+
+		publish(`{"format":1,"schema":"frostyard.problem/1","generated":"2026-12-28T04:09:00Z","problems":[]}`)
+		if !tt.HasText("all clear") || !tt.HasText("0 problems") {
+			t.Fatalf("Overview after publishing an empty result: %q", tt.Texts())
+		}
+
+		publish(`{}`)
+		if !tt.HasText("no system check results") || tt.HasText("all clear") || tt.HasText("0 problems") {
+			t.Fatalf("Overview after publishing a malformed result: %q", tt.Texts())
+		}
+		m.Navigate(navigation.Problems)
+		tt.Frame()
+		if !tt.HasText("System checks could not be read") {
+			t.Fatalf("Problems after publishing a malformed result: %q", tt.Texts())
+		}
+	})
 }
 
 func TestMainAnnouncesProblemReloadFromButtonAndPalette(t *testing.T) {

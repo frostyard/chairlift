@@ -43,10 +43,14 @@ The two paths are constants (`problems.ProblemsPath`,
 
 | Outcome | When | System section shows |
 | --- | --- | --- |
-| `SourceMissing` (the zero value) | the file does not exist | 1 status card: "System checks are not available on this system" |
+| `SourceMissing` (the zero value) | the file does not exist | 1 status card: "No system check results yet" |
 | `SourceUnreadable` | opening or reading fails (permission, I/O, a directory) | 1 status card: "System checks could not be read", "See the log for details." |
 | `SourceMalformed` | not 1 JSON object, `format` is not 1, `schema` is not `frostyard.problem/1`, `problems` is not a list, or larger than 1 MiB | the same card as `SourceUnreadable`; ChairLift records the coded error `problems.source_invalid` |
 | `SourceOK` | the file was parsed | its items; with none, "No problems found" and "Last checked <when>" from `generated` |
+
+A missing file does not tell ChairLift whether the checks are installed or
+have run. If the system group is enabled and the outcome is not `SourceOK`,
+Overview does not show an all-clear, and the status bar omits a zero count.
 
 Unknown top-level keys are ignored. `generated` that is not RFC 3339 gives
 "Last check time unknown". `image.id`, `image.version` and `client` may be
@@ -175,7 +179,12 @@ reporting card beside them; with both data groups off the reporting card
 stands alone. Every text comes from `internal/views/pageview`; the view
 composes none of its own. The page header's subtitle is
 `ProblemsSubtitle`, and its reload button (and the palette's "Reload
-problems") runs `Problems.Reload`.
+problems") runs `Problems.Reload`. While the window is open with the system
+group enabled, ChairLift checks the file metadata every five seconds on a
+worker. A changed, new or removed results file triggers the existing list
+load without the manual reload announcement or an automatic report send.
+A poll does not start a second load while one is in progress. The app list
+does not have its own poll; use **Reload problems** to reread it on demand.
 
 Each data group is a section: a header with its icon, its title and note
 (`ProblemsSystemSection`/`ProblemsSystemSectionNote`,
@@ -235,10 +244,10 @@ with the same `Report` value on a worker goroutine, marks the card "Sent" and
 adds the entry to the sent list on success, and shows an error toast on
 failure.
 
-In Auto mode, after a load published the problems and when the consent
-allows it, the page calls `reporting.Run` on a worker goroutine (pace 7 s)
-and refreshes the sent list on the UI thread. Under `--dry-run` `Run` logs its
-previews.
+In Auto mode, after startup or a manual reload published the problems and
+when the consent allows it, the page calls `reporting.Run` on a worker
+goroutine (pace 7 s) and refreshes the sent list on the UI thread. Under
+`--dry-run` `Run` logs its previews.
 
 ## Derived artifacts
 

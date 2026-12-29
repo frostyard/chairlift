@@ -32,8 +32,8 @@ const (
 type SourceOutcome int
 
 const (
-	// SourceMissing: the file does not exist. The host has no snosi-health;
-	// the page says "System checks are not available on this system".
+	// SourceMissing: the file does not exist. This does not tell us whether
+	// snosi-health is installed or has run.
 	SourceMissing SourceOutcome = iota
 	// SourceUnreadable: the file exists but opening or reading it failed
 	// (a permission or I/O error).

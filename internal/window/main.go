@@ -497,7 +497,7 @@ func (m *Main) statusEnd(disk diskStatus) []frostui.StatusItem {
 			OnClick: func() { m.Navigate(navigation.Updates) }, Tooltip: "Open Updates"})
 	}
 	if _, ok := navigation.Resolve(navigation.Problems, m.Items); ok {
-		if p := m.Store.Problems.Summary(); p.Known {
+		if p := m.Store.Problems.Summary(); p.Known && (!p.SystemUnavailable || p.Count > 0) {
 			tone := frostui.Neutral
 			if p.Attention > 0 {
 				tone = frostui.Warning

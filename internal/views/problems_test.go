@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -261,6 +262,61 @@ func TestProblemsLoadTheFixturesInADryRun(t *testing.T) {
 	}
 }
 
+func TestProblemsPollDoesNotMissAFileWrittenDuringLoad(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newProblemsHarness(t, true, "problems_system_group", "problems_reporting_group")
+		h.fixtures = t.TempDir()
+		h.saveConsent(true, reporting.ModeAuto)
+		var autoRuns int
+		h.p.runReports = func(context.Context, reporting.RunInput) reporting.RunResult {
+			autoRuns++
+			return reporting.RunResult{}
+		}
+		finishFirst := make(chan struct{})
+		release := sync.OnceFunc(func() { close(finishFirst) })
+		defer release()
+		load := h.p.loadSnap
+		h.p.loadSnap = func(ctx context.Context, opts problems.Options) problems.Snapshot {
+			snap := load(ctx, opts)
+			if h.loads == 1 {
+				<-finishFirst
+			}
+			return snap
+		}
+		h.p.Start()
+		h.p.WatchSystemResults(t.Context())
+		synctest.Wait() // First load has read the missing file but can't publish yet.
+		if err := os.WriteFile(filepath.Join(h.fixtures, "problems.json"),
+			[]byte(`{"format":1,"schema":"frostyard.problem/1","problems":[]}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		poll := func() {
+			t.Helper()
+			time.Sleep(systemResultsPoll)
+			synctest.Wait()
+			select {
+			case fn := <-h.posts:
+				fn()
+			default:
+				t.Fatal("no poll posted")
+			}
+			synctest.Wait()
+		}
+		poll()
+		if h.loads != 1 {
+			t.Fatalf("poll overlapped the first load: %d loads", h.loads)
+		}
+		release()
+		h.waitFor("the first load and report run", func() bool { return h.p.loaded && !h.p.reportingRunning })
+		poll()
+		h.waitFor("new results", func() bool { return h.p.outcome == problems.SourceOK })
+		poll()
+		if h.loads != 2 || autoRuns != 1 {
+			t.Fatalf("loads = %d, auto report runs = %d; want 2 and 1", h.loads, autoRuns)
+		}
+	})
+}
+
 func TestProblemsFixturesNeedADryRun(t *testing.T) {
 	h := newProblemsHarness(t, false, "problems_system_group")
 	var got problems.Options
@@ -281,8 +337,8 @@ func TestProblemsFixturesNeedADryRun(t *testing.T) {
 	if !got.System || got.Apps || got.UID != fixtureUID || !got.Now.Equal(problemsTestNow) {
 		t.Errorf("Load options = %+v", got)
 	}
-	if !h.tt.HasText(pageview.ProblemsNotAvailable) {
-		t.Errorf("the system section does not say %q", pageview.ProblemsNotAvailable)
+	if !h.tt.HasText(pageview.ProblemsNoSystemResults) {
+		t.Errorf("the system section does not say %q", pageview.ProblemsNoSystemResults)
 	}
 }
 

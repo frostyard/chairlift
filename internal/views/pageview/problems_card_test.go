@@ -107,7 +107,7 @@ func TestProblemsSubtitle(t *testing.T) {
 		{"stale is off", 7, true, true, true, stale, "7 recorded on this computer, in plain words. Nothing leaves it unless you turn reports on."},
 		{"ask", 1, true, true, true, ask, "1 recorded on this computer, in plain words. Reports are on: you see each one before it is sent."},
 		{"auto", 2, true, true, true, auto, "2 recorded on this computer, in plain words. Reports are on: they are sent automatically."},
-		{"none", 0, true, true, true, reporting.Consent{}, "No problems recorded on this computer. Nothing leaves it unless you turn reports on."},
+		{"none", 0, true, true, true, reporting.Consent{}, "No problems to show. Nothing leaves it unless you turn reports on."},
 		{"no reporting group", 3, true, true, false, auto, "3 recorded on this computer, in plain words. Nothing leaves it."},
 		{"no lists", 0, false, false, true, reporting.Consent{}, "The problem lists are turned off on this computer. Nothing leaves it unless you turn reports on."},
 	}

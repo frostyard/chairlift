@@ -169,7 +169,7 @@ between Features and Maintenance, so with every page visible it is `Alt+5`.
 
 | Group | Key | Description |
 |-------|-----|-------------|
-| System | `problems_system_group` | Problems from `/var/lib/snosi-health/problems.json` (fixed path); "System checks are not available on this system" without the file |
+| System | `problems_system_group` | Problems from `/var/lib/snosi-health/problems.json` (fixed path); "No system check results yet" without the file |
 | Apps | `problems_apps_group` | The user's crashes (`coredumpctl`, last 90 days) and frostyard app problem records (user journal) |
 | Reporting | `problems_reporting_group` | The reporting card: the opt-in switch, the Ask/Auto mode, "Sent reports", "What is sent" and the weekly count; `endpoint` may be set only in an administrator-owned file |
 

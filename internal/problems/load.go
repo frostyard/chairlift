@@ -53,6 +53,14 @@ func DecideFixtures(value string, dryRun bool) FixtureDecision {
 	}
 }
 
+// SystemPath is the results file read by Load and checked for changes.
+func (f FixtureDecision) SystemPath() string {
+	if f.Use {
+		return filepath.Join(f.Dir, "problems.json")
+	}
+	return ProblemsPath
+}
+
 // Options select what Load reads.
 type Options struct {
 	// Now is the time of the load.
@@ -108,12 +116,11 @@ func Load(ctx context.Context, opts Options) Snapshot {
 	if !opts.System && !opts.Apps {
 		return snap
 	}
-	problemsPath, detailsPath := ProblemsPath, DetailsPath
+	detailsPath := DetailsPath
 	if opts.Fixtures.Use {
-		problemsPath = filepath.Join(opts.Fixtures.Dir, "problems.json")
 		detailsPath = filepath.Join(opts.Fixtures.Dir, "details.json")
 	}
-	snap.System = ReadSystem(problemsPath)
+	snap.System = ReadSystem(opts.Fixtures.SystemPath())
 	env := snap.System.Envelope
 
 	system := snap.System.Items

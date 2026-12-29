@@ -17,7 +17,7 @@ var viewDomains = map[string][]string{
 	"updates":     {"updates.go", "update_header.go", "firmware.go"},
 	"overview":    {"overview.go", "system.go", "live.go"},
 	"features":    {"features.go", "features_page.go", "update_start.go"},
-	"problems":    {"problems.go", "problems_reporting.go", "problems_view.go"},
+	"problems":    {"problems.go", "problems_reporting.go", "problems_view.go", "problems_watch.go"},
 	"maintenance": {"maintenance.go", "maintenance_view.go"},
 }
 
@@ -137,7 +137,7 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 				"problems.BuiltMarker(",
 			},
 			retired: []string{
-				`"System checks are not available on this system"`,
+				`"No system check results yet"`,
 				"problems.Title(",
 				"problems.Hint(",
 				"exec.Command",
