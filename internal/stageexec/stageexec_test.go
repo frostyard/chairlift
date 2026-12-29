@@ -245,25 +245,6 @@ func TestRunMissingExecutableRecognizesNameAndPath(t *testing.T) {
 	}
 }
 
-func TestDryRunEmitsPreviewCompletesAndCloses(t *testing.T) {
-	ch := make(chan ProgressEvent)
-	done := make(chan error, 1)
-	go func() { done <- DryRun(context.Background(), ch, "/fixed/stage") }()
-	events := collectEvents(ch)
-	if err := waitErr(t, done); err != nil {
-		t.Fatalf("DryRun: %v", err)
-	}
-	if len(events) != 2 {
-		t.Fatalf("events = %+v, want preview and completion", events)
-	}
-	if events[0] != (ProgressEvent{Type: EventMessage, Message: "[DRY-RUN] would run /fixed/stage"}) {
-		t.Errorf("preview = %+v", events[0])
-	}
-	if events[1] != (ProgressEvent{Type: EventComplete, Message: "Dry run complete"}) {
-		t.Errorf("completion = %+v", events[1])
-	}
-}
-
 func writeScript(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "fake-stage")

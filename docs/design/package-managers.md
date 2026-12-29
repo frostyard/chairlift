@@ -1061,26 +1061,13 @@ first and never surface as `signal: killed`. It reports every command through
 `cmdlog` (`Start`, the stdout and stderr tee, `End`), so the console shows
 each `fwupdmgr` call and its output.
 
-## Shared OS stage executor (`internal/stageexec`)
+## Legacy OS stage executor (`internal/stageexec`)
 
-`internal/stageexec` is a pure-Go, widget-free leaf package used only by the
-bootc staging adapter. `bootc` exposes aliases for `ProgressEvent`,
-`EventMessage`, and `EventComplete`.
-
-`Run(ctx, progressCh, name, args...)` owns the complete live process contract:
-successful exit emits exactly one `EventComplete`; trimmed non-empty stdout and
-stderr lines share one ordered `EventMessage` stream; non-zero exits emit no
-completion and include the exit code and any last displayable line, except
-for `pkexec` prompt dismissal (see below); deadline and context cancellation
-return distinct errors matching their context sentinels without leaking
-`signal: killed`; missing bare names and explicit paths return
-`*stageexec.NotFoundError`; and every path closes the channel. `Run` reports
-the command through `cmdlog.Start`, displayable output through `Line`, and
-its end through `End`. Trailing stager result tags remain in `EventMessage`
-but are not displayed. `DryRun` reports `cmdlog.DryRun(scriptPath)`, emits
-the synthetic preview plus completion, closes the channel, and constructs no
-`exec.Cmd`. `stageexec_test.go` covers process outcomes against local scripts;
-the bootc stage tests cover the fixed path and the dry-run adapter.
+Only the old-image fallback invokes `stageexec.Run`. It merges stdout and
+stderr into progress events, strips stager result tags from displayed output,
+and uses `cmdlog` for the command, output and exit. Success emits a single
+completion event; failure returns the exit error, with the last displayable
+line when available. Both paths close the channel.
 
 `internal/pkexec.Result` interprets a `pkexec` process exit of 126 as the
 launcher's documented prompt dismissal. Staging and privileged cleanup report
@@ -1091,17 +1078,14 @@ error). `pkexec` passes through the invoked program's own exit status, so a
 program that returns 126 cannot be distinguished from dismissal by status.
 
 Context cancellation deliberately kills and reaps only the direct child.
-Staging runs through `pkexec`, whose privileged child cannot be signaled by
+Legacy staging runs through `pkexec`, whose privileged child cannot be signaled by
 ChairLift as an unprivileged process group. The unprivileged Homebrew and Flatpak executors
 retain their separate process-group-kill behavior.
 
 ## bootc (`internal/bootc/`)
 
-Wraps `bootc` for OSTree/composefs system updates, split across two files:
-`bootc.go` (unprivileged status reads) and `stage.go` (fixed-path privileged
-staging adapter). There is no separate CLI helper binary or Go client library;
-status parsing uses `os/exec`, while stage execution delegates to
-`internal/stageexec`.
+`bootc.go` reads unprivileged deployment status. `stage.go` requests an
+image update through Snow’s Varlink service and owns the legacy fallback.
 
 ### `GetStatus` (no elevation)
 
@@ -1126,105 +1110,41 @@ The deadline and cancellation messages differ, and neither surfaces as `signal: 
 
 ### `StageUpdate` (privileged, streaming)
 
-`StageUpdate(ctx, progressCh)` (`internal/bootc/stage.go`) retains the fixed
-`pkexec /usr/libexec/bootc-update-stage` command and adapts
-`stageexec.Run`/`DryRun` errors back to `bootc.Error` and `bootc.NotFoundError`.
-Its progress types are aliases of the shared contract.
+[ADR-0024](../adr/0024-stage-system-images-through-snows-varlink-service.md) documents the
+fixed `org.frostyard.SystemImage.Upgrade` request. `internal/varlink` dials,
+sends one NUL-terminated call, checks reply envelopes and reads the stream
+until a final reply. The same transport serves the unary feature calls in
+`internal/updex`. The job shows each progress message, with no percentage;
+unknown step names are legal. Server-side command output stays in the journal.
 
-Failures distinguish these outcomes:
-
-| Condition | Result |
-|-----------|--------|
-| The context deadline expired | `*Error`, message `Update staging timed out`, matching `context.DeadlineExceeded` |
-| The context was cancelled by its owner | `*Error`, message `Update staging was canceled`, matching `context.Canceled` |
-| `pkexec` exited with status 126 | `*Error`, message `Administrator authentication was canceled`, matching `context.Canceled` |
-| Other non-zero exit | `*Error` with the exit code and any last displayable line, unwrapping to the `*exec.ExitError` — matching neither context sentinel |
-| `pkexec` itself is missing | `*NotFoundError` (`pkexec not found`) |
-
-The deadline and cancellation messages differ, and neither surfaces as
-`signal: killed`. Exhaustive process tests live in
-`internal/stageexec/stageexec_test.go`; `bootc/stage_test.go` checks the
-fixed-path dry-run adapter without a real `pkexec` or `bootc`.
-
-The direct-child cancellation rationale is owned by `internal/stageexec` above.
-`getStatusFrom` is separate: ChairLift does not elevate `bootc status`, so
-`exec.CommandContext`'s default direct-child kill suffices.
-
-**Why a stage script instead of `bootc upgrade`:** upstream `bootc upgrade`'s registry-transport pull fails on snow's composefs images. The stage script works around this by using `podman pull` (whose pull path works) to fetch the image into containers-storage, then running `bootc switch --transport containers-storage` to stage the already-pulled image — `podman` does the pull, `bootc` does the switch. This keeps the actual workaround logic in one place (the snow-shipped script, source of truth in the snosi project) instead of duplicating pull/switch orchestration inside ChairLift. The script is idempotent: it exits 0 without staging anything when the deployment is already current, so `StageUpdate` doubles as both "check for update" and "apply update".
-
-### Event types
-
-- `EventMessage` — one line of stage-script output
-- `EventComplete` — sent once, after successful completion
-
-This is intentionally flatter than a step/percent progress model, because the
-stage script emits unstructured log lines, not a structured progress protocol.
-Failures are returned by `StageUpdate` and handled once by the stage job (`System.finishStage`) after the
-channel closes; there is no error event duplicating that path.
-
-### Dry-run behavior
-
-Unlike bootc's own dry-run flag (not used here), ChairLift's dry-run mode is handled entirely inside `StageUpdate`: if `dryRun` is set, it never invokes `pkexec` at all — it logs the command that would run, sends a synthetic `EventMessage` + `EventComplete`, closes the channel, and returns `nil`.
-
-That part is tested in `internal/bootc/stage_test.go`. The view keeps its toast honest: after a run without an error, `System.finishStage` (`internal/views/system.go`) shows the toast of `actionmsg.ImageStage`. Under dry-run that is a single, unambiguous preview string regardless of what is staged (which reflects real system state, not anything this run did); otherwise it decides from evidence, in this order: staged (also when an earlier download still waits and this run found nothing newer), a known `held-rollback` record, a fresh failed record, a fresh current record ("Already up to date"), or else an unconfirmed toast. "Fresh" means an `outcome` record with a parseable `checked_at` that differs from the record read just before the run (`sysupdate.UpdateCheck.FreshSince`). Only a fresh current sets the session's current flag; any other record, error or staged image ends it. A held-rollback record (on `bootc status` and on the file fallback alike; staged evidence wins, including a valid `update-staged` semaphore that the readable `bootc status` snapshot did not observe: it becomes the staged deployment for the source and the completion decision) shows a held item that "Update everything" skips, while the explicit Check and download button stays. The system image source's note, the Overview's deployment chain and the status bar are deliberately *not* dry-run-aware: they show the live state in both modes, since they are a persistent status display, not a per-run completion claim. A dry run also records no activity entry and does not mark the image as current.
-
-### Operations
-
-| Function | Command | Privilege | Timeout | Notes |
-|----------|---------|-----------|---------|-------|
-| `GetStatus(ctx)` | `bootc status --format json` | none | caller's ctx; the system domain uses `bootc.DefaultTimeout` | JSON parsed into `Status` |
-| `IsBootcBooted(ctx)` / `IsBootcBootedCached()` | (calls `GetStatus`) | none | 5s (cached variant) | Boot gate; cached variant memoizes via `sync.Once` |
-| `StageUpdate(ctx, progressCh)` | `pkexec /usr/libexec/bootc-update-stage` | pkexec (`org.frostyard.ChairLift.bootc.stage`) | caller's ctx; `System.stageJob` gives it no deadline | Streaming; idempotent; dry-run aware |
-| `StageScriptAvailable()` | `os.Stat(StageScriptPath)` | none | — | Without the script the system image source is unavailable (`System.sourceAvailable`) |
-
-### Streaming pattern
-
-The stage runs as one `frostui.Job` on the serial job queue
-(`System.stageJob`), so it never overlaps another change and its output shows
-in the console:
-
-```go
-job.Run = func(ctx context.Context, p *frostui.Progress) error {
-    events := make(chan bootc.ProgressEvent)
-    errc := make(chan error, 1)
-    go func() { errc <- stage(ctx, events) }() // bootc.StageUpdate
-    for ev := range events { // the stager closes the channel
-        switch ev.Type {
-        case bootc.EventMessage:
-            p.Set(-1, ev.Message) // the job's status in the rail and the status bar
-        case bootc.EventComplete:
-            p.Set(1, "Complete")
-        }
-    }
-    err := <-errc
-    // Re-read the deployments in both modes, then hand them to Done.
-    return err
-}
-job.Done = func(err error) { /* System.finishStage, on the UI thread */ }
-```
-
-`stageexec.Run` reports the same lines to the console through `cmdlog`, so
-the job's progress shows the newest line while the console keeps all of
-them.
+On an old image only, an absent socket and absent service unit allow the
+existing `pkexec /usr/libexec/bootc-update-stage` path if a helper is present.
+That path still streams script output and closes the progress channel.
+Neither path runs under dry run, which reports `cmdlog.DryRunCall` and shows
+a preview. The job has no deadline: leaving the connection or ending the
+legacy launcher cannot stop a privileged stage in progress.
 
 ### Progress UI (`internal/views/system.go`)
 
 `System` holds the system image update source (`imageSource`, "System
 image"), which applies when the last status read found a host of an enabled
-updates group's kind with its stage script (`System.sourceAvailable`), and
+updates group's kind with a staging backend (`System.sourceAvailable`), and
 shows as checking while the first read runs. The
 card's "Check and download" button (the source's `Extra`, there while the source is available) and the "Check and download the system image" command queue
 `System.stageJob`. A stage request while its job waits or runs does nothing
-(`Jobs.Pending`). The job runs the fixed bootc stager (`bootc.StageUpdate`), sets each `EventMessage` as the job's progress status, and then
+(`Jobs.Pending`). The job calls `bootc.StageUpdate`, sets each `EventMessage` as the job's progress status, and then
 re-reads the deployments (`readDeployments`) with a fresh context, in both
 modes. `System.finishStage` applies the result on the UI thread: it takes a
 new generation from the deployments' `RefreshGate` (so an older status read
 still in flight cannot replace it), publishes the re-read deployments to the
 Overview's deployment chain, the status bar and the source's note, shows the
-toast (`actionmsg.ImageStage`; an error toast on failure,
-"System update canceled" when canceled), records an activity entry when a
-live run staged a new image, and marks the image as current for this session
-when a live run left a fresh current record and nothing is staged. A staged image offers no item, so it does not count as an update. A
+toast (`actionmsg.ImageStage` after a final outcome; a visible warning on
+loss of the reply), and records a new staged image only with matching live
+status evidence. The service answer describes this invocation; the deployment
+read describes what is there now. Only the legacy path decides the toast from
+deployment records alone. The source marks the image current for this session
+only if a live run found nothing newer, left a fresh current record and no
+image is staged. A staged image offers no item, so it does not count as an update. A
 job the queue dropped before it ran changes nothing. The Overview and
 Maintenance draw the same deployments read-only (booted, staged and rollback
 images, versions and digests); staging happens only through this job.
@@ -1455,7 +1375,7 @@ as `Env.DryRun` through `views.NewEnv`. Behavior varies by wrapper:
 | Homebrew | Skips state-changing commands, returns a mock message, logs `[DRY-RUN] Would execute: brew ...` and reports `cmdlog.DryRun` | Yes |
 | Flatpak | Skips state-changing commands, returns a mock message, logs `[DRY-RUN] Would execute: flatpak ...` and reports `cmdlog.DryRun` | Yes |
 | fwupd | `Install` validates the id, then logs `[DRY-RUN] Would execute: fwupdmgr update ...` and runs nothing; `InstallAndVerify` makes no query | Yes |
-| bootc | `StageUpdate` never invokes pkexec; `stageexec.DryRun` reports `cmdlog.DryRun`, emits synthetic `EventMessage`+`EventComplete` and returns. `System.finishStage` shows an explicit dry-run preview toast through `actionmsg.ImageStage` (string form `BootcStage(dryRun, staged)`), distinct from its staged, held and fresh-current toasts; the image source's note and the deployment chain intentionally stay live in both modes | Yes |
+| bootc | `StageUpdate` previews the SystemImage call without connecting or running the legacy stager; the toast previews the action while deployment status stays live | Yes |
 | Updex | `EnableFeature`, `DisableFeature` and `UpdateFeatures` do not connect to updex's service, log `[DRY-RUN] would call: ...`, report `cmdlog.DryRunCall` and return a nil error, `UpdateFeatures` with nil results (the toasts are the `actionmsg.FeatureToggle` and `actionmsg.FeatureUpdate` previews) | Yes |
 | firstrun (first-run mode) | `ApplyColorScheme` runs no `gsettings` and logs `[DRY-RUN] would execute: gsettings ...`; `Complete` writes no marker and logs `[DRY-RUN] would write first-run markers: ...`, and its `Completion` decision gives the Done step the preview text. The first run's `remote-add` and `install` go through the Flatpak wrapper's own flag (see [overview.md — First-run mode](./overview.md#first-run-mode)) | Yes |
 
@@ -1545,7 +1465,7 @@ selects the `chairlift` and `chairlift-first-run` builds.
 and packages only maintainer config plus the bootc policy, for pairing with a
 user-scoped app installation. The two package names conflict to prevent
 simultaneous ownership of the same fixed system files. The companion does not
-ship `/usr/libexec/bootc-update-stage`. This split is decision
+ship the SystemImage service or `/usr/libexec/bootc-update-stage`. This split is decision
 record [ADR-0006](../adr/0006-split-system-integration-package-with-mutual-conflicts.md).
 [ADR-0022](../adr/0022-publish-only-debian-packages.md) limits both shapes
 to Debian packages.

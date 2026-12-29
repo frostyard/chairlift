@@ -44,18 +44,17 @@ const (
 )
 
 // systemBackends are where System reads and what it runs. NewSystem sets
-// the real ones; tests replace them, so no test runs bootc, lsblk or pkexec.
+// the real ones; tests replace them to avoid contacting the host.
 type systemBackends struct {
 	readFile func(path string) ([]byte, error)
 	hostname func() (string, error)
 	kernel   func() string
 
-	// bootc: the boot gate, the stage script's presence, the unprivileged
-	// status read and the fixed `pkexec /usr/libexec/bootc-update-stage`.
+	// bootc: the boot gate, staging capability, unprivileged status and update.
 	bootcBooted         func() bool
 	bootcStageAvailable func() bool
 	bootcStatus         func(ctx context.Context) (*bootc.Status, error)
-	bootcStage          func(ctx context.Context, ch chan<- bootc.ProgressEvent) error
+	bootcStage          func(ctx context.Context, ch chan<- bootc.ProgressEvent) (bootc.StageResult, error)
 	bootcDryRun         func() bool
 
 	// Unprivileged status records from the stager.
@@ -68,7 +67,7 @@ func defaultSystemBackends() systemBackends {
 		hostname:            os.Hostname,
 		kernel:              sysinfo.Kernel,
 		bootcBooted:         bootc.IsBootcBootedCached,
-		bootcStageAvailable: bootc.StageScriptAvailable,
+		bootcStageAvailable: bootc.StageAvailable,
 		bootcStatus:         bootc.GetStatus,
 		bootcStage:          bootc.StageUpdate,
 		bootcDryRun:         bootc.IsDryRun,
@@ -93,7 +92,7 @@ type hostFacts struct {
 // deployments are what one status read found from bootc or the stager's records.
 type deployments struct {
 	kind      string
-	stageable bool   // the stage script is installed
+	stageable bool   // the image has a stager or the service
 	err       string // the status read failed (bootc)
 	imageRef  string
 	builtAt   string // the booted image's build time (bootc)
@@ -510,7 +509,7 @@ func (s *System) compose() {
 }
 
 // sourceAvailable reports whether the group is enabled and the last read
-// found a bootc host with its stage script.
+// found a bootc host with a stager or the system image service.
 func (s *System) sourceAvailable() bool {
 	return s.deps.kind == KindBootc && s.deps.stageable && s.env.Enabled("updates_page", "bootc_updates_group")
 }
@@ -569,13 +568,14 @@ type stageResult struct {
 	// nothing happened and deps is empty.
 	ran  bool
 	deps deployments
+	// reply identifies this invocation, separate from the live status re-read.
+	reply bootc.StageResult
 	// before is the stager's record read just before the run.
 	before *sysupdate.UpdateCheck
 }
 
-// stageJob runs the fixed bootc stage script through pkexec, shows
-// its lines as the job's status, then re-reads the status so the source
-// and the hero show what is staged now.
+// stageJob requests the system image update, shows progress, then re-reads
+// the deployments so the source and hero show what is staged now.
 func (s *System) stageJob() *frostui.Job {
 	before := s.deps.stagedID
 	name := s.info.OSName
@@ -584,16 +584,19 @@ func (s *System) stageJob() *frostui.Job {
 	}
 	stage, dryRun := s.bootcStage, s.bootcDryRun
 	res := &stageResult{}
-	// The stage script runs as root through pkexec: a cancel or a deadline
-	// could signal only the unprivileged parent while the stage goes on, so
-	// the job is Unstoppable, has no deadline and finishes first.
+	// Disconnecting cannot stop the privileged stager, so the job is
+	// Unstoppable and has no deadline.
 	job := &frostui.Job{Source: string(SourceImage), Key: imageItemKey, Title: "Checking for a newer " + name + " image", Unstoppable: true}
 	job.Run = func(ctx context.Context, p *frostui.Progress) error {
 		p.Set(-1, "Checking for updates…")
 		res.before = s.sysupdateStatus().Check
 		events := make(chan bootc.ProgressEvent)
 		errc := make(chan error, 1)
-		go func() { errc <- stage(ctx, events) }()
+		go func() {
+			var err error
+			res.reply, err = stage(ctx, events)
+			errc <- err
+		}()
 		for ev := range events {
 			switch ev.Type {
 			case bootc.EventMessage:
@@ -630,24 +633,33 @@ func (s *System) finishStage(name, before string, res stageResult, err error, dr
 	s.checking = false
 	s.applyDeployments(res.deps)
 	if err != nil {
+		if errors.Is(err, bootc.ErrStageNotPermitted) {
+			s.env.Toast(bootc.ErrStageNotPermitted.Error())
+			return
+		}
 		if errors.Is(err, context.Canceled) {
 			s.env.Toast("System update canceled")
 			return
 		}
 		// A failed run is no longer "current", whatever an earlier one found.
 		s.runCurrent, s.unconfirmed = false, false
-		s.stageErr = fmt.Sprintf("Update failed: %v", err)
+		s.stageErr = err.Error()
+		if _, ok := errors.AsType[*bootc.StageServiceError](err); !ok {
+			s.stageErr = "Update failed: " + s.stageErr
+		}
 		s.env.ToastError(s.stageErr)
 		return
 	}
 	s.stageErr = ""
 	staged := res.deps.staged.Present
 	// One decision drives the toast and whether the host is treated as
-	// current. Exit zero, the output and an empty staged slot prove
-	// nothing: only a record this run wrote does.
+	// current. An empty staged slot proves nothing. The legacy updater
+	// has no service reply, so its decision still uses deployment records.
 	after := res.deps.check
 	fresh := res.deps.err == "" && after.FreshSince(res.before)
 	decision := actionmsg.ImageStage(actionmsg.ImageStageEvidence{
+		Outcomes:     res.reply.Outcomes,
+		Message:      res.reply.Message,
 		DryRun:       dryRun,
 		Staged:       staged,
 		Held:         res.deps.held(),
@@ -657,7 +669,7 @@ func (s *System) finishStage(name, before string, res stageResult, err error, dr
 	s.runCurrent, s.unconfirmed = false, false
 	if !dryRun && !staged {
 		s.runCurrent = decision.Current
-		s.unconfirmed = !decision.Current && !res.deps.held() && (!fresh || after.Outcome != sysupdate.OutcomeFailed)
+		s.unconfirmed = len(res.reply.Outcomes) == 0 && !decision.Current && !res.deps.held() && (!fresh || after.Outcome != sysupdate.OutcomeFailed)
 		s.runMark = s.deps.check
 	}
 	if decision.Success {
@@ -665,7 +677,7 @@ func (s *System) finishStage(name, before string, res stageResult, err error, dr
 	} else {
 		s.env.Toast(decision.Toast)
 	}
-	if !dryRun && staged && res.deps.stagedID != before {
+	if !dryRun && decision.RecordStage && staged && res.deps.stagedID != before {
 		s.env.Record(string(SourceImage), strings.TrimSpace("Staged "+name+" "+res.deps.staged.Version), res.deps.imageRef)
 	}
 }
@@ -767,8 +779,7 @@ func (src *imageSource) Jobs(keys ...string) []*frostui.Job {
 	return nil
 }
 
-// Update stages the image. The old Updates page ran the stage script
-// without asking first; PolicyKit asks for the administrator itself.
+// Update queues the image check. Its backend handles PolicyKit.
 func (src *imageSource) Update(key string) {
 	if src.s.env.Jobs.Pending(string(SourceImage), imageItemKey) {
 		return

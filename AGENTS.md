@@ -196,18 +196,17 @@ control is hand-written Go, YAML, and data assets.
 
 An agent must not break these:
 
-- **Privilege boundary.** State-changing operations that require root, except
-  the updex operations below, go through `pkexec` (PolicyKit) with a fixed, installed
-  polkit policy and a fixed helper only: `pkexec /usr/libexec/bootc-update-stage` (action
-  `org.frostyard.ChairLift.bootc.stage`) —
-  always that fixed absolute path, matching the
-  `org.freedesktop.policykit.exec.path` annotation. Turning an updex feature on
-  or off and updating the features are Varlink calls to updex's own root
-  service (`internal/updex/service.go`,
-  [ADR-0020](docs/adr/0020-update-extensions-through-updexs-varlink-service.md),
-  [ADR-0021](docs/adr/0021-change-features-through-updexs-varlink-service.md)):
-  updex's polkit actions authorize them, so add no helper, policy or
-  fallback for them, and never repeat a call after a lost connection.
+- **Privilege boundary.** Snow's `org.frostyard.SystemImage.Upgrade`
+  authorizes system image staging ([ADR-0024](docs/adr/0024-stage-system-images-through-snows-varlink-service.md)).
+  Only an older image without the socket or service unit can use the fixed
+  `pkexec /usr/libexec/bootc-update-stage` path (action
+  `org.frostyard.ChairLift.bootc.stage`), matching the installed policy's
+  `org.freedesktop.policykit.exec.path` annotation. Feature changes and
+  updates use updex's separate service and its policy
+  ([ADR-0020](docs/adr/0020-update-extensions-through-updexs-varlink-service.md),
+  [ADR-0021](docs/adr/0021-change-features-through-updexs-varlink-service.md)),
+  with no helper, policy or fallback of our own. Never repeat a mutation
+  after a lost connection.
   Only Enable sends `now: true`, so the same authorization covers saving,
   installing and refreshing the named feature. Disable saves the setting
   only. Read the effective setting and extension state back; a saved drop-in
@@ -276,20 +275,16 @@ An agent must not break these:
   previous version” only when readable bootc status reports an empty rollback
   slot. The `/run/snosi` fallback does not establish absence; show “Not
   reported” instead. Keep deployment read and refresh errors visible.
-- **OS staging execution has one owner.** `internal/stageexec` is the pure-Go
-  leaf package that owns the progress event contract, merged stdout/stderr
-  streaming, direct-child cancellation, error classification, completion event,
-  and channel closure for bootc staging. `internal/bootc` retains its fixed
-  path, host detection, dry-run logging, and error adapters. Stager result tags
-  stay in the raw progress events, not in display text.
+- **OS staging execution has one owner.** `internal/bootc` owns the fixed
+  system image request, dry run and guarded legacy fallback. It shares the
+  Varlink transport with updex. `internal/stageexec` owns merged output and
+  process handling only for the legacy path; its result tags stay in the
+  raw progress events, not in display text.
 - **System-integration split.** The
-  `frostyard-chairlift-system-integration` nFPM package contains the bootc
-  PolicyKit policy and package-maintainer config, but no binary: not the GUI and
-  not an OS staging implementation. Distributions pairing it
-  with a user-scoped ChairLift install must provide their trusted stage helper
-  at `/usr/libexec/bootc-update-stage` before enabling `bootc_updates_group`.
-  Do not make the privileged path configurable from ChairLift's user-writable
-  configuration.
+  `frostyard-chairlift-system-integration` nFPM package contains the legacy
+  bootc PolicyKit policy and package-maintainer config, but no binary: not
+  the GUI, the service or the legacy stager. Never make a privileged socket,
+  method or helper path configurable from ChairLift's user-writable config.
 - **UI-thread safety.** Views and every state struct in `internal/views`
   and `internal/window` belong to the UI thread. All external tool calls run
   in goroutines that copy their inputs first, never read state, and hand

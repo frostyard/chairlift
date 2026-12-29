@@ -1,5 +1,5 @@
-// Package stageexec runs the fixed privileged staging commands used by OS
-// update providers. It owns their widget-free progress and process contract.
+// Package stageexec runs the fixed legacy OS stager. It owns the
+// widget-free progress and process contract for that path.
 package stageexec
 
 import (
@@ -67,27 +67,6 @@ func (e *NotFoundError) Error() string {
 // Unwrap exposes the executable lookup error.
 func (e *NotFoundError) Unwrap() error {
 	return e.Err
-}
-
-// DryRun emits the standard preview and completion events without starting a
-// process. It always closes progressCh.
-func DryRun(ctx context.Context, progressCh chan<- ProgressEvent, scriptPath string) error {
-	defer close(progressCh)
-
-	cmdlog.DryRun(scriptPath)
-	if err := send(ctx, progressCh, ProgressEvent{
-		Type:    EventMessage,
-		Message: "[DRY-RUN] would run " + scriptPath,
-	}); err != nil {
-		return contextError(err)
-	}
-	if err := send(ctx, progressCh, ProgressEvent{
-		Type:    EventComplete,
-		Message: "Dry run complete",
-	}); err != nil {
-		return contextError(err)
-	}
-	return nil
 }
 
 // Run executes name with args, streams merged stdout and stderr as trimmed,

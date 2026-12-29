@@ -5,7 +5,7 @@ Living design document (formerly `yeti/OVERVIEW.md`; folded into `docs/` per
 
 ## Purpose
 
-ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management GUI written in Go on [MyGo](https://mygo.egoist.dev) (`github.com/egoist/mygo`, 1.0), which draws its own widgets on GTK 4 loaded at run time with purego — no CGO ([ADR-0017](../adr/0017-mygo-command-center-window.md)). One window manages the OS image (staged via the snow `bootc-update-stage` script), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups. The window is a command center: a top bar with a command palette, a left rail of six pages (Overview, Updates, Apps, Features, Problems, Maintenance), a console that shows commands and human-readable output (see [The console](#the-console-internalcmdlog) for the few that bypass it), and a status bar; Help is a dialog. The UI is YAML-configuration-driven: every card sits behind its configuration group, which makes ChairLift portable to other Linux distributions by toggling groups off. A separate first-run mode (`chairlift --first-run`, started by the pure-Go `chairlift-first-run` gate) replaces SNOW First Setup on images that ship its trigger; see [First-run mode](#first-run-mode). The Problems page shows the problems that the system checks, the user's crashes and frostyard apps recorded on this computer, and sends nothing until the user opts in to reporting; see [Problems page](#problems-page). The UI kit the window is drawn with is a module of its own, `github.com/frostyard/frostui`; see [frostui.md](./frostui.md).
+ChairLift is the command center of [Snow Linux](https://github.com/frostyard/snosi): a system-management GUI written in Go on [MyGo](https://mygo.egoist.dev) (`github.com/egoist/mygo`, 1.0), which draws its own widgets on GTK 4 loaded at run time with purego — no CGO ([ADR-0017](../adr/0017-mygo-command-center-window.md)). One window manages the OS image (staged via Snow’s SystemImage service), system features (via updex), Flatpak apps, Homebrew packages, device firmware (fwupd), the problems recorded on the computer, and cleanups. The window is a command center: a top bar with a command palette, a left rail of six pages (Overview, Updates, Apps, Features, Problems, Maintenance), a console that shows commands and human-readable output (see [The console](#the-console-internalcmdlog) for the few that bypass it), and a status bar; Help is a dialog. The UI is YAML-configuration-driven: every card sits behind its configuration group, which makes ChairLift portable to other Linux distributions by toggling groups off. A separate first-run mode (`chairlift --first-run`, started by the pure-Go `chairlift-first-run` gate) replaces SNOW First Setup on images that ship its trigger; see [First-run mode](#first-run-mode). The Problems page shows the problems that the system checks, the user's crashes and frostyard apps recorded on this computer, and sends nothing until the user opts in to reporting; see [Problems page](#problems-page). The UI kit the window is drawn with is a module of its own, `github.com/frostyard/frostui`; see [frostui.md](./frostui.md).
 
 ## Architecture
 
@@ -47,7 +47,8 @@ internal/views/                 The six pages and the state they share, drawn th
         ├── internal/fwupd/     fwupd CLI wrapper (JSON update list, unprivileged install)
         ├── internal/bootc/     bootc wrapper (status reads, fixed stage adapter)
         ├── internal/sysupdate/ Unprivileged bootc stager records
-        ├── internal/stageexec/ Pure-Go shared OS staging stream/event executor
+        ├── internal/stageexec/ Legacy OS staging stream/event executor
+        ├── internal/varlink/   Shared local Varlink transport
         ├── internal/updex/     Updex feature manager (Go library reads, updex's Varlink service for changes and updates)
         ├── internal/firstrun/  UI-free first-run logic: gate, markers, steps, apps list, actions
         ├── internal/i18n/      UI-free .po reader and catalog lookup for the first run (no translation shipped)
@@ -370,10 +371,9 @@ happened" (`stageResult.ran`, a nil `firmwareOutcome`, the features jobs'
 unless that job is `Unstoppable`.
 
 A job is `Unstoppable` when its `Run` does not end with its context, so a
-stop cannot end the work. The OS stage and a `sudo: true`
-maintenance script run as root through `pkexec`, updex's own service changes and
-updates the features, which ChairLift requests over a Varlink socket, and fwupd's
-daemon does a firmware flash: their work goes on whatever happens to ChairLift, and these
+stop cannot end the work. Snow’s service stages the OS image, updex’s service changes and updates
+features, a `sudo: true` maintenance script runs through `pkexec`, and
+fwupd’s daemon does a firmware flash: their work goes on whatever happens to ChairLift, and these
 jobs have no deadline. Every Homebrew job (install, uninstall, upgrade, pin,
 unpin, trust, bundle install, Brewfile export, metadata update, built by
 `Brew.enqueue` and `Brew.upgradeJob`), every Flatpak update and uninstall
@@ -449,7 +449,7 @@ never probes, and a probe outcome that finished before the one shown is ignored 
 ### bootc boot gate
 
 `System.readDeployments` probes for a booted deployment with `bootc status`.
-If the probe finds none but the fixed bootc stage script exists, ChairLift
+If the probe finds none but the system has a staging backend, ChairLift
 falls back to the stager's `/run/snosi` records.
 
 ### Dry-run mode
@@ -459,7 +459,7 @@ Decision record: [ADR-0009](../adr/0009-dry-run-output-convention-and-single-dec
 
 The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun(true)`, set once at startup by `app.SetDryRun` (called from `app.Run`) for homebrew, flatpak, fwupd, bootc, updex and `internal/firstrun` (the first run's color-scheme write and completion markers). The views read `Env.DryRun` for what has no wrapper of its own: the configured maintenance scripts, the Features toggles and update, the Problems page's Dismiss and report sends, and the activity record. The status bar shows "Dry run: nothing changes".
 
-**The general rule, applied uniformly:** every state-changing action branches on the relevant dry-run flag to show an explicit preview toast instead of a completed/saved/installed message. Anywhere that same action would _also_ change a row, a source's items or a switch on success, that decision is pulled out of the view and expressed as a small struct or an `actionstate.Decision` — `ScriptDecision.Execute`, `BundleInstallDecision.Complete`, `TapTrustDecision.MutateUI`, `FeatureUpdateDecision.Persistent`, `FirmwareInstallDecision.PublishList`, `ProblemDismissDecision.Hide`, `PackageInstall`, `PackageUninstall`, or `PackagePin`. The domain reads the flag once, builds the decision, and branches solely on it for both the change _and_ the toast, so a table-driven test proves the change and the toast cannot drift apart (see [package-managers.md](./package-managers.md#view-layer-toast-and-decision-helpers-internalviewsactionmsg-internalviewstrustmsg) for the full function/type list). `FeatureUpdateDecision.Persistent` is the same pattern for the features update's toast: it decides whether the toast stays on screen as an error toast, and the same struct's `Recheck` decides whether the update check runs again, so the rows show the state after the update instead of the startup check's state. Sites with no second decision to gate (package upgrade/update/self-update, Flatpak uninstall, cleanup, Brewfile export, and image stage toasts) get a plain string function instead. A dry run records no activity (`Env.Record`).
+**The general rule, applied uniformly:** every state-changing action branches on the relevant dry-run flag to show an explicit preview toast instead of a completed/saved/installed message. Anywhere that same action would _also_ change a row, a source's items or a switch on success, that decision is pulled out of the view and expressed as a small struct or an `actionstate.Decision` — `ScriptDecision.Execute`, `BundleInstallDecision.Complete`, `TapTrustDecision.MutateUI`, `FeatureUpdateDecision.Persistent`, `FirmwareInstallDecision.PublishList`, `ProblemDismissDecision.Hide`, `PackageInstall`, `PackageUninstall`, or `PackagePin`. The domain reads the flag once, builds the decision, and branches solely on it for both the change _and_ the toast, so a table-driven test proves the change and the toast cannot drift apart (see [package-managers.md](./package-managers.md#view-layer-toast-and-decision-helpers-internalviewsactionmsg-internalviewstrustmsg) for the full function/type list). `FeatureUpdateDecision.Persistent` is the same pattern for the features update's toast: it decides whether the toast stays on screen as an error toast, and the same struct's `Recheck` decides whether the update check runs again, so the rows show the state after the update instead of the startup check's state. Sites with no second decision to gate (package upgrade/update/self-update, Flatpak uninstall, cleanup and Brewfile export) get a plain string function instead. A dry run records no activity (`Env.Record`).
 
 **Intentional exception:** the system image stage's completion **toast** is dry-run-aware (`actionmsg.ImageStage`), but its **status** deliberately is not. `System.stageJob` re-reads the deployments after the run in both modes — a plain read of what is staged or booted right now, not a completion claim — so the source's note and the hero stay accurate. Only the toast, which answers "what did this click just do," needs dry-run wording, `actionmsg.ImageStage` is the one decision for the completed run's toast and for whether the host counts as current (a fresh `outcome=current` record only; see package-managers.md).
 
@@ -467,7 +467,7 @@ Per-wrapper mechanics:
 
 - **Homebrew/Flatpak**: state-changing commands are skipped entirely at the wrapper layer (they return mock/empty results and report `cmdlog.DryRun`, so the console shows `would run: …`); ordinary package-action toasts use the plain `actionmsg` string functions (`Install`, `Uninstall`, `Pin`, `Upgrade`, `Update`, `SelfUpdate`, `BundleDump`, `Cleanup`). Homebrew search installs and installed-package uninstall/pin actions pair that text with `actionstate` decisions: live success completes the old controls and refreshes the installed inventory, while failure or dry-run restores the controls. Brew bundle installation uses `BundleInstallDecision` with the same live-complete/dry-run-reset distinction.
 - **Updex**: under dry-run `EnableFeature`, `DisableFeature` and `UpdateFeatures` do not connect to updex's service (reporting `cmdlog.DryRunCall`). They return a nil error, `UpdateFeatures` with nil results, and `actionmsg.FeatureToggle` or `actionmsg.FeatureUpdate` gives the preview toast.
-- **bootc**: `StageUpdate` short-circuits before invoking pkexec: it logs the would-be command and `stageexec.DryRun` reports `cmdlog.DryRun` for the script, emits a synthetic `EventMessage` + `EventComplete` pair on the progress channel, and returns — the stage script is never actually run (see the exception above for the toast/status split).
+- **bootc**: `StageUpdate` previews the SystemImage call through `cmdlog.DryRunCall`. It neither connects to the service nor runs the legacy stager; deployment status stays live.
 - **fwupd**: `Install` logs `[DRY-RUN] Would execute: fwupdmgr update --no-reboot-check <id>` and runs nothing, and `InstallAndVerify` returns an empty report (the console shows the line through the log tee, as a dry-run line).
 - **Homebrew tap trust**: `Brew.runTrust` (`internal/views/brew_source.go`) computes `decision := actionmsg.TapTrust(dryRun, tap.Name)` once, after a successful `homebrew.TrustPackages` call, and gates removing the tap's banner and refreshing the outdated packages on `decision.MutateUI`.
 - **Custom maintenance scripts**: `Maintenance.job` (`internal/views/maintenance.go`) calls `actionmsg.MaintenanceScript(env.DryRun, title)` once, on the UI thread before the job is queued, to get a `ScriptDecision{Execute, Toast}`: when `Execute` is false no `exec.Cmd` is ever constructed (no `pkexec`, no direct script exec) — only a `[DRY-RUN] Would execute: ...` log line and a `cmdlog.DryRun` console line — and the row reads as previewed.
@@ -1352,44 +1352,12 @@ Each wrapper in `internal/` follows a consistent shape:
 - Custom error types where needed
 - Every external command is reported to `internal/cmdlog` (`Start`, the `Stdout`/`Stderr` tees, `End`; `DryRun` for a skipped command), so the console shows it with its output (see [The console](#the-console-internalcmdlog))
 
-### Shared OS staging progress (`internal/stageexec`)
+### OS staging progress
 
-`bootc.StageUpdate` delegates execution of `pkexec /usr/libexec/bootc-update-stage`
-to `internal/stageexec`:
-
-1. The caller creates a `bootc.ProgressEvent` channel.
-2. Each non-empty output line becomes an `EventMessage`; the channel is closed after either an `EventComplete` (success) or the function returning an error
-3. Event types: `EventMessage` and `EventComplete` — deliberately simpler than
-   a step/percent model because the stage script's own output is unstructured
-   log lines, not a structured progress protocol. Failures return as errors;
-   they are not duplicated into the event stream.
-4. `stageexec.Run` owns merged stdout/stderr, failed exits with the last
-   displayable output line (if any), deadline/cancellation classification,
-   missing executables, direct-child kill/reap, the single success completion, and
-   channel closure. `stageexec.DryRun` owns the synthetic preview/completion and
-   closure without constructing an `exec.Cmd`.
-5. `System.stageJob` shows `EventMessage` progress with `DisplayMessage`.
-   The same filter keeps trailing `snosi-result` tags out of the console
-   trace and exit errors without removing them from the raw event.
-
-**Caller-visible outcomes.** The adapter returns `bootc.Error` or
-`bootc.NotFoundError` while carrying the executor's message and any cause. Both context-taking bootc functions classify failures with
-`errors.Is` against the context sentinels, and `bootc.Error` has an `Err error`
-field plus `Unwrap() error` so callers can tell them apart:
-
-- `StageUpdate` — deadline: `*Error` "Update staging timed out" matching `context.DeadlineExceeded`; context cancellation: `*Error` "Update staging was canceled" matching `context.Canceled`; `pkexec` status 126: `*Error` "Administrator authentication was canceled" also matching `context.Canceled`; other non-zero exits: `*Error` with the exit code and any last displayable line, matching neither sentinel; missing `pkexec`: `*NotFoundError`.
-- `GetStatus` — deadline: `*Error` "bootc status timed out" unwrapping to `context.DeadlineExceeded`; cancellation: `*Error` "bootc status was canceled" unwrapping to `context.Canceled`; non-zero exit: `*Error` "bootc status failed (exit N): <stderr>" matching neither sentinel; missing `bootc`: `*NotFoundError`. `GetStatus(ctx)` is `return getStatusFrom(ctx, bootcCommand)`; the unexported `getStatusFrom` seam exists so tests exercise all of these against a fake script without a real `bootc`.
-
-The deadline and cancellation messages differ in both functions, and neither ever surfaces as `signal: killed`.
-
-**OS staging direct-kills; homebrew and flatpak kill the process group.** On
-cancellation `stageexec.Run` kills only the direct child (`cmd.Process.Kill()`)
-and sets no `Setpgid`, because staging runs under `pkexec` and the
-privileged child cannot be signaled as an unprivileged process group. The
-unprivileged Homebrew and Flatpak runners instead kill their whole process
-groups so download helpers are not orphaned.
-
-**Why a stage script instead of `bootc upgrade`:** upstream `bootc upgrade`'s registry-transport pull currently fails on snow's composefs images. The snow-shipped `/usr/libexec/bootc-update-stage` script works around this: `podman pull` fetches the image into containers-storage (podman's pull path works where bootc's does not), then `bootc switch --transport containers-storage` stages the already-pulled image as the next boot deployment. This keeps snow's actual upgrade logic in one place (the snosi script) rather than duplicating pull/switch orchestration in ChairLift; ChairLift only invokes the script via pkexec and streams its output. The script is idempotent — it exits 0 without staging anything when the deployment is already current.
+`bootc.StageUpdate` uses Snow’s SystemImage service over the shared local
+Varlink transport (`internal/varlink`), with the fixed legacy stager only
+on images without the service. See [ADR-0024](../adr/0024-stage-system-images-through-snows-varlink-service.md)
+and [the bootc wrapper](./package-managers.md#bootc-internalbootc).
 
 ### System image staging (the image source)
 
@@ -1400,7 +1368,7 @@ goroutine under a `RefreshGate` generation, when `system_page`'s
 `System.compose` turns them, with the host facts, into `SystemInfo`, which
 the Overview hero, the status bar, the rail's host card and Maintenance read.
 
-The source requires the bootc updates group and the bootc stage script. The
+The source requires the bootc updates group and a staging backend. The
 source's item offers to look for a newer image (`UpdateItem.Look`); it does
 not indicate one exists.
 It runs with Update
@@ -1409,8 +1377,8 @@ draws the "Check and download" button. A staged image is the source's note
 (`pageview.StagedNote`) and the Overview's "Restart to finish" state;
 ChairLift never restarts the computer itself.
 
-`System.stageJob` is a job on the serial queue. It runs the fixed stage
-script through pkexec (`bootc.StageUpdate`) with no deadline (the job is
+`System.stageJob` is a job on the serial queue. It calls `bootc.StageUpdate`
+with no deadline (the job is
 `Unstoppable`), shows each `EventMessage` as the job's status, and then
 re-reads the deployments in both modes under `bootc.DefaultTimeout`, so the
 source and the hero show what is really staged. `System.finishStage` applies the run on the UI thread: it takes a new
@@ -1592,7 +1560,7 @@ Who reports: `homebrew.runBrewCommandAt` and its dry-run skip, Flatpak's
 `IsInstalled` version probes, fwupd's `runCommandAt`, `bootc.GetStatus`,
 `updex.callService` (a service call, not a command: `cmdlog.Call` and
 `cmdlog.DryRunCall`),
-`stageexec.Run` and `stageexec.DryRun` (bootc staging),
+`bootc.StageUpdate` (SystemImage service) and `stageexec.Run` (legacy staging),
 `views.runMaintenanceCommand` (the configured maintenance scripts),
 and the Problems page's `execStream` (its `coredumpctl` and `journalctl` reads, whose machine output
 is not teed). `views.launchDesktopApp` reports each desktop app launch with
@@ -1754,7 +1722,13 @@ Decision records: [ADR-0001](../adr/0001-fixed-path-pkexec-privilege-boundary.md
 [ADR-0006](../adr/0006-split-system-integration-package-with-mutual-conflicts.md)
 (the system-integration package split).
 
-bootc staging and updex require root for state-changing operations. Staging runs through `pkexec` (PolicyKit); updex operations call updex's own root service (see below). bootc runs `pkexec /usr/libexec/bootc-update-stage` directly (polkit action id `org.frostyard.ChairLift.bootc.stage`). The installed policy is `data/org.frostyard.ChairLift.bootc.policy`. ChairLift deliberately ships no `.rules` files: the policy requires normal administrator authentication (`auth_admin`, with `auth_admin_keep` for an active local session) rather than granting blanket passwordless access to a login group. Source installation removes the two legacy ChairLift `.rules` files so an older passwordless rule cannot survive an upgrade. Homebrew tap trust (`brew trust`) is explicitly per-user and does _not_ go through pkexec — see [package-managers.md](./package-managers.md). Firmware installs are the other unprivileged mutation: `internal/fwupd` calls `fwupdmgr update --no-reboot-check <DeviceId>` directly and the fwupd daemon authorizes it with fwupd's own PolicyKit actions, so ChairLift contributes no policy file and no helper to that path ([ADR-0012](../adr/0012-firmware-updates-use-fwupds-own-polkit.md)).
+System image updates call Snow’s SystemImage service under its own PolicyKit
+action ([ADR-0024](../adr/0024-stage-system-images-through-snows-varlink-service.md)). On older images without
+the service, the fixed `pkexec /usr/libexec/bootc-update-stage` fallback uses
+`org.frostyard.ChairLift.bootc.stage`. ChairLift ships that legacy policy but
+no `.rules` files. Source install removes both legacy rule paths. Homebrew
+tap trust is per-user; firmware uses fwupd’s own PolicyKit actions
+([ADR-0012](../adr/0012-firmware-updates-use-fwupds-own-polkit.md)).
 
 **Why the stage path must be absolute, and why `PREFIX=/usr`:** `pkexec`
 resolves the program it's asked to run to an absolute path and compares it
@@ -1800,8 +1774,8 @@ for a user-scoped GUI delivery such as the Homebrew cask: it has no binary
 `/usr/share/chairlift/config.yml`. The packages declare conflicts
 because they intentionally own the same files.
 
-The integration package does **not** ship `/usr/libexec/bootc-update-stage`.
-The path is not configurable.
+The integration package does **not** ship the service or the legacy
+`/usr/libexec/bootc-update-stage` helper. Their paths are not configurable.
 
 ### Maintenance action execution
 
@@ -2609,7 +2583,7 @@ the configuration page, not always the page of the window that shows it (see
 | `system_page`       | `system_info_group`              | The Overview's System details card: the computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the fields of `/etc/os-release`                                         |
 | `system_page`       | `bootc_status_group`             | The Overview's system image hero with the deployment chain, and Maintenance's read-only deployment chain                              |
 | `system_page`       | `health_group`                   | The Overview's live processor and memory chart and system monitor button. `app_id` is a desktop ID or ordered list; the default tries GNOME System Monitor, then KDE System Monitor. |
-| `updates_page`      | `bootc_updates_group`            | The system image source on a bootc host — stage via `bootc-update-stage`, apply on restart                                      |
+| `updates_page`      | `bootc_updates_group`            | The system image source on a bootc host — stage via the SystemImage service or the old-image fallback, apply on restart                                      |
 | `updates_page`      | `firmware_updates_group`         | The firmware source: device firmware through fwupd, one device at a time after a confirmation (gated on `fwupd.IsInstalledCached()`); enabled by default since [ADR-0013](../adr/0013-firmware-updates-are-on-by-default.md) |
 | `updates_page`      | `flatpak_updates_group`          | The Flatpak source: pending updates of the user and system installations                                                                                                                               |
 | `updates_page`      | `brew_updates_group`             | The Homebrew source's outdated packages, Update all and the `brew update` row                                                                                                                         |
@@ -2665,7 +2639,7 @@ the configuration page, not always the page of the window that shows it (see
 - Homebrew (optional)
 - Flatpak (optional)
 - fwupd / `fwupdmgr` (optional; the firmware-updates group is enabled by default and its source stays out of the Updates page unless `fwupdmgr` is present)
-- `bootc` + `/usr/libexec/bootc-update-stage` (optional)
+- `bootc` + the SystemImage service or legacy stager (optional)
 - Updex features configured on the system (optional; read via Go library, changes and updates via updex's service on systemd 262 or later: updates need updex 2.5.0 or later, changes 2.6.0 or later)
 - GIO (`libgio-2.0.so.0`, part of GLib, which GTK 4 itself requires) for the system monitor, the software center and a Flatpak app's Open: `frostui.LaunchDesktopApp` loads it with purego and launches the desktop entry in process, so no launcher program is needed. `internal/desktopentry.Lookup` also loads GIO on the Apps inventory worker to resolve the software center ID without launching it or filtering out `NoDisplay` entries.
 - Problems page: `/var/lib/snosi-health/problems.json` and `details.json` (optional, written by snosi-health), `coredumpctl` (optional), and `journalctl` (the user journal)
@@ -2685,7 +2659,7 @@ the configuration page, not always the page of the window that shows it (see
 
 The GTK 4 bindings (`codeberg.org/puregotk/puregotk`) and `github.com/frostyard/snowkit` are gone since ADR-0017; `internal/installcheck.TestNoGTK4Bindings` fails if either comes back: MyGo loads GTK 4 itself, so a second binding must not load the same libraries.
 
-There is no separate Go client library dependency for bootc: status/stage types (`Status`, `Deployment`, `ProgressEvent`, etc.) are defined locally in `internal/bootc`, parsed directly from `bootc status --format json` and the stage script's line output.
+There is no separate Go client library dependency for bootc: status/stage types (`Status`, `Deployment`, `ProgressEvent`, etc.) are defined locally in `internal/bootc`, using `bootc status --format json` for status and Snow’s Varlink replies for a service run.
 
 ## Subsystem Details
 

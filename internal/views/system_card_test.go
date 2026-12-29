@@ -178,11 +178,11 @@ func TestSystemStageProgressHidesResultTags(t *testing.T) {
 		close(release)
 		q.until(t, "the stage to finish", func() bool { return !s.Env.Jobs.Busy() })
 	})
-	s.System.bootcStage = func(_ context.Context, ch chan<- bootc.ProgressEvent) error {
+	s.System.bootcStage = func(_ context.Context, ch chan<- bootc.ProgressEvent) (bootc.StageResult, error) {
 		defer close(ch)
 		ch <- bootc.ProgressEvent{Type: bootc.EventMessage, Message: text + " [snosi-result=new] [snosi-result=unlocked]"}
 		<-release
-		return nil
+		return bootc.StageResult{}, nil
 	}
 	job := s.System.stageJob()
 	s.Env.Jobs.Enqueue(job)

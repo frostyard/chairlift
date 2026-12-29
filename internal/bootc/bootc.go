@@ -1,8 +1,7 @@
 // Package bootc provides an interface to bootc-based system updates.
 // Status reads call `bootc status --format json` directly (unprivileged).
-// Update staging is delegated to the snow-shipped workaround script
-// /usr/libexec/bootc-update-stage via pkexec, because bootc's own
-// registry-transport pull currently fails on snow images.
+// Update staging uses Snow's SystemImage service or, on older images, its
+// fixed legacy stager. Both use Snow's workaround for bootc registry pulls.
 package bootc
 
 import (
