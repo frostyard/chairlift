@@ -19,7 +19,7 @@ const (
 	ProblemsAppsTitle         = "Apps"
 	ProblemsAppsDescription   = "Crashes of your programs and problems that frostyard apps recorded in the last 90 days"
 	ProblemsLoading           = "Loading…"
-	ProblemsNotAvailable      = "System checks are not available on this system"
+	ProblemsNoSystemResults   = "No system check results yet"
 	ProblemsUnreadable        = "System checks could not be read"
 	ProblemsNoneFound         = "No problems found"
 )
@@ -129,8 +129,8 @@ type ProblemsStatus struct {
 }
 
 // ProblemsSystemStatus returns the system group's status for each
-// problems.json outcome: SourceMissing gives the row "System checks are
-// not available on this system"; SourceUnreadable and SourceMalformed give
+// problems.json outcome: SourceMissing gives the row "No system check
+// results yet"; SourceUnreadable and SourceMalformed give
 // "System checks could not be read"; SourceOK with no shown item gives "No
 // problems found" with "Last checked <when>"; SourceOK with items gives no
 // row and adds "Last checked <when>" to the description. hidden dismissed
@@ -139,7 +139,7 @@ func ProblemsSystemStatus(outcome problems.SourceOutcome, generated time.Time, s
 	status := ProblemsStatus{Description: ProblemsSystemDescription}
 	switch outcome {
 	case problems.SourceMissing:
-		status.Empty = &Row{Title: ProblemsNotAvailable}
+		status.Empty = &Row{Title: ProblemsNoSystemResults}
 		return status
 	case problems.SourceUnreadable, problems.SourceMalformed:
 		status.Empty = &Row{Title: ProblemsUnreadable, Subtitle: "See the log for details."}

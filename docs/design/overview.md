@@ -2006,7 +2006,12 @@ built system=<n> apps=<n> source=<outcome>` (`source=disabled` without the
 system group); with both data groups off `Start` logs it at once with
 `system=0 apps=0`. `Problems.Summary` gives the Overview's Problems figure,
 the rail badge and the status bar their count (the shown problems) and
-attention (the shown system problems).
+attention (the shown system problems). When the enabled system group has no
+readable results, Overview does not show an all-clear and the status bar
+omits a zero count. `Problems.WatchSystemResults` compares a worker's
+periodic metadata sample with the stamp taken before the last load. A
+change starts a quiet reload when no load is in flight; it does not start a
+report send. Closing the window stops the poll.
 
 ### Sources (`internal/problems`)
 
@@ -2016,8 +2021,8 @@ attention (the shown system problems).
 - `/var/lib/snosi-health/problems.json` (`ReadSystem`, at most 1 MiB) for
   both data groups, because its envelope (`image.id`, `image.version`,
   `secure`) is the image identity of the user items too. Its outcome is 1 of
-  4: `SourceMissing` (no file; 1 card, "System checks are not available on
-  this system"), `SourceUnreadable` (open or read failed) and
+  4: `SourceMissing` (no file; 1 card, "No system check results yet"),
+  `SourceUnreadable` (open or read failed) and
   `SourceMalformed` (bad JSON, `format` not 1, wrong `schema`, no problems
   list, over 1 MiB; both show "System checks could not be read", and
   `Malformed` also records `problems.source_invalid`), and `SourceOK`. The
@@ -2063,8 +2068,7 @@ them. Each list has a header (its title, its note, and status notes such as
 the last check and the dismissed count from `pageview.ProblemsSystemNotes`
 and `pageview.ProblemsAppsNotes`), then "Loading…", the card that stands for
 no item (`pageview.ProblemsSystemStatus`/`ProblemsAppsStatus`: "No problems
-found", "System checks are not available on this system", "System checks
-could not be read"), or one card per problem. A problem's card
+found", "No system check results yet", "System checks could not be read"), or one card per problem. A problem's card
 (`Problems.problemCard`) is a button that expands it: the kind's icon, the
 title and subtitle of `pageview.ProblemCardText` (`problems.Title`, in plain
 words, such as "An update could not be prepared" or "Frostmail stopped
@@ -2622,7 +2626,7 @@ the configuration page, not always the page of the window that shows it (see
 | `maintenance_page`  | `maintenance_optimization_group` | Deprecated: renders nothing and is in no navigation item; kept in the schema so files that name it still load                                                                                           |
 | `features_page`     | `features_group`                 | The Features page and the Updates page's features source: updex feature toggles and updates                                                                                                            |
 | `help_page`         | `help_resources_group`           | The Help dialog's links (website, issues, chat)                                                                                                                                                         |
-| `problems_page`     | `problems_system_group`          | Problems page: snosi-health's system problems; "System checks are not available on this system" without `/var/lib/snosi-health/problems.json` ([ADR-0015](../adr/0015-problems-page-and-opt-in-reporting.md)) |
+| `problems_page`     | `problems_system_group`          | Problems page: snosi-health's system problems; "No system check results yet" without `/var/lib/snosi-health/problems.json` ([ADR-0015](../adr/0015-problems-page-and-opt-in-reporting.md)) |
 | `problems_page`     | `problems_apps_group`            | Problems page: the user's crashes (coredumpctl) and frostyard app problem records (user journal) |
 | `problems_page`     | `problems_reporting_group`       | Problems page: the reporting card (switch, Ask/Auto mode, sent reports, weekly count); `endpoint` counts only from an administrator-owned file ([spec](../specs/problem-reporting.md)) |
 | `first_run_page`    | `first_run_apps_group`           | Not a page: the first run's Apps step and its `apps_path` list (default `/usr/share/snow/first-run/apps.json`); disabled, a configuration error, or a missing/invalid list hides the step ([ADR-0014](../adr/0014-first-run-mode.md)); also gates starter apps in the Apps page's Not installed tab |

@@ -402,6 +402,9 @@ An agent must not break these:
   hint. Dismiss goes through `actionmsg.ProblemDismiss` (dry run writes and
   hides nothing). `CHAIRLIFT_PROBLEMS_FIXTURES` is honored only with
   `--dry-run`, and `problems: page built ...` is a log contract (ADR-0008).
+  Missing or unreadable system results must not become an all-clear.
+  The window polls the system results file with the system group enabled;
+  a change refreshes the lists without starting a report send.
   ChairLift's own problem records go through `internal/selfreport`: its code
   constants are the only spelling of each code, each code has 1 tested call
   site (`TestCodesAreRecordedAtTheirPaths`), and `main` defers

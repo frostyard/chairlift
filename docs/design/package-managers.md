@@ -372,7 +372,7 @@ Its exported outcomes are:
   plus the unit, feature, version, code, or an unknown kind's name.
   `ProblemsSystemStatus` returns the system section's description and its
   single status row for each problems.json outcome: `SourceMissing` gives
-  "System checks are not available on this system"; `SourceUnreadable` and
+  "No system check results yet"; `SourceUnreadable` and
   `SourceMalformed` give "System checks could not be read"; `SourceOK` with
   no item gives "No problems found" and "Last checked <when>"
   (`LastChecked`), and with items gives no row. `ProblemsAppsStatus` gives

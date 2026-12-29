@@ -6,6 +6,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log"
@@ -165,7 +166,10 @@ func openMain(o Options) *mygo.Window {
 	})
 	attachMain(win, p, main)
 	log.Printf("window: built (%s)", main.Describe())
+	ctx, stop := context.WithCancel(context.Background())
+	win.OnClosed(stop)
 	store.Start()
+	store.Problems.WatchSystemResults(ctx)
 	return win
 }
 

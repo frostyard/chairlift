@@ -137,6 +137,8 @@ type ProblemSummary struct {
 	// Count is the number of problems shown; Attention those that need
 	// the user (system problems of the current boot, say).
 	Count, Attention int
+	// SystemUnavailable means the enabled system group has no readable results.
+	SystemUnavailable bool
 }
 
 // FeatureSummary is what the Overview shows of the Features page.

@@ -96,7 +96,7 @@ func TestProblemsSystemStatus(t *testing.T) {
 		wantEmpty *Row
 	}{
 		{"missing", problems.SourceMissing, time.Time{}, 0, 0, ProblemsSystemDescription,
-			&Row{Title: "System checks are not available on this system"}},
+			&Row{Title: "No system check results yet"}},
 		{"unreadable", problems.SourceUnreadable, time.Time{}, 0, 0, ProblemsSystemDescription,
 			&Row{"System checks could not be read", "See the log for details."}},
 		{"malformed", problems.SourceMalformed, time.Time{}, 0, 0, ProblemsSystemDescription,

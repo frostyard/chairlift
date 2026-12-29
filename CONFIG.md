@@ -154,7 +154,7 @@ field of this page (`endpoint`, administrator-owned files only).
 - `problems_system_group`: Problems that Snow's `snosi-health` checks
   recorded in `/var/lib/snosi-health/problems.json` (and their local details
   from `details.json` when the user may read it). Without that file the
-  group shows "System checks are not available on this system".
+  group shows "No system check results yet".
 - `problems_apps_group`: Crashes of the user's own programs (from
   `coredumpctl`, the last 90 days) and problems that frostyard apps recorded
   in the user journal.

@@ -574,14 +574,19 @@ func (p *overviewPage) figures(t updateTally) []frostui.Figure {
 			OnClick: func() { env.Navigate(navigation.Updates) }})
 	}
 	if ps := p.s.Problems.Summary(); ps.Known && p.visible(navigation.Problems) {
-		note, tone := "nothing needs you", frostui.Neutral
+		value, note, tone := strconv.Itoa(ps.Count), "nothing needs you", frostui.Neutral
 		switch {
 		case ps.Attention > 0:
 			note, tone = overviewPlural(ps.Attention, "needs attention", "need attention"), frostui.Danger
+		case ps.SystemUnavailable:
+			note = "no system check results"
+			if ps.Count == 0 {
+				value = "—"
+			}
 		case ps.Count == 0:
 			note, tone = "all clear", frostui.Success
 		}
-		figs = append(figs, frostui.Figure{Label: "Problems", Value: strconv.Itoa(ps.Count), Note: note, Tone: tone,
+		figs = append(figs, frostui.Figure{Label: "Problems", Value: value, Note: note, Tone: tone,
 			OnClick: func() { env.Navigate(navigation.Problems) }})
 	}
 	if fs := p.s.Features.Summary(); fs.Known && p.visible(navigation.Features) {

@@ -76,6 +76,7 @@ type Problems struct {
 	// forgets the entry.
 	dismissed map[string]uint64
 
+	systemStamp  systemResultStamp
 	seen         *problems.Seen
 	outcome      problems.SourceOutcome
 	generated    time.Time
@@ -175,11 +176,11 @@ func (p *Problems) Start() {
 	if !p.dataOn() {
 		log.Println(problems.BuiltMarker(0, 0, "disabled"))
 		if p.reportingOn {
-			p.loadProblems(true)
+			p.loadProblems(problemsFirstLoad)
 		}
 		return
 	}
-	p.loadProblems(true)
+	p.loadProblems(problemsFirstLoad)
 }
 
 // Reload reads the problems again. It keeps the consent and the sent log
@@ -190,7 +191,7 @@ func (p *Problems) Reload() {
 		return
 	}
 	p.env.say("Reloading problems…")
-	p.loadProblems(false)
+	p.loadProblems(problemsManualReload)
 }
 
 // Summary is what the Overview and the status bar show: Known after the
@@ -202,16 +203,28 @@ func (p *Problems) Summary() ProblemSummary {
 	if !p.loaded || !p.dataOn() {
 		return ProblemSummary{}
 	}
-	return ProblemSummary{Known: true, Count: len(p.system) + len(p.apps), Attention: len(p.system)}
+	return ProblemSummary{
+		Known: true, Count: len(p.system) + len(p.apps), Attention: len(p.system),
+		SystemUnavailable: p.systemOn && p.outcome != problems.SourceOK,
+	}
 }
+
+type problemsLoadKind uint8
+
+const (
+	problemsFirstLoad problemsLoadKind = iota
+	problemsManualReload
+	problemsSystemRefresh
+)
 
 // problemsLoad is what 1 load read off the UI thread.
 type problemsLoad struct {
-	now     time.Time
-	snap    problems.Snapshot
-	seen    *problems.Seen
-	consent reporting.Consent
-	state   *reporting.State
+	now         time.Time
+	systemStamp systemResultStamp
+	snap        problems.Snapshot
+	seen        *problems.Seen
+	consent     reporting.Consent
+	state       *reporting.State
 }
 
 // loadProblems reads every source on a worker goroutine, then publishes
@@ -219,7 +232,8 @@ type problemsLoad struct {
 // first load also reads the consent and the sent log; it runs with only
 // the reporting group on too, because the reporting card needs them. A
 // reload reuses the dismiss store of the first load.
-func (p *Problems) loadProblems(first bool) {
+func (p *Problems) loadProblems(kind problemsLoadKind) {
+	first := kind == problemsFirstLoad
 	systemOn, appsOn, reportingOn := p.systemOn, p.appsOn, p.reportingOn
 	dataOn := systemOn || appsOn
 	dryRun := p.env.DryRun
@@ -248,6 +262,11 @@ func (p *Problems) loadProblems(first bool) {
 				} else {
 					res.seen = loaded
 				}
+			}
+			if systemOn {
+				// Take the stamp before reading so a publication during the load
+				// (including creation of a missing file) can't be missed.
+				res.systemStamp = statSystemResults(fixtures.SystemPath())
 			}
 			res.snap = load(context.Background(), problems.Options{
 				Now:      now,
@@ -301,6 +320,7 @@ func (p *Problems) loadProblems(first bool) {
 		}
 		p.loaded = true
 		p.seen = res.seen
+		p.systemStamp = res.systemStamp
 		snap := res.snap
 		p.outcome, p.generated = snap.System.Outcome, snap.System.Generated
 		// A problem dismissed after this load began may still be in it:
@@ -325,12 +345,12 @@ func (p *Problems) loadProblems(first bool) {
 			appsCount = len(apps)
 		}
 		log.Println(problems.BuiltMarker(systemCount, appsCount, source))
-		if !first {
+		if kind == problemsManualReload {
 			p.announceReload(snap)
 		}
 
 		consent := p.consentCopy()
-		if reportingOn && consent.Allows() && consent.Mode == reporting.ModeAuto && p.reportingEndpointErr == nil {
+		if kind != problemsSystemRefresh && reportingOn && consent.Allows() && consent.Mode == reporting.ModeAuto && p.reportingEndpointErr == nil {
 			p.runAutomaticReports(false)
 		}
 	})
@@ -345,7 +365,7 @@ func (p *Problems) announceReload(snap problems.Snapshot) {
 		case problems.SourceUnreadable, problems.SourceMalformed:
 			result += " " + pageview.ProblemsUnreadable + "."
 		case problems.SourceMissing:
-			result += " " + pageview.ProblemsNotAvailable + "."
+			result += " " + pageview.ProblemsNoSystemResults + "."
 		}
 	}
 	if p.appsOn && (snap.CoredumpErr != nil || snap.JournalErr != nil) {
