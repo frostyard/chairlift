@@ -25,7 +25,9 @@ import (
 type fakeBrew struct {
 	mu        sync.Mutex
 	installed bool
-	dry       bool
+	// otherAccount makes Homebrew another account's.
+	otherAccount bool
+	dry          bool
 
 	formulae, casks, outdated          []homebrew.Package
 	formulaeErr, casksErr, outdatedErr error
@@ -114,10 +116,16 @@ func (f *fakeBrew) backend() brewBackend {
 	var noHook func() ([]homebrew.Package, error)
 	return brewBackend{
 		installed: func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.installed },
-		dryRun:    func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.dry },
-		formulae:  list("formulae", &f.formulae, &f.formulaeErr, &f.formulaeHook),
-		casks:     list("casks", &f.casks, &f.casksErr, &noHook),
-		outdated:  list("outdated", &f.outdated, &f.outdatedErr, &f.outdatedHook),
+		otherAccount: func() bool {
+			_ = f.call("other account")
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return f.otherAccount
+		},
+		dryRun:   func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.dry },
+		formulae: list("formulae", &f.formulae, &f.formulaeErr, &f.formulaeHook),
+		casks:    list("casks", &f.casks, &f.casksErr, &noHook),
+		outdated: list("outdated", &f.outdated, &f.outdatedErr, &f.outdatedHook),
 		untrusted: func() ([]homebrew.UntrustedTap, error) {
 			_ = f.call("taps")
 			f.mu.Lock()

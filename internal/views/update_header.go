@@ -20,6 +20,9 @@ type updateFacts struct {
 	// covered everything.
 	unanswered []string
 	notChecked []string
+	// brewUnchecked is whether Homebrew belongs to another account: it is no
+	// source then, but nothing says that its packages are up to date.
+	brewUnchecked bool
 	// checkedAt is the oldest CheckedAt of the sources whose check worked.
 	checkedAt time.Time
 	// undated is whether something counted here is from an earlier check than
@@ -105,6 +108,9 @@ func (f updateFacts) parts() []string {
 		}
 		parts = append(parts, text)
 	}
+	if f.brewUnchecked {
+		parts = append(parts, "Homebrew not checked")
+	}
 	return parts
 }
 
@@ -123,8 +129,15 @@ func (f updateFacts) words(now time.Time) (lead, rest string) {
 	default:
 		parts = []string{"everything is up to date"}
 	}
-	if !f.checking && !f.undated && !f.checkedAt.IsZero() {
-		parts = append(parts, strings.TrimPrefix(pageview.LastChecked(f.checkedAt, now, time.Local), "Last "))
+	// Beside an unchecked Homebrew the time is that of the rest, so all of the
+	// rest must have answered.
+	restMissed := f.brewUnchecked && len(f.unanswered)+len(f.notChecked) > 0
+	if !f.checking && !f.undated && !restMissed && !f.checkedAt.IsZero() {
+		checked := strings.TrimPrefix(pageview.LastChecked(f.checkedAt, now, time.Local), "Last ")
+		if f.brewUnchecked {
+			checked = "the rest " + checked
+		}
+		parts = append(parts, checked)
 	}
 	return strings.ToUpper(parts[0][:1]) + parts[0][1:], strings.Join(parts[1:], " · ")
 }
@@ -144,11 +157,13 @@ func updateHeader(srcs []UpdateSource, now time.Time) string {
 }
 
 // pageFacts are the facts of the Overview and the Updates page, so that the two
-// say the same: those of srcs, and a staged system image, which waits for a
-// restart also when its update source is off.
+// say the same: those of srcs, a staged system image, which waits for a
+// restart also when its update source is off, and a Homebrew that this account
+// cannot check.
 func (e *Env) pageFacts(srcs []UpdateSource) updateFacts {
 	f := updateFactsOf(srcs)
 	f.restart = f.restart || (e.imageStaged != nil && e.imageStaged())
+	f.brewUnchecked = e.brewUnchecked != nil && e.brewUnchecked()
 	return f
 }
 
@@ -163,7 +178,7 @@ func (f updateFacts) short() string {
 		return "up to date"
 	case len(parts) == 0:
 		return "no update sources"
-	case len(parts) == 1 && len(f.unanswered) > 0:
+	case strings.HasPrefix(parts[0], "could not check"):
 		return "could not check"
 	default:
 		return parts[0]

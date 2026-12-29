@@ -63,8 +63,10 @@ type maintFixture struct {
 	fake  *maintFake
 	// brewInstalled and flatpakInstalled are what the install checks find.
 	brewInstalled, flatpakInstalled bool
-	disk                            sysinfo.Disk
-	info                            SystemInfo
+	// brewOther makes Homebrew another account's.
+	brewOther bool
+	disk      sysinfo.Disk
+	info      SystemInfo
 }
 
 // maintConfig turns on every Maintenance group, with a privileged and an
@@ -98,6 +100,7 @@ func newMaintFixture(t *testing.T, cfg *config.Config, dryRun bool) *maintFixtur
 	fake := f.fake
 	f.m.brewInstalled = func() bool { fake.brewChecks.Add(1); return f.brewInstalled }
 	f.m.flatpakInstalled = func() bool { fake.flatpakChecks.Add(1); return f.flatpakInstalled }
+	f.m.brewOtherAccount = func() bool { return f.brewOther }
 	f.m.brewCleanup = func() (string, error) {
 		fake.record("brew")
 		if fake.dryRun {

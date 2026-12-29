@@ -93,7 +93,7 @@ func newAppsPage(st *Store) *appsPage {
 		actFlatpak:    func(key string, a AppAction) { st.Flatpak.Act(key, a) },
 		actBrew:       func(key string, a AppAction) { st.Brew.Act(key, a) },
 		bundles:       func() bool { return st.Brew.BundlesAvailable() },
-		search:        func() bool { return st.Brew.SearchAvailable() },
+		search:        func() bool { return st.Brew.SearchShown() },
 		drawBundles:   func() { st.Brew.DrawBundles() },
 		drawSearch:    func() { st.Brew.DrawSearch() },
 		defaults:      func() bool { return st.Flatpak.DefaultAppsAvailable() },
@@ -126,11 +126,12 @@ func (p *appsPage) changed() {
 type appsTab struct{ id, title, icon string }
 
 // tabs are the tabs that apply: Installed while Flatpak or Homebrew lists
-// anything, Bundles and Find more as Homebrew offers them, and Not installed
-// when the image offers missing default apps (Flatpak.DefaultAppsAvailable).
+// anything or Homebrew belongs to another account, Bundles and Find more as
+// Homebrew offers them, and Not installed when the image offers missing default
+// apps (Flatpak.DefaultAppsAvailable).
 func (p *appsPage) tabs(fp, br AppsStatus) []appsTab {
 	var tabs []appsTab
-	if fp.Available || br.Available {
+	if fp.Available || br.Available || br.Notice != "" {
 		tabs = append(tabs, appsTab{appsTabInstalled, "Installed", "package-x-generic"})
 	}
 	if p.bundles() {
@@ -259,6 +260,11 @@ func (p *appsPage) tabBar(entry EntryFocus, tabs []appsTab) {
 // installed draws the Installed tab: the kind filter and the filter field,
 // then the table and the inspector side by side.
 func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
+	if !fp.Available && !br.Available {
+		// There is nothing to list, filter or refresh.
+		frostui.Card().Children(func() { brewNotice(br.Notice) })
+		return
+	}
 	filters := appsFilters(fp, br)
 	if !slices.Contains(filters, p.filter) {
 		p.filter = appsShowAll
@@ -289,6 +295,9 @@ func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
 		rows := appsFilter(entries, p.filter, p.query.Get())
 		ui.Row().Style(s.Gap(frostui.SpaceL), s.Align(s.Start)).Children(func() {
 			frostui.Card().Style(s.Padding(6), s.Gap(0), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+				if br.Notice != "" {
+					ui.Column().Key("brew-notice").Style(s.Padding(6, 12), s.Align(s.Stretch)).Children(func() { brewNotice(br.Notice) })
+				}
 				p.loadState(entries, fp, br)
 				switch {
 				case len(entries) == 0 && appsLoading(fp, br):
@@ -298,7 +307,11 @@ func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
 					if _, name, ok := p.center(); ok {
 						body = "Find apps to install with " + name + "."
 					}
-					frostui.Empty("package-x-generic", "No apps installed", body)
+					title := "No apps installed"
+					if br.Notice != "" {
+						title = "No Flatpak apps installed"
+					}
+					frostui.Empty("package-x-generic", title, body)
 				case len(rows) == 0:
 					frostui.Empty("edit-find", "No apps match", "Try another name or source.")
 				default:

@@ -115,12 +115,21 @@ func (b *Brew) sourceEnabled() bool {
 }
 
 // Source is the Homebrew update source, nil when neither of its groups is
-// enabled. Its Status says whether Homebrew is installed.
+// enabled. Its Status says whether this account has a Homebrew to use.
 func (b *Brew) Source() UpdateSource {
 	if !b.sourceEnabled() {
 		return nil
 	}
 	return b.src
+}
+
+// UpdatesNotice says, while a Homebrew update group is on, why this account
+// gets no Homebrew updates; "" when it can use Homebrew or none is installed.
+func (b *Brew) UpdatesNotice() string {
+	if !b.sourceEnabled() {
+		return ""
+	}
+	return b.notice()
 }
 
 // loadOutdated starts a versioned reload of the outdated packages. Only the
@@ -420,7 +429,7 @@ func (s *brewSource) Blurb() string {
 
 func (s *brewSource) Status() SourceStatus {
 	b := s.b
-	st := SourceStatus{Available: b.sourceEnabled() && !b.missing()}
+	st := SourceStatus{Available: b.sourceEnabled() && !b.unusable()}
 	if !st.Available {
 		return st
 	}
@@ -449,7 +458,7 @@ func (s *brewSource) Status() SourceStatus {
 // untrusted tap are held: Homebrew would skip them.
 func (s *brewSource) Items() []UpdateItem {
 	b := s.b
-	if !b.enabled(brewUpdatesPage, groupBrewUpdates) || b.missing() {
+	if !b.enabled(brewUpdatesPage, groupBrewUpdates) || b.unusable() {
 		return nil
 	}
 	taps := b.updates.untrustedPackages()
@@ -504,7 +513,7 @@ func (s *brewSource) upgradable(keys []string) []UpdateItem {
 
 func (s *brewSource) Refresh() {
 	b := s.b
-	if b.missing() || s.Status().Checking {
+	if b.unusable() || s.Status().Checking {
 		return
 	}
 	b.updates.dismissed = map[string]bool{}
@@ -531,7 +540,7 @@ func (s *brewSource) Update(key string) {
 // visibleTaps are the untrusted taps whose banner shows.
 func (s *brewSource) visibleTaps() []homebrew.UntrustedTap {
 	b := s.b
-	if !b.enabled(brewUpdatesPage, groupBrewTrust) || b.missing() {
+	if !b.enabled(brewUpdatesPage, groupBrewTrust) || b.unusable() {
 		return nil
 	}
 	var out []homebrew.UntrustedTap

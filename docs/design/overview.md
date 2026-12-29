@@ -427,7 +427,10 @@ unavailable (`SourceStatus.Available` false, so the Updates page leaves it
 out), the Apps table leaves that kind out (`AppsStatus.Available`), the
 Features page says that the feature manager is not available, and
 Maintenance leaves the cleanup out.
-Nothing loads for a disabled group.
+Nothing loads for a disabled group. A Homebrew that belongs to another account
+is installed but unusable: its source and its kind in the Apps table are
+unavailable too, and the pages say why
+([Homebrew of another account](./package-managers.md#homebrew-of-another-account-internalhomebrewaccountgo)).
 
 Flatpak tells a missing tool from a failed probe. `flatpak.Probe()` runs
 `flatpak --version` and returns `ProbePresent`, `ProbeMissing` (the executable
@@ -1513,14 +1516,17 @@ The features source's items all run as one call to updex's service
 `updateFacts` (`internal/views/update_header.go`) words how the updates stand.
 It does not say yet that the last update failed. The Features card words its
 source's facts (`updateHeader`); the Updates header and the Overview's headline
-also count a staged system image, whose update source can be off
-(`Env.pageFacts`). It joins
+also count a staged system image, whose update source can be off, and name a
+Homebrew that belongs to another account (`Env.pageFacts`). It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
 held, waiting for a newer system, what could not be checked, what was not
-checked yet, and the oldest successful check time (not while a check runs).
+checked yet, "Homebrew not checked" for another account's Homebrew, and the
+oldest successful check time (not while a check runs).
 For Features that is the last check that answered for every feature. No time
 shows when a source still counts something although its check failed or never
-answered for everything. "Everything is up to date" shows only when none but the time is true. A source
+answered for everything. Beside "Homebrew not checked" the time reads "the
+rest checked …", and shows only when every other source that applies answered
+for everything. A source that was not checked yet is not always named. "Everything is up to date" shows only when none but the time is true. A source
 that applies, or whose first load does not know yet, counts; during that load
 it is checking. "Could not check" covers failed
 checks (`SourceStatus.Err`), sources without an answer to whether
@@ -1808,7 +1814,9 @@ runtimes (`flatpak uninstall --unused -y`, `maintenance_flatpak_group`). Each
 row shows the exact command it runs; `TestMaintenanceBackendCommandsMatchTheRows`
 keeps the Homebrew and Flatpak rows in step with `homebrew.Cleanup` and
 `flatpak.UninstallUnused`. A tool still being checked shows a spinner and
-offers nothing; a missing tool's cleanup is left out.
+offers nothing; a missing tool's cleanup is left out. The Homebrew cleanup of
+a Homebrew that belongs to another account says so and has no button
+(`cleanup.Blocked`).
 
 Every cleanup asks first (`Maintenance.Ask`: the command, and "Needs
 administrator authentication." for a `sudo: true` action);

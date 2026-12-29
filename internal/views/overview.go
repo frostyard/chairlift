@@ -301,6 +301,8 @@ func (p *overviewPage) view(l overviewLayout, entry EntryFocus) {
 	frostui.PageHeader("Overview", overviewSubtitle(info), actions)
 	if hero {
 		p.heroCard(info, tally, state, l.wideHero, entry)
+	} else if notice := p.s.Brew.UpdatesNotice(); notice != "" {
+		frostui.Card().Children(func() { brewNotice(notice) })
 	}
 	p.figuresStrip(tally)
 
@@ -515,6 +517,9 @@ func (p *overviewPage) heroStatus(tally updateTally, state heroState, align s.Al
 				return note
 			}).Style(s.TextAlign(align))
 		})
+		// Why the headline says that Homebrew was not checked.
+		notice := p.s.Brew.UpdatesNotice()
+		ui.Show(notice != "", func() { frostui.Caption(notice).Style(s.Wrap(true), s.TextAlign(align)) })
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center), s.Padding(4, 0, 0, 0)).Children(func() {
 			p.actionButtons(state, tally, entry)
 		})

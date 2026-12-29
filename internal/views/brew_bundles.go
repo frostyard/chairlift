@@ -27,8 +27,8 @@ type brewBundles struct {
 	plain        string
 	// dirs are the configured bundles_paths.
 	dirs []string
-	// homebrew is whether Homebrew is installed: without it the bundles
-	// show, with their installs off.
+	// homebrew is whether this account has a Homebrew to install them with:
+	// without it the bundles show, with their installs off.
 	homebrew bool
 }
 
@@ -86,7 +86,7 @@ func (b *Brew) loadBundles() {
 	}, func(r result) {
 		bd := &b.bundles
 		bd.loading, bd.loaded = false, true
-		bd.homebrew = r.available
+		bd.homebrew = r.available && !b.unusable()
 		bd.dirs = paths
 		bd.presentation = bundleview.Present(len(r.bundles), r.warning, r.available)
 		bd.plain = bundleview.Present(len(r.bundles), "", true).Description
@@ -179,6 +179,9 @@ func (b *Brew) DrawBundles() {
 				if bd.loaded && bd.presentation.Description != bd.plain && len(bd.items) > 0 {
 					// Discovery warnings, and that Homebrew is missing.
 					frostui.Toned(bd.presentation.Description, frostui.Warning).Style(s.Wrap(true))
+				}
+				if notice := b.notice(); notice != "" {
+					brewNotice(notice)
 				}
 			})
 			if b.ExportAvailable() {
@@ -286,7 +289,11 @@ func (b *Brew) drawBundle(item *brewBundle) {
 			default:
 				btn := frostui.PrimaryButton("Install").Label("Install the " + item.Name + " bundle").Disabled(!b.bundles.homebrew)
 				if !b.bundles.homebrew {
-					btn.Tooltip("Homebrew is not installed")
+					why := b.notice()
+					if why == "" {
+						why = "Homebrew is not installed"
+					}
+					btn.Tooltip(why)
 				}
 				path := item.Path
 				btn.OnClick(func() {
