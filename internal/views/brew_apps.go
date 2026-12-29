@@ -271,13 +271,14 @@ func (b *Brew) Act(key string, act AppAction) {
 		if kind != homebrew.Formula || p.Pinned == pin {
 			return
 		}
-		b.askPin(name, pin)
+		b.askPin(name, act)
 	case ActUninstall:
 		b.askUninstall(kind, name)
 	}
 }
 
-func (b *Brew) askPin(name string, pin bool) {
+func (b *Brew) askPin(name string, act AppAction) {
+	pin := act == ActPin
 	key := brewKey(homebrew.Formula, name)
 	row := brewActionFor(b.inv.rows, key)
 	if b.upgradeInUse(name) || !row.take() {
@@ -289,7 +290,7 @@ func (b *Brew) askPin(name string, pin bool) {
 		verb = "Pin"
 		description = "Pinned formulae are skipped by Homebrew upgrades until they are unpinned."
 	}
-	b.env.Dialogs.Ask(frostui.Confirm{
+	b.env.askAppAction(installedAppAction(key, act), frostui.Confirm{
 		Title:     fmt.Sprintf("%s %s?", verb, name),
 		Body:      description,
 		Action:    verb,
@@ -321,7 +322,7 @@ func (b *Brew) askUninstall(kind homebrew.PackageKind, name string) {
 	if b.upgradeInUse(name) || !row.take() {
 		return
 	}
-	b.env.askAppAction(appActionTarget{appsTabInstalled, key}, frostui.Confirm{
+	b.env.askAppAction(installedAppAction(key, ActUninstall), frostui.Confirm{
 		Title:       fmt.Sprintf("Uninstall %s?", name),
 		Body:        fmt.Sprintf("Homebrew will remove the %s %s and its package-managed files.", strings.ToLower(kind.DisplayName()), name),
 		Action:      "Uninstall",

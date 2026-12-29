@@ -183,24 +183,31 @@ func (p *appsPage) entries(fp, br AppsStatus) []AppEntry {
 
 // appActionTarget identifies a control across redraws, not by its label or
 // position: two cards can show Install, and two results can share a name.
-type appActionTarget struct{ tab, key string }
+type appActionTarget struct {
+	tab, key string
+	action   AppAction // distinguishes actions on the same installed row
+}
 
-// askAppAction requests focus after either answer, once the page has been
-// rebuilt with the updated action state. A palette action has no button.
+func installedAppAction(key string, action AppAction) appActionTarget {
+	return appActionTarget{tab: appsTabInstalled, key: key, action: action}
+}
+
+// askAppAction redraws after either answer so the buttons reflect the updated
+// action state, and requests focus if the action came from an Apps button.
 func (e *Env) askAppAction(target appActionTarget, req frostui.Confirm) {
-	if target != (appActionTarget{}) {
-		afterAnswer := func(answer func()) func() {
-			return func() {
-				if answer != nil {
-					answer()
-				}
-				e.appActionReturn = target
-				e.Changed()
+	afterAnswer := func(answer func()) func() {
+		return func() {
+			if answer != nil {
+				answer()
 			}
+			if target != (appActionTarget{}) {
+				e.appActionReturn = target
+			}
+			e.Changed()
 		}
-		req.OnConfirm = afterAnswer(req.OnConfirm)
-		req.OnCancel = afterAnswer(req.OnCancel)
 	}
+	req.OnConfirm = afterAnswer(req.OnConfirm)
+	req.OnCancel = afterAnswer(req.OnCancel)
 	e.Dialogs.Ask(req)
 }
 
@@ -551,14 +558,15 @@ func (p *appsPage) actionButton(t *ui.Theme, e AppEntry, a AppAction) {
 		p.act(e, a)
 		p.changed()
 	}
-	if a == ActUninstall {
-		// The confirmation can return here while the uninstall runs.
+	switch a {
+	case ActPin, ActUnpin, ActUninstall:
+		// Focus can return here even while the confirmed job runs.
 		BusyButton(b, func() bool { return e.Busy }, press)
-		p.s.Env.restoreAppActionFocus(b, appActionTarget{appsTabInstalled, e.Key})
-		return
+		p.s.Env.restoreAppActionFocus(b, installedAppAction(e.Key, a))
+	default:
+		// Open starts the app and changes nothing, so it stays while a job runs.
+		b.Disabled(e.Busy && a != ActOpen).OnClick(press)
 	}
-	// Open starts the app and changes nothing, so it stays while a job runs.
-	b.Disabled(e.Busy && a != ActOpen).OnClick(press)
 }
 
 // act sends action to the domain of e's kind.

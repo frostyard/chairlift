@@ -485,7 +485,7 @@ func (f *Flatpak) DrawDefaultApps() {
 	if f.defaults.offline {
 		label = i18n.MsgTryDefaultInstallAgain
 	}
-	target := appActionTarget{appsTabDefaults, defaultAppsJobKey}
+	target := appActionTarget{tab: appsTabDefaults, key: defaultAppsJobKey}
 	btn := frostui.PrimaryButton(i18n.T(label)).Style(s.AlignSelf(s.Start)).
 		Disabled(len(f.selectedDefaultActions()) == 0)
 	BusyButton(btn, func() bool { return f.appsLoading || f.defaults.asking }, func() {

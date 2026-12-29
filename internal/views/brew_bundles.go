@@ -184,16 +184,20 @@ func (b *Brew) DrawBundles() {
 				}
 			})
 			if b.ExportAvailable() {
-				label := "Export to ~/Brewfile"
+				const title = "Export to ~/Brewfile"
+				label := title
 				if b.export.running != "" {
 					label = b.export.running
 				}
-				frostui.LabeledButton("document-save", label, false).Disabled(b.export.inUse()).
-					Tooltip("Write every installed formula, cask and tap to ~/Brewfile").
-					OnClick(func() {
-						b.ExportBrewfile()
-						b.env.Changed()
-					})
+				btn := frostui.LabeledButton("document-save", label, false).Label(title).
+					Tooltip("Write every installed formula, cask and tap to ~/Brewfile")
+				// Unlike the bundle cards, export has no bundle path.
+				target := appActionTarget{tab: appsTabBundles}
+				BusyButton(btn, b.export.inUse, func() {
+					b.askExportBrewfile(target)
+					b.env.Changed()
+				})
+				b.env.restoreAppActionFocus(btn, target)
 			}
 		})
 		switch {
@@ -299,7 +303,7 @@ func (b *Brew) drawBundle(item *brewBundle) {
 					}
 					btn.Tooltip(why)
 				}
-				target := appActionTarget{appsTabBundles, item.Path}
+				target := appActionTarget{tab: appsTabBundles, key: item.Path}
 				BusyButton(btn, func() bool { return busy }, func() {
 					b.askBundle(item.Path, target)
 					b.env.Changed()

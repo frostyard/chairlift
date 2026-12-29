@@ -692,26 +692,32 @@ func TestAppsUserScopeHasOwnVisibleLineInNarrowTable(t *testing.T) {
 
 func TestAppsConfirmationReturnsKeyboardFocus(t *testing.T) {
 	for _, tc := range []struct {
-		name, tab, chosen, button, previous string
+		name, tab, chosen, button, neighbor string
+		next, destructive                   bool
 	}{
-		{"bundle install", appsTabBundles, "", "Install the fonts bundle", "Install the cli bundle"},
-		{"search install", appsTabSearch, "", "Install docker (cask)", "Install docker (formula)"},
-		{"Homebrew uninstall", appsTabInstalled, "formula:gh", "Uninstall", "Pin this version"},
-		{"Flatpak uninstall", appsTabInstalled, "flatpak:system:org.mozilla.firefox", "Uninstall", "Open"},
+		{"bundle install", appsTabBundles, "", "Install the fonts bundle", "Install the cli bundle", false, false},
+		{"search install", appsTabSearch, "", "Install docker (cask)", "Install docker (formula)", false, false},
+		{"Homebrew uninstall", appsTabInstalled, "formula:gh", "Uninstall", "Pin this version", false, true},
+		{"Flatpak uninstall", appsTabInstalled, "flatpak:system:org.mozilla.firefox", "Uninstall", "Open", false, true},
+		{"Homebrew pin", appsTabInstalled, "formula:gh", "Pin this version", "Uninstall", true, false},
+		{"Homebrew unpin", appsTabInstalled, "formula:go", "Unpin version", "Uninstall", true, false},
+		{"Brewfile export", appsTabBundles, "", "Export to ~/Brewfile", "Install the cli bundle", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var st *Store
 			var jobsDone func()
 			if tc.name == "Flatpak uninstall" {
 				fp, env, loop := fpStarted(t, fpSample(), fpConfig(true, true, true), true)
-				st = &Store{Env: env, Brew: NewBrew(env), Flatpak: fp}
+				st = NewStore(env)
+				st.Flatpak = fp
 				jobsDone = func() { loop.RunUntil(t, func() bool { return !env.Jobs.Busy() }) }
 			} else {
 				fake := newFakeBrew()
 				fake.dry = true
 				fake.search["docker"] = []homebrew.SearchResult{{Name: "docker", Kind: homebrew.Formula}, {Name: "docker", Kind: homebrew.Cask}}
 				h := startBrew(t, fake, allBrewGroups...)
-				st = &Store{Env: h.env, Brew: h.b, Flatpak: NewFlatpak(h.env)}
+				st = NewStore(h.env)
+				st.Brew = h.b
 				jobsDone = h.jobsDone
 				if tc.tab == appsTabSearch {
 					h.b.Search("docker")
@@ -730,28 +736,48 @@ func TestAppsConfirmationReturnsKeyboardFocus(t *testing.T) {
 				}
 			}
 			wantBusyButtonFocus(t, tt, tc.button, false)
-			tt.Key(0, ui.KeyEnter)
-			if !env.Dialogs.Showing() {
-				t.Fatal("Enter did not open the confirmation")
+			for _, cancel := range []func(){
+				func() { tt.Key(0, ui.KeyEscape) },
+				func() {
+					if err := tt.Click("Cancel"); err != nil {
+						t.Fatal(err)
+					}
+				},
+			} {
+				tt.Key(0, ui.KeyEnter)
+				if !env.Dialogs.Showing() {
+					t.Fatal("Enter did not open the confirmation")
+				}
+				// The window can rebuild the page while the modal has focus.
+				env.Changed()
+				tt.Frame()
+				cancel()
+				if env.Dialogs.Showing() || env.Jobs.Busy() {
+					t.Fatal("cancel must close the dialog without queuing a job")
+				}
+				wantBusyButtonFocus(t, tt, tc.button, false)
+				if tc.name == "Homebrew pin" {
+					// Update uses Disabled, unlike the other confirmation buttons.
+					// Cancel must undim it too, not just return focus to Pin.
+					const update = "Update to newer"
+					if got, ok := tt.AccessByRole(ui.RoleButton, update); !ok || got.Disabled || got.Busy {
+						t.Fatalf("%q must be enabled after Cancel, found=%v: %+v", update, ok, got)
+					}
+				}
+				away, back := ui.Shift, ui.Modifiers(0)
+				if tc.next {
+					away, back = back, away
+				}
+				tt.Key(away, ui.KeyTab)
+				wantBusyButtonFocus(t, tt, tc.neighbor, false)
+				env.Changed()
+				tt.Frame()
+				wantBusyButtonFocus(t, tt, tc.neighbor, false)
+				tt.Key(back, ui.KeyTab)
+				wantBusyButtonFocus(t, tt, tc.button, false)
 			}
-			// The window can rebuild the page while the modal has focus.
-			env.Changed()
-			tt.Frame()
-			tt.Key(0, ui.KeyEscape)
-			if env.Dialogs.Showing() || env.Jobs.Busy() {
-				t.Fatal("Escape must cancel without queuing a job")
-			}
-			wantBusyButtonFocus(t, tt, tc.button, false)
-			tt.Key(ui.Shift, ui.KeyTab)
-			wantBusyButtonFocus(t, tt, tc.previous, false)
-			env.Changed()
-			tt.Frame()
-			wantBusyButtonFocus(t, tt, tc.previous, false)
-
-			tt.Key(0, ui.KeyTab)
-			wantBusyButtonFocus(t, tt, tc.button, false)
 			tt.Key(0, ui.KeyEnter)
-			if tc.tab == appsTabInstalled {
+			if tc.destructive {
 				tt.Key(0, ui.KeyTab) // Destructive confirmations start on Cancel.
 			}
 			tt.Key(0, ui.KeyEnter)
@@ -767,5 +793,28 @@ func TestAppsConfirmationReturnsKeyboardFocus(t *testing.T) {
 			tt.Frame()
 			wantBusyButtonFocus(t, tt, tc.button, false)
 		})
+	}
+}
+
+func TestPaletteBrewfileCancelDoesNotFocusAppsButton(t *testing.T) {
+	h := startBrew(t, newFakeBrew(), allBrewGroups...)
+	st := NewStore(h.env)
+	st.Brew = h.b
+	p := newAppsPage(st)
+	p.tab = appsTabBundles
+	tt := appsTester(p, false)
+	const export = "Export to ~/Brewfile"
+	h.b.ExportBrewfile() // The command palette has no originating Apps button.
+	h.env.Changed()      // As Main.Commands does after running a command.
+	tt.Frame()
+	if !h.env.Dialogs.Showing() {
+		t.Fatal("the palette action did not open the confirmation")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if h.env.Dialogs.Showing() || h.env.Jobs.Busy() {
+		t.Fatal("Escape must close the dialog without queuing a job")
+	}
+	if got, ok := tt.AccessByRole(ui.RoleButton, export); !ok || got.Focused || got.Busy || got.Disabled {
+		t.Fatalf("%q must be enabled but not focused after Escape, found=%v: %+v", export, ok, got)
 	}
 }

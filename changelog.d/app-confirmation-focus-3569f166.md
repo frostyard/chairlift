@@ -1,2 +1,2 @@
 ### Fixed
-- Closing an Install or Uninstall confirmation in Apps puts keyboard focus back on the button that opened it when the button is still available.
+- Closing an Install, Uninstall, Pin, Unpin, or **Export to ~/Brewfile** confirmation in Apps returns keyboard focus to the button that opened it, if it is still present.

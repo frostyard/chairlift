@@ -105,7 +105,7 @@ func (b *Brew) askInstall(result homebrew.SearchResult) {
 		return
 	}
 	kind := strings.ToLower(result.Kind.DisplayName())
-	b.env.askAppAction(appActionTarget{appsTabSearch, key}, frostui.Confirm{
+	b.env.askAppAction(appActionTarget{tab: appsTabSearch, key: key}, frostui.Confirm{
 		Title:     fmt.Sprintf("Install %s?", result.Name),
 		Body:      fmt.Sprintf("Homebrew will install the %s %s and run its package-defined installation steps.", kind, result.Name),
 		Details:   []frostui.KeyValue{{Key: "Command", Value: pageview.BrewInstallCommand(result.Name, result.Kind == homebrew.Cask), Mono: true}},
@@ -261,7 +261,7 @@ func (b *Brew) drawResult(r homebrew.SearchResult) {
 					b.askInstall(r)
 					b.env.Changed()
 				})
-				b.env.restoreAppActionFocus(btn, appActionTarget{appsTabSearch, key})
+				b.env.restoreAppActionFocus(btn, appActionTarget{tab: appsTabSearch, key: key})
 			}
 		})
 	})
