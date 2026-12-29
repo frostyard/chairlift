@@ -6,10 +6,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/config"
+	"github.com/frostyard/chairlift/internal/homebrew"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/frostui/frostuitest"
 )
@@ -167,6 +169,87 @@ func TestOwnHomebrewShowsNoNotice(t *testing.T) {
 		}
 		if !installed && f.count("other account") != 0 {
 			t.Error("asked whose Homebrew it is where none is installed")
+		}
+	}
+}
+
+// TestOtherAccountsHomebrewIsNeverUpToDate: with every other source current,
+// the Overview, the Updates page and Check now say that Homebrew was not
+// checked, with the system card on or off, and with no other source at all.
+func TestOtherAccountsHomebrewIsNeverUpToDate(t *testing.T) {
+	updIcons(t)
+	st, _ := otherAccountStore(t, true)
+	flatpak := ovFake(SourceFlatpak, time.Now())
+	for _, tc := range []struct {
+		name string
+		hero bool
+		srcs []UpdateSource
+	}{
+		{"system card", true, []UpdateSource{flatpak}},
+		{"no system card", false, []UpdateSource{flatpak}},
+		{"only Homebrew", true, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st.SourcesOverride = func() []UpdateSource { return tc.srcs }
+			st.Env.Config.SystemPage["bootc_status_group"] = config.GroupConfig{Enabled: tc.hero}
+			for _, page := range []string{navigation.Overview, navigation.Updates} {
+				tt := ui.NewTester(pageView(st.Env, st.Page(page)), 1360, 1000)
+				ovHas(t, tt, "Homebrew not checked", brewOtherAccountText)
+				for _, text := range tt.Texts() {
+					// A source's own card may say that the source is current.
+					if strings.HasPrefix(text, "Everything is up to date") || text == "up to date" || strings.Contains(text, "No update source") {
+						t.Errorf("%s says %q", page, text)
+					}
+				}
+			}
+			var said []string
+			st.Env.SetAnnouncer(func(text string) { said = append(said, text) })
+			st.CheckAll()
+			if len(said) == 0 || !strings.HasPrefix(said[len(said)-1], "Homebrew not checked") ||
+				(tc.srcs != nil && !strings.Contains(said[len(said)-1], " · the rest checked ")) {
+				t.Errorf("Check now says %q", said)
+			}
+		})
+	}
+}
+
+// TestNoHomebrewSearchBeforeItsAccountIsKnown: while ChairLift still asks
+// whose Homebrew it is, Find more offers no search, whose results could be
+// installed. Then it searches, or says why it cannot.
+func TestNoHomebrewSearchBeforeItsAccountIsKnown(t *testing.T) {
+	updIcons(t)
+	for _, other := range []bool{true, false} {
+		f := newFakeBrew()
+		f.otherAccount = other
+		f.search["lazygit"] = []homebrew.SearchResult{{Name: "lazygit", Kind: homebrew.Formula}}
+		probe := make(chan struct{})
+		f.holds = map[string]chan struct{}{"other account": probe}
+		h := &brewHarness{t: t, f: f, loop: newUILoop(), dir: writeBundles(t)}
+		h.env = NewEnv(brewConfig(h.dir, allBrewGroups...), false, h.loop.post)
+		h.b = newBrew(h.env, f.backend())
+		h.b.Start()
+
+		tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 600)
+		ovHas(t, tt, "Looking for Homebrew…")
+		h.b.Search("lazygit")
+		if n, ok := tt.AccessByRole(ui.RoleButton, "Search"); !ok || !n.Disabled {
+			t.Error("a search is offered before the check ended")
+		}
+		if h.b.search.loading != 0 {
+			t.Error("a search started before the check ended")
+		}
+
+		close(probe)
+		h.idle()
+		if n := f.count("search lazygit"); n != 0 {
+			t.Errorf("brew searched %d times before the check ended", n)
+		}
+		tt = ui.NewTester(h.view(h.b.DrawSearch), 1000, 600)
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Search"); ok == other {
+			t.Errorf("another account's %v: a search is offered: %v", other, ok)
+		}
+		if tt.HasText(brewOtherAccountText) != other {
+			t.Errorf("another account's %v: the tab says %q", other, tt.Texts())
 		}
 	}
 }

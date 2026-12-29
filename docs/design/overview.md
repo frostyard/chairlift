@@ -1516,11 +1516,12 @@ The features source's items all run as one call to updex's service
 `updateFacts` (`internal/views/update_header.go`) words how the updates stand.
 It does not say yet that the last update failed. The Features card words its
 source's facts (`updateHeader`); the Updates header and the Overview's headline
-also count a staged system image, whose update source can be off
-(`Env.pageFacts`). It joins
+also count a staged system image, whose update source can be off, and name a
+Homebrew that belongs to another account (`Env.pageFacts`). It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
 held, waiting for a newer system, what could not be checked, what was not
-checked yet, and the oldest successful check time (not while a check runs).
+checked yet, "Homebrew not checked" for another account's Homebrew, and the
+oldest successful check time ("the rest checked …" then; not while a check runs).
 For Features that is the last check that answered for every feature. No time
 shows when a source still counts something although its check failed or never
 answered for everything. "Everything is up to date" shows only when none but the time is true. A source

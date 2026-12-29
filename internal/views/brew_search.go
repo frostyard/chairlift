@@ -41,14 +41,15 @@ type brewSearch struct {
 }
 
 // SearchAvailable reports whether Homebrew can be searched
-// (brew_search_group, unless this account is known to have no Homebrew to
-// use).
+// (brew_search_group, once this account is known to have a Homebrew to use:
+// a result offers its install).
 func (b *Brew) SearchAvailable() bool {
-	return b.enabled(brewAppsPage, groupBrewSearch) && !b.unusable()
+	return b.enabled(brewAppsPage, groupBrewSearch) && b.have == brewInstalled
 }
 
 // SearchShown reports whether the Apps page shows the Find more tab: also
-// when it only says that Homebrew belongs to another account.
+// while Homebrew is being looked for, and when it only says that Homebrew
+// belongs to another account.
 func (b *Brew) SearchShown() bool {
 	return b.enabled(brewAppsPage, groupBrewSearch) && b.have != brewMissing
 }
@@ -176,12 +177,16 @@ func (b *Brew) DrawSearch() {
 				bs.focus = false
 				field.AutoFocus()
 			}
-			loading := bs.loading != 0
+			loading := bs.loading != 0 || !b.SearchAvailable()
 			frostui.LabeledButton("edit-find", "Search", true).
 				Disabled(func() bool { return loading || strings.TrimSpace(bs.query.Get()) == "" }).
 				OnClick(search)
 		})
-		frostui.Muted(pageview.BrewSearchStatus(bs.loading != 0, bs.searched, bs.ran, len(bs.results), bs.err != ""))
+		status := pageview.BrewSearchStatus(bs.loading != 0, bs.searched, bs.ran, len(bs.results), bs.err != "")
+		if !b.SearchAvailable() {
+			status = "Looking for Homebrew…"
+		}
+		frostui.Muted(status)
 		b.drawResults()
 	})
 }

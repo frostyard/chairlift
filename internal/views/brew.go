@@ -432,7 +432,7 @@ func (b *Brew) Commands() []frostui.Command {
 			cmds = append(cmds, c)
 		}
 	}
-	if b.SearchAvailable() {
+	if b.SearchShown() {
 		cmds = append(cmds, frostui.Command{ID: "brew.search", Title: "Search Homebrew…", Group: group,
 			Icon: "edit-find", Hint: "find install formula cask", Run: func() {
 				b.searchRequested = true

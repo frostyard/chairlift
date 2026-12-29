@@ -49,13 +49,18 @@ reports false and brew's own errors show as before.
 `Brew.Start` asks it after the install check (`brewOtherAccount`) and then
 loads only the bundle cards; `Maintenance.Start` asks it for the cleanup. Each
 place that would show Homebrew says `brewOtherAccountText` instead: a line in
-the Overview's hero, a card on Updates (`Brew.UpdatesNotice`), the Installed
-(`AppsStatus.Notice`), Bundles and Find more tabs (`Brew.SearchShown`), and the
-cleanup's row (`cleanup.Blocked`). The Homebrew source is unavailable, so the
-update header neither counts nor blames it. No Homebrew action or palette
-command is offered; a bundle's Install button stays, turned off. The answer
-holds until ChairLift restarts, like `IsInstalledCached`
-(`TestOtherAccountsHomebrewIsExplainedAndNotOffered`, `TestOtherAccount`).
+the Overview's hero (a card of its own when the hero is off), a card on Updates
+(`Brew.UpdatesNotice`), the Installed (`AppsStatus.Notice`), Bundles and Find
+more tabs (`Brew.SearchShown`), and the cleanup's row (`cleanup.Blocked`). The
+Homebrew source is unavailable, but the update header says "Homebrew not
+checked", never "Everything is up to date" (`Env.brewUnchecked`). No Homebrew
+action or palette command is offered; a bundle's Install button stays, turned
+off. Until the answer is known, Find more says that it looks for Homebrew and
+its Search is off: no search, so no install, can start
+(`Brew.SearchAvailable`). The answer holds until ChairLift restarts, like
+`IsInstalledCached` (`TestOtherAccountsHomebrewIsExplainedAndNotOffered`,
+`TestOtherAccountsHomebrewIsNeverUpToDate`,
+`TestNoHomebrewSearchBeforeItsAccountIsKnown`, `TestOtherAccount`).
 
 ### State-changing commands
 
