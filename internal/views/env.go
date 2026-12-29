@@ -13,9 +13,8 @@
 // # Configuration
 //
 // Each configurable card checks its own group with Env.Enabled(page, group); a
-// disabled group's card is never drawn and its data never loaded. Code
-// that runs after an async action must not assume another group's state
-// exists.
+// disabled group's card is never drawn. Code that runs after an async action
+// must not assume another group's state exists.
 package views
 
 import (

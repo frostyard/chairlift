@@ -504,7 +504,7 @@ Per-wrapper mechanics:
 
 ### Configuration-driven UI visibility
 
-Every card checks its own group with `Env.Enabled(page, group)` (`config.IsGroupEnabled`) before it draws, and every domain checks the groups it serves before it loads: a disabled group's card is never drawn and its data never read. Groups default to enabled if not specified in config. `maintenance_cleanup_group` defaults to disabled in the default config. Code that runs after an async action must not assume another group's state exists: the Homebrew groups are independent of each other (`brew_bundles_group` works without `brew_group`, `brew_trust_group` without `brew_updates_group`), and `Brew.loadOutdated`, reachable from a tap's trust and from the Apps actions, checks its own group first.
+Every card checks its own group with `Env.Enabled(page, group)` (`config.IsGroupEnabled`) before it draws: a disabled group's card is never drawn. Groups default to enabled if not specified in config. `maintenance_cleanup_group` defaults to disabled in the default config. Code that runs after an async action must not assume another group's state exists: the Homebrew groups are independent of each other (`brew_bundles_group` works without `brew_group`, `brew_trust_group` without `brew_updates_group`), and `Brew.loadOutdated`, reachable from a tap's trust and from the Apps actions, checks its own group first.
 
 `internal/config/config.go` builds the effective `*Config` by overlaying a
 parsed file onto `defaultConfig()` field by field, not by replacing it
