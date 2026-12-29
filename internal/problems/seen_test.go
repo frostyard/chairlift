@@ -164,3 +164,65 @@ func TestDismissAt(t *testing.T) {
 		t.Errorf("DismissAt(future) = %v, want the item's last time", got)
 	}
 }
+
+func TestDismissManyPreservesEarlierDismissals(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "seen.json")
+	seen := NewSeen(path)
+	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := old.Add(time.Hour)
+	for i := 0; i < MaxSeen-200; i++ {
+		seen.at[fmt.Sprintf("%016x", i)] = old
+	}
+	batch := make(map[string]time.Time)
+	for i := range 200 {
+		batch[fmt.Sprintf("crash-%016x", i)] = now
+	}
+	if err := seen.DismissMany(batch); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One more distinct ID would exceed the limit; even the valid update
+	// must not apply. The original on-disk bytes must stay unchanged.
+	if err := seen.DismissMany(map[string]time.Time{
+		"0000000000000000": now, "app-0000000000000000": now,
+	}); err == nil {
+		t.Fatal("accepted a batch that would evict a dismissal")
+	}
+	if seen.Len() != MaxSeen || seen.Hidden(Item{ID: "0000000000000000", LastSeen: now}) {
+		t.Fatal("overflow changed the in-memory store")
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+		t.Fatalf("overflow changed the on-disk store: %v", err)
+	}
+	reloaded, err := LoadSeen(path)
+	if err != nil || reloaded.Len() != MaxSeen || !reloaded.Hidden(Item{ID: "0000000000000000", LastSeen: old}) {
+		t.Fatalf("reloaded = %d, %v; want all entries including the oldest", reloaded.Len(), err)
+	}
+	for id, at := range batch {
+		if !reloaded.Hidden(Item{ID: id, LastSeen: at}) || reloaded.Hidden(Item{ID: id, LastSeen: at.Add(time.Second)}) {
+			t.Fatalf("wrong visibility after reloading %s", id)
+		}
+	}
+}
+
+func TestDismissManyInvalidIDOrWriteFailureKeepsEveryRow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "seen.json")
+	seen := NewSeen(path)
+	now := time.Now()
+	if err := seen.DismissMany(map[string]time.Time{"0000000000000000": now, "not-an-id": now}); err == nil {
+		t.Fatal("invalid ID allowed")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) || seen.Len() != 0 {
+		t.Fatal("invalid ID allowed a partial write")
+	}
+	// A directory at the destination makes the atomic rename fail.
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := seen.DismissMany(map[string]time.Time{"0000000000000000": now, "0000000000000001": now}); err == nil || seen.Len() != 0 {
+		t.Fatal("failed rename did not leave the entire batch visible")
+	}
+}

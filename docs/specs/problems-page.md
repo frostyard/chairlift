@@ -151,17 +151,16 @@ source=disabled`.
    `frostyard.problem/1` document under 8 KB with only validated schema
    fields. `NewReportID` uses `crypto/rand`.
 10. Dismiss writes by a temporary file and a rename, file mode 0600, folder
-    mode 0700, at most 1000 ids (the oldest dismissals go first). An item is
-    hidden while its last time is not after its dismiss time. The dismiss
-    time is the later of now and the item's last time. A failed write keeps
-    the card and shows an error toast. A load begun before a live dismissal
-    succeeded may still hold the problem: its publication leaves it out of
-    the page and out of the items an automatic send considers (counted as
-    hidden). The first load begun after the dismissal read the dismiss
-    store, which decides from then on.
-11. Under `--dry-run` Dismiss writes nothing and hides nothing; the toast is
-    `[DRY-RUN] Preview: dismiss <title> — no changes made` and the log line
-    `[DRY-RUN] would dismiss problem <id>`.
+    mode 0700, at most 1000 IDs. Single Dismiss records the later of now and
+    the item's last time; the oldest dismissals go first at the limit.
+    **Dismiss N shown** records the confirmed cards' last times in one write.
+    If the batch would exceed the limit, it fails without dropping any previous
+    dismissal. A failed write leaves all cards in place and shows an error.
+    An item is hidden only while its last time is not after the recorded time.
+    A load that overlaps a successful dismissal also hides the covered
+    occurrences when it publishes, including from future automatic sends.
+11. Under `--dry-run`, neither dismissal action writes nor hides anything.
+    Each shows a preview toast and logs the action it would take.
 12. The fixture hook is ignored, with 1 log line, without `--dry-run` or
     with a path that is not absolute (`problems.DecideFixtures`).
 13. `internal/problems` imports no network package (`net`, `net/...`,
@@ -176,8 +175,7 @@ source=disabled`.
 
 The page (`problems_view.go`) shows the problem lists on the left and the
 reporting card beside them; with both data groups off the reporting card
-stands alone. Every text comes from `internal/views/pageview`; the view
-composes none of its own. The page header's subtitle is
+stands alone. The card text is built in `internal/views/pageview`. The page header's subtitle is
 `ProblemsSubtitle`, and its reload button (and the palette's "Reload
 problems") runs `Problems.Reload`. While the window is open with the system
 group enabled, ChairLift checks the file metadata every five seconds on a
@@ -185,6 +183,15 @@ worker. A changed, new or removed results file triggers the existing list
 load without the manual reload announcement or an automatic report send.
 A poll does not start a second load while one is in progress. The app list
 does not have its own poll; use **Reload problems** to reread it on demand.
+
+**Filter problems** above the lists matches case-insensitive words in the
+problem name, kind and details. Clearing the field restores all undismissed
+cards; the filter does not change report candidates, source statuses, or the
+problem count outside the lists. **Dismiss N shown** counts the matching
+cards in its section only, including their visible summaries when their
+details are closed. It asks for confirmation with Cancel focused. If the
+counted set changes before confirmation, or an uncounted row shares a
+counted row's ID, it dismisses nothing.
 
 Each data group is a section: a header with its icon, its title and note
 (`ProblemsSystemSection`/`ProblemsSystemSectionNote`,
@@ -209,8 +216,8 @@ not proof that the signed system image differs from the files on disk.
 The palette also offers "Turn problem reports on/off" while the reporting
 group is on and, in Auto mode, "Send pending reports".
 
-Reload announces its start and, after publishing, the count of shown problems
-(after dismissals). Opening a problem reads its “What it means” explanation,
+Reload announces its start and, after publishing, the undismissed count
+(before filtering). Opening a problem reads its “What it means” explanation,
 not recorded values or log text. Startup and redraws do not repeat these
 announcements.
 

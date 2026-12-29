@@ -403,7 +403,9 @@ An agent must not break these:
   schema: a new schema version is a new copy with new enums and hints, never
   an edit. Every enum value of the hinted fields and every known code needs a
   hint. Dismiss goes through `actionmsg.ProblemDismiss` (dry run writes and
-  hides nothing). `CHAIRLIFT_PROBLEMS_FIXTURES` is honored only with
+  hides nothing). **Dismiss N shown** only covers the confirmed cards in one
+  section, and its one store write must not evict earlier dismissals. The
+  filter is presentation only. `CHAIRLIFT_PROBLEMS_FIXTURES` is honored only with
   `--dry-run`, and `problems: page built ...` is a log contract (ADR-0008).
   Missing or unreadable system results must not become an all-clear.
   The window polls the system results file with the system group enabled;
