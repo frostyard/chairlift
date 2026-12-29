@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1097,5 +1098,47 @@ func TestOverviewFiguresKeepFocusWhenDiskChanges(t *testing.T) {
 	unchangedElements(since)
 	if !tt.HasExactText("200 GB") {
 		t.Error("disk figure text did not update")
+	}
+}
+
+// An explicit review opens the existing banners even after dismissal, and
+// scrolls to them when other sources put Homebrew below the fold.
+func TestOverviewReviewRevealsBrewTrustBanner(t *testing.T) {
+	for _, hero := range []bool{true, false} {
+		t.Run(strconv.FormatBool(hero), func(t *testing.T) {
+			f := newFakeBrew()
+			f.outdated = nil
+			h := startBrew(t, f, groupBrewUpdates, groupBrewTrust)
+			h.env.Config.SystemPage = config.PageConfig{"bootc_status_group": {Enabled: hero}}
+			h.b.updates.dismissed[f.taps[0].Name] = true
+			store := NewStore(h.env)
+			store.Brew = h.b
+			store.SourcesOverride = func() []UpdateSource { return []UpdateSource{h.b.Source()} }
+			selected := ui.NewSignal(navigation.Overview)
+			h.env.SetNavigate(func(page string) { selected.Set(page) })
+			tt := ui.NewTester(func() {
+				ui.ScrollView().Style(s.Height(470), s.Width(s.Fill)).Children(func() {
+					ui.DynamicOn(selected.Get, func(page string) {
+						if page == navigation.Updates {
+							ui.Box().Style(s.Height(900), s.Shrink(0)) // other sources
+						}
+						store.Page(page).View(nil)
+					})
+				})
+			}, 1200, 500)
+			if err := tt.Click("Review Homebrew taps"); err != nil {
+				t.Fatal(err)
+			}
+			if selected.Peek() != navigation.Updates {
+				t.Fatalf("review opened %q", selected.Peek())
+			}
+			banner, ok := tt.AccessByRole(ui.RoleButton, "Trust tap")
+			if !ok || banner.Offscreen || banner.Bounds.Empty() || banner.Bounds != banner.UnclippedBounds {
+				t.Fatalf("Trust tap not fully visible after review: %+v", banner)
+			}
+			if h.b.updates.revealTaps || h.env.Dialogs.Showing() {
+				t.Fatal("review left a pending scroll or opened a confirmation")
+			}
+		})
 	}
 }

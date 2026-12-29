@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "internal/views/brew_apps.go, internal/views/brew.go and internal/views/brew_bundles.go",
+  "correction": "Apps confirmation focus restoration did not cover Homebrew Pin, Unpin or Brewfile export. Direct dialog calls did not request focus or redraw after Cancel released the action gate, leaving controls dimmed. Use the shared Apps helper with a target for the specific action, and keep that button focusable while busy.",
+  "evidence": "TestAppsConfirmationReturnsKeyboardFocus fails in the Pin, Unpin and export cases before the fix after Escape closes a confirmation over a redrawn page.",
+  "promoted_to": "AGENTS.md"
+}

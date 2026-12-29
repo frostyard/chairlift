@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "internal/views/flatpak_defaults.go",
+  "correction": "The initial Apps confirmation focus fix missed Install selected apps in Not installed. The button used a direct dialog call and was disabled while asking, so Escape closed the dialog without returning keyboard focus. Use the shared Apps focus target and keep the button focusable while blocking repeat activation.",
+  "evidence": "Blocking review of ee4d78ea; TestDefaultAppsCancelReturnsKeyboardFocus fails on that implementation and passes with the fix.",
+  "promoted_to": "AGENTS.md"
+}

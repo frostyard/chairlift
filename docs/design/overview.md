@@ -176,10 +176,20 @@ row's update button stay focusable and busy while the update runs
 (`BusyButton`), so the password dialog returns the keyboard to the button that
 was pressed. If the update removes that button, focus moves to the feature's
 list switch; for the header's button that is the first feature that had an
-update when it was pressed. A close refused while an
-unstoppable job runs posts a toast (`ID: "close-refused"`). The console wakes
-the window itself through its post, with at most one post pending, so a
-command that prints thousands of lines does not post thousands of times.
+update when it was pressed. In Apps, `Env.askAppAction` requests focus back
+on either answer, identifying the button by tab and action: bundle path or
+Brewfile export in Bundles, typed search result in Find more, the default-apps
+action in Not installed, or installed row key and action (Uninstall, Pin or
+Unpin) in Installed. A palette command has no originating Apps button. Cancel
+restores action availability before the page redraw, including the other
+controls in a formula's inspector. While present, the confirmation buttons
+stay focusable and reject activation when busy; returning focus does not
+scroll. The request expires after the frame even if its target is gone, as
+when the **Not installed** tab replaces its install button with progress.
+A close refused while an unstoppable job runs posts a toast
+(`ID: "close-refused"`). The console wakes the window itself through its post,
+with at most one post pending, so a command that prints thousands of lines
+does not post thousands of times.
 
 ### Views and the Store (`internal/views`)
 
@@ -1374,7 +1384,7 @@ Each wrapper in `internal/` follows a consistent shape:
 - `IsInstalled()` to check tool availability, plus `IsInstalledCached()` (`sync.Once`), which the domains call on a goroutine during their first load (see [Tool availability on a goroutine](#tool-availability-on-a-goroutine))
 - Homebrew, Flatpak, fwupd, and Updex implement both `IsInstalled()` and `IsInstalledCached()`
 - List/Search/Install/Uninstall/Update functions
-- Context-based timeouts. Homebrew and Flatpak both use a two-class model selected per invocation by an unexported `commandTimeout(args)` helper: 30s for read-only commands, 30m for state-changing ones (the keys of each package's `stateChangingCommands` map). fwupd passes its timeout per call instead: 60s for each read. updex's reads use 5min and bootc's 30min. A change a cancel cannot stop has no deadline, because a deadline would kill only the client and free the job queue while the work goes on: a firmware install, a feature change or update in updex's service and the OS stage.
+- Context-based timeouts. Homebrew and Flatpak both use a two-class model selected per invocation by an unexported `commandTimeout(args)` helper: 30s for read-only commands, 30m for state-changing ones (identified using each package's `stateChangingCommands` map; `brew trust --json=v1` is read-only). fwupd passes its timeout per call instead: 60s for each read. updex's reads use 5min and bootc's 30min. A change a cancel cannot stop has no deadline, because a deadline would kill only the client and free the job queue while the work goes on: a firmware install, a feature change or update in updex's service and the OS stage.
 - Custom error types where needed
 - Every external command is reported to `internal/cmdlog` (`Start`, the `Stdout`/`Stderr` tees, `End`; `DryRun` for a skipped command), so the console shows it with its output (see [The console](#the-console-internalcmdlog))
 
@@ -1568,8 +1578,9 @@ also count a staged system image, whose update source can be off, and name a
 Homebrew that belongs to another account (`Env.pageFacts`). It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
 held, waiting for a newer system, what could not be checked, what was not
-checked yet, "Homebrew not checked" for another account's Homebrew, and the
-oldest successful check time (not while a check runs).
+checked yet, that tap checks are off, "Homebrew not checked" for another
+account's Homebrew, and the oldest
+successful check time (not while a check runs).
 For Features that is the last check that answered for every feature. No time
 shows when a source still counts something although its check failed or never
 answered for everything. Beside "Homebrew not checked" the time reads "the
@@ -1581,8 +1592,8 @@ checks (`SourceStatus.Err`), sources without an answer to whether
 nothing newer exists (`Unknown`: a system image, staged or not, without the
 stager's record of a check that worked (unless it is named as not checked yet, `SourceStatus.NotChecked`), or Homebrew with its outdated check
 turned off), or, with the parts, when some did not answer (`Unanswered`:
-features, and Homebrew's untrusted taps, or "taps" when the tap check failed or
-is turned off). Firmware says restart or shut down only for what this ChairLift
+features, or "taps" when Homebrew's tap check failed). Known untrusted taps
+are reported separately, even alongside a failed check. Firmware says restart or shut down only for what this ChairLift
 installed since it started, and says shut down when fwupd asks for a shutdown
 and no restart. While a source checks, its last failure is not named. An item
 that only looks for an update (`UpdateItem.Look`: the system image's) runs with
@@ -2695,7 +2706,7 @@ the configuration page, not always the page of the window that shows it (see
 | `updates_page`      | `firmware_updates_group`         | The firmware source: device firmware through fwupd, one device at a time after a confirmation (gated on `fwupd.IsInstalledCached()`); enabled by default since [ADR-0013](../adr/0013-firmware-updates-are-on-by-default.md) |
 | `updates_page`      | `flatpak_updates_group`          | The Flatpak source: pending updates of the user and system installations                                                                                                                               |
 | `updates_page`      | `brew_updates_group`             | The Homebrew source's outdated packages, Update all and the `brew update` row                                                                                                                         |
-| `updates_page`      | `brew_trust_group`               | The Homebrew source's banners for untrusted taps with installed packages (Homebrew 6 tap trust); shown only when there is something to trust                                                          |
+| `updates_page`      | `brew_trust_group`               | Banners for taps flagged by the Homebrew 6 trust check                                                          |
 | `applications_page` | `flatpak_user_group`             | The user installation's Flatpak apps in the Apps table, with update, open and uninstall actions                                                                                                        |
 | `applications_page` | `flatpak_system_group`           | The system installation's Flatpak apps in the Apps table, with update, open and uninstall actions                                                                                                      |
 | `applications_page` | `brew_group`                     | Installed Homebrew formulae/casks in the Apps table with update, uninstall and formula pin/unpin actions, and the Brewfile export                                                                      |

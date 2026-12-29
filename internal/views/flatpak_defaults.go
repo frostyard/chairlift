@@ -193,7 +193,7 @@ func defaultInstallDetails(actions []firstrun.Action, userFallback bool) []frost
 	return details
 }
 
-func (f *Flatpak) askDefaultInstall() {
+func (f *Flatpak) askDefaultInstall(target appActionTarget) {
 	if f.appsLoading || f.defaults.asking || f.defaultJobPending() {
 		return
 	}
@@ -219,7 +219,7 @@ func (f *Flatpak) askDefaultInstall() {
 	if (core && userFallback) || slices.ContainsFunc(confirmed, func(a firstrun.Action) bool { return a.Kind == firstrun.ActionAddFlathub }) {
 		body += " " + i18n.T(i18n.MsgDefaultInstallUserRemote)
 	}
-	f.env.Dialogs.Ask(frostui.Confirm{
+	f.env.askAppAction(target, frostui.Confirm{
 		Title:   i18n.T(i18n.MsgConfirmDefaultInstall),
 		Body:    body,
 		Note:    note,
@@ -241,11 +241,9 @@ func (f *Flatpak) askDefaultInstall() {
 					f.env.Toast(i18n.T(i18n.MsgDefaultOfferChanged))
 				}
 			}
-			f.env.Changed()
 		},
 		OnCancel: func() {
 			f.defaults.asking = false
-			f.env.Changed()
 		},
 	})
 }
@@ -487,11 +485,14 @@ func (f *Flatpak) DrawDefaultApps() {
 	if f.defaults.offline {
 		label = i18n.MsgTryDefaultInstallAgain
 	}
-	frostui.PrimaryButton(i18n.T(label)).Style(s.AlignSelf(s.Start)).
-		Disabled(f.appsLoading || f.defaults.asking || len(f.selectedDefaultActions()) == 0).OnClick(func() {
-		f.askDefaultInstall()
+	target := appActionTarget{tab: appsTabDefaults, key: defaultAppsJobKey}
+	btn := frostui.PrimaryButton(i18n.T(label)).Style(s.AlignSelf(s.Start)).
+		Disabled(len(f.selectedDefaultActions()) == 0)
+	BusyButton(btn, func() bool { return f.appsLoading || f.defaults.asking }, func() {
+		f.askDefaultInstall(target)
 		f.env.Changed()
 	})
+	f.env.restoreAppActionFocus(btn, target)
 	f.drawMissingDefaults(missing, true, i18n.MsgCoreApps, i18n.MsgCoreAppsScope)
 	f.drawMissingDefaults(missing, false, i18n.MsgStarterApps, i18n.MsgStarterAppsScope)
 }

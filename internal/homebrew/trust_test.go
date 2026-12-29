@@ -128,6 +128,70 @@ func TestCasksGroupedByTapMissingCaskroom(t *testing.T) {
 	}
 }
 
+func TestTrustPackagesThenListUntrustedTaps(t *testing.T) {
+	prefix := t.TempDir()
+	t.Setenv("TEST_BREW_PREFIX", prefix)
+	const tap = "frostyard/tap"
+	const receipt = `{"source":{"tap":"frostyard/tap"}}`
+	writeFile(t, filepath.Join(prefix, "Cellar", "demo", "1.0", "INSTALL_RECEIPT.json"), receipt)
+	for _, token := range []string{"demo", "second"} {
+		writeFile(t, filepath.Join(prefix, "Caskroom", token, ".metadata", "INSTALL_RECEIPT.json"), receipt)
+	}
+
+	// Only the demo cask starts out trusted. The tap itself stays untrusted
+	// even after both per-package trust commands succeed.
+	script := fakeBrew(t, `
+case "$*" in
+  'tap-info --installed --json') echo '[{"name":"frostyard/tap","trusted":false}]' ;;
+  --prefix) echo "$TEST_BREW_PREFIX" ;;
+  'trust --formula frostyard/tap/demo') touch "$TEST_BREW_PREFIX/formula-trusted" ;;
+  'trust --cask frostyard/tap/second') touch "$TEST_BREW_PREFIX/cask-trusted" ;;
+  'trust --json=v1')
+    formulae=''
+    casks='"frostyard/tap/demo"'
+    if [ -f "$TEST_BREW_PREFIX/formula-trusted" ]; then formulae='"frostyard/tap/demo"'; fi
+    if [ -f "$TEST_BREW_PREFIX/cask-trusted" ]; then casks="$casks,\"frostyard/tap/second\""; fi
+    case "$TEST_BREW_TRUST_RESPONSE" in
+      malformed) echo '{"formulae":["frostyard/tap/demo"],"casks":42}'; exit 0 ;;
+    esac
+    printf '{"taps":[],"formulae":[%s],"casks":[%s],"commands":[]}\n' "$formulae" "$casks"
+    if [ "$TEST_BREW_TRUST_RESPONSE" = fail ]; then exit 1; fi
+    ;;
+  *) echo "Unexpected brew args: $*" >&2; exit 2 ;;
+esac`)
+	if err := os.Symlink(script, filepath.Join(prefix, "brew")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", prefix+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("TEST_BREW_TRUST_RESPONSE", "")
+
+	check := func(want []UntrustedTap) []UntrustedTap {
+		t.Helper()
+		got, err := ListUntrustedTaps()
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("ListUntrustedTaps() = %#v, %v; want %#v, nil", got, err, want)
+		}
+		return got
+	}
+	remaining := []UntrustedTap{{Name: tap, Formulae: []string{tap + "/demo"}, Casks: []string{tap + "/second"}}}
+	pending := check(remaining)
+	if err := TrustPackages(pending[0]); err != nil {
+		t.Fatalf("TrustPackages: %v", err)
+	}
+	check(nil)
+	SetDryRun(true)
+	t.Cleanup(func() { SetDryRun(false) })
+	check(nil) // The listing is read-only even when writes are disabled.
+
+	// A failed or invalid listing keeps all receipt-based candidates, even
+	// if the command printed some or all of the trust entries.
+	all := []UntrustedTap{{Name: tap, Formulae: []string{tap + "/demo"}, Casks: []string{tap + "/demo", tap + "/second"}}}
+	for _, response := range []string{"fail", "malformed"} {
+		t.Setenv("TEST_BREW_TRUST_RESPONSE", response)
+		check(all)
+	}
+}
+
 func TestUntrustedTapMessageDetection(t *testing.T) {
 	cases := []struct {
 		in   string
