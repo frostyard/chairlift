@@ -568,6 +568,7 @@ The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun
 | Seen/dismissed problems (`problems.Seen.Dismiss` and `DismissMany`) | Individual, group and bulk dismissals stop before the write and do not hide the affected cards. |
 | Sent report history, send budget/pause and `reports.lock` (`reporting.Run`, `SendReport`, `SendPending`) | Manual and automatic previews skip the send, state writes and send lock. |
 | Unanswered image and feature requests (`internal/updateattempt`) | Rehearsal does not read, save, or clear these receipts. |
+| Confirmed Go back (`internal/sysupdate`) | Rehearsal does not read or write the user-local hint. |
 | Recent activity (`activity.Log.Add`) | `Env.Record` skips the entry; a dry `activity.Open` cannot persist one either. |
 | First-run completion markers and legacy autostart removal (`firstrun.MarkDone`), and the GNOME style preference (`firstrun.ApplyColorScheme`) | Completion does not call the marker writer, including in `--mark-done --dry-run`; style changes only in the window. |
 | Terminal loader line and enabled links (`shellsetup`) | `Brew.changeShellSetup` returns before queuing the edit. |
@@ -1626,6 +1627,8 @@ stager's last observed digest from `/run/snosi/update-staged` and the locked
 and rollback flags in `/run/snosi/update-check`. This fallback cannot see
 manual deployment changes that haven't been observed by the stager. A known
 locked stage, queued rollback or unmatched sidecar supplies no waiting data.
+A same-boot Go back hint also rejects waiting data for an unchanged stage
+that Snow has already discarded.
 Read the symlink once and match the backing directory and its `identity`
 before reading either payload. Subtract running note IDs from waiting IDs;
 the System image card links to the page with this note count, without
@@ -2044,13 +2047,19 @@ new configuration key is added.
 The request is an Unstoppable software-change job, so the window stays open
 while the call runs and GNOME can warn about logging out or restarting. A
 second activation does not open another confirmation or queue another call.
-Cancel clears the pending state and requests focus without scrolling on the
+Canceling the confirmation or canceling/refusing administrator authentication
+clears the pending state and requests focus without scrolling on the Go back
 button for that digest. The request expires after the redraw even if the
 button is gone. A busy response reports the running change without
 permanently rejecting the selection. The observer can follow the run and
 refresh the offer when it ends; nothing retries by itself.
-A confirmed result leaves the restart message on this card; an unconfirmed
-result leaves a neutral notice and no retry action. The latter ends the
+A confirmed result leaves the next-restart message on Deployments and on the
+System image card. On root-only bootc, reopening can recover that message
+from the same user's boot-scoped hint even if the stager's records have not
+caught up. It hides the Go back button and unchanged discarded stage, not a
+newer stage. A different boot or unreadable hint is ignored; a failed write
+only loses the reminder on reopen. An unconfirmed result leaves a neutral
+notice and no retry action in this window but saves nothing. It ends the
 queue’s wait for an answer, not the service’s work. See
 [ADR-0030](../adr/0030-go-back-to-snow-through-its-system-image-service.md)
 and [the rollback backend](package-managers.md#rollback-privileged-single-reply).

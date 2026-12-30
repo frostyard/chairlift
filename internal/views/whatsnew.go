@@ -40,7 +40,7 @@ func (s *System) startImageNotes(ctx context.Context) {
 	Go(s.env, func() waitingImageNotes {
 		readCtx, cancel := context.WithTimeout(ctx, bootc.DefaultTimeout)
 		defer cancel()
-		return s.readDeployments(readCtx).waitingNotes
+		return s.readDeploymentsAfterRollback(readCtx).waitingNotes
 	}, func(waiting waitingImageNotes) {
 		if ctx.Err() == nil {
 			s.privateWaiting = waiting

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -47,6 +48,9 @@ func rollbackFixture(t *testing.T, waiting, dryRun bool) (*maintFixture, *System
 	t.Helper()
 	f := newMaintFixture(t, maintConfig(), dryRun)
 	sys := NewSystem(f.env)
+	if !dryRun {
+		sys.rollbackStore = sysupdate.NewRollbackStore(func(string) string { return "" }, nil)
+	}
 	f.store.System = sys
 	f.m.info = sys.Info
 	file := &atomic.Value{}
@@ -290,6 +294,104 @@ func TestMaintenanceGoBackWarnsThenSendsOneCallAndHidesOldStage(t *testing.T) {
 	assertReceipt(t, root, updateattempt.Image, true)
 }
 
+func rollbackStoreAt(root, bootID string) *sysupdate.RollbackStore {
+	return sysupdate.NewRollbackStore(func(string) string { return root }, func(string) ([]byte, error) {
+		return []byte(bootID + "\n"), nil
+	})
+}
+
+const rollbackTestBoot = "13579bdf-0246-acea-1357-02468ace9bdf"
+
+func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		waiting bool
+		changed bool
+	}{
+		{name: "discarded waiting update", waiting: true, changed: true},
+		{name: "already selected"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			f, sys, _ := rollbackFixture(t, tc.waiting, false)
+			sys.rollbackStore = rollbackStoreAt(root, rollbackTestBoot)
+			f.m.rollback.run = func(context.Context, string, string) (bootc.RollbackResult, error) {
+				return bootc.RollbackResult{Changed: tc.changed}, nil
+			}
+			tt := f.tester()
+			defer tt.Close()
+			f.click(tt, backButton)
+			f.loop.RunUntil(t, f.env.Dialogs.Showing)
+			f.click(tt, "Go back")
+			f.settle()
+			f.loop.RunUntil(t, func() bool { return !sys.checking })
+
+			// Reopen with no in-memory result and exactly the same root-owned
+			// snapshots; neither file learns about RollBack on root-only bootc.
+			reopened, next, _ := rollbackFixture(t, tc.waiting, false)
+			next.rollbackStore = rollbackStoreAt(root, rollbackTestBoot)
+			if tc.waiting {
+				reopened.env.UpdateAttempts = attemptStore(root)
+				reopened.env.UpdateAttempts.Begin(updateattempt.Image, updateattempt.Receipt{Booted: "20261229070000"})(true, false)
+			}
+			next.windowCtx = t.Context()
+			next.observeImage(t.Context())
+			reopened.loop.RunUntil(t, func() bool { return !next.checking })
+			maint := reopened.tester()
+			defer maint.Close()
+			ovHas(t, maint, snowRollbackDone)
+			ovHasNot(t, maint, backButton, "20261230070000")
+			updates := newUpdatesPage(reopened.env, func() []UpdateSource { return []UpdateSource{next.Source()} })
+			updatesUI := ui.NewTester(pageView(reopened.env, updates), 1360, 900)
+			defer updatesUI.Close()
+			ovHas(t, updatesUI, snowRollbackDone)
+			ovHasNot(t, updatesUI, pageview.StagedNote("20261230070000"))
+			if next.Source().Status().Restart || next.Info().Staged.Present {
+				t.Fatal("a reopened app reported an update waiting to apply")
+			}
+			if tc.waiting {
+				assertReceipt(t, root, updateattempt.Image, true)
+			}
+
+			// A different kernel boot ID makes the same local file irrelevant.
+			next.rollbackStore = rollbackStoreAt(root, "23579bdf-0246-acea-1357-02468ace9bdf")
+			next.loadDeployments()
+			reopened.loop.RunUntil(t, func() bool { return !next.checking })
+			maint.Frame()
+			ovHas(t, maint, backButton)
+			ovHasNot(t, maint, snowRollbackDone)
+			if got := next.Source().Status().Restart; got != tc.waiting {
+				t.Fatalf("on another boot, update restart = %v, want %v", got, tc.waiting)
+			}
+		})
+	}
+}
+
+func TestMaintenanceGoBackWriteFailureKeepsConfirmedResult(t *testing.T) {
+	f, sys, _ := rollbackFixture(t, true, false)
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "chairlift"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sys.rollbackStore = rollbackStoreAt(root, rollbackTestBoot)
+	f.m.rollback.run = func(context.Context, string, string) (bootc.RollbackResult, error) {
+		return bootc.RollbackResult{Changed: true}, nil
+	}
+	tt := f.tester()
+	defer tt.Close()
+	f.click(tt, backButton)
+	f.loop.RunUntil(t, f.env.Dialogs.Showing)
+	f.click(tt, "Go back")
+	f.settle()
+	f.loop.RunUntil(t, func() bool { return !sys.checking })
+	tt.Frame()
+	ovHas(t, tt, snowRollbackDone)
+	ovHasNot(t, tt, backButton)
+	if sys.Source().Status().Restart || sys.Info().Staged.Present {
+		t.Fatal("write failure brought back the discarded stage")
+	}
+}
+
 func TestMaintenanceGoBackPreviewDenialAndUnknown(t *testing.T) {
 	for _, tc := range []struct {
 		name, message string
@@ -305,6 +407,8 @@ func TestMaintenanceGoBackPreviewDenialAndUnknown(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, sys, _ := rollbackFixture(t, false, tc.dryRun)
+			root := t.TempDir()
+			sys.rollbackStore = rollbackStoreAt(root, rollbackTestBoot)
 			tt := f.tester()
 			defer tt.Close()
 			var calls atomic.Int32
@@ -342,9 +446,56 @@ func TestMaintenanceGoBackPreviewDenialAndUnknown(t *testing.T) {
 					t.Fatalf("unknown reported as a mutation outcome: %+v, page=%q", jobs, tt.Texts())
 				}
 			}
+			if _, err := os.Stat(filepath.Join(root, "chairlift")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("no confirmed rollback, but the state directory was touched: %v", err)
+			}
 			if toasts := f.env.TakeToasts(); len(toasts) != 1 || toasts[0].Title != tc.message || toasts[0].Type != "info" {
 				t.Fatalf("toasts=%+v want neutral message %q", toasts, tc.message)
 			}
+		})
+	}
+}
+
+func TestMaintenanceGoBackPasswordRefusalReturnsKeyboardFocus(t *testing.T) {
+	for _, focusFirst := range []bool{true, false} {
+		t.Run(fmt.Sprintf("window focus first=%v", focusFirst), func(t *testing.T) {
+			f, _, _ := rollbackFixture(t, false, false)
+			tt := f.tester()
+			defer tt.Close()
+			started, refuse := make(chan struct{}), make(chan struct{})
+			finish := sync.OnceFunc(func() { close(refuse) })
+			defer finish()
+			f.m.rollback.run = func(context.Context, string, string) (bootc.RollbackResult, error) {
+				close(started)
+				<-refuse
+				return bootc.RollbackResult{}, bootc.ErrRollbackDenied
+			}
+			f.click(tt, backButton)
+			f.loop.RunUntil(t, f.env.Dialogs.Showing)
+			f.click(tt, "Go back")
+			f.loop.RunUntil(t, func() bool {
+				select {
+				case <-started:
+					return true
+				default:
+					return false
+				}
+			})
+			tt.SetFocused(false) // The administrator prompt owns window focus.
+			f.env.Changed()
+			tt.Frame()
+			if focusFirst {
+				tt.SetFocused(true)
+			}
+			finish()
+			f.settle()
+			tt.Frame()
+			if !focusFirst {
+				tt.SetFocused(true)
+			}
+			wantBusyButtonFocus(t, tt, backButton, false)
+			tt.Key(0, ui.KeySpace)
+			f.loop.RunUntil(t, f.env.Dialogs.Showing)
 		})
 	}
 }
@@ -372,16 +523,19 @@ func TestMaintenanceGoBackRechecksConsentAfterTheDialog(t *testing.T) {
 func TestRollbackReceiptDoesNotHideANewStage(t *testing.T) {
 	_, sys, _ := rollbackFixture(t, true, false)
 	old := sys.deps.record
-	sys.discardedStage = old
-	sys.applyDeployments(sys.deps)
+	root := t.TempDir()
+	if err := rollbackStoreAt(root, rollbackTestBoot).Save(old); err != nil {
+		t.Fatal(err)
+	}
+	sys.rollbackStore = rollbackStoreAt(root, rollbackTestBoot)
+	sys.applyDeployments(sys.readDeploymentsAfterRollback(t.Context()))
 	if sys.Info().Staged.Present {
 		t.Fatal("unchanged staged evidence stayed visible")
 	}
 	fresh := *old.Staged
 	fresh.StagedAt = "2026-12-30T03:12:59Z" // The same digest can be staged again.
-	d := deployments{kind: KindBootc}
-	d.fromSnosiBootc(sysupdate.Status{Check: old.Check, Staged: &fresh})
-	sys.applyDeployments(d)
+	sys.sysupdateStatus = func() sysupdate.Status { return sysupdate.Status{Check: old.Check, Staged: &fresh} }
+	sys.applyDeployments(sys.readDeploymentsAfterRollback(t.Context()))
 	if !sys.Info().Staged.Present {
 		t.Fatal("discard receipt hid a newly staged update")
 	}

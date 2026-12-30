@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Snow Manager deployment presentation after a confirmed Go back",
+  "correction": "Keeping a confirmed Go back only in a window was insufficient. Root-only bootc and unrefreshed Snow runtime files let a reopened window offer another Go back and show the discarded update. Keep a per-user hint tied to the kernel boot ID, without treating the hint as live status or authorization.",
+  "evidence": "Live Snow VM reopen check; TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen reproduces both stale UI claims with the hint write disabled.",
+  "promoted_to": "docs/design/package-managers.md"
+}

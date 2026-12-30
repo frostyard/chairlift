@@ -134,6 +134,7 @@ type deployments struct {
 	record           sysupdate.Status
 	stagedFromRecord bool
 	rollbackOffer    snowRollbackOffer
+	rollbackQueued   bool
 }
 
 // held reports a known held-rollback outcome: the stager found the
@@ -213,11 +214,11 @@ type System struct {
 	facts    hostFacts
 	uptimeAt time.Time
 
-	deps           deployments
-	depsLoaded     bool
-	checking       bool
-	refreshGate    actionstate.RefreshGate
-	discardedStage sysupdate.Status
+	deps          deployments
+	depsLoaded    bool
+	checking      bool
+	refreshGate   actionstate.RefreshGate
+	rollbackStore *sysupdate.RollbackStore
 
 	// Read-only observations live as long as the window, separate from requests.
 	windowCtx            context.Context
@@ -243,6 +244,9 @@ type System struct {
 // NewSystem returns the system state; nothing loads until Start.
 func NewSystem(env *Env) *System {
 	s := &System{env: env, systemBackends: defaultSystemBackends()}
+	if !env.DryRun {
+		s.rollbackStore = sysupdate.NewRollbackStore(os.Getenv, os.ReadFile)
+	}
 	s.src = &imageSource{s: s}
 	env.Jobs.onImageRequest = s.endImageObservation
 	return s
@@ -362,12 +366,11 @@ func (s *System) loadDeployments() {
 		return
 	}
 	gen := s.refreshGate.Begin()
-	discardedStage := s.discardedStage
 	s.checking = true
 	Go(s.env, func() deployments {
 		ctx, cancel := context.WithTimeout(context.Background(), bootc.DefaultTimeout)
 		defer cancel()
-		return s.readImage(ctx, discardedStage)
+		return s.readImage(ctx)
 	}, func(d deployments) {
 		if !s.refreshGate.IsCurrent(gen) {
 			return
@@ -395,7 +398,7 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 		live = status
 		d.fromBootc(status)
 		record := s.sysupdateStatus()
-		if status != nil && status.Status.RollbackQueued && !d.staged.Present {
+		if d.rollbackQueued && !d.staged.Present {
 			// A queued return and empty stage slot are live evidence that
 			// an old stager result is not a waiting update.
 			if record.Check != nil && record.Check.Outcome == sysupdate.OutcomeStaged {
@@ -511,6 +514,7 @@ func (d *deployments) fromBootc(status *bootc.Status) {
 	if status == nil {
 		return
 	}
+	d.rollbackQueued = status.Status.RollbackQueued
 	booted := status.Status.Booted
 	d.imageRef = booted.ImageRef()
 	if d.imageRef == "" && status.Spec.Image != nil {
@@ -539,7 +543,6 @@ func (s *System) applyDeployments(d deployments) {
 		kept.rollbackOffer = snowRollbackOffer{}
 		d = kept
 	}
-	d.discardOldStage(s.discardedStage)
 	s.deps, s.depsLoaded = d, true
 	if d.staged.Present || ((s.runCurrent || s.unconfirmed) && !sameCheck(s.runMark, s.deps.check)) {
 		// A replacement current record with no valid check time is no
@@ -647,6 +650,9 @@ func (s *System) imageNote() string {
 	if d.staged.Present {
 		return pageview.StagedNote(d.staged.Version)
 	}
+	if d.rollbackQueued {
+		return snowRollbackDone
+	}
 	if d.held() {
 		return pageview.HeldRollbackSubtitle(d.checkedAt)
 	}
@@ -691,7 +697,6 @@ func (s *System) stageJob() *frostui.Job {
 	}
 	stage, dryRun := s.bootcStage, s.bootcDryRun
 	attempts := s.env.updateAttempts()
-	discardedStage := s.discardedStage
 	res := &stageResult{}
 	// Disconnecting cannot stop the privileged stager, so the job is
 	// Unstoppable and has no deadline.
@@ -737,7 +742,7 @@ func (s *System) stageJob() *frostui.Job {
 		// what is really staged rather than a guess from the output.
 		readCtx, readCancel := context.WithTimeout(context.Background(), bootc.DefaultTimeout)
 		defer readCancel()
-		res.deps = s.readImage(readCtx, discardedStage)
+		res.deps = s.readImage(readCtx)
 		res.ran = true
 		return err
 	}
@@ -756,7 +761,6 @@ func (s *System) finishStage(name, before string, res stageResult, err error, dr
 	// The run's read is newer than any status read still in flight.
 	s.refreshGate.Begin()
 	s.checking = false
-	res.deps.discardOldStage(s.discardedStage)
 	s.applyDeployments(res.deps)
 	if err != nil {
 		if errors.Is(err, bootc.ErrStageNotPermitted) {

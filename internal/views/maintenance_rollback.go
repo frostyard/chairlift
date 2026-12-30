@@ -3,6 +3,7 @@ package views
 import (
 	"context"
 	"errors"
+	"log"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -28,7 +29,7 @@ type maintenanceRollback struct {
 	pending, ended bool
 	rejected       snowRollbackOffer
 	notice         string
-	focusTarget    string // target digest to refocus after Cancel
+	focusTarget    string // target digest to refocus after canceling or refusing
 	run            func(context.Context, string, string) (bootc.RollbackResult, error)
 }
 
@@ -45,7 +46,13 @@ func (m *Maintenance) currentRollback() snowRollbackOffer {
 }
 
 func (m *Maintenance) rollbackControl(offer snowRollbackOffer) {
-	if text := m.rollback.notice; text != "" {
+	text := m.rollback.notice
+	if text == "" && m.store != nil {
+		if sys := m.store.System; sys != nil && sys.deps.rollbackQueued && !sys.deps.staged.Present {
+			text = snowRollbackDone
+		}
+	}
+	if text != "" {
 		frostui.Muted(text).Style(s.Wrap(true))
 	}
 	if offer.target != "" {
@@ -73,15 +80,15 @@ func (m *Maintenance) askRollback(shown snowRollbackOffer) {
 		return checkedOffer{offer: fresh, err: err}
 	}, func(fresh checkedOffer) {
 		if fresh.err != nil {
-			m.finishRollback(shown, sysupdate.Status{}, bootc.RollbackResult{}, fresh.err)
+			m.finishRollback(shown, nil, fresh.err)
 			return
 		}
 		if m.store.System.imageRunning || m.env.Jobs.Pending(string(SourceImage), imageItemKey) {
-			m.finishRollback(shown, sysupdate.Status{}, bootc.RollbackResult{}, bootc.ErrRollbackBusy)
+			m.finishRollback(shown, nil, bootc.ErrRollbackBusy)
 			return
 		}
 		if fresh.offer != shown || shown != m.currentRollback() {
-			m.finishRollback(shown, sysupdate.Status{}, bootc.RollbackResult{}, bootc.ErrRollbackStateChange)
+			m.finishRollback(shown, nil, bootc.ErrRollbackStateChange)
 			return
 		}
 		body, note := pageview.GoBackConfirmation(shown.staged != "", m.env.DryRun)
@@ -104,9 +111,8 @@ func (m *Maintenance) askRollback(shown snowRollbackOffer) {
 
 func (m *Maintenance) rollbackJob(shown snowRollbackOffer) *frostui.Job {
 	dryRun, run := m.env.DryRun, m.rollback.run
-	probe := m.store.System.probeSnowRollback
-	var result bootc.RollbackResult
-	var before sysupdate.Status
+	probe, store := m.store.System.probeSnowRollback, m.store.System.rollbackStore
+	var confirmed *sysupdate.Status
 	var outcome error
 	return &frostui.Job{
 		Source: maintSource, Key: snowRollbackKey, Title: snowRollbackJobTitle, Unstoppable: !dryRun,
@@ -122,8 +128,20 @@ func (m *Maintenance) rollbackJob(shown snowRollbackOffer) *frostui.Job {
 				bootc.PreviewRollback()
 				return nil
 			}
-			before = record
-			result, outcome = run(ctx, shown.target, shown.staged)
+			result, err := run(ctx, shown.target, shown.staged)
+			outcome = err
+			if outcome == nil {
+				confirmed = &sysupdate.Status{}
+				if result.Changed {
+					confirmed.Staged = record.Staged
+					if record.Check != nil && record.Check.Outcome == sysupdate.OutcomeStaged {
+						confirmed.Check = record.Check
+					}
+				}
+				if err := store.Save(*confirmed); err != nil {
+					log.Printf("remembering confirmed Snow rollback: %v", err)
+				}
+			}
 			if errors.Is(outcome, bootc.ErrRollbackUnknown) || errors.Is(outcome, bootc.ErrRollbackDenied) {
 				return context.Canceled // The wait ended; see the service outcome below.
 			}
@@ -138,12 +156,12 @@ func (m *Maintenance) rollbackJob(shown snowRollbackOffer) *frostui.Job {
 				m.env.Toast("Dry run: Snow stays as it is.")
 				return
 			}
-			m.finishRollback(shown, before, result, err)
+			m.finishRollback(shown, confirmed, err)
 		},
 	}
 }
 
-func (m *Maintenance) finishRollback(shown snowRollbackOffer, before sysupdate.Status, result bootc.RollbackResult, err error) {
+func (m *Maintenance) finishRollback(shown snowRollbackOffer, confirmed *sysupdate.Status, err error) {
 	m.rollback.pending = false
 	sys := m.store.System
 	switch {
@@ -152,20 +170,23 @@ func (m *Maintenance) finishRollback(shown snowRollbackOffer, before sysupdate.S
 	case errors.Is(err, bootc.ErrRollbackUnknown):
 		m.rollback.ended, m.rollback.notice = true, snowRollbackUnknown
 		m.env.Toast(snowRollbackUnknown)
-		sys.refreshAfterRollback(sysupdate.Status{}, false)
+		sys.refreshAfterRollback(nil)
 	case errors.Is(err, bootc.ErrRollbackBusy):
 		m.env.Toast("A system update or another image change is running. Try again when it finishes.")
 		sys.RefreshImageOnFocus() // Follow this run, without rejecting the deployment.
 	case err != nil:
+		if errors.Is(err, bootc.ErrRollbackDenied) || errors.Is(err, bootc.ErrRollbackNoPassword) {
+			m.rollback.focusTarget = shown.target
+		}
 		if errors.Is(err, bootc.ErrRollbackStateChange) || errors.Is(err, bootc.ErrRollbackUnavailable) {
 			m.rollback.rejected = shown
-			sys.refreshAfterRollback(sysupdate.Status{}, false)
+			sys.refreshAfterRollback(nil)
 		}
 		text := err.Error()
 		m.env.Toast(strings.ToUpper(text[:1]) + text[1:] + ".")
 	default:
-		m.rollback.ended, m.rollback.notice = true, snowRollbackDone
+		m.rollback.ended = true
 		m.env.ToastSuccess(snowRollbackDone)
-		sys.refreshAfterRollback(before, result.Changed)
+		sys.refreshAfterRollback(confirmed)
 	}
 }

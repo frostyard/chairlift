@@ -37,7 +37,6 @@ func (s *System) observeImage(ctx context.Context) {
 	// A running stager is not an answer to the request that lost its
 	// reply. Its status must not suppress that request's warning.
 	follow := s.stageErr == ""
-	discardedStage := s.discardedStage
 	go func() {
 		// Sample the lock before deployments, so an already released lock
 		// cannot leave us showing a deployment snapshot from before release.
@@ -48,7 +47,7 @@ func (s *System) observeImage(ctx context.Context) {
 		read := func() deployments {
 			readCtx, cancel := context.WithTimeout(ctx, bootc.DefaultTimeout)
 			defer cancel()
-			return s.readImage(readCtx, discardedStage)
+			return s.readImage(readCtx)
 		}
 		d := read()
 		running = follow && running && d.kind == KindBootc

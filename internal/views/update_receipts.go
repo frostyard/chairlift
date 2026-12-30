@@ -45,11 +45,10 @@ func (s *System) imageVersion() string {
 
 // readImage pairs deployment readback with a receipt that preceded the read.
 // Reconciliation only changes the note; it cannot change what's offered.
-func (s *System) readImage(ctx context.Context, discardedStage sysupdate.Status) deployments {
+func (s *System) readImage(ctx context.Context) deployments {
 	attempts := s.env.updateAttempts()
 	r := attempts.Read(updateattempt.Image)
-	d := s.readDeployments(ctx)
-	d.discardOldStage(discardedStage) // A download already discarded by rollback cannot answer a request.
+	d := s.readDeploymentsAfterRollback(ctx)
 	if r.Started.IsZero() || d.kind != KindBootc || d.err != "" || ctx.Err() != nil {
 		return d
 	}

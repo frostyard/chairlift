@@ -244,7 +244,9 @@ card also links to it. Neither link implies a previous image is available.
 On supported images, **Go back to** on that card names an installed build
 older than the running Snow by its build date and digest. Snow Manager warns that a restart is needed and
 that any waiting system update it would discard will be lost, then asks for
-an administrator password. It does not restart the computer.
+an administrator password. It does not restart the computer. If Snow
+confirms the return, reopening Snow Manager as the same user before
+restarting still shows the return instead of a waiting update it discarded.
 
 ### First-Run Page (`first_run_page`)
 

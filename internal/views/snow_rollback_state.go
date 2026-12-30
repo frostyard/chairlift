@@ -135,22 +135,44 @@ func (d *deployments) discardOldStage(old sysupdate.Status) {
 	if kept.Staged == d.record.Staged && kept.Check == d.record.Check {
 		return
 	}
-	d.staged, d.stagedID, d.waitingNotes = Deployment{}, "", waitingImageNotes{}
+	d.staged, d.stagedID = Deployment{}, ""
+	if kept.Staged != d.record.Staged {
+		d.waitingNotes = waitingImageNotes{}
+	}
 	d.outcome, d.stagedVersion, d.checkedAt = kept.Presentation()
 	if kept.IsStaged() {
 		d.stageFromRecord(kept)
 	}
 }
 
-func (s *System) refreshAfterRollback(before sysupdate.Status, changed bool) {
+// readDeploymentsAfterRollback applies the same hint for a reopened window
+// and for a window that just got the reply, before reconciling update receipts.
+func (s *System) readDeploymentsAfterRollback(ctx context.Context) deployments {
+	d := s.readDeployments(ctx)
+	if d.kind != KindBootc || d.err != "" {
+		return d
+	}
+	if confirmed := s.rollbackStore.Read(); confirmed != nil {
+		d.discardOldStage(*confirmed)
+		d.rollbackOffer = snowRollbackOffer{}
+		if d.fromStager {
+			d.rollbackQueued = !d.staged.Present
+		}
+	}
+	return d
+}
+
+func (s *System) refreshAfterRollback(confirmed *sysupdate.Status) {
 	// Drop any read posted before the reply. The next read may still see
 	// legacy staged records that the RollBack service does not rewrite.
 	s.endImageObservation()
 	s.refreshGate.Begin()
 	s.checking = false
-	if changed {
-		s.discardedStage = before
-		s.applyDeployments(s.deps)
+	if confirmed != nil {
+		d := s.deps
+		d.discardOldStage(*confirmed)
+		d.rollbackQueued, d.rollbackOffer = true, snowRollbackOffer{}
+		s.applyDeployments(d)
 	}
 	s.loadDeployments()
 }

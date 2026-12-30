@@ -1289,13 +1289,23 @@ A held stager lock is a busy result, not a changed selection. Maintenance
 reports the busy result and lets the observer refresh the offer when the run
 ends; it never retries the mutation.
 
-After a changed selection, the same staged semaphore and `outcome=staged`
-record seen before the call cannot show a waiting update on a later read in
-this window or settle an unanswered image update. The normal deployment
-read still runs and new evidence wins.
-On readable bootc, a live queued rollback with no staged deployment also
-suppresses stale stager entries. A client-side notice is not durable across
-closing the app; the persisted records catch up when the stager checks again.
+The rollback worker writes `confirmed-rollback.json` under
+`$XDG_STATE_HOME/chairlift` (default `~/.local/state/chairlift`) only after a
+confirmed live reply. It stores the kernel boot ID from
+`/proc/sys/kernel/random/boot_id` and, for a changed selection, the staged
+semaphore and `outcome=staged` record read before the call. The in-memory
+result still applies if saving fails. An unreadable hint, a different boot
+ID or rehearsal uses no saved hint.
+
+A matching hint on a deployment refresh (including after reopening) hides
+another Go back offer. The same staged records cannot advertise a waiting
+update or settle an unanswered image request. Normal deployment reads still
+run: readable bootc decides whether the return is queued, and a newly staged
+update still shows. With root-only bootc and no newer staged evidence, the
+hint supplies the next-restart message. It is not a live boot-order read and
+cannot see an unrecorded change made outside Snow Manager. The service still
+checks exact digests and authorizes every request; the hint supplies no
+parameters or authorization.
 See [ADR-0030](../adr/0030-go-back-to-snow-through-its-system-image-service.md).
 
 ## Bootc stager records (`internal/sysupdate/`)

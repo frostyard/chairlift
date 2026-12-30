@@ -305,7 +305,11 @@ An agent must not break these:
   withdraw contradictory evidence. When the Go back button names a Snow,
   omit the unknown-version sentence from the Maintenance card. A busy stager
   does not invalidate the selection for the rest of the session. Keep
-  deployment read and refresh errors visible.
+  deployment read and refresh errors visible. Only a confirmed live Go back
+  reply records a boot-scoped, per-user display hint. Reopening on the same
+  boot with that hint does not offer another Go back or show the unchanged
+  discarded stage. The hint is never authority for a service request, and
+  neither it nor a failed state write can override newer stage evidence.
 - **OS staging execution has one owner.** `internal/bootc` owns the fixed
   system image request, dry run and guarded legacy fallback. It shares the
   Varlink transport with updex. Status reads never call the service or take
@@ -537,8 +541,9 @@ An agent must not break these:
   without scrolling. This includes **Install selected apps** in **Not installed**.
   Keep these buttons focusable while busy and reject repeat activation;
   canceling restores action availability before the redraw. Canceling the
-  Maintenance Go back confirmation restores focus without scrolling if the
-  button still names the same Snow. The first-run wizard shares its visible
+  Maintenance Go back confirmation or canceling/refusing its administrator
+  password prompt restores focus without scrolling if the button still names
+  the same Snow. The first-run wizard shares its visible
   step headings with its spoken introductions.
   Connectivity starts a fresh worker check on every entry, not on Welcome.
   Back remains usable during a check and an abandoned check must not publish

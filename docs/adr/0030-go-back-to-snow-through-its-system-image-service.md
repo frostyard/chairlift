@@ -31,10 +31,11 @@ authentication without caching it. ChairLift does not offer a live call as
 root, and installs no policy or helper for this action.
 
 A confirmed selection does not reboot. A changed selection leaves no staged
-update; suppress the unchanged legacy stage records in this session, not
-newly observed stage evidence. A lost or unconfirmed answer is neither a
-success nor a failure. Do not offer a second call in the same session after
-that answer. The serial job cannot be stopped by closing its client.
+update. Remember the confirmed selection for this user and kernel boot so
+reopening the window does not offer it again or advertise unchanged discarded
+stage records. New stage evidence still wins. A lost or unconfirmed answer
+is neither a success nor a failure: save no hint and do not offer a second
+call in that window. The serial job cannot be stopped by closing its client.
 
 ## Consequences
 
