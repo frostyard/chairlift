@@ -1,2 +1,2 @@
 ### Fixed
-- In Snow Manager’s Welcome window, the connection check now moves keyboard focus to Next, so Enter continues instead of going Back.
+- In Snow Manager’s Welcome window, once the connection check that follows Start ends, Enter continues instead of going Back.
