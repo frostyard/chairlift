@@ -269,14 +269,58 @@ func TestFirstRunWelcomeReachesScreenReaderAfterFirstFrame(t *testing.T) {
 }
 
 func TestFirstRunStartMovesKeyboardFocusIntoConnectivity(t *testing.T) {
-	f := newFRFixture(t, frOptions{online: true})
-	f.tt.Key(0, ui.KeyEnter)
-	f.wantStep(firstrun.StepConnectivity)
+	for _, tc := range []struct {
+		name   string
+		online bool
+	}{{"online", true}, {"offline", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFRFixture(t, frOptions{online: tc.online})
+			f.tt.UseScreenReader()
+			f.tt.Key(0, ui.KeyEnter)
+			f.wantStep(firstrun.StepConnectivity)
+			wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgBack))
+			f.settle("the connectivity check", func() bool { return f.fr.flow.Connectivity() != firstrun.ConnChecking })
+			// AccessByRole checks the accessible name a screen reader reads.
+			next := wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgNext))
+			if next.Disabled {
+				t.Fatal("Next is disabled after the connectivity check")
+			}
+			f.tt.Key(0, ui.KeyEnter)
+			f.wantStep(firstrun.StepStyle)
+		})
+	}
+}
+
+func TestFirstRunConnectivityResultKeepsFocusTheUserMoved(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: true, cfgErr: &config.LoadError{
+		Path: "/etc/chairlift/config.yml", Kind: config.KindRead, Detail: "permission denied",
+	}})
+	f.click(i18n.T(i18n.MsgStart))
 	wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgBack))
+	close := i18n.T(i18n.MsgClose)
+	if err := f.tt.Focus(close); err != nil {
+		t.Fatal(err)
+	}
 	f.settle("the connectivity check", func() bool { return f.fr.flow.Connectivity() != firstrun.ConnChecking })
-	wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgBack))
-	f.tt.Key(0, ui.KeyTab)
-	wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgNext))
+	wantFocused(t, f.tt, ui.RoleButton, close)
+}
+
+func TestFirstRunConnectivityRetryKeepsFocusTheUserMoved(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: false})
+	f.toConnectivity()
+	retry := i18n.T(i18n.MsgCheckAgain)
+	if err := f.tt.Focus(retry); err != nil {
+		t.Fatal(err)
+	}
+	f.online.Store(true)
+	f.tt.Key(0, ui.KeyEnter)
+	wantFocused(t, f.tt, ui.RoleButton, retry)
+	back := i18n.T(i18n.MsgBack)
+	if err := f.tt.Focus(back); err != nil {
+		t.Fatal(err)
+	}
+	f.settle("the online retry", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOnline })
+	wantFocused(t, f.tt, ui.RoleButton, back)
 }
 
 func TestFirstRunAppsEntryKeepsPrimaryFocus(t *testing.T) {
@@ -500,16 +544,21 @@ func TestFirstRunOfflineOffersRetryAndSettings(t *testing.T) {
 		t.Fatal("Check Again should remain a busy, focusable button")
 	}
 	f.settle("offline retry", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOffline })
-	if got := wantFocused(t, f.tt, ui.RoleButton, retry); got.Busy {
+	if got, ok := f.tt.AccessByRole(ui.RoleButton, retry); !ok || got.Busy {
 		t.Fatal("Check Again is still busy after the retry returned")
 	}
+	wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgNext))
 
 	f.online.Store(true)
+	if err := f.tt.Focus(retry); err != nil {
+		t.Fatal(err)
+	}
 	f.tt.Key(0, ui.KeyEnter)
 	if f.fr.flow.Connectivity() != firstrun.ConnChecking || !f.nextDisabled() {
 		t.Error("Check Again does not start a check that holds Next")
 	}
 	f.settle("online", func() bool { return f.fr.flow.Connectivity() == firstrun.ConnOnline })
+	wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgNext))
 	f.click(i18n.T(i18n.MsgNext))
 	f.click(i18n.T(i18n.MsgNext))
 	f.wantStep(firstrun.StepApps)

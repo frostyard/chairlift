@@ -191,7 +191,7 @@ func (w *FirstRun) footer(step firstrun.Step, fromStart bool) {
 		// action keeps its place and keyboard focus when Back comes and goes.
 		ui.Box().Children(func() {
 			if w.flow.CanBack() {
-				back := ui.Button(i18n.T(i18n.MsgBack)).Key("back").OnClick(w.goBack)
+				back := ui.Button(i18n.T(i18n.MsgBack)).Key("back").Ref(&w.backEl).OnClick(w.goBack)
 				if fromStart {
 					// Next cannot take focus while connectivity is checked.
 					back.AutoFocus()
@@ -220,7 +220,13 @@ func (w *FirstRun) footer(step firstrun.Step, fromStart bool) {
 				frostui.Muted(selected)
 			}
 		})
-		frostui.PrimaryButton(i18n.T(label)).Key("next").Disabled(!w.flow.CanNext()).OnClick(w.goNext)
+		next := frostui.PrimaryButton(i18n.T(label)).Key("next").Disabled(!w.flow.CanNext()).OnClick(w.goNext)
+		if w.focusNext {
+			next.AutoFocus(ui.FocusOptions{PreventScroll: true})
+			// Posts can rebuild several times before layout. Keep the request
+			// through those builds but not into the next frame.
+			ui.AfterFrame(func() { w.focusNext = false })
+		}
 	})
 }
 
@@ -261,7 +267,7 @@ func (w *FirstRun) connectivityStep() {
 			return
 		}
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.Center)).Children(func() {
-			retry := frostui.LabeledButton("view-refresh", i18n.T(i18n.MsgCheckAgain), false)
+			retry := frostui.LabeledButton("view-refresh", i18n.T(i18n.MsgCheckAgain), false).Ref(&w.retryEl)
 			views.BusyButton(retry, func() bool { return w.checkCancel != nil }, func() {
 				w.startConnectivityCheck(true)
 				w.changed()

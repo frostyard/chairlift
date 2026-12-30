@@ -71,6 +71,12 @@ type FirstRun struct {
 	checkCancel   context.CancelFunc
 	checkingAgain bool
 	appsPrepared  bool // keep the starter offer and choices after the first online result
+	// backEl and retryEl are the controls that keep focus during their
+	// check. focusNext requests Next for one frame when that control still
+	// has focus as the result arrives.
+	backEl    ui.Element
+	retryEl   ui.Element
+	focusNext bool
 
 	// chosen is the color scheme the Style step chose last, "" before the
 	// first choice (the step then shows the desktop's).
@@ -267,6 +273,7 @@ func (w *FirstRun) startConnectivityCheck(retry bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	w.checkCancel = cancel
 	w.checkingAgain = retry
+	w.focusNext = false
 	w.flow.SetConnectivity(firstrun.ConnChecking)
 	dial, list, apps, post := w.dial, w.listApps, w.apps, w.post
 	prepareApps := !w.appsPrepared
@@ -296,6 +303,11 @@ func (w *FirstRun) startConnectivityCheck(retry bool) {
 				w.flow.SetAppsAvailable(filtered != nil)
 			}
 			w.flow.SetConnectivity(status)
+			origin := w.backEl
+			if retry {
+				origin = w.retryEl
+			}
+			w.focusNext = w.flow.Current() == firstrun.StepConnectivity && w.flow.CanNext() && ui.Untrack(origin.Focused)
 		})
 	}()
 }
@@ -320,6 +332,7 @@ func (w *FirstRun) applyColorScheme(scheme firstrun.ColorScheme) {
 
 // goNext moves to the next visible step and starts its worker if needed.
 func (w *FirstRun) goNext() {
+	w.focusNext = false
 	if !w.flow.Next() {
 		return
 	}
@@ -335,6 +348,7 @@ func (w *FirstRun) goNext() {
 // goBack moves to the previous visible step. Leaving Connectivity while a
 // check is pending abandons it so re-entry cannot reuse it.
 func (w *FirstRun) goBack() {
+	w.focusNext = false
 	if !w.flow.Back() {
 		return
 	}
