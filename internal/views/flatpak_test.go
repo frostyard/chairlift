@@ -742,6 +742,53 @@ func TestFlatpakUninstallWithoutACheckInFlightDoesNotCheck(t *testing.T) {
 	}
 }
 
+func TestFlatpakUninstallRefreshesCardStatusWithoutChecking(t *testing.T) {
+	updIcons(t)
+	for _, tc := range []struct {
+		name   string
+		err    error
+		before string
+		after  string
+	}{
+		{"complete check", nil, "1 update available", "All applications are up to date"},
+		{"partial check", errors.New("user installation unavailable"),
+			"1 update available; the user installation could not be checked",
+			"No updates found in the system installation; the user installation could not be checked"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := fpSample()
+			fake.systemUpd = fake.systemUpd[:1]
+			fake.updUserErr = tc.err
+			f, env, loop := fpStarted(t, fake, fpConfig(true, true, true), false)
+			page := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{f.Source()} })
+			tt := ui.NewTester(pageView(env, page), 1040, 720)
+			t.Cleanup(tt.Close)
+			if !tt.HasExactText(tc.before) {
+				t.Fatalf("initial card is missing %q: %q", tc.before, tt.Texts())
+			}
+			_, checks := fake.counts()
+
+			f.Act("flatpak:system:org.mozilla.firefox", ActUninstall)
+			fpConfirm(t, env, "Uninstall")
+			tt.Frame() // render while the uninstall is still in the job queue
+			if jobs := f.Source().Jobs(); len(jobs) != 0 {
+				t.Fatal("an app could still be queued for an update during its uninstall")
+			}
+			loop.RunUntil(t, func() bool { return !env.Jobs.Busy() && !f.appsLoading })
+			if _, got := fake.counts(); got != checks || f.updatesChecking {
+				t.Fatalf("uninstall started an update check: %d→%d, checking %t", checks, got, f.updatesChecking)
+			}
+			tt.Frame()
+			if countText(tt, tc.after) != 1 || tt.HasExactText(tc.before) || tt.HasExactText("Up to date") {
+				t.Errorf("want only %q in the card after uninstall: %q", tc.after, tt.Texts())
+			}
+			if tt.HasExactText("Firefox") {
+				t.Errorf("the card kept the uninstalled app as an update: %q", tt.Texts())
+			}
+		})
+	}
+}
+
 func TestFlatpakUninstallDryRunAndFailureChangeNothing(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

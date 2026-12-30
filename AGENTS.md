@@ -549,7 +549,9 @@ An agent must not break these:
   dry-run restores it, and a live success removes its row and decrements the
   Flatpak count before the reload. A live uninstall removes the app's update
   row too and, when an update check is in flight, starts a newer one, so the
-  older check (begun before the uninstall) cannot list the app again.
+  older check (begun before the uninstall) cannot list the app again. Derive
+  status text from the remaining rows without losing any check failure. An
+  uninstall job has its own key so Updates never displays it as an update.
 - **Homebrew application actions are typed and refresh-safe.** Search queries
   both formula and cask namespaces and carries the result kind into
   `brew install [--cask]`. A failed search logs its full diagnostic and shows

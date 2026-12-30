@@ -29,7 +29,18 @@ type Result struct {
 	// a RemoteError. It is false only when both queries failed and found no
 	// updates; the caller then knows nothing and must keep the previous rows
 	// and badge count rather than publishing an empty inventory over a known one.
-	Authoritative bool
+	Authoritative            bool
+	userFailed, systemFailed bool
+}
+
+// CurrentSubtitle describes the current rows, which a live update or
+// uninstall can retire after the last check. If that check learned nothing,
+// keep its failure text rather than counting rows it never found.
+func (r Result) CurrentSubtitle(count int) string {
+	if !r.Authoritative {
+		return r.Subtitle
+	}
+	return subtitleText(count, r.userFailed, r.systemFailed)
 }
 
 // Subtitle derives the expander state from the number of updates that were
@@ -50,6 +61,8 @@ func Subtitle(count int, userFailed, systemFailed bool) Result {
 		Subtitle:      subtitleText(count, userFailed, systemFailed),
 		Expandable:    count > 0,
 		Authoritative: !userFailed || !systemFailed || count > 0,
+		userFailed:    userFailed,
+		systemFailed:  systemFailed,
 	}
 }
 

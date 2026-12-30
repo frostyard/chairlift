@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Flatpak status on the Updates page",
+  "correction": "An empty Flatpak update inventory was taken to mean the last check's note was an all-clear. A live uninstall can empty the inventory without another check, so the note must describe the remaining rows and still report failed checks. An uninstall job is not a completed update for that row.",
+  "evidence": "Blocking review of 35d95da and TestFlatpakUninstallRefreshesCardStatusWithoutChecking: the header said everything was up to date while the card still reported 1 update available; rendering during the uninstall also kept the removed app as Updated.",
+  "promoted_to": "AGENTS.md; internal/views/flatpak_test.go"
+}

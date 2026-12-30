@@ -113,25 +113,24 @@ func (p *updatesPage) noteBatch() {
 	for _, j := range p.env.Jobs.BatchJobs() {
 		switch SourceID(j.Source) {
 		case SourceImage, SourceFeatures, SourceFlatpak, SourceBrew, SourceFirmware:
-			if !isFeatureToggle(j) {
+			if !isNonUpdateJob(j) {
 				p.run = append(p.run, j)
 			}
 		}
 	}
 }
 
-// isFeatureToggle reports whether j turns a feature on or off, which is no
-// update.
-func isFeatureToggle(j *frostui.Job) bool {
-	return j.Source == string(SourceFeatures) && strings.HasPrefix(j.Key, featureToggleKey)
+// isNonUpdateJob distinguishes other actions from updates of the same rows.
+func isNonUpdateJob(j *frostui.Job) bool {
+	return (j.Source == string(SourceFeatures) && strings.HasPrefix(j.Key, featureToggleKey)) ||
+		(j.Source == string(SourceFlatpak) && strings.HasPrefix(j.Key, fpUninstallKeyPrefix))
 }
 
-// progress is the queue's Batch and BatchFraction without the features'
-// switches.
+// progress is the queue's Batch and BatchFraction without non-update jobs.
 func (p *updatesPage) progress() (done, total int, fraction float64) {
 	var running float64
 	for _, j := range p.env.Jobs.BatchJobs() {
-		if isFeatureToggle(j) {
+		if isNonUpdateJob(j) {
 			continue
 		}
 		total++
