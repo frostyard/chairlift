@@ -314,6 +314,10 @@ func (p *overviewPage) view(l overviewLayout, entry EntryFocus) {
 			}
 		})
 	}
+	if !hero {
+		p.imageCheckGuide()
+	}
+	ui.Show(tally.facts.restart && !tally.facts.shutdown, restartGuidance)
 	p.figuresStrip(tally)
 
 	hasDisk := func() bool { return p.s.Live.Disk().Total > 0 }
@@ -533,8 +537,24 @@ func (p *overviewPage) heroStatus(tally updateTally, state heroState, align s.Al
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center), s.Padding(4, 0, 0, 0)).Children(func() {
 			p.actionButtons(state, tally, entry)
 		})
+		p.imageCheckGuide()
 		p.reviewTapsButton(tally.facts)
 	})
+}
+
+// imageCheckGuide takes the user to the image check, without starting it.
+func (p *overviewPage) imageCheckGuide() {
+	if !p.s.System.sourceAvailable() || !p.s.System.Source().Status().NotChecked || !p.visible(navigation.Updates) {
+		return
+	}
+	if updates, ok := p.s.Page(navigation.Updates).(*updatesPage); ok {
+		frostui.Body("Find Check and download for the system image").
+			Style(s.TextColor(s.Palette.Accent), s.Cursor(s.CursorPointer), s.Wrap(true)).
+			Role(ui.RoleLink).Focusable().Description("Open the System image card on Updates without starting a download.").OnClick(func() {
+			updates.revealImage = true
+			p.s.Env.Navigate(navigation.Updates)
+		})
+	}
 }
 
 func (p *overviewPage) reviewTapsButton(f updateFacts) {
@@ -551,8 +571,7 @@ func (p *overviewPage) actionButtons(state heroState, tally updateTally, entry E
 	}
 	env := p.s.Env
 	if p.visible(navigation.Updates) {
-		check := frostui.LabeledButton("view-refresh", "Check now", false).Ref(&p.checkNow).
-			Tooltip("Check every source for updates")
+		check := checkNowButton().Ref(&p.checkNow)
 		BusyButton(check, func() bool { return tally.facts.checking }, func() { p.s.CheckAll(); env.Changed() })
 		entry.Offer(check)
 	}
@@ -927,8 +946,8 @@ func osReleaseRows(entries []pageview.OSReleaseEntry) {
 	})
 }
 
-// Commands are the Overview's palette entries. "Check for updates" is the
-// window's.
+// Commands are the Overview's palette entries. The check without downloads
+// belongs to the window.
 func (p *overviewPage) Commands() []frostui.Command {
 	env := p.s.Env
 	var cmds []frostui.Command

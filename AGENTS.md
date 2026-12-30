@@ -336,8 +336,7 @@ An agent must not break these:
   the latest sample when the job ends, including on failure or cancellation
   and when another job starts at once. The sampler and low-space indicators
   keep using live readings.
-  A focused status button such as Open Updates or Restart to use it may
-  then be announced again.
+  A focused status button may then be announced again.
 - **Changes run in the serial job queue.** In the command center, every
   mutation a page starts (install, update, stage, enable, clean, trust, flash)
   is a `frostui.Job` on `Env.Jobs`: one runs at a time, `Run` on a goroutine,
@@ -555,7 +554,12 @@ An agent must not break these:
   counter. The announcement for a user-requested check uses the finished
   Updates header or the Features result, even if the user has moved to
   another page. All manual update-check entry points share this tracker;
-  automatic refreshes do not register announcements.
+  automatic refreshes do not register announcements. **Check now** does not
+  queue a download: it re-reads local image status and checks the other update
+  sources. When the image has not been checked, the Overview links to the
+  System image card, where **Check and download** can start staging. Restart
+  instructions are text only, and the rollback guide is not evidence that a
+  previous image exists.
 - **What's new is read-only and offline.** `internal/whatsnew` reads Snosi's
   fixed files; no commands, writes or network calls belong in it. The
   running image file sets page visibility before shortcuts bind. Use a

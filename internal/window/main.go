@@ -266,11 +266,13 @@ func (m *Main) nav() []frostui.NavSection {
 }
 
 func (m *Main) actions() {
-	views.BusyButton(frostui.IconButton("view-refresh", "Check for updates (Ctrl R)"),
+	check := frostui.IconButton("view-refresh", navigation.CheckUpdatesTitle+" (Ctrl R)").
+		Tooltip("Ctrl R: " + views.UpdateCheckDescription).Description(views.UpdateCheckDescription)
+	views.BusyButton(check,
 		func() bool { m.Env.Version(); return m.Store.Checking() }, m.checkAll)
 }
 
-// checkAll starts a check of every source and shows that they check.
+// checkAll refreshes update status without starting a download.
 func (m *Main) checkAll() {
 	m.Store.CheckAll()
 	m.Env.Changed()
@@ -377,7 +379,7 @@ func (m *Main) Commands() []frostui.Command {
 		})
 	}
 	cmds = append(cmds,
-		frostui.Command{ID: "check", Title: "Check for updates", Group: launchmode.DisplayName, Icon: "view-refresh", Keys: []string{"Ctrl", "R"},
+		frostui.Command{ID: "check", Title: navigation.CheckUpdatesTitle, Group: launchmode.DisplayName, Icon: "view-refresh", Keys: []string{"Ctrl", "R"},
 			Disabled: m.Store.Checking(), Reason: "checking", Run: m.Store.CheckAll},
 		frostui.Command{ID: "stop-jobs", Title: "Stop the running jobs", Group: launchmode.DisplayName, Icon: "process-stop",
 			Hint: "cancel queue", Disabled: !m.Env.Jobs.Busy(), Reason: "nothing runs", Run: m.Env.Jobs.CancelAll},
@@ -427,10 +429,10 @@ func (m *Main) showHelp() {
 	m.Shell.Info.Show("Help", func() {
 		frostui.Muted(launchmode.DisplayName + " keeps Snow Linux up to date and tidy. " +
 			"Everything it runs shows in the console (Ctrl J).").Style(s.Wrap(true))
-		if len(links) == 0 {
-			frostui.Muted("No help links are configured.")
-			return
-		}
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+			frostui.Icon("web-browser")
+			ui.Link(pageview.RollbackGuideLabel, pageview.RollbackGuideURL)
+		})
 		for _, l := range links {
 			ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
 				frostui.Icon("web-browser")
@@ -489,7 +491,7 @@ func (m *Main) statusStart(uptime string) []frostui.StatusItem {
 	}
 	if info.Staged.Present {
 		items = append(items, frostui.StatusItem{Icon: "system-reboot", Text: info.Staged.Version + " staged", Tone: frostui.Accent,
-			Tooltip: "Restart to use it", Progress: -1, OnClick: func() { m.Navigate(navigation.Overview) }})
+			Tooltip: "Open Overview for restart instructions", Progress: -1, OnClick: func() { m.Navigate(navigation.Overview) }})
 	}
 	if m.Env.DryRun {
 		items = append(items, frostui.StatusItem{Icon: "dialog-information", Text: "Dry run: nothing changes", Tone: frostui.Warning, Progress: -1})

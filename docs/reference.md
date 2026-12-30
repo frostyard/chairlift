@@ -229,8 +229,10 @@ Help is a dialog (F1, the main menu, the command palette), not a page.
 | `issues` | Issue tracker URL |
 | `chat` | Community chat or discussions URL (empty by default) |
 
-The dialog omits links with empty URLs. Set `chat` to show the Community
-Discussions link.
+The dialog omits project links with empty URLs. Set `chat` to show the Community
+Discussions link. The [rollback guide](https://frostyard.org/docs/images/install-update/#roll-back)
+is always linked in Help, even without configured resources. The Deployments
+card also links to it. Neither link implies a previous image is available.
 
 ### First-Run Page (`first_run_page`)
 

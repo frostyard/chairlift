@@ -1,0 +1,61 @@
+package views_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/frostyard/chairlift/internal/navigation"
+	"github.com/frostyard/chairlift/internal/views"
+	"github.com/frostyard/chairlift/internal/window"
+)
+
+func TestRestartGuidanceTakesKeyboardFocusWithoutRestarting(t *testing.T) {
+	const guidance = "To restart, open the system menu at the top right of your screen, then open the power menu and choose Restart."
+	for _, page := range []string{navigation.Overview, navigation.Updates, navigation.Maintenance, navigation.WhatsNew} {
+		t.Run(page, func(t *testing.T) {
+			st := views.PageLinkFixture(t, "")
+			m := window.NewMain(st.Env, st)
+			m.Navigate(page)
+			tt := ui.NewTester(m.View, 1360, 940)
+			t.Cleanup(tt.Close)
+			for range 60 {
+				tt.Key(0, ui.KeyTab)
+				if a := focusedAccess(t, tt); a.Name == guidance {
+					if a.Role == ui.RoleButton || a.Role == ui.RoleLink || a.Offscreen {
+						t.Fatalf("restart guidance should be visible plain text, got %+v", a)
+					}
+					tt.Key(0, ui.KeyEnter)
+					if m.Shell.Selected() != page || st.Env.Jobs.Busy() || st.Env.Dialogs.Showing() {
+						t.Fatal("restart guidance should not perform an action")
+					}
+					return
+				}
+			}
+			t.Fatal("Tab never reached the restart instructions")
+		})
+	}
+}
+
+func TestMaintenanceRollbackGuideDoesNotRequireAKnownPreviousVersion(t *testing.T) {
+	const label = "How to go back after an update"
+	st := views.PageLinkFixture(t, "")
+	m := window.NewMain(st.Env, st)
+	m.Navigate(navigation.Maintenance)
+	tt := ui.NewTester(m.View, 1360, 940)
+	t.Cleanup(tt.Close)
+	if !tt.HasText("Deployments") || !tt.HasText("Not reported") || tt.HasText("No previous version") {
+		t.Fatalf("unexpected deployment text: %v", tt.Texts())
+	}
+	for range 60 {
+		tt.Key(0, ui.KeyTab)
+		if a := focusedAccess(t, tt); a.Name == label && a.Role == ui.RoleLink {
+			tt.Key(0, ui.KeyEnter)
+			if got := tt.OpenedURLs(); !slices.Equal(got, []string{"https://frostyard.org/docs/images/install-update/#roll-back"}) {
+				t.Fatalf("Maintenance opened %q, want the rollback guide", got)
+			}
+			return
+		}
+	}
+	t.Fatal("Tab never reached the rollback guide")
+}

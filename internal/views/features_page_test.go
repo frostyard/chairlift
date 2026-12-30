@@ -234,6 +234,46 @@ func TestFeatureDisclosureExposesCatalogTextAndUpdateStatus(t *testing.T) {
 	}
 }
 
+func TestFeaturesShowRestartGuidanceOnlyWhenNeeded(t *testing.T) {
+	const guidance = "To restart, open the system menu at the top right of your screen, then open the power menu and choose Restart."
+	for _, tc := range []struct {
+		name   string
+		checks []updex.CheckResult
+		want   bool
+	}{
+		{"waiting for an image is not a pending reboot", []updex.CheckResult{{Component: "dev", NeedsImage: "needs image >= 2026.11.20"}}, false},
+		{"pending reboot", []updex.CheckResult{{Component: "dev", PendingReboot: true}}, true},
+		{"pending reboot beside an update", []updex.CheckResult{
+			{Component: "dev", PendingReboot: true},
+			{Component: "tools", UpdateAvailable: true, NewestVersion: "2026.11"},
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := fakeFeature("dev", "Development Tools", true, "2026.10")
+			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{
+				features: []updex.Feature{d},
+				checks:   []updex.FeatureCheck{{Feature: "dev", Results: tc.checks}},
+			})
+			h.start(t)
+			tt := ui.NewTester(h.view, 1000, 750)
+			t.Cleanup(tt.Close)
+			if shown := tt.HasText(guidance); shown != tc.want {
+				t.Fatalf("restart guidance shown = %t, want %t: %q", shown, tc.want, tt.Texts())
+			}
+			if !tc.want {
+				return
+			}
+			for range 10 {
+				tt.Key(0, ui.KeyTab)
+				if a := featureAccess(t, tt, ui.RoleText, guidance); a.Focused && !a.Offscreen {
+					return
+				}
+			}
+			t.Fatal("Tab never reached the visible restart instruction")
+		})
+	}
+}
+
 func TestFeatureDocumentationAcceptsOnlyUsableHTTPS(t *testing.T) {
 	for _, raw := range []string{"", "file:///tmp/docs", "javascript:alert(1)", "https://", "https://:443", "https://name:secret@example.org", "//example.org", "http://example.org", "https://frostyard.org:abc"} {
 		if url, label := featureLink(raw); url != "" || label != "" {

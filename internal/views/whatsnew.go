@@ -73,6 +73,7 @@ func (p *whatsNewPage) View(_ EntryFocus) {
 			frostui.CardHeader(when, "Downloaded and ready. Restart when it suits you.", func() {
 				frostui.Pill("Comes with restart", frostui.Warning)
 			})
+			restartGuidance()
 			p.days(whatsnew.Days(waiting.Notes, nil, loc), now)
 			if waiting.Packages != nil {
 				frostui.RowDivider()

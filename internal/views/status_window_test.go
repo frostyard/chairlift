@@ -66,7 +66,7 @@ func TestLiveSamplesRefreshOnlyTheChangedStatusGroup(t *testing.T) {
 		}
 	}
 
-	const restart, updates = "Restart to use it", "Open Updates"
+	const restart, updates = "Open Overview for restart instructions", "Open Updates"
 	focus(restart)
 	for i := range 3 {
 		sample(time.Second, 288_000_000_000-uint64(i+1)*4096, 0)

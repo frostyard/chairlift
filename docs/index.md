@@ -34,7 +34,14 @@ when you click them.
 
 On a fresh Snow install, **Rollback** shows **Not reported** in Overview and
 Maintenance. `bootc status` requires administrator rights on Snow, so
-Snow Manager cannot tell whether a previous version is available.
+Snow Manager cannot tell whether a previous version is available. **Help**
+and **Maintenance → Deployments** link to the [rollback guide](https://frostyard.org/docs/images/install-update/#roll-back).
+
+**Check now** looks for app, feature and firmware updates without downloading
+any updates. It only reads the last system image result. To check the system
+image itself, use **Check and download** in the System image card on Updates.
+When an update needs a restart, use the system menu at the top right of your
+screen: open the power menu and choose **Restart**.
 
 A configurable page is omitted when all of its groups are disabled. What's
 new instead follows the running image's notes. The Overview always shows. **Help** is a dialog (F1, the main
@@ -49,7 +56,7 @@ configured. **About Snow Manager** and **Keyboard shortcuts** are dialogs too.
 | `Alt+1` … `Alt+N` | Open the first through Nth visible page in rail order; omitted pages leave no gaps. What's new moves the shortcuts below it by one when it appears. |
 | `Ctrl+K` | Command palette |
 | `Ctrl+J` | Show or hide the console |
-| `Ctrl+R` | Check for updates |
+| `Ctrl+R` | Check app, feature and firmware updates; read the last system image result |
 | `Ctrl+?` | Keyboard shortcuts dialog |
 | `F1` | Help |
 | `Ctrl+Q` | Quit |
