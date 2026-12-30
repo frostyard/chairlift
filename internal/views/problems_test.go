@@ -714,6 +714,48 @@ func TestProblemsControlsWaitForTheFirstLoad(t *testing.T) {
 	}
 }
 
+func TestProblemsReportingChoicesFitAtLargeTextSizes(t *testing.T) {
+	for _, scale := range []float32{1.25, 1.5} {
+		t.Run(fmt.Sprintf("%.0f%%", scale*100), func(t *testing.T) {
+			h := newProblemsHarness(t, true, allProblemGroups...)
+			t.Cleanup(h.tt.Close)
+			h.tt = ui.NewTesterWith(pageView(h.env, h.page), 820, 640, ui.TesterOptions{
+				Preferences: ui.Preferences{TextScale: scale},
+			})
+			t.Cleanup(h.tt.Close)
+			h.p.runReports = func(context.Context, reporting.RunInput) reporting.RunResult { return reporting.RunResult{} }
+			h.saveConsent(true, reporting.ModeAsk)
+			h.start()
+
+			group, ok := h.tt.AccessByRole(ui.RoleRadioGroup, pageview.ReportingModeTitle)
+			if !ok || group.Bounds.Empty() || group.Bounds != group.UnclippedBounds {
+				t.Fatalf("reporting mode group missing or clipped: %+v", group)
+			}
+			for _, label := range []string{pageview.ReportingModeAsk, pageview.ReportingModeAuto} {
+				choice, ok := h.tt.AccessByRole(ui.RoleRadio, label)
+				if !ok || choice.Disabled || choice.Bounds.Empty() || choice.UnclippedBounds.Intersect(group.Bounds) != choice.UnclippedBounds {
+					t.Fatalf("%q missing, disabled, or cut off: visible %v, full %v, group %v", label, choice.Bounds, choice.UnclippedBounds, group.Bounds)
+				}
+			}
+
+			// The far end of the longer choice must still take a click.
+			auto, _ := h.tt.AccessByRole(ui.RoleRadio, pageview.ReportingModeAuto)
+			h.tt.ClickAt(ui.Point{X: auto.Bounds.X + auto.Bounds.W - 6, Y: auto.Bounds.Center().Y})
+			if h.p.consentCopy().Mode != reporting.ModeAuto {
+				t.Fatal("clicking the far end did not select Send automatically")
+			}
+			h.waitFor("the preview run", func() bool { return !h.p.reportingRunning })
+			if err := h.tt.Focus(pageview.ReportingModeAuto); err != nil {
+				t.Fatal(err)
+			}
+			h.tt.Key(0, ui.KeyLeft)
+			if h.p.consentCopy().Mode != reporting.ModeAsk {
+				t.Fatal("the arrow key did not select Ask each time")
+			}
+		})
+	}
+}
+
 func TestProblemsConsentIsSavedAndModeChanges(t *testing.T) {
 	h := newProblemsHarness(t, false, allProblemGroups...)
 	var runs []reporting.RunInput

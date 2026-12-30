@@ -308,7 +308,9 @@ func (p *Problems) reportsCard(now time.Time, entry EntryFocus) {
 		mode := ui.NewSignal(modeIndex(consent.Mode))
 		ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {
 			frostui.Caption(pageview.ReportingModeTitle)
-			ui.Segmented(mode, pageview.ReportingModeAsk, pageview.ReportingModeAuto).Key("reporting-mode").
+			// Keep each segment at its natural width; move the second to
+			// a new row when larger text makes the pair too wide.
+			ui.Segmented(mode, pageview.ReportingModeAsk, pageview.ReportingModeAuto).Key("reporting-mode").Style(s.Wrap(true)).
 				Label(pageview.ReportingModeTitle).Disabled(!p.reportingLoaded || !consent.Allows()).OnChange(p.then(func() {
 				p.onReportingModeSelected(modeOf(mode.Peek()))
 			}))
