@@ -547,6 +547,10 @@ An agent must not break these:
   to the listed packages, not to the whole tap. The banner
   button names one package or counts several. A failed or unreadable package
   trust listing leaves trust unknown and withdraws the tap warnings and actions.
+  The Apps Installed tab links to the Updates warning only while there are
+  known packages to trust; the link does not grant trust. A confirmed
+  live success reloads the installed inventory through `Brew.RefreshApps`.
+  Failure, cancellation and dry-run previews do not reload it.
 - **Homebrew update actions preserve known state.** Per-package upgrades and
   the top-level metadata update use `internal/views/actionstate` gates before
   spawning work. Failures and dry-run previews restore their controls without

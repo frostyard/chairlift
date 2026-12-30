@@ -514,6 +514,103 @@ func TestAppsHomebrewTrustErrorKeepsItsText(t *testing.T) {
 	}
 }
 
+func TestAppsHomebrewTrustHintNeedsRepair(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		groups  []string
+		prepare func(*fakeBrew)
+	}{
+		{"no packages to trust", []string{groupBrew, groupBrewTrust}, func(f *fakeBrew) { f.taps = nil }},
+		{"trust check failed", []string{groupBrew, groupBrewTrust}, func(f *fakeBrew) { f.tapsErr = errors.New("trust unknown") }},
+		{"trust group off", []string{groupBrew}, nil},
+		{"inventory group off", []string{groupBrewTrust}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeBrew()
+			if tc.prepare != nil {
+				tc.prepare(f)
+			}
+			h := startBrew(t, f, tc.groups...)
+			st := NewStore(h.env)
+			st.Brew = h.b
+			tt := appsTester(st.Page(navigation.Apps).(*appsPage), false)
+			t.Cleanup(tt.Close)
+			if tt.HasText("Homebrew skips some installed packages") || tt.HasText("Homebrew warning on Updates") {
+				t.Fatalf("unexpected Homebrew trust hint in %q", tt.Texts())
+			}
+		})
+	}
+}
+
+func TestAppsHomebrewInventoryReloadsAfterLiveTrust(t *testing.T) {
+	const (
+		tap       = "valkyrie00/bbrew"
+		formula   = "bbrew"
+		cask      = "font-inter"
+		trustCall = "trust " + tap + " " + tap + "/" + formula + " " + tap + "/" + cask
+	)
+	for _, tc := range []struct {
+		name, answer  string
+		err           error
+		dry, repaired bool
+	}{
+		{name: "live", answer: "Trust", repaired: true},
+		{name: "failed", answer: "Trust", err: errors.New("trust failed")},
+		{name: "preview", answer: "Trust", dry: true},
+		{name: "cancelled", answer: "Cancel"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeBrew()
+			f.taps[0].Casks = []string{tap + "/" + cask}
+			f.dry, f.errs[trustCall] = tc.dry, tc.err
+			// Homebrew lists the cask but hides the formula until trusted.
+			f.formulaeHook = func() ([]homebrew.Package, error) {
+				if tc.repaired && f.count(trustCall) == 1 {
+					return f.formulae, nil
+				}
+				return f.formulae[1:], nil
+			}
+			h := startBrew(t, f, groupBrew, groupBrewTrust)
+			st := NewStore(h.env)
+			st.Brew = h.b
+			apps := appsTester(st.Page(navigation.Apps).(*appsPage), false)
+			t.Cleanup(apps.Close)
+			updates := ui.NewTester(h.view(h.b.Source().Extra), 1000, 400)
+			t.Cleanup(updates.Close)
+			if !appsShows(apps, cask) || appsShows(apps, formula) {
+				t.Fatalf("want only the cask visible before trust, got %q", apps.Texts())
+			}
+			// Use the existing confirmation on Updates, never an Apps action.
+			if err := updates.Click("Trust 2 packages"); err != nil {
+				t.Fatal(err)
+			}
+			if f.count(trustCall) != 0 {
+				t.Fatal("trusted packages before confirmation")
+			}
+			h.confirm(tc.answer)
+			h.jobsDone()
+			h.idle()
+			if calls := f.count(trustCall); (tc.answer == "Trust" && calls != 1) || (tc.answer == "Cancel" && calls != 0) {
+				t.Errorf("got %d trust calls after %s", calls, tc.answer)
+			}
+			apps.Frame()
+			wantLoads := 1
+			if tc.repaired {
+				wantLoads++
+			}
+			if formulae, casks := f.count("formulae"), f.count("casks"); formulae != wantLoads || casks != wantLoads {
+				t.Errorf("inventory loads: formulae = %d, casks = %d, want %d each", formulae, casks, wantLoads)
+			}
+			if got := appsShows(apps, formula); got != tc.repaired || !appsShows(apps, cask) {
+				t.Errorf("want formula visible = %v and cask visible, got %q", tc.repaired, apps.Texts())
+			}
+			if _, hint := apps.AccessByRole(ui.RoleLink, "Homebrew warning on Updates"); hint == tc.repaired {
+				t.Errorf("hint visible = %v after %s", hint, tc.name)
+			}
+		})
+	}
+}
+
 func TestAppsPageLoadingErrorsAndEmpty(t *testing.T) {
 	fx := newAppsFixture(t, appsConfig(true, ""), true)
 	fx.page.flatpakStatus = func() AppsStatus { return AppsStatus{Available: true, Loading: true} }
