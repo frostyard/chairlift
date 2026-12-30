@@ -47,7 +47,7 @@ type brewUpdates struct {
 	// dismissed are the taps whose banner the user closed, until the next
 	// check.
 	dismissed map[string]bool
-	// revealTaps is a one-shot scroll request from the Overview.
+	// revealTaps is a one-shot section jump from the Overview.
 	revealTaps bool
 }
 
@@ -599,7 +599,8 @@ func (b *Brew) drawExtra(taps []homebrew.UntrustedTap, meta bool) {
 					b.env.Changed()
 				}
 			}
-			banner := ui.Column().Key("tap:" + name).Style(s.Align(s.Stretch)).Children(func() {
+			banner := ui.Column().Key("tap:" + name).Style(s.Align(s.Stretch)).
+				Role(ui.RoleGroup).Label("Homebrew tap: " + name).TabStop(false).Children(func() {
 				frostui.Banner(frostui.Warning, "changes-prevent", text, label, func() {
 					b.AskTrust(name)
 					b.env.Changed()
@@ -607,7 +608,7 @@ func (b *Brew) drawExtra(taps []homebrew.UntrustedTap, meta bool) {
 			})
 			if i == 0 && b.updates.revealTaps {
 				b.updates.revealTaps = false
-				banner.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+				focusSection(banner)
 			}
 		}
 		if meta {

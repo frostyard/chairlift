@@ -471,9 +471,11 @@ An agent must not break these:
   `TestEveryAdvertisedShortcutWorks` presses every one. Do not reintroduce a
   second page or shortcut inventory in `internal/window` or `internal/app`.
   Announce page changes from the shell selection, not from individual navigation
-  triggers. Only shortcuts and palette commands transfer focus into a new
-  page; rail arrows keep it in the rail. Entry focus is a fallback and must
-  not override a control's own focus request (such as Search Homebrew).
+  triggers. Shortcuts, palette commands and links, tiles and buttons that
+  navigate through `Main.Navigate` share page-entry focus. Rail selection
+  keeps focus in the rail. Entry focus is a fallback and must not override
+  an explicit target, such as the Homebrew search field, a tap warning or
+  the Firmware section.
   Startup focuses the named Overview region. A redraw that restores focus
   must not scroll. Keep check, reload and feature update
   buttons focusable and busy even when their busy state replaces other content;

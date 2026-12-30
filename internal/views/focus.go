@@ -16,6 +16,13 @@ func (f EntryFocus) Offer(el ui.Element) {
 	}
 }
 
+// focusSection moves focus to a named, programmatically focusable section
+// and reveals it. Unlike the page's fallback focus, this is an explicit jump.
+func focusSection(el ui.Element) {
+	el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+	el.AutoFocus(ui.FocusOptions{PreventScroll: true})
+}
+
 // BusyButton keeps a transiently unavailable action in the focus order.
 // Dim it like MyGo's default Disabled style, without taking focus away.
 // Gate every activation (including assistive technology's Press) in the
