@@ -14,12 +14,13 @@ import (
 // The Bundles group owns the setup panel, independent of installed-package
 // inventory. Only this image's loaders make it available.
 type shellPanel struct {
-	backend  shellsetup.Setup
-	states   shellsetup.States
-	open     *ui.Signal[bool]
-	help     *ui.Signal[bool]
-	selected *ui.Signal[int]
-	busy     bool
+	backend        shellsetup.Setup
+	states         shellsetup.States
+	open           *ui.Signal[bool]
+	help           *ui.Signal[bool]
+	selected       *ui.Signal[int]
+	busy           bool
+	refreshPending bool
 }
 
 func newShellPanel() shellPanel {
@@ -48,7 +49,7 @@ func (b *Brew) drawShellSetup() {
 			shellDisclosure(disclosure, p.open, "A nicer terminal", "Prompt, shortcuts and project environments.", "utilities-terminal")
 			disclosure.Trigger.OnChange(func() {
 				if p.open.Peek() {
-					b.refreshShellSetup(nil)
+					b.refreshShellStatus()
 				}
 			})
 			ui.Dynamic(func() {
@@ -197,6 +198,24 @@ func shellActionTarget(sh shellsetup.Shell, key string) appActionTarget {
 	return appActionTarget{tab: appsTabBundles, key: fmt.Sprintf("shell:%d:%s", sh, key)}
 }
 
+// A native focus or page-entry event must not be lost if it arrives during
+// an inspection or write. Coalesce the requests and read once more afterward.
+func (b *Brew) refreshShellStatus() {
+	p := &b.bundles.shell
+	if p.busy {
+		p.refreshPending = true
+		return
+	}
+	p.refreshPending = false
+	b.refreshShellSetup(nil)
+}
+
+func (b *Brew) finishShellRefresh() {
+	if b.bundles.shell.refreshPending {
+		b.refreshShellStatus()
+	}
+}
+
 // Read the file again when a user returns from an editor or asks to change a
 // choice. A preview describes what is there now, not what was seen at startup.
 func (b *Brew) refreshShellSetup(done func()) {
@@ -208,6 +227,7 @@ func (b *Brew) refreshShellSetup(done func()) {
 	backend := p.backend
 	Go(b.env, backend.InspectAll, func(states shellsetup.States) {
 		p.states, p.busy = states, false
+		defer b.finishShellRefresh()
 		if done != nil {
 			done()
 		}
@@ -306,6 +326,7 @@ func (b *Brew) changeShellSetup(title string, change func(shellsetup.Setup) erro
 		},
 		Done: func(err error) {
 			p.busy = false
+			defer b.finishShellRefresh()
 			if checked {
 				p.states = states
 			}

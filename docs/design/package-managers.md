@@ -136,9 +136,11 @@ snippets, through the serial local job queue. When enabling choices without
 the line in an editable startup file, the app first shows the absolute
 file and exact marked line. Confirming adds the line and then applies the
 choices; canceling does neither. Removing or adding just the line also
-requires confirmation. Returning to the open panel from an editor refreshes
-the file status. The app marks any saved choices as ineffective without the
-line and offers Add the line or Copy line beside that status.
+requires confirmation. Entering Apps → Bundles or returning keyboard focus
+to its native window refreshes the startup files on a worker. An event that
+arrives during a read or write queues one more read rather than losing the
+refresh. The app marks any saved choices as ineffective without the line
+and offers Add the line or Copy line beside that status.
 
 Managed, symlinked and unsuitable files are copy-only. In that case users
 can explicitly save their choices and copy the line to add themselves. A

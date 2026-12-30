@@ -75,6 +75,14 @@ func (m *Main) Navigate(page string) {
 	}
 }
 
+// WindowFocused refreshes external state on the visible Apps tab each time the
+// native window receives the keyboard, even if its drawn appearance did not change.
+func (m *Main) WindowFocused() {
+	if m.Shell.Selected() == navigation.Apps {
+		m.Store.RefreshAppShellChoices()
+	}
+}
+
 func (m *Main) navigationCommand(run func()) {
 	wasCommand := m.commandNavigation
 	m.commandNavigation = true
@@ -192,6 +200,9 @@ func (m *Main) View() {
 				page := m.Store.Page(id)
 				if !ok || page == nil {
 					return
+				}
+				if id == navigation.Apps {
+					m.Store.RefreshAppShellChoices()
 				}
 				region := ui.Column().Style(s.Gap(18), s.Align(s.Stretch)).
 					Role(ui.RoleGroup).Label(item.Title + " content").TabStop(false)

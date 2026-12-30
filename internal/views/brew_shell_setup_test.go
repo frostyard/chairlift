@@ -153,11 +153,13 @@ func TestSnapshotSnowShellSetup(t *testing.T) {
 			}
 
 			// A person removes just the line in their own editor, then returns.
-			fx.env.WindowActive(false)
 			if err := os.WriteFile(rc.Path, []byte(original), 0600); err != nil {
 				t.Fatal(err)
 			}
-			fx.env.WindowActive(true)
+			// Opening a fresh Bundles view also rereads the file. The real
+			// GTK window focus path is exercised by the native harness.
+			clickShellControl(t, tt, ui.RoleTab, "Installed")
+			clickShellControl(t, tt, ui.RoleTab, "Bundles")
 			waitForShellSetup(t, fx, tt)
 			if !tt.HasText("Not added to your shell file yet") || !tt.HasText("Your choices have no effect without this line.") ||
 				!setup.Inspect(shellsetup.Bash).HasChoices() {
@@ -294,8 +296,8 @@ func TestShellSetupCopyOnlyShowsNoWriteButton(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(filepath.Dir(st.Path), "dot_bashrc"), []byte(pasted), 0600); err != nil {
 		t.Fatal(err)
 	}
-	fx.env.WindowActive(false)
-	fx.env.WindowActive(true)
+	clickShellControl(t, tt, ui.RoleTab, "Installed")
+	clickShellControl(t, tt, ui.RoleTab, "Bundles")
 	waitForShellSetup(t, fx, tt)
 	prompt, ok := tt.AccessByRole(ui.RoleSwitch, "Show a more useful prompt")
 	if !tt.HasText("Added to your shell file") || tt.HasText("Your choices have no effect without this line.") ||

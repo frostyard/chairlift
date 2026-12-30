@@ -68,8 +68,6 @@ type Env struct {
 	brewUnchecked func() bool
 	// onWindowActive is told when the window gets or loses the keyboard.
 	onWindowActive func(on bool)
-	// refreshShellChoices re-reads startup files after a user returns to the app.
-	refreshShellChoices func()
 	// updateChecks tracks only user-requested checks, not startup or
 	// background refreshes.
 	updateChecks []updateCheck
@@ -114,9 +112,6 @@ func (e *Env) SetAnnouncer(announce func(string)) { e.announce = announce }
 func (e *Env) WindowActive(on bool) {
 	if e.onWindowActive != nil {
 		e.onWindowActive(on)
-	}
-	if on && e.refreshShellChoices != nil {
-		e.refreshShellChoices()
 	}
 }
 

@@ -76,10 +76,16 @@ func TestPosterIsSafeFromGoroutines(t *testing.T) {
 type closableWindow struct {
 	fakeWindow
 	onClose func(*mygo.CloseEvent)
+	onFocus func()
 }
 
 func (w *closableWindow) OnClose(fn func(*mygo.CloseEvent)) func() {
 	w.onClose = fn
+	return func() {}
+}
+
+func (w *closableWindow) OnFocus(fn func()) func() {
+	w.onFocus = fn
 	return func() {}
 }
 
@@ -115,8 +121,8 @@ func TestMainWindowCloseGuard(t *testing.T) {
 			m := window.NewMain(env, views.NewStore(env))
 			w := &closableWindow{}
 			attachMain(w, &poster{}, m)
-			if w.onClose == nil {
-				t.Fatal("attachMain installed no close listener")
+			if w.onClose == nil || w.onFocus == nil {
+				t.Fatal("attachMain did not wire close and focus events")
 			}
 			release := make(chan struct{})
 			env.Jobs.Enqueue(tc.jobs(release)...)
