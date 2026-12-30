@@ -512,6 +512,9 @@ func updatesJobTime(j *frostui.Job, now time.Time) (time.Duration, bool) {
 func (p *updatesPage) sourceCard(src UpdateSource, reveal bool) {
 	status := src.Status()
 	items := p.shown[src.ID()]
+	current := updateFactsOf([]UpdateSource{src}).current()
+	noteIsCurrent := current && status.Note != "" &&
+		(src.ID() == SourceImage || (len(items) == 0 && (src.ID() == SourceBrew || src.ID() == SourceFlatpak)))
 	frostui.Card().Key(src.ID()).Style(s.Gap(frostui.SpaceS)).Children(func() {
 		ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center), s.Padding(0, 0, frostui.SpaceXS, 0)).Children(func() {
 			frostui.IconTile(src.Icon(), frostui.Accent, 32)
@@ -540,7 +543,7 @@ func (p *updatesPage) sourceCard(src UpdateSource, reveal bool) {
 		case status.Err != "":
 			frostui.Problem(status.Err)
 		}
-		if src.ID() == SourceImage && status.Note != "" && updateFactsOf([]UpdateSource{src}).current() {
+		if noteIsCurrent {
 			updatesCurrent(status.Note)
 		} else if status.Note != "" {
 			frostui.Muted(status.Note).Style(s.Wrap(true))
@@ -549,7 +552,7 @@ func (p *updatesPage) sourceCard(src UpdateSource, reveal bool) {
 			image.imageNotesLink()
 		}
 		if len(items) == 0 {
-			if src.ID() == SourceImage && status.Note != "" && !status.Restart {
+			if noteIsCurrent || (src.ID() == SourceImage && status.Note != "" && !status.Restart) {
 				return // The note said it all.
 			}
 			if !status.Checking && updatesUnchecked(status) && !status.Restart {
@@ -561,7 +564,7 @@ func (p *updatesPage) sourceCard(src UpdateSource, reveal bool) {
 					}
 				})
 			} else if !status.Checking && status.Err == "" {
-				if updateFactsOf([]UpdateSource{src}).current() {
+				if current {
 					// The firmware note reports what the query found, not whether any devices are current.
 					if src.ID() != SourceFirmware || status.Note == "" {
 						updatesCurrent("Up to date")
@@ -682,8 +685,6 @@ func updatesDone(action string) string {
 // default jobs.
 func updatesSourceCommand(src UpdateSource) string {
 	switch src.ID() {
-	case SourceImage:
-		return "Check and download the system image"
 	case SourceFeatures:
 		return "Update features"
 	case SourceFlatpak:
@@ -704,7 +705,8 @@ func (p *updatesPage) Commands() []frostui.Command {
 		Hint: "upgrade all updates", Disabled: reason != "", Reason: reason, Run: p.updateEverything,
 	}}
 	for _, src := range srcs {
-		if updatesDefault(src) > 0 {
+		// Overview already offers the system image check to the palette.
+		if src.ID() != SourceImage && updatesDefault(src) > 0 {
 			pending := p.sourcePending(src)
 			cmds = append(cmds, frostui.Command{
 				ID: "updates-source-" + string(src.ID()), Title: updatesSourceCommand(src), Group: "Actions", Icon: src.Icon(),

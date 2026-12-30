@@ -126,21 +126,16 @@ func (p *maintenancePage) cleanupStatus(cl cleanup) frostui.RowStatus {
 	return frostui.RowStatus{}
 }
 
-// maintFreeSpaceCard draws the free space of the disk Live samples as a gauge.
+// maintFreeSpaceCard shows disk use and the amount still free.
 func maintFreeSpaceCard(d sysinfo.Disk) {
-	free := 100 - d.UsedPercent()
-	tone := frostui.Success
-	switch {
-	case free < 10:
-		tone = frostui.Danger
-	case free < 25:
-		tone = frostui.Warning
-	}
 	frostui.Card().Style(s.Align(s.Stretch)).Children(func() {
-		frostui.CardHeader("Free space", d.Path, nil)
-		ui.Row().Style(s.Justify(s.Center), s.Padding(0, 0, frostui.SpaceS, 0)).Children(func() {
-			frostui.Gauge(float64(d.Free), float64(d.Total), sysinfo.FormatBytes(d.Free),
-				"free of "+sysinfo.FormatBytes(d.Total), tone, 196)
+		frostui.CardHeader("Disk", d.Path, nil)
+		ui.Row().Style(s.Gap(frostui.SpaceL), s.Align(s.Center)).Children(func() {
+			diskUseGauge(d)
+			ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+				frostui.Strong(sysinfo.FormatBytes(d.Free) + " free")
+				frostui.Muted(sysinfo.FormatBytes(d.Used()) + " used of " + sysinfo.FormatBytes(d.Total)).Style(s.Wrap(true))
+			})
 		})
 	})
 }
