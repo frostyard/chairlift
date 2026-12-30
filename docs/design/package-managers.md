@@ -122,6 +122,44 @@ and Homebrew is installed. Its confirmation uses `Env.askAppAction` to return
 focus on either answer while the button is present. The palette runs the same
 export without requesting focus on the Bundles button.
 
+### Optional Snow shell setup
+
+Apps → Bundles probes the image loaders in `/usr/share/snow/shell` on a
+worker. An older image (or a disabled Bundles group) doesn't show the panel.
+It doesn't depend on the installed-package group, installs nothing and does
+not run a shell or a dotfile manager. See
+[Snosi ADR-0064](https://github.com/frostyard/snosi/blob/main/docs/adr/0064-opt-in-to-shell-setup-with-links.md)
+for the image and symlink contract.
+
+The selected shell's switches write or remove only exact links to Snow
+snippets, through the serial local job queue. When enabling choices without
+the line in an editable startup file, the app first shows the absolute
+file and exact marked line. Confirming adds the line and then applies the
+choices; canceling does neither. Removing or adding just the line also
+requires confirmation. Entering Apps → Bundles or returning keyboard focus
+to its native window refreshes the startup files on a worker. An event that
+arrives during a read or write queues one more read rather than losing the
+refresh. The app marks any saved choices as ineffective without the line
+and offers Add the line or Copy line beside that status.
+
+Managed, symlinked and unsuitable files are copy-only. In that case users
+can explicitly save their choices and copy the line to add themselves. A
+read-only probe follows symlinks to readable regular files to recognise a
+pasted line and report conflicting settings; it cannot supply a target for
+the writer, and non-regular targets are never opened for I/O. The app
+recognises common managers and conflicting startup lines without evaluating
+arbitrary shell code. This is necessarily best-effort; people
+can always choose Copy line for their own workflow.
+
+`internal/shellsetup` holds the path and byte-level rules. It resolves the
+account's home itself, pins ordinary directories beneath it without
+following symlinks, rejects foreign files, hard links and metadata the edit
+cannot preserve, checks the preview again, and atomically replaces a
+regular owned startup file only after rechecking it. New files are mode
+0600 and never replace another file. Dry run writes nothing. Removing the
+loader doesn't affect the links or install state; a new terminal sees the
+change.
+
 ### Typed search and install
 
 `Search` trims the query and delegates to the pure injected seam

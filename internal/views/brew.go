@@ -13,6 +13,7 @@ import (
 
 	"github.com/frostyard/chairlift/internal/homebrew"
 	"github.com/frostyard/chairlift/internal/navigation"
+	"github.com/frostyard/chairlift/internal/shellsetup"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/actionstate"
 	"github.com/frostyard/frostui"
@@ -67,6 +68,7 @@ type brewBackend struct {
 	// readBrewfile reads a bundle's Brewfile to list its packages.
 	readBrewfile func(path string) (string, error)
 	home         func() (string, error)
+	shellSetup   func() shellsetup.Setup
 }
 
 func homebrewBackend() brewBackend {
@@ -91,6 +93,7 @@ func homebrewBackend() brewBackend {
 		bundleDump:    homebrew.BundleDump,
 		readBrewfile:  readBrewfile,
 		home:          os.UserHomeDir,
+		shellSetup:    shellsetup.New,
 	}
 }
 
@@ -232,6 +235,7 @@ func newBrew(env *Env, be brewBackend) *Brew {
 	b.updates.dismissed = map[string]bool{}
 	b.search.rows = map[string]*brewAction{}
 	b.search.query = ui.NewSignal("")
+	b.bundles.shell = newShellPanel()
 	b.src = &brewSource{b: b}
 	return b
 }

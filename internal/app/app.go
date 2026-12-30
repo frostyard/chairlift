@@ -180,6 +180,7 @@ func openMain(o Options) *mygo.Window {
 type mainWindow interface {
 	updater
 	OnClose(fn func(e *mygo.CloseEvent)) (off func())
+	OnFocus(fn func()) (off func())
 }
 
 // attachMain gives the poster its window and guards the window's close.
@@ -188,6 +189,9 @@ type mainWindow interface {
 // them all.
 func attachMain(w mainWindow, p *poster, m *window.Main) {
 	p.attach(w)
+	// Use the native focus event, not the coalesced active appearance of
+	// the UI, for data that may have changed in another app.
+	w.OnFocus(m.WindowFocused)
 	w.OnClose(func(e *mygo.CloseEvent) {
 		if !m.CanClose() {
 			e.PreventDefault()
