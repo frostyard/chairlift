@@ -22,8 +22,7 @@ import (
 	"github.com/frostyard/chairlift/internal/views/trustmsg"
 )
 
-// fakeBrew stands in for Homebrew: no test runs brew. Its functions run on
-// the workers, so it locks.
+// fakeBrew stands in for Homebrew. Its functions run on the workers, so it locks.
 type fakeBrew struct {
 	mu        sync.Mutex
 	installed bool

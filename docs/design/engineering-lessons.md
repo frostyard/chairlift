@@ -50,7 +50,7 @@ CPU with no display, so `internal/views`, `internal/window` and
 Guard: `internal/installcheck.TestNoGTK4Bindings` keeps puregotk out.
 
 <a id="gates-run-only-internal-tests"></a>
-#### The gates run only the tests under `internal/`
+#### The unit and race gates run only the tests under `internal/`
 
 `make verify`, `make ci` and the Unit Tests and Race Detection jobs of
 `.github/workflows/ci.yml` run `go test ./internal/...`. A test in `cmd/` or
@@ -59,7 +59,9 @@ a `cmd/` package needs regression coverage, move its decidable logic into an
 `internal/` package that the command calls (for example
 `internal/firstrun` for `cmd/chairlift-first-run`), and test it there.
 Guard: `internal/installcheck.TestGateFilterHidesNoHermeticTest`. The E2E
-tests in `test/e2e/` are the exception: `make e2e` runs them in their own job.
+tests in `test/e2e/` use a separate `make e2e` invocation: local `make ci`
+calls it when the runtime prerequisites are present, and the workflows call
+it separately.
 
 <a id="check-every-collection-entry"></a>
 #### A consistency test checks every entry of a collection
