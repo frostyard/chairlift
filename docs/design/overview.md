@@ -1773,7 +1773,7 @@ fixed paths ([ADR-0017](../adr/0017-mygo-command-center-window.md)).
 
 ### The status bar
 
-`Main.statusStart` and `Main.statusEnd` build the status bar; they read `Env.Version()`, so the bar follows the state. At
+`Main.statusStart` and `Main.statusEnd` build the status bar. At
 its start: the running image (`<OS name> <booted version>`), the update
 channel, the uptime, a staged image (`<version> staged`, which opens the
 Overview), and "Dry run: nothing changes" under `--dry-run`. At its end: the
@@ -1784,19 +1784,33 @@ a problem needs attention), the free space of the home folder's file system,
 and the shell's own Console item. The uptime and free-space inputs also
 follow Live, through memos that only change when the displayed item changes.
 The disk memo also follows `Jobs.Current`: it holds the previous status item
-while a job runs so disk activity alone does not remake the status bar and
-prompt another screen reader announcement. At completion, including failure
-or cancellation, it shows the latest sample without waiting for another one,
-even if the next job has started. Overview and Maintenance still follow live
-disk readings, including the Overview's low-space indicators.
+while a job runs so disk activity alone does not replace its status controls.
+When the job ends, including on failure or cancellation, it shows the latest
+sample without waiting for another one, even if the next job has started.
+Overview and Maintenance still follow live disk readings, including the
+Overview's low-space indicators.
 The pinned frostui `Frame.Status` and `Frame.StatusEnd` accept plain items.
-A change to displayed uptime (about once a minute while sampling) rebuilds
-the whole start group, including the staged image's Open Overview for
-restart instructions button. A change to displayed free space rebuilds the whole end group,
-including Open Updates. Replacing a focused status button may make a screen
-reader announce it again. A sample never rebuilds either group whose
-shown inputs stay the same. `TestLiveSamplesRefreshOnlyTheChangedStatusGroup`
-exercises both groups in `Main.View`.
+`Main.View` memoizes both lists by their displayed fields and button presence;
+notifications from `Env.Version` and the job queue that leave those values
+unchanged do not replace any status controls. A change to displayed uptime
+(about once a minute while sampling) still rebuilds the start group,
+including the staged image button. A change to displayed free space rebuilds
+the end group, including the updates button. Replacing a focused status
+button may make a screen reader announce that button again.
+`TestLiveSamplesRefreshOnlyTheChangedStatusGroup` exercises both groups in
+`Main.View`, including an unrelated `Env.Changed` and keyboard activation
+of the updates button afterward.
+
+Since frostui v0.13.0, the footer is a non-live group named
+“Status bar”. Screen readers can read its text and reach its buttons during
+ordinary navigation. Buttons are named by their visible text, such as
+“1 update” or the staged image version, and describe their action, such as
+“Open Updates” or “Open Overview for restart instructions”. The running
+job's button also describes its progress. Updating these values no longer
+announces the whole footer, and Orca’s **Present status bar** command no
+longer reads it. Installing selected default apps from Apps still announces
+success or failure through a result toast.
+
 `TestStatusFreeSpaceRefreshesWhenJobEnds` checks the held status item and the
 live Overview reading with a running job, and the immediate refresh on
 success, failure, cancellation, and a direct handoff to the next job.

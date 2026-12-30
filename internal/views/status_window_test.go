@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysinfo"
 	"github.com/frostyard/chairlift/internal/views"
 	"github.com/frostyard/chairlift/internal/window"
@@ -26,7 +27,11 @@ func TestLiveSamplesRefreshOnlyTheChangedStatusGroup(t *testing.T) {
 	q.Flush()
 	tt := ui.NewTester(m.View, 1360, 880)
 	t.Cleanup(tt.Close)
+	tt.UseScreenReader()
+	tt.Frame()
+	tt.Announcements()
 
+	statusSites := map[string]bool{}
 	sample := func(elapsed time.Duration, free uint64, changedGroups int) {
 		t.Helper()
 		now = now.Add(elapsed)
@@ -37,6 +42,9 @@ func TestLiveSamplesRefreshOnlyTheChangedStatusGroup(t *testing.T) {
 			t.Fatalf("sample posted %d times, want 1", n)
 		}
 		tt.Frame()
+		if said := tt.Announcements(); len(said) > 0 {
+			t.Errorf("a live sample announced %q", said)
+		}
 		// In the shell, each status group is one Dynamic. MyGo can move
 		// focus to a replacement at the same position, so focus alone
 		// cannot prove identity. Check how many groups were replaced: none
@@ -45,6 +53,9 @@ func TestLiveSamplesRefreshOnlyTheChangedStatusGroup(t *testing.T) {
 		remade := shellRemakes(tt, since)
 		if len(remade) != changedGroups {
 			t.Fatalf("got %d shell remakes, want %d status group remakes: %+v", len(remade), changedGroups, remade)
+		}
+		for _, r := range remade {
+			statusSites[r.At] = true
 		}
 	}
 	statusText := func(want string) {
@@ -66,7 +77,7 @@ func TestLiveSamplesRefreshOnlyTheChangedStatusGroup(t *testing.T) {
 		}
 	}
 
-	const restart, updates = "Open Overview for restart instructions", "Open Updates"
+	const restart, updates = "next staged", "0 updates"
 	focus(restart)
 	for i := range 3 {
 		sample(time.Second, 288_000_000_000-uint64(i+1)*4096, 0)
@@ -87,6 +98,22 @@ func TestLiveSamplesRefreshOnlyTheChangedStatusGroup(t *testing.T) {
 	stillFocused(updates)
 	sample(time.Second, 250_000_000_000, 0)
 	stillFocused(updates)
+
+	// Env.Changed may remake the rail and page, but must not replace
+	// unchanged status items. The live samples identified the status sites.
+	since := len(tt.Remakes())
+	store.Env.Changed()
+	tt.Frame()
+	for _, r := range shellRemakes(tt, since) {
+		if statusSites[r.At] {
+			t.Errorf("unrelated window change remade a status group: %+v", r)
+		}
+	}
+	stillFocused(updates)
+	tt.Key(0, ui.KeyEnter)
+	if m.Shell.Selected() != navigation.Updates {
+		t.Error("the focused Open Updates button did not open Updates")
+	}
 }
 
 func shellRemakes(tt *ui.Tester, since int) []ui.Remake {
@@ -100,11 +127,16 @@ func shellRemakes(tt *ui.Tester, since int) []ui.Remake {
 }
 
 func statusHasText(tt *ui.Tester, text string) bool {
-	// The rail's running job also has RoleStatus. The Console control's
-	// accessible name identifies the bar whose full text Orca reads.
+	// Read the individual text in the named, non-live footer. Other parts
+	// of the window can show the same free-space value.
+	footer, ok := tt.AccessByRole(ui.RoleGroup, "Status bar")
+	if !ok || footer.Offscreen {
+		return false
+	}
 	for _, a := range tt.AccessAll() {
-		if a.Role == ui.RoleStatus && strings.Contains(a.Name, "Show or hide the console (Ctrl J)") {
-			return strings.Contains(a.Name, text)
+		if a.Role == ui.RoleText && a.Name == text && !a.Offscreen &&
+			footer.Bounds.Contains(a.Bounds.Center()) {
+			return true
 		}
 	}
 	return false

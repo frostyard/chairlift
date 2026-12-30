@@ -333,11 +333,16 @@ An agent must not break these:
   action buttons or figure buttons. The pinned frostui status bar rebuilds
   its whole end group when displayed free space changes and its whole start
   group when displayed uptime changes (about once a minute while sampling).
+  Replacing a focused status button may cause it to be announced again.
+  Memoize the item lists so an unrelated change that leaves their display
+  unchanged does not replace their controls. The footer is a non-live
+  group: its buttons expose their visible text as their accessible name
+  and describe the action and any progress. Keep explicit job result
+  announcements separate from the footer.
   Only the status bar holds its free-space text while a job runs; it shows
   the latest sample when the job ends, including on failure or cancellation
   and when another job starts at once. The sampler and low-space indicators
   keep using live readings.
-  A focused status button may then be announced again.
 - **Changes run in the serial job queue.** In the command center, every
   mutation a page starts (install, update, stage, enable, clean, trust, flash)
   is a `frostui.Job` on `Env.Jobs`: one runs at a time, `Run` on a goroutine,

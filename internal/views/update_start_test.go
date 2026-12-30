@@ -71,7 +71,7 @@ func (h *updateHarness) finish(err error) []string {
 }
 
 // wantStarts checks how often the start was spoken since the last look. The
-// status bar and the job's card speak their own changes, which may come first.
+// job's card may announce its own changes before the start.
 func (h *updateHarness) wantStarts(when string, want int) {
 	h.t.Helper()
 	spoken := h.tt.Announcements()
