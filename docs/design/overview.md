@@ -2531,9 +2531,7 @@ and instructions, so that text remains available if a screen reader attaches
 after the first frame. Activating Start opens Connectivity and puts focus on
 Back while the fresh check runs. When the result arrives, Next takes focus if
 Back still has it; after a retry, the same applies when Check Again still has
-it. If the person moved focus elsewhere during the check, the result leaves it
-there. Next and Back keep those accessible names, so Enter on the focused Next
-continues instead of activating Back. Later steps announce the title and
+it. Next and Back keep those accessible names. Later steps announce the title and
 instructions from their visible heading. The wizard also announces connectivity
 text changes while that step is shown, without repeating the introduction on
 unrelated updates. During Progress, the wizard announces each action as it
