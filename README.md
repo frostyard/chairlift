@@ -81,7 +81,7 @@ PolicyKit helper only on older images without that service. Changes to updex fea
 
 ## Privacy
 
-On the Problems page, filter by name, kind, or text, then use **Dismiss N shown** to dismiss the matches in one section. Crashes outside `/usr` from the same program and signal share a card. Open it to see the folders or dismiss the group until the program crashes with that signal again. The page picks up new system check results while ChairLift is open. A missing results file is not an all-clear. ChairLift sends nothing until you turn "Send problem reports" on. Then it asks before each report, or sends automatically within a daily limit: [docs/specs/problem-reporting.md](docs/specs/problem-reporting.md).
+On the Problems page, filter by name, kind, or text, then use **Dismiss N shown** to dismiss the matches in one section. A Secure Boot disk unlock that succeeded after a measured boot-state change and fewer than 10 retries is not shown or counted as a problem. Crashes outside `/usr` from the same program and signal share a card. Open it to see the folders or dismiss the group until the program crashes with that signal again. The page picks up new system check results while ChairLift is open. A missing results file is not an all-clear. ChairLift sends nothing until you turn "Send problem reports" on. Then it asks before each report, or sends automatically within a daily limit: [docs/specs/problem-reporting.md](docs/specs/problem-reporting.md).
 
 Run `chairlift --dry-run` to open a separate Snow Manager window for practice.
 It does not save your reporting choice. It skips Flatpak and Homebrew checks

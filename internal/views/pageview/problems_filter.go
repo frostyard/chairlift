@@ -7,6 +7,35 @@ import (
 	"github.com/frostyard/chairlift/internal/problems"
 )
 
+// FilterRoutineDiskUnlocks leaves out the normal Secure Boot record of a
+// disk that unlocked after a retry: PCR_CHANGED with fewer than 10 retries.
+// It is presentation-only: the input records and report sending stay
+// unchanged.
+func FilterRoutineDiskUnlocks(items []problems.Item) []problems.Item {
+	filtered := make([]problems.Item, 0, len(items))
+	for _, it := range items {
+		if !routineDiskUnlock(it) {
+			filtered = append(filtered, it)
+		}
+	}
+	return filtered
+}
+
+func routineDiskUnlock(it problems.Item) bool {
+	if !it.KnownKind || it.Kind != problems.KindTPMUnlock {
+		return false
+	}
+	if it.ValidString("outcome") != "ok_after_retry" || it.ValidString("tpm_rc") != "PCR_CHANGED" {
+		return false
+	}
+	retries, ok := it.Field("retries")
+	if !ok || !retries.Valid {
+		return false
+	}
+	n, ok := retries.Value.(int)
+	return ok && n >= 0 && n < 10
+}
+
 // FilterProblems matches every word of query, case-insensitively, against
 // the card's title, kind and details. It does not change reporting or the
 // inventory of undismissed problems.

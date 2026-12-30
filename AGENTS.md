@@ -439,7 +439,11 @@ An agent must not break these:
   constants, never configuration. ChairLift re-validates every detail value
   against `frostyard.problem/1` and never trusts the file's `reportable` flag
   alone; details.json text, `MESSAGE`, paths and trusted journald fields are
-  local display text and never enter `BuildPayload`. The live journal read
+  local display text and never enter `BuildPayload`. Presentation omits only a
+  valid `tpm_unlock` record with `outcome=ok_after_retry`,
+  `tpm_rc=PCR_CHANGED` and a nonnegative integer `retries` below 10; it stays
+  out of every shown count and attention, while the source inventory,
+  readiness marker and report candidates stay unchanged. The live journal read
   is capped (`readJournal`, 8 MiB, kill at the cap); do not use std's
   unbounded `problems.Read`. A number or boolean must be that JSON token
   type, never JSON text. The vendored

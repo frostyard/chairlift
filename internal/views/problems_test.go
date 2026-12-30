@@ -25,13 +25,17 @@ import (
 	"github.com/frostyard/frostui"
 )
 
-// The e2e fixtures (test/e2e/testdata/problems): 16 system problems and 7
-// app problems for the crash fixture's uid.
+// The e2e fixtures (test/e2e/testdata/problems): 16 loaded system records
+// and 7 app problems for the crash fixture's uid. One routine disk unlock
+// stays in the loaded and reporting inventories but is not shown.
 const (
-	fixtureUID     = 60999
-	fixtureSystem  = 16
-	fixtureApps    = 7
-	fixtureVersion = "0.12.0"
+	fixtureUID         = 60999
+	fixtureSystem      = 16
+	fixtureShownSystem = fixtureSystem - 1
+	fixtureApps        = 7
+	fixtureVersion     = "0.12.0"
+
+	fixtureRoutineDiskUnlockID = "955a8fafd851cd82"
 )
 
 var problemsTestNow = time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
@@ -190,7 +194,7 @@ func (h *problemsHarness) toasts() []string {
 // item returns the first shown item matching ok.
 func (h *problemsHarness) item(ok func(problems.Item) bool) problems.Item {
 	h.t.Helper()
-	for _, it := range append(append([]problems.Item(nil), h.p.system...), h.p.apps...) {
+	for _, it := range append(append([]problems.Item(nil), h.p.shownSystem()...), h.p.apps...) {
 		if ok(it) {
 			return it
 		}
@@ -235,16 +239,17 @@ func TestProblemsLoadTheFixturesInADryRun(t *testing.T) {
 	if got := strings.Count(h.logs.String(), "problems: page built"); got != 1 {
 		t.Errorf("the marker was logged %d times", got)
 	}
-	want := ProblemSummary{Known: true, Count: fixtureSystem + fixtureApps, Attention: fixtureSystem}
+	want := ProblemSummary{Known: true, Count: fixtureShownSystem + fixtureApps, Attention: fixtureShownSystem}
 	if got := h.p.Summary(); got != want {
 		t.Errorf("Summary = %+v, want %+v", got, want)
 	}
-	if badge, tone := h.page.Badge(); badge != "23" || tone != frostui.Warning {
+	wantCount := fixtureShownSystem + fixtureApps
+	if badge, tone := h.page.Badge(); badge != fmt.Sprint(wantCount) || tone != frostui.Warning {
 		t.Errorf("Badge = %q %v", badge, tone)
 	}
 	for _, text := range []string{
 		"Problems",
-		"23 recorded on this computer, in plain words. Nothing leaves it unless you turn reports on.",
+		fmt.Sprintf("%d recorded on this computer, in plain words. Nothing leaves it unless you turn reports on.", wantCount),
 		pageview.ProblemsSystemSection, pageview.ProblemsSystemSectionNote,
 		pageview.ProblemsAppsSection, pageview.ProblemsAppsSectionNote,
 		"A storage problem was reported",
@@ -254,11 +259,72 @@ func TestProblemsLoadTheFixturesInADryRun(t *testing.T) {
 			t.Errorf("the page does not show %q", text)
 		}
 	}
+	retained, reported := false, false
+	for _, it := range h.p.system {
+		retained = retained || it.ID == fixtureRoutineDiskUnlockID
+	}
+	for _, it := range h.p.shownSystem() {
+		if it.ID == fixtureRoutineDiskUnlockID {
+			t.Error("the routine disk unlock is still shown")
+		}
+	}
+	for _, it := range h.p.reportingInput().Items {
+		reported = reported || it.ID == fixtureRoutineDiskUnlockID
+	}
+	if !retained || !reported {
+		t.Errorf(
+			"the presentation filter changed the source or reporting inventory: retained=%t reported=%t",
+			retained, reported,
+		)
+	}
+	if h.tt.HasText("The disk needed extra steps to unlock") {
+		t.Error("the routine disk unlock still has a card")
+	}
+
 	// The consent is off by default: no card offers Report….
-	for _, it := range append(append([]problems.Item(nil), h.p.system...), h.p.apps...) {
+	for _, it := range append(append([]problems.Item(nil), h.p.shownSystem()...), h.p.apps...) {
 		if h.p.reportOffered(it) {
 			t.Errorf("%s offers a report while reporting is off", it.ID)
 		}
+	}
+}
+
+func TestProblemsRoutineDiskUnlockAloneIsAllClear(t *testing.T) {
+	h := newProblemsHarness(t, true, allProblemGroups...)
+	load := h.p.loadSnap
+	h.p.loadSnap = func(ctx context.Context, opts problems.Options) problems.Snapshot {
+		snap := load(ctx, opts)
+		snap.SystemItems = nil
+		snap.AppItems = nil
+		for _, it := range snap.System.Items {
+			if it.ID == fixtureRoutineDiskUnlockID {
+				snap.SystemItems = append(snap.SystemItems, it)
+			}
+		}
+		return snap
+	}
+	h.start()
+	want := ProblemSummary{Known: true}
+	if got := h.p.Summary(); got != want {
+		t.Errorf("Summary = %+v, want %+v", got, want)
+	}
+	if badge, tone := h.page.Badge(); badge != "" || tone != frostui.Neutral {
+		t.Errorf("Badge = %q %v, want no badge", badge, tone)
+	}
+	for _, text := range []string{"No problems to show.", pageview.ProblemsNoneFound} {
+		if !h.tt.HasText(text) {
+			t.Errorf("the page does not show %q", text)
+		}
+	}
+	if h.tt.HasText("The disk needed extra steps to unlock") {
+		t.Error("the routine disk unlock still has a card")
+	}
+	items := h.p.reportingInput().Items
+	if len(items) != 1 || items[0].ID != fixtureRoutineDiskUnlockID {
+		t.Errorf("reporting inventory = %+v, want the unchanged source record", items)
+	}
+	if !strings.Contains(h.logs.String(), "problems: page built system=1 apps=0 source=ok") {
+		t.Errorf("the readiness marker changed:\n%s", h.logs.String())
 	}
 }
 
@@ -403,7 +469,7 @@ func TestProblemsSystemGroupAloneSkipsTheApps(t *testing.T) {
 func TestProblemsDismissInADryRunChangesNothing(t *testing.T) {
 	h := newProblemsHarness(t, true, allProblemGroups...)
 	h.start()
-	it := h.p.system[0]
+	it := h.p.shownSystem()[0]
 	title := h.openOnly(it)
 	h.click("Dismiss")
 	toasts := h.toasts()
@@ -414,7 +480,7 @@ func TestProblemsDismissInADryRunChangesNothing(t *testing.T) {
 		t.Errorf("no dry-run log line:\n%s", h.logs.String())
 	}
 	if len(h.p.system) != fixtureSystem || h.p.systemHidden != 0 {
-		t.Errorf("a dry run hid a problem: %d shown, %d hidden", len(h.p.system), h.p.systemHidden)
+		t.Errorf("a dry run hid a problem: %d loaded, %d hidden", len(h.p.system), h.p.systemHidden)
 	}
 	if _, err := os.Stat(filepath.Join(h.home, "state", "chairlift", "problems-seen.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a dry run wrote the dismiss store: %v", err)
@@ -425,8 +491,8 @@ func TestProblemsDismissInADryRunChangesNothing(t *testing.T) {
 	// A reload still shows it.
 	h.p.Reload()
 	h.waitFor("the reload", func() bool { return !h.p.loading })
-	if len(h.p.system) != fixtureSystem || h.p.systemHidden != 0 || h.p.system[0].ID != it.ID {
-		t.Errorf("after a reload a dry-run dismissal hid a problem: %d shown, %d hidden", len(h.p.system), h.p.systemHidden)
+	if len(h.p.system) != fixtureSystem || h.p.systemHidden != 0 || h.p.shownSystem()[0].ID != it.ID {
+		t.Errorf("after a reload a dry-run dismissal hid a problem: %d loaded, %d hidden", len(h.p.system), h.p.systemHidden)
 	}
 }
 
@@ -455,7 +521,7 @@ func TestProblemsLoadBegunBeforeADismissalKeepsItHidden(t *testing.T) {
 	h.waitFor("the automatic run after the first load", func() bool { return runCount() == 1 && !h.p.reportingRunning })
 
 	var it problems.Item
-	for _, s := range h.p.system {
+	for _, s := range h.p.shownSystem() {
 		if reportableNotCrash(s) {
 			it = s
 			break
@@ -492,7 +558,7 @@ func TestProblemsLoadBegunBeforeADismissalKeepsItHidden(t *testing.T) {
 	close(release)
 	h.waitFor("the reload", func() bool { return !h.p.loading })
 	h.waitFor("the automatic run after the reload", func() bool { return runCount() == 2 && !h.p.reportingRunning })
-	for _, shown := range append(append([]problems.Item(nil), h.p.system...), h.p.apps...) {
+	for _, shown := range append(append([]problems.Item(nil), h.p.shownSystem()...), h.p.apps...) {
 		if shown.ID == it.ID {
 			t.Fatal("a load begun before the dismissal showed the problem again")
 		}
@@ -500,7 +566,7 @@ func TestProblemsLoadBegunBeforeADismissalKeepsItHidden(t *testing.T) {
 	if h.p.systemHidden != 1 || !h.tt.HasText("1 dismissed problem is hidden") {
 		t.Errorf("hidden = %d, want the 1 dismissal", h.p.systemHidden)
 	}
-	if got := h.p.Summary().Count; got != fixtureSystem+fixtureApps-1 {
+	if got := h.p.Summary().Count; got != fixtureShownSystem+fixtureApps-1 {
 		t.Errorf("Count = %d", got)
 	}
 	mu.Lock()
@@ -523,7 +589,7 @@ func TestProblemsLoadBegunBeforeADismissalKeepsItHidden(t *testing.T) {
 	h.p.loadSnap = load
 	h.p.Reload()
 	h.waitFor("the later reload", func() bool { return !h.p.loading })
-	for _, shown := range h.p.system {
+	for _, shown := range h.p.shownSystem() {
 		if shown.ID == it.ID {
 			t.Fatal("the later reload showed the dismissed problem")
 		}
@@ -563,7 +629,7 @@ func TestProblemsLiveDismissalsBindOnlyLoadsBegunBefore(t *testing.T) {
 func TestProblemsDismissHidesAfterTheWrite(t *testing.T) {
 	h := newProblemsHarness(t, false, allProblemGroups...)
 	h.start()
-	it := h.p.system[0]
+	it := h.p.shownSystem()[0]
 	title := h.openOnly(it)
 	h.click("Dismiss")
 	if !h.p.dismissing[it.ID] {
@@ -571,12 +637,17 @@ func TestProblemsDismissHidesAfterTheWrite(t *testing.T) {
 	}
 	h.waitFor("the dismissal", func() bool { return !h.p.dismissing[it.ID] })
 	if len(h.p.system) != fixtureSystem-1 || h.p.systemHidden != 1 {
-		t.Errorf("%d shown, %d hidden", len(h.p.system), h.p.systemHidden)
+		t.Errorf("%d loaded, %d hidden", len(h.p.system), h.p.systemHidden)
 	}
+	routineRetained := false
 	for _, rest := range h.p.reportingItems {
 		if rest.ID == it.ID {
 			t.Error("a dismissed problem stays reportable")
 		}
+		routineRetained = routineRetained || rest.ID == fixtureRoutineDiskUnlockID
+	}
+	if !routineRetained {
+		t.Error("a dismissal removed the routine disk unlock from the reporting inventory")
 	}
 	if toasts := h.toasts(); len(toasts) != 1 || toasts[0] != "Dismissed: "+title {
 		t.Errorf("toasts = %q", toasts)
@@ -588,7 +659,7 @@ func TestProblemsDismissHidesAfterTheWrite(t *testing.T) {
 	if !h.tt.HasText("1 dismissed problem is hidden") {
 		t.Error("the section does not count the hidden problem")
 	}
-	if got := h.p.Summary().Count; got != fixtureSystem+fixtureApps-1 {
+	if got := h.p.Summary().Count; got != fixtureShownSystem+fixtureApps-1 {
 		t.Errorf("Count = %d", got)
 	}
 }
@@ -628,12 +699,12 @@ func TestProblemsAnnounceManualReloadAndOpen(t *testing.T) {
 	h.tt.Key(0, ui.KeyEnter)
 	wantViewAnnouncements(t, h.tt, "Reloading problems…")
 	h.waitFor("the reload", func() bool { return !h.p.loading })
-	wantViewAnnouncements(t, h.tt, "Problems reloaded. 23 problems shown.")
+	wantViewAnnouncements(t, h.tt, fmt.Sprintf("Problems reloaded. %d problems shown.", fixtureShownSystem+fixtureApps))
 	if b, ok := h.tt.AccessByRole(ui.RoleButton, "Reload problems"); !ok || !b.Focused || b.Busy {
 		t.Fatalf("Reload focus and busy state after loading: %+v", b)
 	}
 
-	it := h.p.system[0]
+	it := h.p.shownSystem()[0]
 	title := pageview.ProblemCardText(it, problemsTestNow, time.UTC).Title
 	h.click(title)
 	wantViewAnnouncements(t, h.tt, pageview.ProblemDetails(it)[0].Subtitle)
@@ -670,7 +741,7 @@ func TestProblemsAnnouncePartialReloadWithoutReadingErrors(t *testing.T) {
 func TestProblemsCardShowsItsDetails(t *testing.T) {
 	h := newProblemsHarness(t, true, allProblemGroups...)
 	h.start()
-	it := h.p.system[0]
+	it := h.p.shownSystem()[0]
 	h.openOnly(it)
 	details := pageview.ProblemDetails(it)
 	for _, row := range details {
@@ -1046,7 +1117,7 @@ func TestProblemsCommands(t *testing.T) {
 	}
 	h.waitFor("the reload", func() bool { return !h.p.loading })
 	if !h.p.consentCopy().Allows() || len(h.p.system) != fixtureSystem {
-		t.Errorf("after the reload: consent %+v, %d system problems", h.p.consentCopy(), len(h.p.system))
+		t.Errorf("after the reload: consent %+v, %d loaded system records", h.p.consentCopy(), len(h.p.system))
 	}
 	if got := strings.Count(h.logs.String(), "problems: page built system=16 apps=7 source=ok"); got != 2 {
 		t.Errorf("the marker was logged %d times after a reload", got)
@@ -1119,7 +1190,8 @@ func TestSnapshotProblems(t *testing.T) {
 				Content:  func() { ui.Dynamic(func() { h.env.Version(); h.page.View(nil) }) },
 				Commands: func() []frostui.Command { h.env.Version(); return h.page.Commands() },
 				StatusEnd: func() []frostui.StatusItem {
-					return []frostui.StatusItem{{Icon: "dialog-warning", Text: "23 problems", Tone: frostui.Warning, Progress: -1}}
+					text := fmt.Sprintf("%d problems", fixtureShownSystem+fixtureApps)
+					return []frostui.StatusItem{{Icon: "dialog-warning", Text: text, Tone: frostui.Warning, Progress: -1}}
 				},
 			})
 		}

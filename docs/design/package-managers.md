@@ -451,8 +451,12 @@ Its exported outcomes are:
   fields under **More**. `ShortDigest` leaves digests of 19 characters or fewer unchanged
   and truncates longer values to 19 characters plus an ellipsis.
 - The Problems page ([ADR-0015](../adr/0015-problems-page-and-opt-in-reporting.md)):
-  `Problem` returns an item's title (`problems.Title`) and a subtitle from
-  `ProblemWhen` ("Today at 15:04", "Yesterday at 15:04", "On Nov 5 at
+  `FilterRoutineDiskUnlocks` leaves out only a valid `tpm_unlock` record with
+  `outcome=ok_after_retry`, `tpm_rc=PCR_CHANGED` and a nonnegative integer
+  `retries` below 10. It is presentation-only and leaves the source and
+  reporting inventories unchanged. `FilterProblems` applies the separate text
+  query. `Problem` returns an item's title (`problems.Title`) and a subtitle
+  from `ProblemWhen` ("Today at 15:04", "Yesterday at 15:04", "On Nov 5 at
   15:04", "On Nov 5, 2025 at 15:04", "N times, last …", or "Time unknown")
   plus the unit, feature, version, code, or an unknown kind's name.
   `ProblemsSystemStatus` returns the system section's description and its
