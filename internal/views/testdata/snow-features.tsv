@@ -1,0 +1,30 @@
+1password-cli	1Password CLI	https://frostyard.org
+1password	1Password desktop app	https://frostyard.org
+bitwarden	Bitwarden password manager desktop application	https://bitwarden.com
+chatgpt	ChatGPT desktop application with Codex	https://developers.openai.com/codex/app
+claude-desktop	Claude desktop application	https://code.claude.com/docs/en/desktop-linux
+code-server	code-server (VS Code in the browser) from Coder	https://github.com/coder/code-server
+coder	Coder self-hosted development workspaces server	https://coder.com/docs
+debdev	Debian Development Tools	https://frostyard.org
+dev	Development Tools	https://frostyard.org
+docker	Docker Containers	https://frostyard.org
+edge	Microsoft Edge browser	https://www.microsoft.com/edge
+gitdesktop	GitDesktop keyboard-first Git desktop client	https://gitdesktop.app
+github-copilot	GitHub Copilot agent-native desktop application	https://github.com/github/app
+himmelblau	Himmelblau Entra ID authentication	https://frostyard.org
+incus	Incus	https://frostyard.org
+k3s	k3s lightweight Kubernetes node (server or agent)	https://docs.k3s.io
+lemonade	Lemonade local LLM server with GPU/NPU acceleration	https://lemonade-server.ai/docs/
+localsend	LocalSend cross-platform file sharing (AirDrop alternative)	https://localsend.org
+moonlight	Moonlight game-streaming client (pairs with the sunshine host sysext)	https://moonlight-stream.org
+nix	Nix Package Manager	https://frostyard.org
+obsidian	Obsidian knowledge base and note-taking app	https://obsidian.md
+openbot	OpenBot desktop workspace for AI agents (noncommercial license)	https://github.com/nightly-labs/openbot
+paseo	Paseo coding agent workspace desktop application	https://paseo.sh
+podman	Podman Containers	https://frostyard.org
+pods	Pods — AirPods controls for GNOME	https://github.com/superultrainc/pods
+sunshine	Self-hosted game streaming host for Moonlight	https://docs.lizardbyte.dev/projects/sunshine/
+t3code	T3 Code desktop app for coding agents	https://github.com/pingdotgg/t3code
+tailscale	Tailscale VPN	https://frostyard.org
+voxtype	Voxtype AI voice dictation for Wayland	https://github.com/peteonrails/voxtype
+vscode	Visual Studio Code desktop application from Microsoft	https://code.visualstudio.com
