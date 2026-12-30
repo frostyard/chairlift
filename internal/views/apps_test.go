@@ -380,12 +380,18 @@ func TestAppsHomebrewRetryKeepsKeyboardFocusWithoutRows(t *testing.T) {
 	f.formulae, f.casks = nil, nil
 	f.formulaeErr = errors.New("list failed")
 	h := startBrew(t, f, "brew_group")
-	for _, group := range []string{"flatpak_user_group", "flatpak_system_group", "applications_installed_group"} {
+	h.env.Config.ApplicationsPage["flatpak_user_group"] = config.GroupConfig{Enabled: true}
+	for _, group := range []string{"flatpak_system_group", "applications_installed_group"} {
 		h.env.Config.ApplicationsPage[group] = config.GroupConfig{Enabled: false}
 	}
 	st := NewStore(h.env)
 	st.Brew = h.b
+	(&fpFake{present: true}).wire(st.Flatpak, false)
+	st.Flatpak.RefreshApps()
 	tt := appsTester(newAppsPage(st), false)
+	if !tt.HasText("Loading Flatpak apps…") {
+		t.Fatalf("missing Flatpak loading row: %q", tt.Texts())
+	}
 
 	hold := make(chan struct{})
 	var releaseOnce sync.Once
@@ -401,6 +407,15 @@ func TestAppsHomebrewRetryKeepsKeyboardFocusWithoutRows(t *testing.T) {
 		t.Errorf("the loading line moved the retry button: %q", tt.Texts())
 	}
 	wantBusyButtonFocus(t, tt, "Try again", true)
+
+	// Apply the Flatpak result while Homebrew is still held in its retry.
+	h.loop.until(t, "Flatpak load", func() bool { return !st.Flatpak.AppsStatus().Loading })
+	tt.Frame()
+	if tt.HasText("Loading Flatpak apps…") {
+		t.Errorf("Flatpak finished but its loading row remains: %q", tt.Texts())
+	}
+	wantBusyButtonFocus(t, tt, "Try again", true)
+
 	release()
 	h.idle()
 	tt.Frame()
