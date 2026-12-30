@@ -534,6 +534,14 @@ feature ID and control does not scroll. A removed focused link returns
 focus to the disclosure. A deliberate chip jump reveals the focused row
 if it is out of sight.
 
+Turn on and Turn off confirmations use the visible row title. After a live
+change the page lists and checks the features again. A saved setting gets a
+result toast only when the current listing returns; a failed read or a missing
+row says the setting could not be checked. On means enabled and not masked,
+not that every component is running. Pending restart and image waits come
+from the named feature's fresh transfer status. The listing does not say
+whether a feature adds a desktop app, so the sign-out hint is conditional.
+
 ### Dry-run mode
 
 Decision record: [ADR-0009](../adr/0009-dry-run-output-convention-and-single-decision-structs.md)
@@ -553,7 +561,7 @@ Per-wrapper mechanics:
 - **fwupd**: `Install` logs `[DRY-RUN] Would execute: fwupdmgr update --no-reboot-check <id>` and runs nothing, and `InstallAndVerify` returns an empty report (the console shows the line through the log tee, as a dry-run line).
 - **Homebrew tap trust**: `Brew.runTrust` (`internal/views/brew_source.go`) computes `decision := actionmsg.TapTrust(dryRun, tap.Name)` once, after a successful `homebrew.TrustPackages` call, and gates removing the tap's banner and refreshing the outdated packages on `decision.MutateUI`.
 - **Custom maintenance scripts**: `Maintenance.job` (`internal/views/maintenance.go`) calls `actionmsg.MaintenanceScript(env.DryRun, title)` once, on the UI thread before the job is queued, to get a `ScriptDecision{Execute, Toast}`: when `Execute` is false no `exec.Cmd` is ever constructed (no `pkexec`, no direct script exec) — only a `[DRY-RUN] Would execute: ...` log line and a `cmdlog.DryRun` console line — and the row reads as previewed.
-- **Features toggles**: `Features.toggled` (`internal/views/features.go`) computes `decision := actionmsg.FeatureToggle(env.DryRun, on, name, err)` once, after the `updex.EnableFeature`/`DisableFeature` call. `decision.Record` decides whether the saved setting is recorded, and `decision.Recheck` whether the page lists and checks the features again. That read, not the request or its reply, decides what the switch and On now strip show.
+- **Features toggles**: `Features.toggled` (`internal/views/features.go`) computes `decision := actionmsg.FeatureToggle(env.DryRun, on, title, err)` once, after the `updex.EnableFeature`/`DisableFeature` call. `decision.Record` defers reporting and recording a saved request until the listing returns, and `decision.Recheck` starts the listing and update check for every live attempt. A dry run previews the request without either read.
 - **First run**: the first-run window reads `firstrun.IsDryRun()` once when the Progress step starts and passes it to `firstrun.CompleteAt`, whose `firstrun.Completion` decision (`WriteMarkers`, `Log`, `DoneDescription`) decides both whether the markers are written and the Done step's text (`[DRY-RUN] Preview: first run finished — no changes made`). `firstrun.ApplyColorScheme` logs `[DRY-RUN] would execute: gsettings ...`, and the Flatpak wrapper skips `remote-add` and `install`.
 - **Firmware install**: `Firmware.installJob` (`internal/views/firmware.go`) calls `fwupd.InstallAndVerify`, then builds `decision := actionmsg.FirmwareInstall(dryRun, err, report, …)` once. `decision.PublishList` decides whether the verified device list is published, `decision.RestoreControl` whether the device offers its install again, and `decision.IsError` whether the toast stays on screen. `fwupdmgr` can exit 0 without flashing a device, so the job never reads the exit status as success on its own.
 - **Problems page Dismiss**: `Problems.dismiss` (`internal/views/problems.go`) computes `decision := actionmsg.ProblemDismiss(env.DryRun, item.ID, title)` once. Under dry-run `decision.Persist` and `decision.Hide` are false: nothing is written to the dismiss store, the card stays, the toast is `[DRY-RUN] Preview: dismiss <title> — no changes made`, and the log line is `[DRY-RUN] would dismiss problem <id>`. Live, the page writes the dismissal and removes the card only after the write succeeds; a failed write keeps the card and shows `actionmsg.ProblemDismissFailed`. Recording a journal problem record (`internal/selfreport`) is logging, not a system change, so it also runs under dry-run.

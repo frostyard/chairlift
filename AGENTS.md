@@ -486,6 +486,9 @@ An agent must not break these:
   updex; a missing file or entry leaves the updex copy in place. The
   catalogue never controls availability, status or the ID sent to a job.
   See [ADR-0027](docs/adr/0027-read-written-feature-copy-from-the-image.md).
+  A feature toggle's saved-setting reply is not proof of success. Use the
+  fresh listing for its on/off result, and only that feature's fresh status
+  for a restart hint. On means enabled and not masked, not running or visible.
   Return from a feature confirmation to its list switch; use that switch
   if a focused chip or update button disappears. Keep a row's disclosure
   state and focus across refreshes without scrolling. Return from Apps Install, Uninstall, Pin, Unpin and Brewfile

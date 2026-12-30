@@ -175,9 +175,10 @@ systemd 262 or later, and updex 2.5.0 or later to update or 2.6.0 or later to
 enable and disable. Without them, ChairLift says that it cannot make the change.
 Turning a feature on also asks updex to download and activate its extensions
 under the same authorization. This can also apply other pending extension
-changes. Turning it off saves the setting without removing files. ChairLift
+changes. Turning it off saves the setting without removing files. Snow Manager
 reads the feature state back after the operation and installs no passwordless
-authorization rule.
+authorization rule. An on setting does not mean every part is running. If a
+feature adds an app and the app doesn't appear in search, sign out and back in.
 
 ### Problems Page (`problems_page`): the Problems page
 

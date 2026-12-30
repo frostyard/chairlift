@@ -528,7 +528,7 @@ func (p *featuresView) listRow(row featureRow, focus featureControl) ui.Element 
 					ui.Spinner().Label("Working on " + title)
 				}
 				if row.Masked {
-					sw.Tooltip("Masked by the administrator")
+					sw.Tooltip("This computer's settings keep this feature off")
 				}
 				sw.OnChange(func() {
 					want := on.Peek()
@@ -622,13 +622,14 @@ func (p *featuresView) Commands() []frostui.Command {
 			continue
 		}
 		name, on := row.Name, !row.On
+		title, _ := featureRowText(row)
 		verb := "Turn on "
 		if row.On {
 			verb = "Turn off "
 		}
 		cmd := frostui.Command{
 			ID:    "features.toggle." + row.Name,
-			Title: verb + featureTitle(row),
+			Title: verb + title,
 			Group: "Features",
 			Icon:  featureIcon(row.Name),
 			Hint:  row.Name,
