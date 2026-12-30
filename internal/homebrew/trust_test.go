@@ -22,8 +22,8 @@ func TestParseUntrustedTaps(t *testing.T) {
 	}
 	yes, no := true, false
 	want := []tapTrustInfo{
-		{Name: "multica-ai/tap", Remote: "https://example.org/multica", Trusted: &no, CustomRemote: &yes},
-		{Name: "ublue-os/tap", Remote: "https://github.com/ublue-os/homebrew-tap", Trusted: &no, CustomRemote: &no},
+		{Name: "multica-ai/tap", Remote: json.RawMessage(`"https://example.org/multica"`), Trusted: &no, CustomRemote: &yes},
+		{Name: "ublue-os/tap", Remote: json.RawMessage(`"https://github.com/ublue-os/homebrew-tap"`), Trusted: &no, CustomRemote: &no},
 	}
 	if !reflect.DeepEqual(taps, want) {
 		t.Errorf("got %+v, want %+v", taps, want)
@@ -227,25 +227,30 @@ esac`)
 	const old = "https://git.example.org/Owner/tools.git"
 	const entry = "https://git.example.org/owner/tools.git/demo"
 	for _, tc := range []struct {
-		name, remote, entry string
-		custom              *bool
-		formulaTrusted      bool
+		name           string
+		remote         string
+		entry          string
+		custom         *bool
+		formulaTrusted bool
 	}{
-		{"current remote", old, entry, &yes, true},
-		{"changed repository, same tap name", "https://git.example.org/owner/other.git", entry, &yes, false},
-		{"changed host", "https://another.example.org/owner/tools.git", entry, &yes, false},
-		{"self-hosted suffix differs", "https://git.example.org/Owner/tools", entry, &yes, false},
-		{"same GitHub repository over SSH", "git@github.com:example/different-tools.git", "https://github.com/example/different-tools/demo", &yes, true},
-		{"same Codeberg repository with trailing slash", "https://codeberg.org/example/tools.git/", "https://codeberg.org/example/tools/demo", &yes, true},
-		{"name cannot substitute for remote", old, qualified, &yes, false},
-		{"ambiguous remote", tap, qualified, &yes, false},
-		{"malformed URL", "https://", "https:///demo", &yes, false},
+		{"current remote", `"` + old + `"`, entry, &yes, true},
+		{"changed repository, same tap name", `"https://git.example.org/owner/other.git"`, entry, &yes, false},
+		{"changed host", `"https://another.example.org/owner/tools.git"`, entry, &yes, false},
+		{"self-hosted suffix differs", `"https://git.example.org/Owner/tools"`, entry, &yes, false},
+		{"same GitHub repository over SSH", `"git@github.com:example/different-tools.git"`, "https://github.com/example/different-tools/demo", &yes, true},
+		{"same Codeberg repository with trailing slash", `"https://codeberg.org/example/tools.git/"`, "https://codeberg.org/example/tools/demo", &yes, true},
+		{"name cannot substitute for remote", `"` + old + `"`, qualified, &yes, false},
+		{"ambiguous remote", `"` + tap + `"`, qualified, &yes, false},
+		{"malformed URL", `"https://"`, "https:///demo", &yes, false},
+		{"explicit null remote", `null`, entry, &yes, true},
 		{"missing remote", "", entry, &yes, false},
-		{"missing custom flag", old, entry, nil, false},
-		{"default remote still accepts name", "https://github.com/example/homebrew-tools", qualified, &no, true},
+		{"empty remote", `""`, entry, &yes, false},
+		{"non-string remote", `false`, entry, &yes, false},
+		{"missing custom flag", `"` + old + `"`, entry, nil, false},
+		{"default remote still accepts name", `"https://github.com/example/homebrew-tools"`, qualified, &no, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			info, err := json.Marshal([]tapTrustInfo{{Name: tap, Remote: tc.remote, Trusted: &no, CustomRemote: tc.custom}})
+			info, err := json.Marshal([]tapTrustInfo{{Name: tap, Remote: json.RawMessage(tc.remote), Trusted: &no, CustomRemote: tc.custom}})
 			if err != nil {
 				t.Fatal(err)
 			}

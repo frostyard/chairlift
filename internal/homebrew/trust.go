@@ -21,10 +21,10 @@ type UntrustedTap struct {
 }
 
 type tapTrustInfo struct {
-	Name         string `json:"name"`
-	Trusted      *bool  `json:"trusted"`
-	Remote       string `json:"remote"`
-	CustomRemote *bool  `json:"custom_remote"`
+	Name         string          `json:"name"`
+	Trusted      *bool           `json:"trusted"`
+	Remote       json.RawMessage `json:"remote,omitempty"`
+	CustomRemote *bool           `json:"custom_remote"`
 }
 
 // parseUntrustedTaps keeps the current remote and Homebrew's classification
@@ -78,12 +78,25 @@ func trustRemoteKey(remote string) string {
 }
 
 func (t tapTrustInfo) withoutTrusted(packages, entries []string) []string {
-	remote := trustRemoteKey(t.Remote)
-	if t.CustomRemote == nil || remote == "" {
-		return packages // no usable evidence of which address is current
+	if t.CustomRemote == nil {
+		return packages
+	}
+	// Tap#reference uses the tap name when there is no Git remote. Only an
+	// explicit null with Homebrew's custom classification proves this case.
+	localTap := *t.CustomRemote && string(t.Remote) == "null"
+	var remote string
+	if !localTap {
+		var address string
+		if err := json.Unmarshal(t.Remote, &address); err != nil {
+			return packages
+		}
+		remote = trustRemoteKey(address)
+		if remote == "" {
+			return packages // no usable evidence of which address is current
+		}
 	}
 	return slices.DeleteFunc(packages, func(pkg string) bool {
-		if !*t.CustomRemote {
+		if localTap || !*t.CustomRemote {
 			return slices.Contains(entries, strings.ToLower(pkg))
 		}
 		// For custom remotes, require address-scoped trust even if Homebrew
