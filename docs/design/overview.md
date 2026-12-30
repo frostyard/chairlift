@@ -152,9 +152,12 @@ The shell frame supplies:
 - the top bar: the palette field, the Check app, feature and firmware updates button
   (`Store.CheckAll`, dimmed and still focusable while busy, with repeat
   activation blocked) and the main menu
-  (Command palette, Keyboard shortcuts, Help, About Snow Manager, Quit);
+  (Command palette, Keyboard shortcuts, Help, About Snow Manager, Quit).
+  FrostUI sizes the palette field for the current text scale and shows a
+  compact search button when there is not enough room;
 - the rail footer: `frostui.JobCard` of the running job and the host card
-  (host name, hardware model or OS);
+  (host name, hardware model or OS). The job's progress text wraps within
+  the rail;
 - the selected page's `View`, the palette's `Main.Commands`, the status bar
   (`statusStart`, `statusEnd`) and the console.
 
@@ -1866,7 +1869,7 @@ button may make a screen reader announce that button again.
 `Main.View`, including an unrelated `Env.Changed` and keyboard activation
 of the updates button afterward.
 
-Since frostui v0.13.0, the footer is a non-live group named
+The footer is a non-live group named
 “Status bar”. Screen readers can read its text and reach its buttons during
 ordinary navigation. Buttons are named by their visible text, such as
 “1 update” or the staged image version, and describe their action, such as
