@@ -109,6 +109,11 @@ type Features struct {
 	// click does not queue a second question.
 	asking map[string]bool
 
+	// Saved settings waiting for the next accepted listing. Keep them across
+	// superseded reads, so concurrent changes to different features each get
+	// a result from a listing that started after their request finished.
+	savedToggles []savedFeatureToggle
+
 	source *featureSource
 
 	// started speaks the start of an update (see updateStart).
@@ -145,6 +150,11 @@ func (f *Features) Start() {
 		return
 	}
 	f.load()
+}
+
+type savedFeatureToggle struct {
+	name, title string
+	on          bool
 }
 
 // featureListing is what a listing goroutine hands back.
@@ -185,6 +195,7 @@ func (f *Features) load() {
 		f.probed = true
 		if r.missing {
 			f.missing = true
+			f.finishToggles(nil)
 			return
 		}
 		f.missing = false
@@ -193,6 +204,7 @@ func (f *Features) load() {
 			// not replace what is known with nothing.
 			log.Printf("features: list failed: %v", r.err)
 			f.listErr = r.err.Error()
+			f.finishToggles(nil)
 			// The check reads the definitions itself, so it can still find
 			// updates for the rows that stay.
 			f.recheckFeatureUpdates()
@@ -231,6 +243,7 @@ func (f *Features) load() {
 			}
 		}
 		f.summary = featurestatus.Summarize(names, kept)
+		f.finishToggles(r.features)
 		if len(f.features) == 0 {
 			// Nothing to check is an answer too.
 			f.checkFeatureUpdates(f.featureCheck.Begin(), nil, nil)
@@ -275,7 +288,7 @@ func agreedVersion(versions []string) string {
 // for a masked feature, whose switch cannot say why it is off.
 func baseSubtitle(row featureRow) string {
 	if row.Masked {
-		return "Masked by the administrator: it cannot be turned on here"
+		return "This computer's settings keep this feature off"
 	}
 	return ""
 }
@@ -442,9 +455,10 @@ func (f *Features) available() bool {
 	return f.enabled() && f.probed && !f.missing
 }
 
-// busy reports whether a job for the feature waits or runs.
+// busy reports whether the change is queued, running or being checked.
 func (f *Features) busy(name string) bool {
-	return f.env.Jobs.Pending(string(SourceFeatures), featureToggleKey+name)
+	return f.env.Jobs.Pending(string(SourceFeatures), featureToggleKey+name) ||
+		slices.ContainsFunc(f.savedToggles, func(change savedFeatureToggle) bool { return change.name == name })
 }
 
 // updating reports whether the features update waits or runs.
@@ -482,14 +496,14 @@ func (f *Features) askToggle(name string, on bool, onClose func()) {
 	if !ok || row.Masked || row.On == on || f.busy(name) || f.asking[name] {
 		return
 	}
-	title := featureTitle(row)
+	title, _ := featureRowText(row)
 	verb := "off"
-	body := fmt.Sprintf("This asks to set %s to off. An administrator setting can keep it on. No files are removed now.", name)
+	body := fmt.Sprintf("Snow will try to turn off %s. This won't remove any files.", title)
 	if on {
 		verb = "on"
-		body = fmt.Sprintf("Turning on %s asks updex to download and activate its extensions now. This can also apply other pending extension changes. An administrator setting can keep the feature off.", name)
+		body = fmt.Sprintf("Snow will download what %s needs and try to turn it on. This can also apply other feature changes.", title)
 	}
-	note := "Needs administrator authentication."
+	note := "You may be asked for an administrator password."
 	if f.env.DryRun {
 		note = "Dry run: " + launchmode.DisplayName + " only logs the request it would make."
 	}
@@ -577,25 +591,39 @@ func (f *Features) toggled(name, title string, on bool, err error) {
 	if err != nil {
 		log.Printf("features: setting %s to on=%v returned an error: %v", name, on, err)
 	}
-	decision := actionmsg.FeatureToggle(f.env.DryRun, on, name, err)
-	if decision.Persistent {
+	decision := actionmsg.FeatureToggle(f.env.DryRun, on, title, err)
+	if decision.Record {
+		f.savedToggles = append(f.savedToggles, savedFeatureToggle{name: name, title: title, on: on})
+	} else if decision.Persistent {
 		f.env.toastError(decision.Toast, decision.ToastLog)
 	} else {
 		f.env.Toast(decision.Toast)
-	}
-	if decision.Record {
-		// A saved drop-in is not proof of the effective setting.
-		action := "Set to off: "
-		if on {
-			action = "Saved on setting: "
-		}
-		f.env.Record(string(SourceFeatures), action+title, decision.Toast)
 	}
 	// Only a fresh listing and check can show the effective setting and
 	// extension status, including after a partial failure or lost reply.
 	if decision.Recheck {
 		f.load()
 	}
+}
+
+// finishToggles reports saved settings using only this listing, never rows
+// kept from a failed read. Activity records the request, not a claim that
+// the feature was installed or stopped.
+func (f *Features) finishToggles(features []updex.Feature) {
+	for _, change := range f.savedToggles {
+		var feature *updex.Feature
+		if i := slices.IndexFunc(features, func(feat updex.Feature) bool { return feat.Name == change.name }); i >= 0 {
+			feature = &features[i]
+		}
+		toast := actionmsg.FeatureToggleResult(change.on, change.title, feature)
+		f.env.Toast(toast)
+		action := "Asked to turn off "
+		if change.on {
+			action = "Asked to turn on "
+		}
+		f.env.Record(string(SourceFeatures), action+change.title, toast)
+	}
+	f.savedToggles = nil
 }
 
 // UpdateAll queues the features update. One call to updex's service updates
