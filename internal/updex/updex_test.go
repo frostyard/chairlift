@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	updexapi "github.com/frostyard/updex/v2/updex"
 )
 
 func TestDryRunStateAndDefaultContext(t *testing.T) {
@@ -29,7 +31,7 @@ func TestDryRunStateAndDefaultContext(t *testing.T) {
 
 func TestPartitionFeatureChecksRetainsSuccessfulComponents(t *testing.T) {
 	aggregateErr := errors.New("one or more components failed to check")
-	checks := []FeatureCheck{
+	checks := []updexapi.CheckFeaturesResult{
 		{
 			Feature: "desktop",
 			Results: []CheckResult{
@@ -37,6 +39,7 @@ func TestPartitionFeatureChecksRetainsSuccessfulComponents(t *testing.T) {
 				{Component: "theme", Error: "manifest unavailable"},
 			},
 		},
+		{Feature: "tools"}, // A successful empty answer alongside a failure.
 	}
 
 	got, failures, err := partitionFeatureChecks(checks, aggregateErr)
@@ -44,11 +47,11 @@ func TestPartitionFeatureChecksRetainsSuccessfulComponents(t *testing.T) {
 		t.Fatalf("partitionFeatureChecks returned aggregate error: %v", err)
 	}
 	want := []FeatureCheck{{
-		Feature: "desktop",
+		Feature: "desktop", HasComponentError: true,
 		Results: []CheckResult{
 			{Component: "shell", CurrentVersion: "1.0", NewestVersion: "2.0", UpdateAvailable: true},
 		},
-	}}
+	}, {Feature: "tools", Results: []CheckResult{}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("filtered checks = %+v, want %+v", got, want)
 	}
@@ -65,7 +68,7 @@ func TestPartitionFeatureChecksRetainsSuccessfulComponents(t *testing.T) {
 func TestPartitionFeatureChecksPreservesAllFailedV1Behavior(t *testing.T) {
 	aggregateErr := errors.New("one or more components failed to check")
 	inactive := []InactiveTransfer{{Component: "drivers"}}
-	checks := []FeatureCheck{{
+	checks := []updexapi.CheckFeaturesResult{{
 		Feature:  "desktop",
 		Inactive: inactive,
 		Results: []CheckResult{
@@ -78,7 +81,7 @@ func TestPartitionFeatureChecksPreservesAllFailedV1Behavior(t *testing.T) {
 	if err != nil {
 		t.Fatalf("partitionFeatureChecks returned aggregate error: %v", err)
 	}
-	want := []FeatureCheck{{Feature: "desktop", Inactive: inactive, Results: []CheckResult{}}}
+	want := []FeatureCheck{{Feature: "desktop", Inactive: inactive, Results: []CheckResult{}, HasComponentError: true}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("filtered checks = %+v, want v1-compatible empty feature results %+v", got, want)
 	}

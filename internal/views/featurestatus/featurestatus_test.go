@@ -892,3 +892,40 @@ func TestOffButRunning(t *testing.T) {
 		})
 	}
 }
+
+func TestNoVersionFound(t *testing.T) {
+	t.Parallel()
+	inactive := []updex.InactiveTransfer{{Component: "other"}}
+	for _, tc := range []struct {
+		name    string
+		check   updex.FeatureCheck
+		status  updex.TransferStatus
+		omitApp bool
+		want    bool
+	}{
+		{name: "successful empty answer", want: true},
+		{name: "sibling component inactive", check: updex.FeatureCheck{Inactive: inactive}, want: true},
+		{name: "all inactive", check: updex.FeatureCheck{Inactive: []updex.InactiveTransfer{{Component: "app"}, {Component: "other"}}}},
+		{name: "component failed", check: updex.FeatureCheck{HasComponentError: true}},
+		{name: "offered version", check: updex.FeatureCheck{Results: []updex.CheckResult{{Component: "app", NewestVersion: "1", UpdateAvailable: true}}}},
+		{name: "linked next boot", status: updex.TransferStatus{LinkedVersion: "1"}},
+		{name: "merged without a recorded version", status: updex.TransferStatus{RunningVersion: "unknown"}},
+		{name: "status unreadable", status: updex.TransferStatus{Error: "cannot read merge state"}},
+		{name: "status absent", omitApp: true},
+		{name: "staged and waiting for an image", status: updex.TransferStatus{NeedsImage: "needs image >= 9"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			transfers := []string{"other", "app"}
+			statuses := []updex.TransferStatus{{Component: "other"}}
+			if !tc.omitApp {
+				status := tc.status
+				status.Component = "app"
+				statuses = append(statuses, status)
+			}
+			if got := NoVersionFound(transfers, statuses, tc.check); got != tc.want {
+				t.Errorf("NoVersionFound = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
