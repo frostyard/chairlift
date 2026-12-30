@@ -1,10 +1,13 @@
 package views
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image/color"
+	"log"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -330,6 +333,113 @@ func TestAppsPageWithFlatpakOnly(t *testing.T) {
 	}
 }
 
+func TestAppsHomebrewErrorIsPlainAndRetryable(t *testing.T) {
+	const detail = "Error: raw-formulae-line-one\nError: raw-formulae-line-two"
+	var logs bytes.Buffer
+	previousLog := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(previousLog) })
+
+	f := newFakeBrew()
+	f.formulaeErr = errors.New(detail)
+	h := startBrew(t, f, "brew_group")
+	st := NewStore(h.env)
+	st.Brew = h.b
+	tt := appsTester(newAppsPage(st), false)
+
+	const plain = "Snow Manager could not load the Homebrew packages."
+	if !tt.HasText(plain) {
+		t.Errorf("missing plain error %q in %q", plain, tt.Texts())
+	}
+	for _, raw := range []string{"raw-formulae-line-one", "raw-formulae-line-two"} {
+		if tt.HasText(raw) {
+			t.Errorf("raw Homebrew output %q is on the Apps page: %q", raw, tt.Texts())
+		}
+		if !strings.Contains(logs.String(), raw) {
+			t.Errorf("raw Homebrew output %q is absent from the log: %q", raw, logs.String())
+		}
+	}
+
+	before := f.count("formulae")
+	f.set(func(f *fakeBrew) { f.formulaeErr = nil })
+	if err := tt.Click("Try again"); err != nil {
+		t.Fatal(err)
+	}
+	h.idle()
+	if got := f.count("formulae"); got != before+1 {
+		t.Errorf("formulae calls = %d, want %d after Try again", got, before+1)
+	}
+	tt.Frame()
+	if tt.HasText(plain) || tt.HasText("Try again") {
+		t.Errorf("a successful retry kept the error row: %q", tt.Texts())
+	}
+}
+
+func TestAppsHomebrewRetryKeepsKeyboardFocusWithoutRows(t *testing.T) {
+	f := newFakeBrew()
+	f.formulae, f.casks = nil, nil
+	f.formulaeErr = errors.New("list failed")
+	h := startBrew(t, f, "brew_group")
+	h.env.Config.ApplicationsPage["flatpak_user_group"] = config.GroupConfig{Enabled: true}
+	for _, group := range []string{"flatpak_system_group", "applications_installed_group"} {
+		h.env.Config.ApplicationsPage[group] = config.GroupConfig{Enabled: false}
+	}
+	st := NewStore(h.env)
+	st.Brew = h.b
+	(&fpFake{present: true}).wire(st.Flatpak, false)
+	st.Flatpak.RefreshApps()
+	tt := appsTester(newAppsPage(st), false)
+	if !tt.HasText("Loading Flatpak apps…") {
+		t.Fatalf("missing Flatpak loading row: %q", tt.Texts())
+	}
+
+	hold := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(hold) }) }
+	t.Cleanup(release)
+	f.set(func(f *fakeBrew) { f.holds = map[string]chan struct{}{"formulae": hold} })
+	if err := tt.Focus("Try again"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if tt.HasText("Loading Homebrew packages…") {
+		t.Errorf("the loading line moved the retry button: %q", tt.Texts())
+	}
+	wantBusyButtonFocus(t, tt, "Try again", true)
+
+	// Apply the Flatpak result while Homebrew is still held in its retry.
+	h.loop.until(t, "Flatpak load", func() bool { return !st.Flatpak.AppsStatus().Loading })
+	tt.Frame()
+	if tt.HasText("Loading Flatpak apps…") {
+		t.Errorf("Flatpak finished but its loading row remains: %q", tt.Texts())
+	}
+	wantBusyButtonFocus(t, tt, "Try again", true)
+
+	release()
+	h.idle()
+	tt.Frame()
+	wantBusyButtonFocus(t, tt, "Try again", false)
+}
+
+func TestAppsHomebrewTrustErrorKeepsItsText(t *testing.T) {
+	f := newFakeBrew()
+	f.formulaeErr = &homebrew.UntrustedTapError{Message: "Error: formula comes from an untrusted tap"}
+	f.casksErr = &homebrew.UntrustedTapError{Message: "Error: cask comes from an untrusted tap"}
+	h := startBrew(t, f, "brew_group")
+	st := NewStore(h.env)
+	st.Brew = h.b
+	tt := appsTester(newAppsPage(st), false)
+
+	const trust = "Homebrew: Could not list formulae: Error: formula comes from an untrusted tap; Could not list casks: Error: cask comes from an untrusted tap"
+	if !tt.HasText(trust) {
+		t.Errorf("trust text changed: %q", tt.Texts())
+	}
+	if tt.HasText(appsBrewErrorMessage) || tt.HasText("Try again") {
+		t.Errorf("trust refusal gained the generic error or retry: %q", tt.Texts())
+	}
+}
+
 func TestAppsPageLoadingErrorsAndEmpty(t *testing.T) {
 	fx := newAppsFixture(t, appsConfig(true, ""), true)
 	fx.page.flatpakStatus = func() AppsStatus { return AppsStatus{Available: true, Loading: true} }
@@ -337,7 +447,7 @@ func TestAppsPageLoadingErrorsAndEmpty(t *testing.T) {
 	fx.brewSt = AppsStatus{Available: true, Err: "brew list failed"}
 	fx.brew = nil
 	tt := appsTester(fx.page, false)
-	for _, want := range []string{"Loading Flatpak apps…", "Homebrew: brew list failed", "Looking for installed apps…"} {
+	for _, want := range []string{"Loading Flatpak apps…", appsBrewErrorMessage, "Try again", "Looking for installed apps…"} {
 		if !tt.HasText(want) {
 			t.Errorf("missing %q in %q", want, tt.Texts())
 		}
@@ -581,7 +691,7 @@ func TestSnapshotApps(t *testing.T) {
 		fx.brew = nil
 		fx.env.Changed()
 		tt.Frame()
-		if !tt.HasText("Working…") || !tt.HasText("Homebrew: brew list") {
+		if !tt.HasText("Working…") || !tt.HasText(appsBrewErrorMessage) {
 			t.Errorf("states = %q", tt.Texts())
 		}
 		snapshot(t, tt, name+"-states")

@@ -1,8 +1,10 @@
 package views
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -782,6 +784,52 @@ func TestBrewSearchShowsBothKindsAndInstallsTyped(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("Installed") {
 		t.Errorf("the installed result does not say so: %q", tt.Texts())
+	}
+}
+
+func TestBrewSearchErrorIsPlainAndLogged(t *testing.T) {
+	const detail = "Error: raw-search-line-one\nError: raw-search-line-two"
+	f := newFakeBrew()
+	f.searchHook = func(string) ([]homebrew.SearchResult, error) { return nil, errors.New(detail) }
+	h := startBrew(t, f, "brew_search_group")
+	var logs bytes.Buffer
+	previousLog := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(previousLog) })
+	h.b.Search("demo")
+	h.idle()
+	tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 700)
+
+	const plain = "Snow Manager could not search Homebrew."
+	if !tt.HasText(plain) {
+		t.Errorf("missing plain search error %q in %q", plain, tt.Texts())
+	}
+	for _, raw := range []string{"raw-search-line-one", "raw-search-line-two"} {
+		if tt.HasText(raw) {
+			t.Errorf("raw search output %q is on Apps: %q", raw, tt.Texts())
+		}
+	}
+	if !strings.Contains(logs.String(), detail) {
+		t.Errorf("the full search diagnostic is absent from the log: %q", logs.String())
+	}
+}
+
+func TestBrewSearchTrustErrorKeepsItsText(t *testing.T) {
+	f := newFakeBrew()
+	f.searchHook = func(string) ([]homebrew.SearchResult, error) {
+		return nil, &homebrew.UntrustedTapError{Message: "Brew command failed: formula comes from an untrusted tap"}
+	}
+	h := startBrew(t, f, "brew_search_group")
+	h.b.Search("demo")
+	h.idle()
+	tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 700)
+
+	const trust = "Error: Brew command failed: formula comes from an untrusted tap"
+	if !tt.HasText(trust) {
+		t.Errorf("trust search text changed: %q", tt.Texts())
+	}
+	if tt.HasText("Snow Manager could not search Homebrew.") {
+		t.Errorf("trust search gained the generic error: %q", tt.Texts())
 	}
 }
 
