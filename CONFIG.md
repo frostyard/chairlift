@@ -67,9 +67,9 @@ dialog (F1), not a page: it is always reachable, and with
 - `system_info_group`: The System details card: this computer (host name,
   model, kernel, Secure Boot, uptime, image) and the operating system from
   `/etc/os-release`, with named links and technical metadata under **More**.
-- `bootc_status_group`: The system image hero with the deployment chain
-  (rollback, booted, staged) on a bootc host, and the
-  read-only deployment chain on the Maintenance page
+- `bootc_status_group`: The system image hero and the read-only Deployments
+  card in Maintenance: running and staged versions and the date of the other
+  installed Snow, when known
 - `health_group`: The live processor and memory chart and the button that
   opens the system monitor
   - `app_id`: A desktop application ID or an ordered list. The default tries

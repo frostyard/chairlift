@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,6 +42,7 @@ const imageCheckLabel = "Check and download"
 const (
 	sysOSReleasePath  = "/etc/os-release"
 	sysUptimePath     = "/proc/uptime"
+	sysProcStatPath   = "/proc/stat"
 	sysDMIProductName = "/sys/class/dmi/id/product_name"
 	sysDMIProductVer  = "/sys/class/dmi/id/product_version"
 )
@@ -100,9 +102,9 @@ type deployments struct {
 	stageable    bool   // the image has a stager or the service
 	err          string // the status read failed (bootc)
 	imageRef     string
-	builtAt      string // the booted image's build time (bootc)
-	// rollbackUnknown: the source cannot tell the rollback.
-	rollbackUnknown bool
+	builtAt      string    // the booted image's build time (bootc)
+	fromStager   bool      // no live bootc status
+	bootTime     time.Time // for rejecting pre-boot stager records, if known
 	// refreshErr is the error of a read that failed after a good one: the
 	// last known deployments stay, and the error shows beside them.
 	refreshErr string
@@ -399,6 +401,9 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 		d.stageable = true
 		record := s.sysupdateStatus()
 		d.fromSnosiBootc(record)
+		if record.Check != nil && record.Check.RollbackVersion != "" {
+			d.bootTime = s.readBootTime()
+		}
 		if record.Staged != nil && (record.Check == nil || (!record.Check.StagedLocked && !record.Check.RollbackQueued)) {
 			d.waitingNotes = s.readWaitingNotes(record.Staged.Digest)
 		}
@@ -408,7 +413,8 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 
 // fromSnosiBootc reads a bootc host from the snosi stager's state files,
 // for when `bootc status` is root-only: the image, the running version, and
-// what is staged. This fallback does not establish whether a rollback exists.
+// what is staged. The previous version is checked against host facts in
+// compose; the record cannot confirm an empty slot.
 func (d *deployments) fromSnosiBootc(st sysupdate.Status) {
 	d.outcome, d.stagedVersion, d.checkedAt = st.Presentation()
 	d.check = st.Check
@@ -416,11 +422,44 @@ func (d *deployments) fromSnosiBootc(st sysupdate.Status) {
 		d.imageRef, d.runningVersion = st.Check.Image, st.Check.RunningVersion
 	}
 	d.booted = Deployment{Present: true, Version: d.runningVersion}
-	d.rollbackUnknown = true
+	d.fromStager = true
 	if !st.IsStaged() {
 		return
 	}
 	d.stageFromRecord(st)
+}
+
+// readBootTime reads Linux's boot time in Unix seconds. /run is cleared at
+// boot, but a dated record that predates this boot is not evidence even if
+// present there.
+func (s *System) readBootTime() time.Time {
+	data, err := s.readFile(sysProcStatPath)
+	if err == nil {
+		for line := range strings.SplitSeq(string(data), "\n") {
+			if value, ok := strings.CutPrefix(line, "btime "); ok {
+				if seconds, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64); err == nil && seconds > 0 {
+					return time.Unix(seconds, 0)
+				}
+				break
+			}
+		}
+	}
+	return time.Time{}
+}
+
+// previousFromStager accepts only a dated version from the current running
+// image. An empty label also covers an unreadable status or missing image
+// metadata, so it never proves absence.
+func (d deployments) previousFromStager(imageVersion string) Deployment {
+	c := d.check
+	if c == nil || c.RunningVersion != imageVersion || sysupdate.VersionTime(imageVersion).IsZero() || sysupdate.VersionTime(c.RollbackVersion).IsZero() {
+		return Deployment{}
+	}
+	at := recordedAt(c.CheckedAt)
+	if at.IsZero() || at.Before(d.bootTime) {
+		return Deployment{}
+	}
+	return Deployment{Present: true, Version: c.RollbackVersion}
 }
 
 // stageFromRecord sets the staged deployment from the stager's records.
@@ -519,13 +558,15 @@ func (s *System) compose() {
 		Booted:   d.booted,
 		Staged:   d.staged,
 		Rollback: d.rollback,
-		// Keep an unreported slot distinct from a confirmed empty one.
-		RollbackUnknown: d.rollbackUnknown,
-		Hostname:        f.hostname,
-		Kernel:          f.kernel,
-		Model:           f.model,
+		Hostname: f.hostname,
+		Kernel:   f.kernel,
+		Model:    f.model,
 	}
 	imageVersion := osReleaseValue(f.osRelease, "Image Version")
+	if d.fromStager {
+		info.Rollback = d.previousFromStager(imageVersion)
+		info.RollbackUnknown = !info.Rollback.Present
+	}
 	info.OSVersion = imageVersion
 	if info.OSVersion == "" {
 		info.OSVersion = osReleaseValue(f.osRelease, "Version", "Version Id")
@@ -563,9 +604,9 @@ func (s *System) imageOffered() bool {
 		return false
 	}
 	// An old current record stops the look only where the state files
-	// are all there is to read (the rollback is unknown there), and not
-	// after an unconfirmed run, which proved nothing.
-	recorded := d.rollbackUnknown && d.outcome == string(sysupdate.OutcomeCurrent) && !s.unconfirmed
+	// are all there is to read, and not after an unconfirmed run, which
+	// proved nothing.
+	recorded := d.fromStager && d.outcome == string(sysupdate.OutcomeCurrent) && !s.unconfirmed
 	return !recorded && !s.runCurrent
 }
 

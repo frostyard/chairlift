@@ -44,7 +44,7 @@ func TestMaintenanceRollbackGuideDoesNotRequireAKnownPreviousVersion(t *testing.
 	m.Navigate(navigation.Maintenance)
 	tt := ui.NewTester(m.View, 1360, 940)
 	t.Cleanup(tt.Close)
-	if !tt.HasText("Deployments") || !tt.HasText("Not reported") || tt.HasText("No previous version") {
+	if !tt.HasText("Deployments") || !tt.HasText("Snow Manager can't tell yet which earlier Snow is kept.") || tt.HasText("No previous version") {
 		t.Fatalf("unexpected deployment text: %v", tt.Texts())
 	}
 	for range 60 {

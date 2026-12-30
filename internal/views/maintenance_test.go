@@ -507,8 +507,8 @@ func TestMaintenanceCleanEverythingAsksOnceAndQueuesAll(t *testing.T) {
 func TestMaintenanceDeploymentsCardFollowsItsGroup(t *testing.T) {
 	booted := SystemInfo{
 		Loaded: true, Kind: "bootc",
-		Booted:   Deployment{Present: true, Version: "2026.11.05", Digest: "sha256:4f1c2a9b7e3d5c8a1b2c3d4e5f60718293a4b5c6"},
-		Rollback: Deployment{Present: true, Version: "2026.10.29", Digest: "sha256:aa11bb22cc33dd44ee55ff6677889900", Pinned: true},
+		Booted:   Deployment{Present: true, Version: "20261105101952", Digest: "sha256:4f1c2a9b7e3d5c8a1b2c3d4e5f60718293a4b5c6"},
+		Rollback: Deployment{Present: true, Version: "20261029101952", Digest: "sha256:aa11bb22cc33dd44ee55ff6677889900", Pinned: true},
 	}
 	tests := []struct {
 		name string
@@ -534,7 +534,7 @@ func TestMaintenanceDeploymentsCardFollowsItsGroup(t *testing.T) {
 			if !tc.want {
 				return
 			}
-			for _, want := range []string{"Booted · running now", "2026.11.05", "Staged · next boot", "nothing yet", "Rollback · in the boot menu", "2026.10.29", "pinned", pageview.ShortDigest(booted.Booted.Digest)} {
+			for _, want := range []string{"Booted · running now", "20261105101952", "Staged · next boot", "nothing yet", "You can go back to Snow of October 29", "Pinned in the boot menu", pageview.ShortDigest(booted.Booted.Digest)} {
 				if !tt.HasText(want) {
 					t.Errorf("the deployments lack %q: %q", want, tt.Texts())
 				}
@@ -544,32 +544,6 @@ func TestMaintenanceDeploymentsCardFollowsItsGroup(t *testing.T) {
 					t.Errorf("the deployments offer %q, which is not approved", banned)
 				}
 			}
-		})
-	}
-}
-
-func TestMaintenanceRollbackDoesNotPromiseAPreviousVersion(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		unknown bool
-		want    string
-	}{
-		{name: "no readable deployment status", unknown: true, want: "Not reported"},
-		{name: "confirmed empty", want: "No previous version"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			cfg := maintConfig()
-			cfg.SystemPage["bootc_status_group"] = config.GroupConfig{Enabled: true}
-			f := newMaintFixture(t, cfg, false)
-			f.info = SystemInfo{
-				Kind:            KindBootc,
-				Booted:          Deployment{Present: true, Version: "2026.11.05"},
-				RollbackUnknown: tc.unknown,
-			}
-			f.start()
-			tt := f.tester()
-			ovHas(t, tt, "Rollback", tc.want)
-			ovHasNot(t, tt, "Rollback · in the boot menu", "bootc keeps the version before this one, ready to boot")
 		})
 	}
 }
@@ -789,8 +763,8 @@ func TestSnapshotMaintenance(t *testing.T) {
 			f.disk = sysinfo.Disk{Path: "/var/home", Free: 288_400_000_000, Total: 512_000_000_000}
 			f.info = SystemInfo{
 				Loaded: true, Kind: "bootc",
-				Booted:   Deployment{Present: true, Version: "2026.11.05", Digest: "sha256:4f1c2a9b7e3d5c8a1b2c3d4e5f60718293a4b5c6"},
-				Rollback: Deployment{Present: true, Version: "2026.10.29", Digest: "sha256:aa11bb22cc33dd44ee55ff6677889900"},
+				Booted:   Deployment{Present: true, Version: "20261105101952", Digest: "sha256:4f1c2a9b7e3d5c8a1b2c3d4e5f60718293a4b5c6"},
+				Rollback: Deployment{Present: true, Version: "20261029101952", Digest: "sha256:aa11bb22cc33dd44ee55ff6677889900"},
 			}
 			f.start()
 			// One cleanup ran, one failed, one waits.

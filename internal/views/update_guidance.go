@@ -3,6 +3,7 @@ package views
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/chairlift/internal/views/pageview"
 	"github.com/frostyard/frostui"
 )
@@ -20,4 +21,16 @@ func checkNowButton() ui.Element {
 // the instructions can be read directly without a pointer or a tooltip.
 func restartGuidance() {
 	frostui.Muted(pageview.RestartGuidance).Style(s.Wrap(true)).Focusable()
+}
+
+// previousSnowNote is shared by Overview and Maintenance. Put the sentence on
+// its own line so it can wrap rather than squeezing it into a deployment chip.
+func previousSnowNote(info SystemInfo) {
+	other := sysupdate.VersionTime(info.Rollback.Version)
+	booted := sysupdate.VersionTime(info.Booted.Version)
+	empty := !info.RollbackUnknown && !info.Rollback.Present
+	frostui.Muted(pageview.PreviousSnow(booted, other, empty)).Style(s.Wrap(true))
+	if !other.IsZero() && info.Rollback.Pinned {
+		frostui.Caption("Pinned in the boot menu")
+	}
 }

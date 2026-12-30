@@ -22,7 +22,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/activity"
-	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysinfo"
@@ -107,7 +106,7 @@ func ovAddReady(s *Store) {
 func ovBootc(staged string) *sysFake {
 	f := newSysFake()
 	f.bootcHost, f.bootcScript = true, true
-	f.status = sysBootcStatus("2026.11.05", staged, "2026.10.29")
+	f.status = sysBootcStatus("20261105101952", staged, "20261029101952")
 	return f
 }
 
@@ -212,46 +211,20 @@ func TestTallyCountsHeldAndConfirmApart(t *testing.T) {
 	}
 }
 
-func TestOverviewRollbackPresentation(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		bootcHost bool
-		rollback  *bootc.Deployment
-		err       error
-		want      string
-	}{
-		{name: "fresh Snow install without readable bootc status or stager records", want: "Not reported"},
-		{name: "confirmed empty", bootcHost: true, want: "No previous version"},
-		{name: "present without version or digest", bootcHost: true, rollback: &bootc.Deployment{}, want: "Not reported"},
-		{name: "status read fails", bootcHost: true, err: errors.New("bootc status timed out")},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newSysFake()
-			f.bootcHost, f.bootcScript = tc.bootcHost, true
-			f.status, f.statusErr = sysBootcStatus("2026.11.05", "", ""), tc.err
-			f.status.Status.Rollback = tc.rollback
-			_, p, _ := ovStore(t, sysConfig("system_page/bootc_status_group"), false, f)
-			tt := ui.NewTester(ovView(p), 1360, 900)
-			if tc.err != nil {
-				ovHas(t, tt, "Error: "+tc.err.Error())
-				ovHasNot(t, tt, "Rollback", "No previous version", "Not reported")
-				return
-			}
-			ovHas(t, tt, "Rollback", tc.want)
-			if tc.want == "Not reported" {
-				ovHasNot(t, tt, "No previous version")
-			}
-			if _, ok := tt.AccessNamed("Rollback: " + tc.want); !ok {
-				t.Errorf("rollback chip does not announce %q", tc.want)
-			}
-		})
-	}
+func TestOverviewDeploymentsReadFailure(t *testing.T) {
+	f := ovBootc("")
+	f.statusErr = errors.New("bootc status timed out")
+	_, p, _ := ovStore(t, sysConfig("system_page/bootc_status_group"), false, f)
+	tt := ui.NewTester(ovView(p), 1360, 900)
+	t.Cleanup(tt.Close)
+	ovHas(t, tt, "Error: bootc status timed out")
+	ovHasNot(t, tt, "Deployments", "No previous version", "Snow Manager can't tell yet which earlier Snow is kept.")
 }
 
 func TestOverviewHeroRunsUpdateEverything(t *testing.T) {
 	f := ovBootc("")
 	f.stageLines = []string{"Pulling the image"}
-	f.after = sysBootcStatus("2026.11.05", "2026.11.08", "2026.10.29")
+	f.after = sysBootcStatus("20261105101952", "2026.11.08", "20261029101952")
 	s, p, q := ovStore(t, sysConfig(sysAllGroups...), false, f)
 	// The look for a system image is no reason to offer the run, but is part
 	// of one.
@@ -262,10 +235,10 @@ func TestOverviewHeroRunsUpdateEverything(t *testing.T) {
 	tt := ui.NewTester(ovView(p), 1360, 1500)
 
 	ovHas(t, tt, "Overview", "frosty-x1 · Snow Linux, stable channel", "Snow Linux", "stable", "Secure Boot",
-		"ghcr.io/frostyard/snow:stable · bootc · kernel 6.17.7-amd64", "2026.10.29", "2026.11.05", "nothing yet",
+		"ghcr.io/frostyard/snow:stable · bootc · kernel 6.17.7-amd64", "You can go back to Snow of October 29", "20261105101952", "nothing yet",
 		"1 ready", "Update everything", "Check now")
-	if _, ok := tt.AccessNamed("Rollback: 2026.10.29, pinned"); !ok {
-		t.Error("the pinned rollback is not named so")
+	if _, ok := tt.AccessNamed("Pinned in the boot menu"); !ok {
+		t.Error("the pinned deployment is not named so")
 	}
 
 	if err := tt.Click("Update everything"); err != nil {
@@ -413,7 +386,7 @@ func TestOverviewGatesItsGroups(t *testing.T) {
 		s, p, _ := ovStore(t, sysConfig(), false, ovBootc(""))
 		tt := ui.NewTester(ovView(p), 1360, 1200)
 		ovHas(t, tt, "Overview", "Recent activity", "Nothing yet")
-		ovHasNot(t, tt, "Right now", "System details", "Update everything", "Check now", "Rollback", "Not checked yet")
+		ovHasNot(t, tt, "Right now", "System details", "Update everything", "Check now", "Deployments", "Not checked yet")
 		if cmds := p.Commands(); len(cmds) != 0 {
 			t.Errorf("commands without groups: %+v", cmds)
 		}
@@ -426,12 +399,12 @@ func TestOverviewGatesItsGroups(t *testing.T) {
 		tt := ui.NewTester(ovView(p), 1360, 1200)
 		// The hero's actions move to the page header.
 		ovHas(t, tt, "Check now")
-		ovHasNot(t, tt, "Update everything", "Rollback", "Right now", "System details", "1 update ready")
+		ovHasNot(t, tt, "Update everything", "Deployments", "Right now", "System details", "1 update ready")
 	})
 	t.Run("hero and details without the health group", func(t *testing.T) {
 		_, p, _ := ovStore(t, sysConfig("system_page/bootc_status_group", "system_page/system_info_group"), false, ovBootc(""))
 		tt := ui.NewTester(ovView(p), 1360, 1400)
-		ovHas(t, tt, "Snow Linux", "2026.11.05", "System details")
+		ovHas(t, tt, "Snow Linux", "20261105101952", "System details")
 		ovHasNot(t, tt, "Right now", "Open System Monitor", "Update everything", "Check now")
 		for _, cmd := range p.Commands() {
 			if cmd.ID == "open-health-app" || cmd.ID == "update-everything" || cmd.ID == "stage-system-image" {
@@ -866,7 +839,7 @@ func TestOverviewTextFollowsTheDesktopTextSize(t *testing.T) {
 		}
 		tt := ui.NewTesterWith(ovView(p), 1360, 2400, ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale}})
 		got := map[string]float32{}
-		for _, text := range []string{"3 ready", "2026.11.05", "100%", "288 GB free", "Website", "ThinkPad X1 Carbon Gen 12"} {
+		for _, text := range []string{"3 ready", "20261105101952", "You can go back to Snow of October 29", "100%", "288 GB free", "Website", "ThinkPad X1 Carbon Gen 12"} {
 			r, ok := tt.Find(text)
 			if !ok {
 				t.Fatalf("scale %v: no %q in %q", scale, text, tt.Texts())

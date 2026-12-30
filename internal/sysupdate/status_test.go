@@ -233,7 +233,7 @@ func TestReadStagedUpdateFromMissingFileIsNotAnError(t *testing.T) {
 
 func TestReadUpdateCheckFromFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "update-check")
-	data := "outcome=staged\nchecked_at=t\nimage=snow-ab\nrunning_version=20260810191856\nremote_version=20260810200801\n"
+	data := "outcome=staged\nchecked_at=t\nimage=snow-ab\nrunning_version=20260810191856\nremote_version=20260810200801\nrollback_version=20260809191856\n"
 	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -241,8 +241,15 @@ func TestReadUpdateCheckFromFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readUpdateCheckFrom: %v", err)
 	}
-	if check == nil || check.Outcome != OutcomeStaged || check.RemoteVersion != "20260810200801" {
+	if check == nil || check.Outcome != OutcomeStaged || check.RemoteVersion != "20260810200801" || check.RollbackVersion != "20260809191856" {
 		t.Errorf("readUpdateCheckFrom = %+v", check)
+	}
+}
+
+func TestReadUpdateCheckFromUnreadableFile(t *testing.T) {
+	// A directory fails the read without depending on the runner's uid.
+	if check, err := readUpdateCheckFrom(t.TempDir()); check != nil || err == nil {
+		t.Fatalf("readUpdateCheckFrom(directory) = %+v, %v; want nil and a read error", check, err)
 	}
 }
 
