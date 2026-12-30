@@ -1486,6 +1486,10 @@ Varlink transport (`internal/varlink`), with the fixed legacy stager only
 on images without the service. See [ADR-0024](../adr/0024-stage-system-images-through-snows-varlink-service.md)
 and [the bootc wrapper](./package-managers.md#bootc-internalbootc).
 
+The Overview hero's working state wraps the current job's progress message
+within 360 DIPs, both in the hero's right column and under the system name
+when stacked. `TestOverviewWrapsJobProgress` exercises both at 200% text.
+
 ### System image staging (the image source)
 
 `System` (`internal/views/system.go`) owns the deployments and the "System
