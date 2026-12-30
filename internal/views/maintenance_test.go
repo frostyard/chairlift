@@ -552,16 +552,19 @@ func TestMaintenanceHeaderAndGaugeShowTheDisk(t *testing.T) {
 	f := newMaintFixture(t, maintConfig(), false)
 	f.start()
 	tt := f.tester()
-	if tt.HasText("Free space") {
+	if tt.HasExactText("Disk") {
 		t.Errorf("a free-space card without a disk sample: %q", tt.Texts())
 	}
 	f.disk = sysinfo.Disk{Path: "/var/home", Free: 288_400_000_000, Total: 512_000_000_000}
 	f.env.Changed()
 	tt.Frame()
-	for _, want := range []string{"288 GB free of 512 GB", "Free space", "/var/home", "288 GB", "free of 512 GB"} {
+	for _, want := range []string{"288 GB free of 512 GB", "Disk", "/var/home", "288 GB free", "224 GB used of 512 GB"} {
 		if !tt.HasText(want) {
 			t.Errorf("missing %q: %q", want, tt.Texts())
 		}
+	}
+	if _, ok := tt.AccessByRole(ui.RoleMeter, "in use: 44%"); !ok {
+		t.Errorf("the ring does not show 44%% in use: %q", tt.Texts())
 	}
 }
 

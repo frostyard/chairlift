@@ -764,15 +764,7 @@ func (p *overviewPage) diskCard(wide bool) {
 		frostui.CardHeader("Disk", "The file system of your home folder", trailing)
 		ui.Row().Style(s.Grow(1), s.Gap(frostui.SpaceL), s.Align(s.Center)).Children(func() {
 			ui.DynamicOn(p.s.Live.Disk, func(d sysinfo.Disk) {
-				used := d.UsedPercent()
-				tone := frostui.Accent
-				switch {
-				case used >= 95:
-					tone = frostui.Danger
-				case used >= 80:
-					tone = frostui.Warning
-				}
-				frostui.Gauge(float64(d.Used()), float64(d.Total), fmt.Sprintf("%.0f%%", used), "in use", tone, 132)
+				diskUseGauge(d)
 				ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 					ui.Text(sysinfo.FormatBytes(d.Free)+" free").Style(s.FontSize(textSize(20)), s.FontWeight(s.Bold), s.SingleLine(true))
 					frostui.Muted(sysinfo.FormatBytes(d.Used()) + " used of " + sysinfo.FormatBytes(d.Total))
@@ -781,6 +773,19 @@ func (p *overviewPage) diskCard(wide bool) {
 			})
 		})
 	})
+}
+
+// diskUseGauge gives the disk ring the same meaning on both pages.
+func diskUseGauge(d sysinfo.Disk) {
+	used := d.UsedPercent()
+	tone := frostui.Accent
+	switch {
+	case used >= 95:
+		tone = frostui.Danger
+	case used >= 80:
+		tone = frostui.Warning
+	}
+	frostui.Gauge(float64(d.Used()), float64(d.Total), fmt.Sprintf("%.0f%%", used), "in use", tone, 132)
 }
 
 // activityIcon is the icon of an activity entry's source.

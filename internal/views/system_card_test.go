@@ -276,6 +276,24 @@ func TestSystemLookIsAStepOnlyWhilePending(t *testing.T) {
 	}
 }
 
+func TestSystemImageAppearsOnceInPaletteCommands(t *testing.T) {
+	s, overview, _ := ovStore(t, sysConfig(sysAllGroups...), false, ovBootc(""))
+	commands := append(overview.Commands(), s.Page(navigation.Updates).Commands()...)
+	const title = "Check and download the system image"
+	matches := 0
+	for _, cmd := range commands {
+		if cmd.Title == title {
+			matches++
+			if cmd.Disabled || cmd.Run == nil {
+				t.Errorf("%q is not runnable: %+v", title, cmd)
+			}
+		}
+	}
+	if matches != 1 {
+		t.Errorf("%q is offered %d times, want one", title, matches)
+	}
+}
+
 // A look started from the palette on the Overview ends before Updates is drawn:
 // its run card is there all the same, and stays after Check now.
 func TestSystemLookFromTheOverviewKeepsTheRunCard(t *testing.T) {

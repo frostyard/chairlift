@@ -341,7 +341,7 @@ func (f *Flatpak) Apps() []AppEntry {
 				Branch:  a.Branch,
 				Origin:  a.Origin,
 				Update:  updates[key],
-				Busy:    f.env.Jobs.Pending(string(SourceFlatpak), key),
+				Busy:    f.pendingChange(key),
 			}
 			// Update and uninstall need a verified flatpak; the rows stay
 			// for display while a failed check hides them.
@@ -400,8 +400,16 @@ func (f *Flatpak) LaunchApp(appID string) {
 	f.env.launchApp(f.launch, appID)
 }
 
+// Uninstalls share the app's busy gate with updates, but are not update jobs.
+const fpUninstallKeyPrefix = "uninstall:"
+
+func (f *Flatpak) pendingChange(key string) bool {
+	return f.env.Jobs.Pending(string(SourceFlatpak), key) ||
+		f.env.Jobs.Pending(string(SourceFlatpak), fpUninstallKeyPrefix+key)
+}
+
 func (f *Flatpak) confirmUninstall(e AppEntry) {
-	if f.env.Jobs.Pending(string(SourceFlatpak), e.Key) {
+	if f.pendingChange(e.Key) {
 		return
 	}
 	user := e.Kind == AppFlatpakUser
@@ -441,7 +449,7 @@ func (f *Flatpak) uninstallJob(e AppEntry) *frostui.Job {
 	// it: the job is Unstoppable.
 	return &frostui.Job{
 		Source:      string(SourceFlatpak),
-		Key:         key,
+		Key:         fpUninstallKeyPrefix + key,
 		Title:       "Uninstalling " + name,
 		Unstoppable: true,
 		Run: func(context.Context, *frostui.Progress) error {
@@ -595,10 +603,11 @@ func (f *Flatpak) sourceStatus() SourceStatus {
 		Checking:  f.updatesChecking,
 		CheckedAt: f.updatesChecked,
 	}
+	note := f.updatesStatus.CurrentSubtitle(len(f.updates))
 	if f.updatesFailed {
-		st.Err = f.updatesStatus.Subtitle
+		st.Err = note
 	} else {
-		st.Note = f.updatesStatus.Subtitle
+		st.Note = note
 	}
 	return st
 }
@@ -663,7 +672,7 @@ func (f *Flatpak) updateJobs(keys ...string) []*frostui.Job {
 	seen := map[string]bool{}
 	for _, u := range f.updates {
 		key := fpUpdateKey(u)
-		if seen[key] || (len(keys) > 0 && !want[key]) || f.env.Jobs.Pending(string(SourceFlatpak), key) {
+		if seen[key] || (len(keys) > 0 && !want[key]) || f.pendingChange(key) {
 			continue
 		}
 		seen[key] = true

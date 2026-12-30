@@ -640,7 +640,7 @@ func TestUpdatesCommands(t *testing.T) {
 			t.Errorf("%q binds keys %v", c.Title, c.Keys)
 		}
 	}
-	for _, want := range []string{"Update everything", "Check and download the system image", "Update features", "Update Flatpak apps",
+	for _, want := range []string{"Update everything", "Update features", "Update Flatpak apps",
 		"Update Homebrew packages", "Install firmware for UEFI dbx", "Install firmware for Thunderbolt 4 Dock"} {
 		if _, ok := byTitle[want]; !ok {
 			t.Errorf("no command %q", want)
@@ -671,6 +671,29 @@ func TestUpdatesCommands(t *testing.T) {
 	}
 	close(release)
 	q.RunUntil(t, func() bool { return !env.Jobs.Busy() })
+}
+
+func TestUpdateCardsSayTheyAreCurrentOnce(t *testing.T) {
+	updIcons(t)
+	for _, c := range []struct {
+		id   SourceID
+		note string
+	}{
+		{SourceBrew, "Up to date"},
+		{SourceFlatpak, "All applications are up to date"},
+	} {
+		t.Run(string(c.id), func(t *testing.T) {
+			env, _, p, _, _, _, _ := updSetup(t)
+			src := ovFake(c.id, env.Now())
+			src.st.Note = c.note
+			p.sources = func() []UpdateSource { return []UpdateSource{src} }
+			tt := ui.NewTester(pageView(env, p), 1040, 720)
+			t.Cleanup(tt.Close)
+			if n := countText(tt, c.note); n != 1 || (c.note != "Up to date" && tt.HasExactText("Up to date")) {
+				t.Errorf("want only %q in the source card: %q", c.note, tt.Texts())
+			}
+		})
+	}
 }
 
 // TestSnapshotUpdates draws the page idle, running and done, light and
