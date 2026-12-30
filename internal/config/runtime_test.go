@@ -378,8 +378,7 @@ func TestWindowConfigFailureWiringIsPersistent(t *testing.T) {
 			"env.ConfigErr = cfgErr",
 		},
 		filepath.Join("internal", "window", "main.go"): {
-			"configToastText(m.Env.ConfigErr)",
-			`Type: "error", Timeout: -1`,
+			"configWarning(c, configToastText(m.Env.ConfigErr))",
 		},
 	} {
 		source, err := os.ReadFile(filepath.Join(repoRoot(), file))

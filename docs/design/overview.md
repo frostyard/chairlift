@@ -129,9 +129,16 @@ the enabled groups and the running notes capability), sets
 `Env.Navigate` to `Main.Navigate`, and reads the Help links. `Main.View` runs
 once, as MyGo 1.0 runs every view: it hands toasts to the window
 (`Env.SetToaster`, which first shows the toasts queued before the window
-existed), shows the configuration error once as a toast that stays
-(`ID: "config-error"`, `Timeout: -1`, `LoadError.ToastMessage`; ADR-0003),
-binds the shortcuts, and calls `Shell.View` with a `frostui.Frame`:
+existed), shows `LoadError.ToastMessage` in a persistent, dismissible
+configuration warning (ADR-0003), binds the shortcuts, and calls `Shell.View`
+with a `frostui.Frame`. The warning appears after the main window has been
+visible and active for a short interval, so startup focus and the native
+accessibility tree can settle before MyGo's `Context.Announce` announces it.
+The same message names the persistent status for screen readers that attach
+later; the dismiss button identifies the warning and uses its text as the
+accessible description. The warning does not take focus.
+
+The shell frame supplies:
 
 - the rail: each visible page's title, icon, Alt+number hint and
   `Page.Badge()` (Features: features with an update; Problems: problems

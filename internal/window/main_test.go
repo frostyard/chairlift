@@ -375,9 +375,8 @@ func TestEveryAdvertisedShortcutWorks(t *testing.T) {
 	}
 }
 
-func TestConfigurationErrorToastPersists(t *testing.T) {
-	// The window reads the error once, as it first runs: the app loads
-	// the configuration before it opens the window.
+func TestConfigurationErrorToastPersistsAndAnnouncesOnce(t *testing.T) {
+	// The app loads the configuration before it opens the window.
 	m, post := newTestMainPost(t)
 	m.Env.ConfigErr = &config.LoadError{
 		Kind:   config.KindSchema,
@@ -389,14 +388,42 @@ func TestConfigurationErrorToastPersists(t *testing.T) {
 	tt := ui.NewTester(func() {
 		post.bind(ui.Current())
 		m.View()
-	}, 1360, 880)
+	}, 1040, 640)
+	tt.UseScreenReader()
+	if _, ok := tt.AccessByRole(ui.RoleStatus, want); ok {
+		t.Error("the warning entered the initial accessibility tree before startup focus settled")
+	}
+	if got := tt.Announcements(); slices.Contains(got, want) {
+		t.Errorf("warning was announced on the opening frame: %q", got)
+	}
+	tt.SetWindowActive(false)
+	tt.Advance(time.Second)
+	wantAnnouncements(t, tt)
+	tt.SetWindowActive(true)
+	tt.Advance(time.Second)
+	wantAnnouncements(t, tt, want)
+	wantFocused(t, tt, ui.RoleGroup, "Overview content")
+
+	tt.SetWindowActive(false)
+	tt.SetWindowActive(true)
 	tt.Advance(time.Minute)
+	wantAnnouncements(t, tt)
 	// Require the text itself, not just an accessible label on the toast.
-	if text, ok := tt.AccessByRole(ui.RoleText, want); !ok || text.Offscreen {
-		t.Errorf("no full configuration error text on screen after a minute: %q", tt.Texts())
+	if text, ok := tt.AccessByRole(ui.RoleText, want); !ok || text.Offscreen || text.Bounds != text.UnclippedBounds {
+		t.Errorf("the full configuration error is missing or clipped after a minute: %+v", text)
 	}
 	if _, ok := tt.AccessByRole(ui.RoleStatus, want); !ok {
 		t.Error("the persistent status does not expose the full configuration error")
+	}
+	const dismiss = "Dismiss configuration warning"
+	if button, ok := tt.AccessByRole(ui.RoleButton, dismiss); !ok || !slices.Contains(button.DescribedBy, want) {
+		t.Fatalf("the dismiss button does not identify the configuration warning and expose its message: %+v", button)
+	}
+	if err := tt.Click(dismiss); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, want); ok {
+		t.Error("the configuration warning still shows after dismissal")
 	}
 }
 

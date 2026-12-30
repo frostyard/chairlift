@@ -37,6 +37,16 @@ func TestLoadErrorErrorExactStrings(t *testing.T) {
 			want: "config parse/type error: /etc/chairlift/config.yml: decoding page map: yaml: line 3: mapping values are not allowed in this context",
 		},
 		{
+			name: "parse type cause already in detail",
+			err: &LoadError{
+				Path:   "/etc/chairlift/config.yml",
+				Kind:   KindParseType,
+				Detail: "yaml: line 2: did not find expected key",
+				Err:    errors.New("yaml: line 2: did not find expected key"),
+			},
+			want: "config parse/type error: /etc/chairlift/config.yml: yaml: line 2: did not find expected key",
+		},
+		{
 			name: "schema kind with path only and nil err",
 			err: &LoadError{
 				Path: "/etc/chairlift/config.yml",

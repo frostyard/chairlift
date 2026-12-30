@@ -127,9 +127,7 @@ func (m *Main) View() {
 	})
 	frostui.TopToasts("Close")
 	if m.Env.ConfigErr != nil {
-		// Keep the error on screen without a timeout (ADR-0003).
-		// TopToasts draws only Title, which also names the accessible status.
-		m.Env.AddToast(ui.Toast{ID: "config-error", Title: configToastText(m.Env.ConfigErr), Type: "error", Timeout: -1})
+		configWarning(c, configToastText(m.Env.ConfigErr))
 	}
 	m.bindShortcuts()
 	// The rail, the palette and the pages' links select a page; only a
@@ -241,6 +239,46 @@ func (m *Main) View() {
 // closeRefusedText says why the window stayed open after a close.
 func closeRefusedText(job string) string {
 	return launchmode.DisplayName + " cannot close yet: " + job + " must finish first."
+}
+
+// configWarning is a persistent toast with its own dismiss label. Ordinary
+// toasts announce as soon as they are added, before Orca has entered the window.
+func configWarning(c *ui.Context, text string) {
+	open := ui.NewSignal(false)
+	dismiss := func() { open.Set(false) }
+	ui.Show(open.Get, func() {
+		ui.Overlay(func() {
+			ui.Column().Style(s.Position(s.Absolute), s.Top(frostui.SpaceM), s.Left(0), s.Right(0), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Width(frostui.ToastWidth), s.Align(s.Center), s.Gap(frostui.SpaceM), s.Padding(frostui.SpaceS, frostui.SpaceM),
+					s.Radius(frostui.RadiusCard), s.BorderWidth(1), s.BorderColor(func() s.Color { return frostui.ColorsOf(c.Theme()).LineStrong }),
+					s.Background(func() s.Color { return frostui.Panel(c.Theme()) })).Role(ui.RoleStatus).Label(text).
+					OnKey(func(k ui.KeyEvent) bool {
+						if k.Key != ui.KeyEscape || k.Mods != 0 {
+							return false
+						}
+						dismiss()
+						return true
+					}).Children(func() {
+					frostui.Icon("dialog-warning").Style(s.TextColor(s.Palette.Warning))
+					message := ui.Text(text).Style(s.Grow(1), s.Shrink(1))
+					frostui.QuietIconButton("window-close", "Dismiss configuration warning").DescribedBy(message).OnClick(dismiss)
+				})
+			})
+		})
+	})
+	active, hidden := c.WindowActive(), c.WindowHidden()
+	shown := false
+	ui.Watch(func() bool { return active.Get() && !hidden.Get() }, func(ready, _ bool) {
+		if ready && !shown {
+			// Add the warning and announce it only after startup focus settles.
+			// Otherwise some screen readers also read it on entering the window.
+			ui.OnCleanup(c.After(500*time.Millisecond, func() {
+				shown = true
+				open.Set(true)
+				c.Announce(text)
+			}))
+		}
+	})
 }
 
 func configToastText(err error) string {
