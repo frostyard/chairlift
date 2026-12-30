@@ -65,11 +65,13 @@ func SetDryRun() {
 
 // Run runs the application until its last window closes.
 func Run(o Options) error {
+	var launch *rehearsalLaunch
 	if o.DryRun {
-		cleanup, err := rehearsalCache()
+		saved, cleanup, err := rehearsalCache()
 		if err != nil {
 			return err
 		}
+		launch = saved
 		defer cleanRehearsalCache(cleanup)
 		SetDryRun()
 	}
@@ -101,11 +103,11 @@ func Run(o Options) error {
 		start := time.Now()
 		if o.FirstRun {
 			log.Println("ChairLift first run activated")
-			win = openFirstRun()
+			win = openFirstRun(launch)
 			return
 		}
 		log.Println("ChairLift activated")
-		win = openMain(o)
+		win = openMain(o, launch)
 		window.Ready(start)
 	})
 	return mygo.App.Run()
@@ -146,7 +148,7 @@ func (p *poster) attach(w updater) {
 	}
 }
 
-func openMain(o Options) *mygo.Window {
+func openMain(o Options, launch *rehearsalLaunch) *mygo.Window {
 	cfg, cfgErr := config.Load()
 	if cfgErr != nil {
 		selfreport.Error(selfreport.CodeConfigLoadFailed, cfgErr)
@@ -154,6 +156,10 @@ func openMain(o Options) *mygo.Window {
 	p := &poster{}
 	post := p.post
 	env := views.NewEnv(cfg, o.DryRun, post)
+	if launch != nil {
+		env.OpenURI = launch.openURI
+		env.LaunchDesktopApp = launch.desktopApp
+	}
 	env.SetJobInhibitor(func() func() { return sessioninhibit.Hold("Installing or updating software") })
 	env.DesktopApps = mygo.Shell.InstalledApps
 	if cfgErr != nil {
@@ -208,9 +214,14 @@ func attachMain(w mainWindow, p *poster, m *window.Main) {
 	})
 }
 
-func openFirstRun() *mygo.Window {
+func openFirstRun(launch *rehearsalLaunch) *mygo.Window {
 	p := &poster{}
 	fr := window.NewFirstRun(p.post)
+	if launch != nil {
+		fr.SetExternalLaunchers(launch.openURI, func(panel firstrun.SettingsPanel) error {
+			return firstrun.LaunchSettingsWithEnv(panel, launch.childEnv())
+		})
+	}
 	win := mygo.NewWindow(mygo.WindowOptions{
 		Title: launchmode.DisplayName, Width: 760, Height: 680, MinWidth: 640, MinHeight: 560,
 		Content: ui.View(fr.View),

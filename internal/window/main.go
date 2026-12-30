@@ -470,12 +470,12 @@ func (m *Main) showHelp() {
 			"Everything it runs shows in the console (Ctrl J).").Style(s.Wrap(true))
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
 			frostui.Icon("web-browser")
-			ui.Link(pageview.RollbackGuideLabel, pageview.RollbackGuideURL)
+			m.Env.ExternalLink(pageview.RollbackGuideLabel, pageview.RollbackGuideURL)
 		})
 		for _, l := range links {
 			ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
 				frostui.Icon("web-browser")
-				ui.Link(l.Title, l.URL)
+				m.Env.ExternalLink(l.Title, l.URL)
 			})
 		}
 	})
@@ -484,12 +484,28 @@ func (m *Main) showHelp() {
 const aboutTitle = "About " + launchmode.DisplayName
 
 func (m *Main) showAbout() {
-	m.Shell.Info.Show(aboutTitle, frostui.AboutBody(frostui.About{
+	about := frostui.About{
 		Name: launchmode.DisplayName, Version: "ChairLift " + version.Version, Summary: "The system manager of Snow Linux.",
 		Logo: "org.frostyard.ChairLift-symbolic", Website: "https://github.com/frostyard/chairlift",
 		Issues: "https://github.com/frostyard/chairlift/issues", License: "MIT",
 		Copyright: "© 2025-2026 Brian Ketelsen", Developers: []string{"Brian Ketelsen", "ChairLift contributors"},
-	}))
+	}
+	if m.Env.OpenURI == nil {
+		m.Shell.Info.Show(aboutTitle, frostui.AboutBody(about))
+		return
+	}
+	// AboutBody's links have no opener hook. Keep its details but use
+	// rehearsal-aware links for the browser.
+	website, issues := about.Website, about.Issues
+	about.Website, about.Issues = "", ""
+	body := frostui.AboutBody(about)
+	m.Shell.Info.Show(aboutTitle, func() {
+		body()
+		ui.Row().Style(s.Gap(frostui.SpaceM), s.Justify(s.Center)).Children(func() {
+			m.Env.ExternalLink("Website", website)
+			m.Env.ExternalLink("Report an issue", issues)
+		})
+	})
 }
 
 func (m *Main) hostCard() {

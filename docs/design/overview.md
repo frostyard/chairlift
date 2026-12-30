@@ -567,13 +567,25 @@ The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun
 | Terminal loader line and enabled links (`shellsetup`) | `Brew.changeShellSetup` returns before queuing the edit. |
 | MyGo instance socket and lock files | Only live windows request the lock. Rehearsal cannot activate the live instance. |
 | Journal problem records and crash files (`selfreport.Init`, MyGo `PathLogs`) | The entry point skips `selfreport.Init`; the GUI's overridden log directory is not created. |
-| GUI caches, including MyGo's embedded fonts | `rehearsalCache` redirects `XDG_CACHE_HOME` to a private temporary directory and removes it on normal exit. |
+| GUI caches that honor `XDG_CACHE_HOME`, including MyGo's embedded fonts | `rehearsalCache` redirects that variable for ChairLift and removes the private temporary directory on normal exit. |
 | Package inventories, updates, trust and Brewfile export; firmware, feature and system image mutations; configured maintenance scripts | Wrapper and job gates below. Flatpak and Homebrew queries that can write are skipped as unavailable, not reported as empty inventories. |
 
 `TestDryRunWritesNothing` starts a release-version rehearsal beside a live
 window and checks HOME, XDG and runtime paths after exit. It tests startup and
 mode isolation, not the action gates; the Problems and first-run fixtures
 exercise reporting, dismissals and completion by activating the controls.
+
+Links, desktop apps (including terminal desktop entries), and first-run
+Settings still open for real. MyGo’s link opener and frostui’s desktop
+launcher accept no child environment, so rehearsal uses GIO with a per-launch
+context for both and an explicit child environment for GNOME Settings.
+They restore the caller’s `XDG_CACHE_HOME` for the new process, including
+when it was unset. GIO activation via D-Bus or a portal uses the session
+service’s own environment; rehearsal does not modify it. The rehearsal URI
+opener does not supply MyGo’s display launch context or scope callback.
+`TestRehearsalLaunchEnvironment` drives real windows with recording handlers
+for Help, About, desktop and terminal entries, and first-run Settings. It
+also verifies that the private session bus activates a desktop service.
 
 **Intentional exception:** the system image stage's completion **toast** is dry-run-aware (`actionmsg.ImageStage`), but its **status** deliberately is not. `System.stageJob` re-reads the deployments after the run in both modes — a plain read of what is staged or booted right now, not a completion claim — so the source's note and the hero stay accurate. Only the toast, which answers "what did this click just do," needs dry-run wording, `actionmsg.ImageStage` is the one decision for the completed run's toast and for whether the host counts as current (a fresh `outcome=current` record only; see package-managers.md).
 
@@ -2084,21 +2096,22 @@ GIO's `g_app_info_launch_default_for_uri` on Linux); the first run's Reporting
 step calls `c.OpenURLThen` and logs a failure. No `xdg-open` is run.
 
 Desktop applications start by their desktop file ID through
-`frostui.LaunchDesktopApp` (frostui v0.5.1 and later): it resolves the desktop
+`frostui.LaunchDesktopApp` in live mode and `rehearsalLaunch.desktopApp`
+with a cache-preserving launch context in rehearsal. GIO resolves the desktop
 entry and launches it in process through GIO (`g_desktop_app_info_new` and
 `g_desktop_app_info_launch_uris_as_manager`, from `libgio-2.0.so.0` loaded
 with purego), detached from ChairLift's stdout and stderr, and does not wait
 for the app. No launcher program runs. A missing, deleted (`Hidden=true`) or
 unlaunchable entry fails before the call returns, with GIO's reason in the
 error. The lookup and the launch are synchronous and can block, so
-`Env.launchApp` runs the page's `launch` backend (`launchDesktopApp`, which
-reports through `cmdlog.Launch`) on a goroutine and hands the result back with
+`Env.launchApp` runs the page's `launch` backend (both report through
+`cmdlog.Launch`) on a goroutine and hands the result back with
 `Env.Post`; a failure is an error toast ("Failed to launch <id>") with GIO's
 reason in the log. The Overview's system monitor button and palette command
 use it through `overviewPage.openHealthApp`; the Apps page's software center
 button and palette command and a Flatpak app's Open use it through
-`Flatpak.LaunchApp`. A launch is not a state change and is not a job, so it
-also runs in dry run. GIO gets no display launch context, so startup
+`Flatpak.LaunchApp`. A launch is not a software change job and runs for
+real in dry run. GIO gets no display launch context, so startup
 notification and Wayland focus activation are not supplied.
 
 ### Known limits

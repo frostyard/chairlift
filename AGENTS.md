@@ -441,9 +441,12 @@ An agent must not break these:
   `RecoverPanic` after `selfreport.Init(version.Version)` outside dry run.
 - **Rehearsal is separate from live.** `--dry-run` keeps either window's
   desktop identity but skips MyGo's instance lock and self-report recording.
-  GUI caches use a temporary directory removed on exit. Do not run package
-  queries that can write during rehearsal, or treat a skipped check as an
-  empty inventory. See the [write paths](docs/design/overview.md#dry-run-mode).
+  GUI caches that honor `XDG_CACHE_HOME` use a temporary directory removed
+  on normal exit. Keep that override out of launches for the person: use
+  the rehearsal launchers for desktop entries, external links and Settings.
+  Do not run package queries that can write during rehearsal, or treat a
+  skipped check as an empty inventory. See the
+  [write paths](docs/design/overview.md#dry-run-mode).
 - **`internal/reporting` is the only sender.** Nothing is sent until the
   per-user consent (off by default, `reporting.Consent`) allows it for the
   current schema data generation, and in Ask mode only the Report dialog

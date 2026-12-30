@@ -79,7 +79,8 @@ On the Problems page, filter by name, kind, or text, then use **Dismiss N shown*
 
 Run `chairlift --dry-run` to open a separate Snow Manager window for practice.
 It does not save your reporting choice. It skips Flatpak and Homebrew checks
-because those tools can write even when checking.
+because those tools can write even when checking. Apps and links you open
+from the rehearsal still open and can make their own changes.
 
 ## Credits
 

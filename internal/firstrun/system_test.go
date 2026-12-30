@@ -273,7 +273,7 @@ func TestSettingsLaunchers(t *testing.T) {
 	saved := startProcess
 	t.Cleanup(func() { startProcess = saved })
 	var started [][]string
-	startProcess = func(argv []string) error { started = append(started, argv); return nil }
+	startProcess = func(argv, _ []string) error { started = append(started, argv); return nil }
 	if err := LaunchSettings(PanelWifi); err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +292,7 @@ func TestStartProcess(t *testing.T) {
 	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch \""+marker+"\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := startProcess([]string{script, "wifi"}); err != nil {
+	if err := startProcess([]string{script, "wifi"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
@@ -302,7 +302,7 @@ func TestStartProcess(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if err := startProcess([]string{filepath.Join(dir, "missing")}); err == nil {
+	if err := startProcess([]string{filepath.Join(dir, "missing")}, nil); err == nil {
 		t.Fatal("startProcess(missing) = nil, want an error")
 	}
 }

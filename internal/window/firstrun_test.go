@@ -1087,6 +1087,21 @@ func TestFirstRunReportingDryRunSavesNothing(t *testing.T) {
 	}
 	f.tt.Frame()
 	f.wantText(i18n.T(i18n.MsgReportingPreview), actionmsg.ReportingConsent(true, true, string(reporting.ModeAsk)).Toast)
+
+	opened := make(chan string, 1)
+	f.fr.SetExternalLaunchers(func(url string) error { opened <- url; return nil }, f.fr.launch)
+	f.click(i18n.T(i18n.MsgReportingWhat))
+	select {
+	case got := <-opened:
+		if got != reporting.PrivacyURL {
+			t.Errorf("rehearsal opened %q, want %q", got, reporting.PrivacyURL)
+		}
+	case <-time.After(time.Second):
+		t.Error("rehearsal privacy link bypassed the external launcher")
+	}
+	if got := f.tt.OpenedURLs(); len(got) != 0 {
+		t.Errorf("rehearsal used MyGo's default opener: %v", got)
+	}
 }
 
 func TestFirstRunReportingSaveFailureKeepsTheSwitchOff(t *testing.T) {

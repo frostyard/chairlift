@@ -343,7 +343,7 @@ func (p *Problems) reportsCard(now time.Time, entry EntryFocus) {
 		what := pageview.ReportingWhat()
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
 			frostui.Icon("web-browser").Style(s.TextColor(s.Palette.TextMuted))
-			ui.Link(what.Title, what.Subtitle).Tooltip(what.Subtitle)
+			p.env.ExternalLink(what.Title, what.Subtitle).Tooltip(what.Subtitle)
 		})
 
 		frostui.RowDivider()

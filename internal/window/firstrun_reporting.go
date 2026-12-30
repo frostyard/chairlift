@@ -100,14 +100,16 @@ func (w *FirstRun) onReportingSwitched(enabled bool) {
 // openPrivacyPage opens the privacy page in the default browser. It is a
 // launch, not a state change, so it also runs in a dry run.
 func (w *FirstRun) openPrivacyPage() {
-	if w.openURL == nil {
-		return
-	}
-	w.openURL(reporting.PrivacyURL, func(err error) {
+	onError := func(err error) {
 		if err != nil {
 			log.Printf("first-run: open %s: %v", reporting.PrivacyURL, err)
 		}
-	})
+	}
+	if launch := w.externalURI; launch != nil {
+		go func() { onError(launch(reporting.PrivacyURL)) }()
+	} else if w.openURL != nil {
+		w.openURL(reporting.PrivacyURL, onError)
+	}
 }
 
 // reportingStepAvailable reports whether the first run shows the optional
