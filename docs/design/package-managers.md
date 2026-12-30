@@ -396,7 +396,8 @@ Its exported outcomes are:
   source's note.
 - `PreviousSnow` names the other build by date: an earlier Snow to go back
   to, another Snow also installed, a confirmed empty slot, or an unknown
-  version. Overview and Maintenance share the same sentence.
+  version. Overview and Maintenance share the sentence; Maintenance omits
+  the unknown-version case when the Go back button names a Snow.
 - `BootcUpdateSubtitle` distinguishes not staged, staged without a version,
   and staged with a version. `BootcStageResultSubtitle` returns that staged
   text after a staged action, otherwise preserves the stage script's final
@@ -1238,7 +1239,8 @@ kept, unless live bootc status confirmed the slot was empty. A first failed
 bootc status read replaces Overview’s deployment chain with the error; a
 failed refresh shows the error alongside the last known chain. Maintenance’s
 separate Go back action uses the snapshot described below, not this display
-text or the guide link.
+text or the guide link. When it names a Snow on its button, the card omits
+only the unknown-version sentence.
 
 When bootc status needs administrator rights, the shared display reads the
 stager’s world-readable `rollback_version` from `/run/snosi/update-check`

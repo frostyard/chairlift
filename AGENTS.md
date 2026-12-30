@@ -302,9 +302,10 @@ An agent must not break these:
   slot. The `/run/snosi` fallback does not establish live absence. Its
   deployment snapshot is a candidate for the Go back action only; check
   running-image identity, require a strictly older build with known dates, and
-  withdraw contradictory evidence. A busy stager does not invalidate the
-  selection for the rest of the session. Keep deployment read and refresh
-  errors visible.
+  withdraw contradictory evidence. When the Go back button names a Snow,
+  omit the unknown-version sentence from the Maintenance card. A busy stager
+  does not invalidate the selection for the rest of the session. Keep
+  deployment read and refresh errors visible.
 - **OS staging execution has one owner.** `internal/bootc` owns the fixed
   system image request, dry run and guarded legacy fallback. It shares the
   Varlink transport with updex. Status reads never call the service or take
@@ -535,8 +536,10 @@ An agent must not break these:
   export confirmations to the originating button when it is still present,
   without scrolling. This includes **Install selected apps** in **Not installed**.
   Keep these buttons focusable while busy and reject repeat activation;
-  canceling restores action availability before the redraw. The first-run
-  wizard shares its visible step headings with its spoken introductions.
+  canceling restores action availability before the redraw. Canceling the
+  Maintenance Go back confirmation restores focus without scrolling if the
+  button still names the same Snow. The first-run wizard shares its visible
+  step headings with its spoken introductions.
   Connectivity starts a fresh worker check on every entry, not on Welcome.
   Back remains usable during a check and an abandoned check must not publish
   into a later visit. When a check ends, Next takes focus only if focus is

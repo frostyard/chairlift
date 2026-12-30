@@ -21,6 +21,13 @@ func NewMaintenancePage(s *Store) Page { return &maintenancePage{st: s} }
 
 func (p *maintenancePage) View(entry EntryFocus) {
 	m := p.st.Maint
+	if entry != nil {
+		m.rollback.focusTarget = ""
+	}
+	if m.rollback.focusTarget != "" {
+		// Expire the request even if the button is gone at redraw.
+		ui.AfterFrame(func() { m.rollback.focusTarget = "" })
+	}
 	disk := m.disk()
 	sub := "Clean up what the system no longer needs"
 	if disk.Total > 0 {
@@ -147,11 +154,12 @@ func maintDeploymentsCard(m *Maintenance, info SystemInfo) {
 		ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {
 			maintDeploymentRow("Staged · next boot", "nothing yet", "folder-download", info.Staged, false)
 			maintDeploymentRow("Booted · running now", "", "object-select", info.Booted, true)
-			previousSnowNote(info)
+			offer := m.currentRollback()
+			previousSnowNote(info, offer.target != "")
 			if info.Staged.Present {
 				restartGuidance()
 			}
-			m.rollbackControl()
+			m.rollbackControl(offer)
 			m.env.ExternalLink(pageview.RollbackGuideLabel, pageview.RollbackGuideURL)
 		})
 	})

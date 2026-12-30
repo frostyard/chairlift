@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/launchmode"
@@ -27,6 +28,7 @@ type maintenanceRollback struct {
 	pending, ended bool
 	rejected       snowRollbackOffer
 	notice         string
+	focusTarget    string // target digest to refocus after Cancel
 	run            func(context.Context, string, string) (bootc.RollbackResult, error)
 }
 
@@ -42,14 +44,17 @@ func (m *Maintenance) currentRollback() snowRollbackOffer {
 	return offer
 }
 
-func (m *Maintenance) rollbackControl() {
+func (m *Maintenance) rollbackControl(offer snowRollbackOffer) {
 	if text := m.rollback.notice; text != "" {
 		frostui.Muted(text).Style(s.Wrap(true))
 	}
-	if offer := m.currentRollback(); offer.target != "" {
-		frostui.LabeledButton("edit-undo", offer.label(), false).
+	if offer.target != "" {
+		button := frostui.LabeledButton("edit-undo", offer.label(), false).
 			Key("maintenance-go-back").Tooltip("Snow image: " + offer.target).
 			OnClick(func() { m.askRollback(offer) })
+		if m.rollback.focusTarget == offer.target {
+			button.AutoFocus(ui.FocusOptions{PreventScroll: true})
+		}
 	}
 }
 
@@ -83,7 +88,11 @@ func (m *Maintenance) askRollback(shown snowRollbackOffer) {
 		m.env.Dialogs.Ask(frostui.Confirm{
 			Title: shown.label() + "?", Body: body, Note: note,
 			Action: "Go back", Destructive: shown.staged != "",
-			OnCancel: func() { m.rollback.pending = false; m.env.Changed() },
+			OnCancel: func() {
+				m.rollback.pending = false
+				m.rollback.focusTarget = shown.target
+				m.env.Changed()
+			},
 			OnConfirm: func() {
 				m.store.System.endImageObservation()
 				m.env.enqueueSoftwareChange(m.rollbackJob(shown))

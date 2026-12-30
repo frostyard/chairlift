@@ -29,10 +29,13 @@ func restartGuidance() {
 
 // previousSnowNote is shared by Overview and Maintenance. Put the sentence on
 // its own line so it can wrap rather than squeezing it into a deployment chip.
-func previousSnowNote(info SystemInfo) {
+func previousSnowNote(info SystemInfo, hasRollbackOffer bool) {
 	other := sysupdate.VersionTime(info.Rollback.Version)
 	booted := sysupdate.VersionTime(info.Booted.Version)
 	empty := !info.RollbackUnknown && !info.Rollback.Present
+	if hasRollbackOffer && other.IsZero() && !empty {
+		return // The button already names the previous Snow from the deployment snapshot.
+	}
 	frostui.Muted(pageview.PreviousSnow(booted, other, empty)).Style(s.Wrap(true))
 	if !other.IsZero() && info.Rollback.Pinned {
 		frostui.Caption("Pinned in the boot menu")

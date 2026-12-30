@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/chairlift/internal/updateattempt"
@@ -80,6 +81,15 @@ func rollbackFixture(t *testing.T, waiting, dryRun bool) (*maintFixture, *System
 	}
 	sys.applyDeployments(sys.readDeployments(context.Background()))
 	return f, sys, file
+}
+
+func TestMaintenanceGoBackNamesThePreviousSnowBeforeUpdateCheck(t *testing.T) {
+	f, _, _ := rollbackFixture(t, false, false)
+	tt := f.tester()
+	defer tt.Close()
+
+	ovHas(t, tt, "Deployments", backButton, pageview.RollbackGuideLabel)
+	ovHasNot(t, tt, "Snow Manager can't tell yet which earlier Snow is kept.", "No previous version")
 }
 
 func TestMaintenanceGoBackRequiresEachSourceAndKeepsTheGuide(t *testing.T) {
@@ -186,6 +196,44 @@ func TestMaintenanceGoBackReturnsWhenTheUpdaterFinishes(t *testing.T) {
 	f.click(tt, backButton)
 	f.loop.RunUntil(t, f.env.Dialogs.Showing)
 	f.click(tt, "Cancel")
+}
+
+func TestMaintenanceGoBackCancelReturnsKeyboardFocus(t *testing.T) {
+	for _, method := range []string{"Escape", "Cancel button"} {
+		t.Run(method, func(t *testing.T) {
+			f, _, _ := rollbackFixture(t, false, false)
+			tt := f.tester()
+			defer tt.Close()
+			for range 20 {
+				tt.Key(0, ui.KeyTab)
+				if tt.Focused(backButton) {
+					break
+				}
+			}
+			wantBusyButtonFocus(t, tt, backButton, false)
+			tt.Key(0, ui.KeyEnter)
+			f.loop.RunUntil(t, f.env.Dialogs.Showing)
+			tt.Frame()
+			// Redraw the page while the dialog has focus.
+			f.env.Changed()
+			tt.Frame()
+			if method == "Escape" {
+				tt.Key(0, ui.KeyEscape)
+			} else {
+				f.click(tt, "Cancel")
+			}
+			if f.env.Dialogs.Showing() || f.env.Jobs.Busy() {
+				t.Fatal("cancel must close the dialog without queuing a job")
+			}
+			wantBusyButtonFocus(t, tt, backButton, false)
+			tt.Key(0, ui.KeyTab)
+			f.env.Changed()
+			tt.Frame()
+			if !tt.Focused(pageview.RollbackGuideLabel) {
+				t.Fatal("a later redraw must not take focus back from the guide")
+			}
+		})
+	}
 }
 
 func TestMaintenanceGoBackWarnsThenSendsOneCallAndHidesOldStage(t *testing.T) {
