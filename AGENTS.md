@@ -317,8 +317,9 @@ An agent must not break these:
   deployment read and refresh errors visible. Only a confirmed live Go back
   reply records a boot-scoped, per-user display hint. Reopening on the same
   boot with that hint does not offer another Go back or show the unchanged
-  discarded stage. While the return is queued, Maintenance shows the
-  next-restart notice and guide, not another offer or availability sentence.
+  discarded stage. While the return is queued, Overview and Maintenance hide
+  the previous-Snow availability sentence. Maintenance shows the
+  next-restart notice and guide, not another offer.
   Updates does not count the queued return as a check failure, but still
   reports actual check errors. The button and question name the build date
   (and time for same-day builds); only the question shows the short digest.

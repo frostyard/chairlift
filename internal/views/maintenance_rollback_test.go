@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/config"
+	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/chairlift/internal/updateattempt"
 	"github.com/frostyard/chairlift/internal/views/pageview"
@@ -367,6 +368,13 @@ func rollbackStoreAt(root, bootID string) *sysupdate.RollbackStore {
 const rollbackTestBoot = "13579bdf-0246-acea-1357-02468ace9bdf"
 
 func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
+	const available = "You can go back to Snow of December 28"
+	const unknown = "Snow Manager can't tell yet which earlier Snow is kept."
+	overviewUI := func(f *maintFixture) *ui.Tester {
+		store := NewStore(f.env)
+		store.System = f.store.System
+		return ui.NewTester(pageView(f.env, store.Page(navigation.Overview)), 1360, 900)
+	}
 	for _, tc := range []struct {
 		name    string
 		waiting bool
@@ -384,11 +392,21 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			}
 			tt := f.tester()
 			defer tt.Close()
+			overview := overviewUI(f)
+			defer overview.Close()
+			if tc.waiting {
+				ovHas(t, overview, available)
+			} else {
+				ovHas(t, overview, unknown)
+			}
 			f.click(tt, backButton)
 			f.loop.RunUntil(t, f.env.Dialogs.Showing)
 			f.click(tt, "Go back")
 			f.settle()
 			f.loop.RunUntil(t, func() bool { return !sys.checking })
+			overview.Frame()
+			ovHas(t, overview, "Booted", "20261229070000", "Staged", "nothing yet")
+			ovHasNot(t, overview, available, unknown)
 
 			// Reopen with no in-memory result and exactly the same root-owned
 			// snapshots; neither file learns about RollBack on root-only bootc.
@@ -405,6 +423,10 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			defer maint.Close()
 			ovHas(t, maint, snowRollbackDone, pageview.RollbackGuideLabel)
 			ovHasNot(t, maint, backButton, "You can go back to", "20261230070000")
+			reopenedOverview := overviewUI(reopened)
+			defer reopenedOverview.Close()
+			ovHas(t, reopenedOverview, "Booted", "20261229070000", "Staged", "nothing yet")
+			ovHasNot(t, reopenedOverview, available, unknown)
 			features := &ovSource{id: SourceFeatures, title: "Features", st: SourceStatus{Available: true, Err: "features check failed"}}
 			updates := newUpdatesPage(reopened.env, func() []UpdateSource { return []UpdateSource{next.Source(), features} })
 			updatesUI := ui.NewTester(pageView(reopened.env, updates), 1360, 900)

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Overview and Maintenance deployment notes",
+  "correction": "Suppressing the previous-Snow sentence in Maintenance did not suppress it everywhere. Overview independently drew the same note even after a confirmed return and after reopening on the same boot. Both pages must hide it while the shared deployment state reports a pending return.",
+  "evidence": "Blocking review of 655afa4f; TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen reproduced the stale Overview note after confirmation and on reopen before the fix.",
+  "promoted_to": "AGENTS.md"
+}

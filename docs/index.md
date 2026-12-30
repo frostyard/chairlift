@@ -34,8 +34,9 @@ when you click them.
 
 Overview and Maintenance can name the other installed Snow by date. On
 supported images, Maintenance’s **Go back to Snow of…** button can name the
-older build even before the first image check. Once the return is set, the
-Deployments card says the previous Snow will start at the next restart.
+older build even before the first image check. While the return is queued,
+neither page says you can go back. The Deployments card says the previous
+Snow will start at the next restart.
 **Help** and **Maintenance → Deployments** link to the [guide for going back](https://frostyard.org/docs/images/install-update/#roll-back).
 
 **Check now** looks for app, feature and firmware updates without downloading

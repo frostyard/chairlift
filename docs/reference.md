@@ -253,10 +253,11 @@ On supported images, **Go back to Snow of…** names an older installed build
 by date, with the build time if the running Snow was built the same day. The
 question shows the short digest below the restart and discard warning text.
 Snow Manager then asks for an administrator password. It does not restart
-the computer. Once the return is set, Maintenance replaces the Go back
-option and availability sentence with the next-restart notice and keeps the
-guide. Reopening Snow Manager as the same user before restarting still
-shows the return instead of a waiting update it discarded.
+the computer. Once the return is set, Overview and Maintenance hide the
+previous-Snow availability sentence. Maintenance replaces the Go back option
+with the next-restart notice and keeps the guide. Reopening Snow Manager as
+the same user before restarting still shows the return instead of a waiting
+update it discarded.
 
 ### First-Run Page (`first_run_page`)
 

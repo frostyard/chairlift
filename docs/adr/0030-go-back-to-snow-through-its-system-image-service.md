@@ -35,11 +35,12 @@ root, and installs no policy or helper for this action.
 A confirmed selection does not reboot. A changed selection leaves no staged
 update. Remember the confirmed selection for this user and kernel boot so
 reopening the window does not offer it again or advertise unchanged discarded
-stage records. While the return is queued, Maintenance shows the next-restart
-notice instead of the availability sentence and keeps the guide. The Updates
-header does not report a check failure just because a return is queued. New
-stage evidence still wins. A lost or unconfirmed answer is neither a success
-nor a failure: save no hint and do not offer a second call in that window.
+stage records. While the return is queued, Overview and Maintenance hide the
+previous-Snow availability sentence. Maintenance shows the next-restart
+notice and keeps the guide. The Updates header does not report a check
+failure just because a return is queued. New stage evidence still wins. A
+lost or unconfirmed answer is neither a success nor a failure: save no hint
+and do not offer a second call in that window.
 The serial job cannot be stopped by closing its client.
 
 ## Consequences

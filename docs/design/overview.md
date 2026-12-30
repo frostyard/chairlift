@@ -2067,8 +2067,9 @@ refresh the offer when it ends; nothing retries by itself.
 A confirmed result leaves the next-restart message on Deployments and on the
 System image card. On root-only bootc, reopening can recover that message
 from the same user's boot-scoped hint even if the stager's records have not
-caught up. It hides the Go back button, Maintenance’s previous-Snow
-availability sentence and any unchanged discarded stage, not a newer stage.
+caught up. It hides the Go back button, the previous-Snow availability
+sentence on Overview and Maintenance, and any unchanged discarded stage,
+not a newer stage.
 A different boot or unreadable hint is ignored; a failed write only loses
 the reminder on reopen. An unconfirmed result leaves a neutral
 notice and no retry action in this window but saves nothing. It ends the
