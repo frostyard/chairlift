@@ -95,7 +95,7 @@ guide in the browser from either page, unless `help_resources_group` is off.
 | User Flatpak | `flatpak_user_group` | User-installed Flatpak applications in the Installed table, with update, open and uninstall actions |
 | System Flatpak | `flatpak_system_group` | System-wide Flatpak applications in the Installed table, with update, open and uninstall actions |
 | Homebrew | `brew_group` | Installed Homebrew formulae/casks in the Installed table with update and uninstall actions, formula pin/unpin actions, and the export to `~/Brewfile` |
-| Brew Search | `brew_search_group` | The Find more tab: search and install Homebrew formulae and casks with an explicit package-type confirmation |
+| Brew Search | `brew_search_group` | The Search Homebrew tab: search and install Homebrew formulae and casks with an explicit package-type confirmation |
 | Brew Bundles | `brew_bundles_group` | The Bundles tab: install packages from Brewfile bundles |
 
 `applications_installed_group` supports:

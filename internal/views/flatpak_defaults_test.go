@@ -199,7 +199,7 @@ func TestSnapshotDefaultApps(t *testing.T) {
 				return nil
 			}
 			tt := ui.NewTesterWith(pageView(x.env, x.page), size.width, 700, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
-			for _, name := range []string{"Installed", "Bundles", "Find more", "Not installed"} {
+			for _, name := range []string{"Installed", "Bundles", "Search Homebrew", "Not installed"} {
 				a, ok := tt.AccessNamed(name)
 				if !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > size.width+0.5 {
 					t.Fatalf("header %q missing or clipped: %+v", name, a.Bounds)

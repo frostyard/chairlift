@@ -63,7 +63,7 @@ type appsPage struct {
 	defaults     func() bool
 	drawDefaults func()
 	// searchRequest reports, once, that the palette's "Search Homebrew…"
-	// ran: the page opens its Find more tab.
+	// ran: the page opens its Search Homebrew tab.
 	searchRequest func() bool
 
 	// tab and filter are plain state: what changes them calls Changed.
@@ -85,7 +85,7 @@ type appsPage struct {
 func NewAppsPage(s *Store) Page { return newAppsPage(s) }
 
 func newAppsPage(st *Store) *appsPage {
-	return &appsPage{
+	p := &appsPage{
 		s:             st,
 		flatpakApps:   func() []AppEntry { return st.Flatpak.Apps() },
 		brewApps:      func() []AppEntry { return st.Brew.Apps() },
@@ -96,7 +96,6 @@ func newAppsPage(st *Store) *appsPage {
 		bundles:       func() bool { return st.Brew.BundlesAvailable() },
 		search:        func() bool { return st.Brew.SearchShown() },
 		drawBundles:   func() { st.Brew.DrawBundles() },
-		drawSearch:    func() { st.Brew.DrawSearch() },
 		defaults:      func() bool { return st.Flatpak.DefaultAppsAvailable() },
 		drawDefaults:  func() { st.Flatpak.DrawDefaultApps() },
 		searchRequest: func() bool { return st.Brew.TakeSearchRequest() },
@@ -113,6 +112,11 @@ func newAppsPage(st *Store) *appsPage {
 			{Title: "", ID: appsColStatus, Width: 112},
 		},
 	}
+	p.drawSearch = func() {
+		open, _ := p.bazaar()
+		st.Brew.DrawSearch(open)
+	}
+	return p
 }
 
 // changed tells the window that plain state changed (nothing in tests
@@ -127,9 +131,9 @@ func (p *appsPage) changed() {
 type appsTab struct{ id, title, icon string }
 
 // tabs are the tabs that apply: Installed while Flatpak or Homebrew lists
-// anything or Homebrew belongs to another account, Bundles and Find more as
-// Homebrew offers them, and Not installed when the image offers missing default
-// apps (Flatpak.DefaultAppsAvailable).
+// anything or Homebrew belongs to another account, Bundles and Search
+// Homebrew as Homebrew offers them, and Not installed when the image offers
+// missing default apps (Flatpak.DefaultAppsAvailable).
 func (p *appsPage) tabs(fp, br AppsStatus) []appsTab {
 	var tabs []appsTab
 	if fp.Available || br.Available || br.Notice != "" {
@@ -139,7 +143,7 @@ func (p *appsPage) tabs(fp, br AppsStatus) []appsTab {
 		tabs = append(tabs, appsTab{appsTabBundles, "Bundles", "view-list-bullet"})
 	}
 	if p.search() {
-		tabs = append(tabs, appsTab{appsTabSearch, "Find more", "edit-find"})
+		tabs = append(tabs, appsTab{appsTabSearch, "Search Homebrew", "edit-find"})
 	}
 	if p.defaults() {
 		tabs = append(tabs, appsTab{appsTabDefaults, i18n.T(i18n.MsgNotInstalled), "starred"})
@@ -168,6 +172,17 @@ func (p *appsPage) center() (appID, name string, ok bool) {
 		return "", "", false
 	}
 	return appID, appsCenterName(strings.TrimSuffix(appID, ".desktop")), true
+}
+
+// bazaar reports how to open Bazaar when it is installed and is the
+// configured software center. The Search Homebrew tab points people who
+// want an app with a window to it; another configured center is not Bazaar.
+func (p *appsPage) bazaar() (open func(), ok bool) {
+	appID, _, ok := p.center()
+	if !ok || strings.TrimSuffix(appID, ".desktop") != appsDefaultCenter {
+		return nil, false
+	}
+	return func() { p.s.Flatpak.LaunchApp(appID) }, true
 }
 
 // entries are the rows of every available kind.

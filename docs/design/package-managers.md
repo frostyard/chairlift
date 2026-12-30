@@ -55,7 +55,7 @@ more tabs (`Brew.SearchShown`), and the cleanup's row (`cleanup.Blocked`). The
 Homebrew source is unavailable, but the update header says "Homebrew not
 checked", never "Everything is up to date" (`Env.brewUnchecked`). No Homebrew
 action or palette command is offered; a bundle's Install button stays, turned
-off. Until the answer is known, Find more says that it looks for Homebrew and
+off. Until the answer is known, Search Homebrew says that it looks for Homebrew and
 its Search is off: no search, so no install, can start
 (`Brew.SearchAvailable`). The answer holds until ChairLift restarts, like
 `IsInstalledCached` (`TestOtherAccountsHomebrewIsExplainedAndNotOffered`,

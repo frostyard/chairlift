@@ -231,7 +231,7 @@ func TestAppsPageShowsEveryKindAndTheChosenApp(t *testing.T) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	if appsShows(tt, "Bundles") || appsShows(tt, "Find more") || appsShows(tt, "Installed") {
+	if appsShows(tt, "Bundles") || appsShows(tt, "Search Homebrew") || appsShows(tt, "Installed") {
 		t.Error("tabs show while Homebrew offers neither bundles nor search")
 	}
 
@@ -362,7 +362,7 @@ func TestAppsPageTabs(t *testing.T) {
 	fx.page.drawBundles = func() { drawn = "bundles"; ui.Text("the bundles") }
 	fx.page.drawSearch = func() { drawn = "search"; ui.Text("the search") }
 	tt := appsTester(fx.page, false)
-	for _, want := range []string{"Installed", "Bundles", "Find more"} {
+	for _, want := range []string{"Installed", "Bundles", "Search Homebrew"} {
 		if !tt.HasText(want) {
 			t.Errorf("missing tab %q", want)
 		}
@@ -373,11 +373,11 @@ func TestAppsPageTabs(t *testing.T) {
 	if drawn != "bundles" || !appsShows(tt, "the bundles") || appsShows(tt, "Firefox") {
 		t.Errorf("Bundles tab = %q", tt.Texts())
 	}
-	if err := tt.Click("Find more"); err != nil {
+	if err := tt.Click("Search Homebrew"); err != nil {
 		t.Fatal(err)
 	}
 	if drawn != "search" || !tt.HasText("the search") {
-		t.Errorf("Find more tab = %q", tt.Texts())
+		t.Errorf("Search Homebrew tab = %q", tt.Texts())
 	}
 
 	// Without Flatpak or Homebrew lists, Installed goes and the first
@@ -388,8 +388,62 @@ func TestAppsPageTabs(t *testing.T) {
 	fx.page.tab = appsTabInstalled
 	fx.env.Changed()
 	tt.Frame()
-	if appsShows(tt, "Installed") || appsShows(tt, "Find more") || !appsShows(tt, "the bundles") {
+	if appsShows(tt, "Installed") || appsShows(tt, "Search Homebrew") || !appsShows(tt, "the bundles") {
 		t.Errorf("bundles alone = %q", tt.Texts())
+	}
+}
+
+// TestAppsSearchPointsGraphicalAppsToBazaarOnlyWhenInstalled: the Search
+// Homebrew tab says it searches Homebrew and points people who want an app
+// with a window to Bazaar, only while Bazaar is installed.
+func TestAppsSearchPointsGraphicalAppsToBazaarOnlyWhenInstalled(t *testing.T) {
+	for _, installed := range []bool{true, false} {
+		name := "missing"
+		if installed {
+			name = "installed"
+		}
+		t.Run(name, func(t *testing.T) {
+			cfg := appsConfig(true, "")
+			cfg.ApplicationsPage[groupBrewSearch] = config.GroupConfig{Enabled: true}
+			fx := newAppsFixture(t, cfg, false)
+			fx.page.search = func() bool { return true }
+			fx.page.bundles = func() bool { return false }
+			fx.page.s.Brew.have = brewInstalled
+			if !installed {
+				fx.fake.set(func(k *fpFake) {
+					k.system = slices.DeleteFunc(k.system, func(a flatpak.Application) bool { return a.ApplicationID == appsDefaultCenter })
+					k.user = slices.DeleteFunc(k.user, func(a flatpak.Application) bool { return a.ApplicationID == appsDefaultCenter })
+				})
+				f := fx.page.s.Flatpak
+				f.lookupCenter = func(string) (bool, error) { return false, nil }
+				f.RefreshApps()
+				fx.loop.RunUntil(t, func() bool { return !f.appsLoading })
+			}
+			tt := appsTester(fx.page, false)
+			if err := tt.Click("Search Homebrew"); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.HasText("Type a name and press Enter to search Homebrew's formulae and casks.") {
+				t.Errorf("the tab is not the Homebrew search: %q", tt.Texts())
+			}
+			const sentence = "Looking for an app with a window? Open Bazaar."
+			if _, shown := tt.AccessByRole(ui.RoleText, sentence); shown != installed {
+				t.Fatalf("Bazaar pointer shown = %v, want %v: %q", shown, installed, tt.Texts())
+			}
+			if _, ok := tt.AccessByRole(ui.RoleLink, "Bazaar"); ok != installed {
+				t.Fatalf("Bazaar link shown = %v, want %v", ok, installed)
+			}
+			if !installed {
+				return
+			}
+			if err := tt.Click("Bazaar"); err != nil {
+				t.Fatal(err)
+			}
+			fx.loop.RunUntil(t, func() bool { return len(fx.fake.launches()) == 1 })
+			if got := fx.fake.launches(); !slices.Equal(got, []string{appsDefaultCenter}) {
+				t.Errorf("launched = %v, want Bazaar", got)
+			}
+		})
 	}
 }
 
@@ -588,7 +642,7 @@ func TestSnapshotApps(t *testing.T) {
 	}
 }
 
-func TestAppsSearchCommandOpensFindMore(t *testing.T) {
+func TestAppsSearchCommandOpensSearchHomebrew(t *testing.T) {
 	fx := newAppsFixture(t, appsConfig(false, ""), true)
 	fx.page.search = func() bool { return true }
 	fx.page.drawSearch = func() { ui.Text("the search") }
@@ -596,13 +650,13 @@ func TestAppsSearchCommandOpensFindMore(t *testing.T) {
 	fx.page.searchRequest = func() bool { r := requested; requested = false; return r }
 	tt := appsTester(fx.page, false)
 	if appsShows(tt, "the search") {
-		t.Fatal("Find more shows before the command ran")
+		t.Fatal("Search Homebrew shows before the command ran")
 	}
 	requested = true
 	fx.env.Changed()
 	tt.Frame()
 	if !appsShows(tt, "the search") {
-		t.Errorf("the search command did not open Find more: %q", tt.Texts())
+		t.Errorf("the search command did not open Search Homebrew: %q", tt.Texts())
 	}
 }
 

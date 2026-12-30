@@ -742,7 +742,7 @@ func TestBrewSearchShowsBothKindsAndInstallsTyped(t *testing.T) {
 	f := newFakeBrew()
 	f.search["docker"] = []homebrew.SearchResult{{Name: "docker", Kind: homebrew.Formula}, {Name: "docker", Kind: homebrew.Cask}}
 	h := startBrew(t, f, allBrewGroups...)
-	tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 700)
+	tt := ui.NewTester(h.view(func() { h.b.DrawSearch(nil) }), 1000, 700)
 	if err := tt.Click("Search Homebrew"); err != nil {
 		t.Fatal(err)
 	}
@@ -1205,7 +1205,7 @@ func TestBrewSearchResultsKeepTheirScroll(t *testing.T) {
 		}
 	}
 	h := startBrew(t, f, allBrewGroups...)
-	tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 900)
+	tt := ui.NewTester(h.view(func() { h.b.DrawSearch(nil) }), 1000, 900)
 	search := func(q string) {
 		t.Helper()
 		if err := tt.Click("Search Homebrew"); err != nil {
