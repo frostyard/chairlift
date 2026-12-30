@@ -40,12 +40,16 @@ func whatsNewRoot(t *testing.T, mode string) fstest.MapFS {
 		root["run/snosi/staged-packages"] = &fstest.MapFile{Mode: fs.ModeSymlink, Data: []byte(name)}
 		root[dir+"identity"] = &fstest.MapFile{Data: []byte("digest=" + notesDigest + "\n")}
 		root[dir+"whats-new.json"], root[dir+"packages.txt"] = file("waiting.json"), next
-	case "after restart":
-		root["usr/share/frostyard/snow.whats-new.json"] = file("waiting.json")
-		root["usr/share/frostyard/snow.packages.txt"] = next
+	case "after restart", "after rollback":
 		const dir = "var/lib/snosi-package-history/"
 		root[dir+"0000000001.20261224T180000Z.snow.trixie.20261224101000.packages.txt"] = running
 		root[dir+"0000000002.20261229T180000Z.snow.trixie.20261229081000.packages.txt"] = next
+		if mode == "after rollback" {
+			root[dir+"0000000003.20261230T180000Z.snow.trixie.20261224101000.packages.txt"] = running
+		} else {
+			root["usr/share/frostyard/snow.whats-new.json"] = file("waiting.json")
+			root["usr/share/frostyard/snow.packages.txt"] = next
+		}
 	case "older":
 		delete(root, "usr/share/frostyard/snow.whats-new.json")
 	}
@@ -60,7 +64,13 @@ func WhatsNewWindowFixture(t *testing.T, mode string) *Store {
 	cfg := sysConfig("updates_page/bootc_updates_group", "applications_page/applications_installed_group",
 		"features_page/features_group", "problems_page/problems_system_group", "maintenance_page/maintenance_cleanup_group")
 	env, _ := sysEnv(t, cfg, false)
-	env.Now = func() time.Time { return time.Date(2026, 12, 29, 18, 0, 0, 0, time.UTC) }
+	env.Now = func() time.Time {
+		day := 29
+		if mode == "after rollback" {
+			day = 30
+		}
+		return time.Date(2026, 12, day, 18, 0, 0, 0, time.UTC)
+	}
 	store := NewStore(env)
 	root := whatsNewRoot(t, mode)
 	sys := store.System

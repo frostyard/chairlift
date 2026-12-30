@@ -98,9 +98,9 @@ func (p *whatsNewPage) days(days []whatsnew.Day, now time.Time) {
 	for _, day := range days {
 		frostui.RowDivider().Key("divider:" + day.Date)
 		date, _ := time.Parse(time.DateOnly, day.Date)
-		label, packageSubtitle := date.Format("Monday 2 January"), "Updated on this computer that day"
+		label, packageSubtitle := date.Format("Monday 2 January"), "Package changes on this computer that day"
 		if day.Date == now.Format(time.DateOnly) {
-			label, packageSubtitle = date.Format("Today, 2 January"), "Updated on this computer today"
+			label, packageSubtitle = date.Format("Today, 2 January"), "Package changes on this computer today"
 		} else if date.Year() != now.Year() {
 			label = date.Format("2 January 2006")
 		}
