@@ -1409,11 +1409,7 @@ On an authoritative failure, `LoadError.LogMessage` prefixes the full
 path-and-cause diagnostic with `CONFIGURATION ERROR`, states that all groups
 were disabled, and instructs the user to restart after fixing the file.
 `config.Load` logs that line itself. `openMain` (`internal/app/app.go`)
-keeps the same `LoadError` in `Env.ConfigErr`, and `Main.View` shows
-`LoadError.ToastMessage` once, in the window's first frame, as an error toast
-with `ID: "config-error"` and `Timeout: -1`, so the startup error stays on
-screen until the user closes it instead of expiring; the first-run window
-does the same (`newFirstRun`). MyGo toasts are plain text and parse no
+keeps the same `LoadError` in `Env.ConfigErr`. MyGo toasts are plain text and parse no
 markup, so a path or tool error containing `<`, `>` or `&` shows as it is.
 Every toast is built and shown on the UI thread: the views make them with
 `Env.Toast`, `Env.ToastSuccess` and `Env.ToastError`, which show them through
@@ -2425,7 +2421,7 @@ Toasts sit at the top of the window, over the step indicator, each with a
 close button (`topToasts`): MyGo's own toasts sit at the bottom, where they
 would cover Back and Next, and have no close button. When `config.Load`
 returns an error, `newFirstRun` queues `LoadError.ToastMessage()` as an
-error toast with `Timeout: -1`, as the main window does, so it stays until
+error toast with `Timeout: -1`, so it stays until
 closed; the toast is plain text. The Apps step is hidden and the user can
 still finish.
 
