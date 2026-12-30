@@ -394,6 +394,9 @@ Its exported outcomes are:
   flash now, appending the reason after ` · `; that item is held.
 - `SysupdateUpdateSubtitle` words the stager's record as the system image
   source's note.
+- `PreviousSnow` names the other build by date: an earlier Snow to go back
+  to, another Snow also installed, a confirmed empty slot, or an unknown
+  version. Overview and Maintenance share the same sentence.
 - `BootcUpdateSubtitle` distinguishes not staged, staged without a version,
   and staged with a version. `BootcStageResultSubtitle` returns that staged
   text after a staged action, otherwise preserves the stage script's final
@@ -1222,24 +1225,24 @@ deployment records alone. The source marks the image current for this session
 only if a live run found nothing newer, left a fresh current record and no
 image is staged. A staged image offers no item, so it does not count as an update. A
 job the queue dropped before it ran changes nothing. The Overview and
-Maintenance draw the same deployments read-only (booted, staged and rollback
-images, versions and digests); staging happens only through this job.
-The shared rollback placeholder says “No previous version” when readable
-bootc status confirms an empty rollback slot and “Not reported” when
-ChairLift falls back to stager data. Overview also says “Not reported”
-if the rollback is present but has no version or digest to show. A
-deployment read error still replaces the chain in Overview, or appears
-alongside the last known chain when a refresh fails.
+Maintenance draw the same deployments read-only; staging happens only
+through this job. Both pages name the other Snow by its build date. A
+newer Snow (for example, after going back) is shown as also installed,
+not as a version to go back to. Only live bootc status can confirm an
+empty slot. If there is no usable version, Snow Manager says it can't
+identify the earlier Snow. A deployment read error still replaces the
+chain in Overview, or appears alongside the last known chain when a
+refresh fails.
 
-A fresh Snow install therefore shows **Rollback: Not reported**: Snow’s
-`bootc status` needs administrator rights, and ChairLift does not elevate
-a status read. There is no reliable unprivileged substitute on this path:
+When bootc status needs administrator rights, ChairLift reads the stager's
+world-readable `rollback_version` in `/run/snosi/update-check` without
+elevation. The recorded running version must match `IMAGE_VERSION` in
+os-release, and a `checked_at` before this boot is rejected. The record
+is a snapshot, not live; a fresh boot may have no record until the stager
+runs. An empty `rollback_version` can mean missing metadata or a failed
+status read; `rollback_queued=false` does not identify the other Snow.
+Other local hints do not identify it either:
 
-- Snow’s `/run/snosi/update-check` and `update-staged` describe a check
-  and a staged update, not the current rollback slot. Both can be absent
-  after any boot. An empty `rollback_version` can also mean missing image
-  metadata or a failed status read; `rollback_queued=false` means no
-  rollback was queued, not that none was available.
 - Native composefs boots do not use `/run/ostree-booted`. The composefs
   marker `/run/composefs/staged-deployment` describes only the staged slot.
 - On Snow’s systemd-boot setup, bootc matches deployment metadata under

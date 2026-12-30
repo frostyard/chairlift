@@ -176,8 +176,7 @@ type SystemInfo struct {
 	Booted   Deployment
 	Staged   Deployment
 	Rollback Deployment
-	// RollbackUnknown is true when the source cannot tell the rollback
-	// (the /run/snosi state of a bootc host whose status needs root).
+	// RollbackUnknown distinguishes no evidence from a confirmed empty slot.
 	RollbackUnknown bool
 	Hostname        string
 	Kernel          string
@@ -251,13 +250,4 @@ type AppsStatus struct {
 	// Notice says why this account cannot use a tool that is installed;
 	// Available is false then.
 	Notice string
-}
-
-// rollbackPlaceholder distinguishes a confirmed empty slot from missing
-// rollback information, including a present deployment with no version or digest.
-func rollbackPlaceholder(info SystemInfo) string {
-	if info.RollbackUnknown || info.Rollback.Present {
-		return "Not reported"
-	}
-	return "No previous version"
 }

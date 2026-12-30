@@ -60,7 +60,7 @@ dialog, not a page, and is always reachable.
 | Group | Key | Description |
 |-------|-----|-------------|
 | System details | `system_info_group` | The System details card: this computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the operating system from `/etc/os-release`, with named links and technical metadata under **More** |
-| Image status | `bootc_status_group` | The system image hero: OS name, channel, Secure Boot and the deployment chain (rollback, booted, staged: version, digest, pin) on a bootc host; also Maintenance's read-only deployment chain |
+| Image status | `bootc_status_group` | The system image hero: OS name, channel, Secure Boot and the running and staged deployments and the date of the other Snow, when known; also Maintenance's read-only deployment card |
 | Health | `health_group` | The live processor and memory chart (sampled each second) and the button that launches a system monitor application |
 
 `health_group` supports:

@@ -1,5 +1,7 @@
 package pageview
 
+import "time"
+
 // These instructions describe actions outside Snow Manager. The rollback
 // guide is useful even when the app cannot tell if an older image exists.
 const (
@@ -7,3 +9,20 @@ const (
 	RollbackGuideLabel = "How to go back after an update"
 	RollbackGuideURL   = "https://frostyard.org/docs/images/install-update/#roll-back"
 )
+
+// PreviousSnow names the other deployment by build date. Only live status
+// can confirm an empty slot, and only an older build is described as one to
+// go back to.
+func PreviousSnow(booted, other time.Time, confirmedEmpty bool) string {
+	if confirmedEmpty {
+		return "No previous version"
+	}
+	if other.IsZero() {
+		return "Snow Manager can't tell yet which earlier Snow is kept."
+	}
+	snow := "Snow of " + other.Format("January 2")
+	if !booted.IsZero() && other.Before(booted) {
+		return "You can go back to " + snow
+	}
+	return snow + " is also installed"
+}

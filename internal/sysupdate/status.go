@@ -36,13 +36,14 @@ const (
 
 // UpdateCheck is the parsed /run/snosi/update-check state file.
 type UpdateCheck struct {
-	Outcome        CheckOutcome
-	CheckedAt      string
-	Image          string
-	RunningVersion string
-	RemoteVersion  string
-	StagedLocked   bool
-	RollbackQueued bool
+	Outcome         CheckOutcome
+	CheckedAt       string
+	Image           string
+	RunningVersion  string
+	RemoteVersion   string
+	RollbackVersion string
+	StagedLocked    bool
+	RollbackQueued  bool
 }
 
 // StagedUpdate is the parsed /run/snosi/update-staged semaphore.
@@ -60,6 +61,17 @@ var versionPattern = regexp.MustCompile(`^[0-9]{14}$`)
 // lexicographic comparison equals numeric comparison.
 func ValidVersion(s string) bool {
 	return versionPattern.MatchString(s)
+}
+
+// VersionTime parses the UTC build time in an image label. A missing or
+// invalid label has no build time.
+func VersionTime(version string) time.Time {
+	if ValidVersion(version) {
+		if date, err := time.Parse("20060102150405", version); err == nil {
+			return date
+		}
+	}
+	return time.Time{}
 }
 
 // parseKeyValues splits newline-separated key=value data. The first
@@ -85,12 +97,13 @@ func parseKeyValues(data []byte) map[string]string {
 func ParseUpdateCheck(data []byte) UpdateCheck {
 	fields := parseKeyValues(data)
 	check := UpdateCheck{
-		CheckedAt:      fields["checked_at"],
-		Image:          fields["image"],
-		RunningVersion: fields["running_version"],
-		RemoteVersion:  fields["remote_version"],
-		StagedLocked:   fields["staged_locked"] == "true",
-		RollbackQueued: fields["rollback_queued"] == "true" || fields["outcome"] == "rollback-queued",
+		CheckedAt:       fields["checked_at"],
+		Image:           fields["image"],
+		RunningVersion:  fields["running_version"],
+		RemoteVersion:   fields["remote_version"],
+		RollbackVersion: fields["rollback_version"],
+		StagedLocked:    fields["staged_locked"] == "true",
+		RollbackQueued:  fields["rollback_queued"] == "true" || fields["outcome"] == "rollback-queued",
 	}
 	switch outcome := CheckOutcome(fields["outcome"]); outcome {
 	case OutcomeCurrent, OutcomeStaged, OutcomeFailed, OutcomeHeldRollback:
