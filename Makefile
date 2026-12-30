@@ -99,12 +99,12 @@ clean:
 test:
 	$(GOTEST) -v ./...
 
-# End-to-end smoke tests require GTK 4 (4.14 or later), Pango, dbus-run-session, and Xvfb.
-# They also run the pure-Go chairlift-first-run gate against temporary homes.
-# They run separately from ci because the ordinary unit-test gate is
-# intentionally usable on hosts without those runtime libraries.
+# End-to-end smoke tests require GTK 4 (4.14 or later), Pango with Cairo,
+# dbus-run-session, Xvfb (with xvfb-run and xauth), and xwininfo. They also
+# run the pure-Go chairlift-first-run gate against temporary homes. Always
+# run them fresh: their results depend on external programs and libraries.
 e2e: build
-	CHAIRLIFT_E2E_BUILD_DIR=$(abspath $(BUILD_DIR)) $(GOTEST) -v ./test/e2e
+	CHAIRLIFT_E2E_BUILD_DIR=$(abspath $(BUILD_DIR)) $(GOTEST) -count=1 -v ./test/e2e
 
 # Development build with race detector (requires CGO)
 dev:
@@ -241,13 +241,13 @@ changelog-check:
 test-changelog:
 	node --test scripts/test-changelog.mjs
 
-# One command mirrors CI's host-independent gates. It runs verify (the
+# One command mirrors CI's local gates. It runs verify (the
 # go.mod tidy diff, go vet, the gofmt check, the pinned golangci-lint, the
 # template gate and the unit tests), then the corrections check against BASE
 # (corrections-base), then the changelog fragment advice, which cannot fail it,
 # then the changelog fixtures, which can, then the race detector, then the
-# build matrix, in fail-fast order. The GTK/Xvfb-dependent E2E job runs separately through
-# `make e2e`.
+# build matrix, in fail-fast order. Locally it also runs the end-to-end
+# window tests when their runtime dependencies are available.
 #
 # The build step reproduces CI's GOOS/GOARCH matrix (linux/amd64 and
 # linux/arm64) into per-arch subdirectories, then rebuilds natively so
@@ -265,6 +265,29 @@ ci: verify
 	GOOS=linux GOARCH=amd64 $(MAKE) build BUILD_DIR=$(BUILD_DIR)/ci-linux-amd64
 	GOOS=linux GOARCH=arm64 $(MAKE) build BUILD_DIR=$(BUILD_DIR)/ci-linux-arm64
 	$(MAKE) build
+# A GitHub Actions workflow that runs make ci must also run make e2e.
+	@if [ "$$GITHUB_ACTIONS" = true ]; then \
+		echo '==> E2E skipped: the GitHub Actions workflow runs make e2e separately'; \
+		exit 0; \
+	fi; \
+	missing=; \
+	for tool in dbus-run-session dbus-daemon xvfb-run Xvfb xauth xwininfo; do \
+		command -v "$$tool" >/dev/null 2>&1 || missing="$$missing $$tool"; \
+	done; \
+	if libs=$$(PATH="$$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null); then \
+		for lib in libgtk-4.so.1 libpangocairo-1.0.so.0; do \
+			case "$$libs" in \
+				*[[:space:]]"$$lib ("*) ;; \
+				*) missing="$$missing $$lib" ;; \
+			esac; \
+		done; \
+	fi; \
+	if [ -n "$$missing" ]; then \
+		echo "==> E2E skipped: missing$$missing (required by make e2e)"; \
+		exit 0; \
+	fi; \
+	echo '==> E2E window tests'; \
+	$(MAKE) --no-print-directory e2e
 	@echo "==> CI mirror passed"
 
 # The corrections check compares the record files in .memory/corrections/ with

@@ -29,7 +29,7 @@ var (
 	}
 )
 
-// fwFake stands in for fwupd: no test runs fwupdmgr.
+// fwFake stands in for fwupd.
 type fwFake struct {
 	mu        sync.Mutex
 	present   bool

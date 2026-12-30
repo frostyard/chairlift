@@ -73,8 +73,8 @@ line-ending, indentation, final-newline, and whitespace conventions.
 
 Views are tested headless with MyGo's `ui.NewTester`, which renders on the
 CPU and needs Pango and cairo but no GTK and no display. Inject backends as
-function fields, so no test runs brew, flatpak, bootc, fwupdmgr, updex or
-pkexec, and keep decisions in the pure leaf packages under `internal/views/`.
+function fields and keep decisions in the pure leaf packages under
+`internal/views/`.
 Set `CHAIRLIFT_SNAPSHOT_DIR` to make the snapshot tests write PNGs of the
 pages (`CHAIRLIFT_SNAPSHOT_DIR=/tmp/shots go test ./internal/views -run
 Snapshot`). The README's pictures come from that run:
@@ -88,16 +88,16 @@ The enforced unit and race gates run tests under `internal/...`. Logic moved
 outside that tree needs a separately enforced test path; do not rely on an
 ad-hoc local test that CI never executes.
 
-Run `make e2e` when a change affects application startup, the window,
-installation staging, or command-line behavior. This
-target requires GTK 4 (4.14 or later), Pango, `dbus-run-session`, GNU
-`timeout`, and Xvfb.
+Use `make e2e` to rerun just the real-window, installation staging, and
+command-line smoke tests. It requires GTK 4 (4.14 or later), Pango with
+cairo, `dbus-run-session` and `dbus-daemon`, `xvfb-run` with `Xvfb` and
+`xauth`, and `xwininfo` (x11-utils).
 
 ## Quality gates
 
 `make ci` is required before opening or updating a pull request. It runs
 `make verify` (the credential-free gate that changes no file) and then the
-rest of the host-independent checks in the repository's `Tests` workflow
+rest of the local checks mirrored from the repository's `Tests` workflow
 (`.github/workflows/ci.yml`):
 
 | Gate | What it checks |
@@ -109,7 +109,10 @@ rest of the host-independent checks in the repository's `Tests` workflow
 | Build | Linux amd64, Linux arm64, and the native binaries compile |
 | Corrections | With `BASE` set (`make ci BASE=origin/main`), no record in `.memory/corrections/` is removed, renamed or changed, except a filled empty `promoted_to` |
 
-The hosted workflow additionally runs `make e2e` with its runtime dependencies.
+On a local host, `make ci` finishes with `make e2e` if its prerequisites are
+present and prints a skip line otherwise. A failed E2E test fails the gate.
+With `GITHUB_ACTIONS=true`, `make ci` reports that the workflow runs
+`make e2e` separately.
 Codecov reports the same internal test scope and rejects project coverage
 regressions greater than one percentage point; that remote signal is not
 reproduced by `make ci`. See the [quality dashboard](docs/quality.md) for the

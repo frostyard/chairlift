@@ -43,10 +43,15 @@ The repository's `Tests` workflow runs on pushes and pull requests targeting
   corrections record check, the changelog tool's fixture suite
   (`make test-changelog`), the race detector and the build matrix.
 - **Build** — Linux builds for amd64 and arm64.
+- **E2E** — `make e2e` exercises both window modes under Xvfb and checks staged installation.
 
 `make ci` mirrors those credential-free checks locally in fail-fast order
-(`make verify` first) and also rebuilds the native binaries at the end. It is
-the pre-submission quality gate documented in `AGENTS.md`; Codecov's remote
+(`make verify` first; [ADR-0029](adr/0029-run-isolated-window-tests-in-local-ci.md)
+amends the original sequence in [ADR-0016](adr/0016-adopt-the-repository-baseline.md)).
+After rebuilding the native binaries it runs `make e2e`
+when the prerequisites are present, or prints why it skipped the suite. When
+`GITHUB_ACTIONS=true`, the workflow's separate `make e2e` invocation covers it.
+`make ci` is the pre-submission gate documented in `AGENTS.md`; Codecov's remote
 project status is additional and cannot be reproduced by that target. The
 separate `PR triage` workflow runs core's `pr-triage.yml` on every pull
 request (core ADR-0077, ADR-0078). It adds one level label `level:L1` to
@@ -80,9 +85,9 @@ font); decidable logic still belongs in a pure package under `internal/`, as
 ## Nightly compliance
 
 The `Nightly compliance` workflow runs every day at 04:17 UTC and can also be
-started manually. It checks out the current default branch, runs the complete
-host-independent `make ci` gate, installs the same GTK 4/Pango/Xvfb runtime used by the
-hosted E2E job and runs `make e2e`, then runs `govulncheck ./...` against the
+started manually. It checks out the current default branch, installs the same
+GTK 4/Pango/Xvfb runtime used by the hosted E2E job, runs `make ci` and
+`make e2e` separately, then runs `govulncheck ./...` against the
 current Go vulnerability database. This catches dependency disclosures and
 environment drift even when no pull request is active.
 

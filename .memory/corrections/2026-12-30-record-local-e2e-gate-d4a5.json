@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "ADR-0016 make ci sequence",
+  "correction": "The local gate change updated the operational docs but left the baseline decision ending at the build matrix. Record the window-test extension in an indexed amendment without rewriting the accepted decision.",
+  "evidence": "Blocking review of 97c5212; compare the Make triad decision in docs/adr/0016-adopt-the-repository-baseline.md to the ci recipe in Makefile.",
+  "promoted_to": "docs/adr/0029-run-isolated-window-tests-in-local-ci.md"
+}

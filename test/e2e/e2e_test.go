@@ -107,6 +107,11 @@ func TestApplicationStartsInDryRun(t *testing.T) {
 		"GTK_A11Y=none",
 		"GSETTINGS_BACKEND=memory",
 		"HOME="+t.TempDir(),
+		// Exercise the backend override without risking a real Wayland window
+		// if it regresses. A Wayland-only GDK cannot fall back to X11.
+		"GDK_BACKEND=wayland",
+		"WAYLAND_DISPLAY="+filepath.Join(t.TempDir(), "no-wayland.sock"),
+		"WAYLAND_SOCKET=",
 		// The Problems page reads its sources from fixtures under
 		// --dry-run (ADR-0015): no snosi-health file, coredumpctl or
 		// journalctl of the host.
@@ -679,9 +684,12 @@ const xDisplayMarker = "e2e: X display "
 
 // underXvfb returns xvfb-run's arguments that run app with args on a free
 // display, through a shell that prints the display first and then becomes
-// app, so the process group is unchanged.
+// app, so the process group is unchanged. Force X11: xvfb-run sets DISPLAY,
+// but GTK could otherwise prefer the caller's Wayland display.
 func underXvfb(xvfbRun, app string, args ...string) []string {
-	script := `printf '` + xDisplayMarker + `%s %s\n' "$DISPLAY" "$XAUTHORITY"; exec "$0" "$@"`
+	script := `printf '` + xDisplayMarker + `%s %s\n' "$DISPLAY" "$XAUTHORITY"
+export GDK_BACKEND=x11
+exec "$0" "$@"`
 	return append([]string{"--", xvfbRun, "-a", "sh", "-c", script, app}, args...)
 }
 

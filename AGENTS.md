@@ -52,7 +52,12 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   when it is set (`make ci BASE=origin/main`; `make corrections-base` fails
   when `BASE` does not resolve to a commit, and skips only a base that
   predates `scripts/check-corrections.mjs`), the changelog fixtures
-  (`make test-changelog`), the race detector and the build: every **host-independent** CI gate, in fail-fast order.
+  (`make test-changelog`), the race detector, the build, and `make e2e` when
+  the local runtime dependencies are present, in fail-fast order. A missing
+  E2E prerequisite gets one skip line. With `GITHUB_ACTIONS=true`, the skip
+  line says the workflow runs `make e2e` separately; every workflow that runs
+  `make ci` must also run `make e2e` (see
+  [ADR-0029](docs/adr/0029-run-isolated-window-tests-in-local-ci.md)).
   The build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into
   `build/ci-linux-<arch>/`, then rebuilds natively, so a cross-arch-only
   compile failure cannot pass locally and break CI. Run it before pushing;
@@ -72,6 +77,8 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   polls the four readiness log markers (the fourth is `problems: page built
   system=16 apps=7 source=ok`) for up to 30 seconds, requires one additional second of process stability, and
   terminates the private process group as soon as the smoke check passes.
+  The common `underXvfb` launcher forces `GDK_BACKEND=x11` for every test
+  window so GTK cannot use the caller's Wayland display.
   Before it stops either window, it reads the X server's windows with
   `xwininfo -root -tree` and `xwininfo -id … -stats`. It requires the Snow Manager
   title and the mode's `WM_CLASS` instance on the same viewable window, not
@@ -83,9 +90,10 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   also starts a release-version dry-run window beside a live one and checks
   its temporary HOME/XDG directories after exit. It requires GTK 4 (4.14 or
   later; with no GPU under Xvfb, GTK draws with its
-  Cairo renderer on the CPU), Pango, `dbus-run-session`, `xvfb-run`, and `xwininfo` (x11-utils); the hosted E2E job installs those
-  runtime dependencies explicitly because ordinary unit-test hosts carry only
-  Pango and cairo for the Tester.
+  Cairo renderer on the CPU), Pango, `dbus-run-session` and `dbus-daemon`,
+  `xvfb-run` with `Xvfb` and `xauth`, and `xwininfo` (x11-utils). The hosted
+  E2E job installs its runtime dependencies explicitly because ordinary
+  unit-test hosts carry only Pango and cairo for the Tester.
 - `make install`'s default `PREFIX` is `/usr` — the only prefix under which
   the installed PolicyKit policy file lands where `polkitd` reads them
   (`/usr/share/polkit-1/actions`; see the privilege
@@ -124,8 +132,9 @@ with `.` or `_`, `testdata`, and nested modules — so agent worktrees under
 `.claude/worktrees/` do not count as hidden tests.
 
 The separately invoked tests under `test/e2e/` are outside the
-`./internal/...` unit-test scope by design. They are enforced by the E2E
-workflow's explicit `make e2e` step; do not assume adding a test outside
+`./internal/...` unit-test scope by design. They run via `make e2e`, called
+by `make ci` on a host with the prerequisites and separately by the hosted
+workflows. Do not assume adding a test outside
 `internal/` is enough without that dedicated gate.
 
 There are no generated files and no codegen step; everything under version
@@ -411,11 +420,11 @@ An agent must not break these:
   (`internal/installcheck.TestViewsDrawInKitMetrics`). See
   [the Frostyard look](docs/design/frostui.md#the-frostyard-look).
 - **Views are tested headless.** `internal/views`, `internal/window` and
-  `internal/app` hold tests that render with `ui.NewTester`; backends are injected as function fields, so no test runs
-  brew, flatpak, bootc, fwupdmgr, updex or pkexec in the ordinary gates. The
-  opt-in Flatpak local-repo check exercises the CLI in a disposable user
-  installation without rendering a view. A test that stands in for
-  the UI thread posts to a `frostuitest.Loop` (`github.com/frostyard/frostui/frostuitest`). Decisions still live in the
+  `internal/app` hold tests that render with `ui.NewTester`; backends are
+  injected as function fields. The opt-in Flatpak local-repo check exercises
+  the CLI in a disposable user installation without rendering a view. A test
+  that stands in for the UI thread posts to a `frostuitest.Loop`
+  (`github.com/frostyard/frostui/frostuitest`). Decisions still live in the
   pure leaf packages (`pageview`, `actionmsg`, `actionstate`, `bundleview`,
   `featurestatus`, `flatpakstatus`, `trustmsg`). No package may load a UI
   library at init (`TestNoGTK4Bindings` keeps puregotk out).
