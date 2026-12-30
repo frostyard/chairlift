@@ -180,8 +180,12 @@ and Review Homebrew taps and Review firmware reveal and focus the matching
 section. These jumps do not activate the controls in that section. The rail
 keeps focus during selection. Focus restored during a Features redraw does
 not scroll. Check, retry and reload buttons dim
-and expose busy state while staying focusable and rejecting repeat activation. When
-Check and download is offered, it stays focusable while busy. Check installed apps
+and expose busy state while staying focusable and rejecting repeat activation.
+The two Check now buttons, Check and download, and the header refresh use
+only their tooltips for accessible help: MyGo already exposes `Tooltip`
+text in the accessible description. The header tooltip includes Ctrl R, and
+Updates' Check now prefixes its tooltip with "A check is running." while busy.
+When Check and download is offered, it stays focusable while busy. Check installed apps
 again stays present while the app inventory loads, and Check Again stays
 present while the wizard retries connectivity. The
 last two retry buttons need not remain once the failure is resolved. A
