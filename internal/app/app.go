@@ -1,7 +1,7 @@
 // Package app starts ChairLift's MyGo application: the main command-center
 // window, or the first-run window with `--first-run` (ADR-0014). It sets
 // the app ID the desktop matches to the .desktop file, keeps one instance
-// per ID, sets every backend's dry-run flag, and wires the console to the
+// per ID for live runs, sets every backend's dry-run flag, and wires the console to the
 // commands the backends run and to the log.
 package app
 
@@ -65,7 +65,14 @@ func SetDryRun() {
 
 // Run runs the application until its last window closes.
 func Run(o Options) error {
+	var launch *rehearsalLaunch
 	if o.DryRun {
+		saved, cleanup, err := rehearsalCache()
+		if err != nil {
+			return err
+		}
+		launch = saved
+		defer cleanRehearsalCache(cleanup)
 		SetDryRun()
 	}
 	if o.FirstRun {
@@ -75,28 +82,32 @@ func Run(o Options) error {
 		log.Printf("app: cannot set the app ID: %v", err)
 	}
 	mygo.App.SetName(o.ID())
-	if !mygo.App.RequestSingleInstanceLock() {
+	// Do not hand a rehearsal launch to a live window or leave MyGo's
+	// lock files behind. Keep the window's desktop identity in either mode.
+	if !o.DryRun && !mygo.App.RequestSingleInstanceLock() {
 		log.Printf("app: %s already runs; it was asked to show its window", o.ID())
 		return nil
 	}
 	frostui.SetIcons(frostui.NewIcons(map[string][]byte{"org.frostyard.ChairLift-symbolic": window.LogoSVG()}))
 
 	var win *mygo.Window
-	mygo.App.OnSecondInstance(func([]string, string) {
-		if win != nil {
-			win.Show()
-			win.Focus()
-		}
-	})
+	if !o.DryRun {
+		mygo.App.OnSecondInstance(func([]string, string) {
+			if win != nil {
+				win.Show()
+				win.Focus()
+			}
+		})
+	}
 	mygo.App.WhenReady(func() {
 		start := time.Now()
 		if o.FirstRun {
 			log.Println("ChairLift first run activated")
-			win = openFirstRun()
+			win = openFirstRun(launch)
 			return
 		}
 		log.Println("ChairLift activated")
-		win = openMain(o)
+		win = openMain(o, launch)
 		window.Ready(start)
 	})
 	return mygo.App.Run()
@@ -137,7 +148,7 @@ func (p *poster) attach(w updater) {
 	}
 }
 
-func openMain(o Options) *mygo.Window {
+func openMain(o Options, launch *rehearsalLaunch) *mygo.Window {
 	cfg, cfgErr := config.Load()
 	if cfgErr != nil {
 		selfreport.Error(selfreport.CodeConfigLoadFailed, cfgErr)
@@ -145,6 +156,10 @@ func openMain(o Options) *mygo.Window {
 	p := &poster{}
 	post := p.post
 	env := views.NewEnv(cfg, o.DryRun, post)
+	if launch != nil {
+		env.OpenURI = launch.openURI
+		env.LaunchDesktopApp = launch.desktopApp
+	}
 	env.SetJobInhibitor(func() func() { return sessioninhibit.Hold("Installing or updating software") })
 	env.DesktopApps = mygo.Shell.InstalledApps
 	if cfgErr != nil {
@@ -199,9 +214,14 @@ func attachMain(w mainWindow, p *poster, m *window.Main) {
 	})
 }
 
-func openFirstRun() *mygo.Window {
+func openFirstRun(launch *rehearsalLaunch) *mygo.Window {
 	p := &poster{}
 	fr := window.NewFirstRun(p.post)
+	if launch != nil {
+		fr.SetExternalLaunchers(launch.openURI, func(panel firstrun.SettingsPanel) error {
+			return firstrun.LaunchSettingsWithEnv(panel, launch.childEnv())
+		})
+	}
 	win := mygo.NewWindow(mygo.WindowOptions{
 		Title: launchmode.DisplayName, Width: 760, Height: 680, MinWidth: 640, MinHeight: 560,
 		Content: ui.View(fr.View),

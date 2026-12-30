@@ -45,9 +45,9 @@ read, is larger than 64 KiB, or fails a rule above reads off plus an error.
 `reporting.SaveConsent` writes a temporary file in the same folder (0600) and
 renames it; the folder is made with 0700.
 
-**The write is synchronous.** The consent file is about 200 bytes, so the page
+**The write is synchronous.** In a live run, the page
 (`Problems.applyReportingConsent`) and the first-run step
-(`FirstRun.onReportingSwitched`) write it on the UI thread with
+(`FirstRun.onReportingSwitched`) write the roughly 200-byte file on the UI thread with
 `reporting.SaveConsent`: a small local file write, not an external tool call,
 so the UI-thread rule allows it. An asynchronous writer is rejected: it
 brought a stale callback that could restore an older choice, a queued Off that
@@ -55,7 +55,9 @@ an exit lost, and 2 consent values that could disagree. 1 value in memory is
 the only authority. Because the write is synchronous, an exit cannot lose an
 Off, and no callback can restore an older value. While the page applies a
 consent it sets a guard (`reportingApplying`), so nothing it redraws can start
-a second save.
+a second save. In a dry run the controls keep the choice in memory and say
+that it was not saved; a later launch reads the original file or defaults off
+if there is no file.
 
 **Withdrawal before the save, grant after it.** A change that withdraws (Off,
 or leaving automatic while automatic was in effect) sets the in-memory value

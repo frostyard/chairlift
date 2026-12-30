@@ -186,9 +186,6 @@ esac`)
 		t.Fatalf("TrustPackages: %v", err)
 	}
 	check(nil)
-	SetDryRun(true)
-	t.Cleanup(func() { SetDryRun(false) })
-	check(nil) // The listing is read-only even when writes are disabled.
 
 	// Without a complete listing, receipts prove installation, not trust.
 	for _, response := range []string{"fail", "unsupported", "missing", "null", "null-entry", "malformed"} {
@@ -198,6 +195,12 @@ esac`)
 				t.Fatalf("ListUntrustedTaps() = %#v, %v; want no result and an error", got, err)
 			}
 		})
+	}
+
+	SetDryRun(true)
+	t.Cleanup(func() { SetDryRun(false) })
+	if got, err := ListUntrustedTaps(); err == nil || got != nil {
+		t.Fatalf("dry-run trust listing = %#v, %v; want an unavailable result", got, err)
 	}
 }
 

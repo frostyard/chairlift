@@ -111,8 +111,8 @@ func runFlatpakCommand(args ...string) (string, error) {
 // runFlatpakCommandCtx executes a flatpak command under the caller's ctx with
 // the command's timeout class (commandTimeout) layered on top, so whichever
 // deadline is nearer wins and cancelling ctx stops the command. It is the
-// single dry-run gate: a state-changing command is skipped before any
-// exec.Cmd exists. See runFlatpakCommandEnv.
+// single dry-run gate for install and repository commands: no exec.Cmd
+// is constructed in rehearsal. See runFlatpakCommandEnv.
 func runFlatpakCommandCtx(ctx context.Context, args ...string) (string, error) {
 	return runFlatpakCommandEnv(ctx, nil, args...)
 }
@@ -120,16 +120,21 @@ func runFlatpakCommandCtx(ctx context.Context, args ...string) (string, error) {
 // runFlatpakCommandEnv executes a flatpak command under the caller's ctx with
 // the command's timeout class (commandTimeout) layered on top, so whichever
 // deadline is nearer wins and cancelling ctx stops the command. It is the
-// single dry-run gate: a state-changing command is skipped before any
-// exec.Cmd exists. env entries are added to the inherited process
+// single dry-run gate for install and repository commands: no exec.Cmd
+// is constructed in rehearsal. env entries are added to the inherited process
 // environment; a nil env inherits it unchanged. The alt-id query passes
 // LC_ALL=C, because flatpak translates the labels it prints with gettext.
 func runFlatpakCommandEnv(ctx context.Context, env []string, args ...string) (string, error) {
-	if len(args) > 0 && stateChangingCommands[args[0]] && dryRun {
-		msg := fmt.Sprintf("[DRY-RUN] Would execute: flatpak %s", strings.Join(args, " "))
-		log.Println(msg)
-		cmdlog.DryRun("flatpak", args...)
-		return msg, nil
+	if dryRun {
+		if len(args) > 0 && stateChangingCommands[args[0]] {
+			msg := fmt.Sprintf("[DRY-RUN] Would execute: flatpak %s", strings.Join(args, " "))
+			log.Println(msg)
+			cmdlog.DryRun("flatpak", args...)
+			return msg, nil
+		}
+		// Even list/remotes can initialize or update a Flatpak repository.
+		// Do not turn an unread installation into a successful empty list.
+		return "", errors.New("skipped in a dry run to avoid writing package data")
 	}
 
 	runCtx, cancel := context.WithTimeout(ctx, commandTimeout(args))

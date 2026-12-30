@@ -233,7 +233,7 @@ func (p *featuresView) View(entry EntryFocus) {
 	ui.Column().Style(s.Gap(frostui.SpaceXS), s.Align(s.Stretch)).Children(func() {
 		frostui.PageHeader("Features", subtitle, func() { p.actions(entry, retryFinished) })
 		if guide := softwareGuide(f.env, p.system); guide != "" {
-			softwareGuideLink(guide).Style(s.FontSize(textSize(12.5)), s.AlignSelf(s.Start))
+			softwareGuideLink(p.f.env, guide).Style(s.FontSize(textSize(12.5)), s.AlignSelf(s.Start))
 		}
 	})
 
@@ -547,7 +547,7 @@ func (p *featuresView) listRow(row featureRow, focus featureControl) ui.Element 
 				frostui.Muted("Feature ID: " + row.Name).Style(s.Wrap(true))
 			}
 			for _, link := range links {
-				el := ui.Link(link.label, link.target).Key(link.label).Label(title+" "+strings.ToLower(link.label)).
+				el := p.f.env.ExternalLink(link.label, link.target).Key(link.label).Label(title+" "+strings.ToLower(link.label)).
 					Style(s.Underline(true), s.Wrap(true), s.AlignSelf(s.Start))
 				p.trackFeatureFocus(el, featureControl{row.Name, link.part}, focus)
 			}

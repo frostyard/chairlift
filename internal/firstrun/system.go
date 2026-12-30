@@ -139,8 +139,9 @@ func SettingsAvailable(lookPath func(string) (string, error)) bool {
 }
 
 // startProcess starts argv and reaps it in the background. Tests replace it.
-var startProcess = func(argv []string) error {
+var startProcess = func(argv, env []string) error {
 	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env = env
 	trace := cmdlog.Start(argv[0], argv[1:]...)
 	if err := cmd.Start(); err != nil {
 		trace.End(err)
@@ -154,8 +155,13 @@ var startProcess = func(argv []string) error {
 // LaunchSettings opens a GNOME Settings panel without waiting for it. It is a
 // launch, not a state change, so it also runs in dry run.
 func LaunchSettings(panel SettingsPanel) error {
+	return LaunchSettingsWithEnv(panel, nil)
+}
+
+// LaunchSettingsWithEnv starts the panel with env, or the current environment if nil.
+func LaunchSettingsWithEnv(panel SettingsPanel, env []string) error {
 	if panel != PanelAccessibility && panel != PanelWifi {
 		return errors.New("unknown settings panel")
 	}
-	return startProcess(SettingsArgv(panel))
+	return startProcess(SettingsArgv(panel), env)
 }
