@@ -206,7 +206,8 @@ type System struct {
 	checking    bool
 	refreshGate actionstate.RefreshGate
 
-	// The opening read and its follow-up, separate from the request path.
+	// Read-only observations live as long as the window, separate from requests.
+	windowCtx            context.Context
 	stopImageObservation context.CancelFunc
 	imageRunning         bool
 
@@ -249,7 +250,8 @@ func (s *System) Start(ctx context.Context) {
 	s.started = true
 	Go(s.env, s.readFacts, s.applyFacts)
 	s.startImageNotes(ctx)
-	s.observeImageOnOpen(ctx)
+	s.windowCtx = ctx
+	s.observeImage(ctx)
 }
 
 // Info is what the Overview hero, status bar and Maintenance show. It

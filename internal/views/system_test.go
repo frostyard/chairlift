@@ -541,8 +541,9 @@ func TestSystemBusyReplyDoesNotFollowTheOtherRun(t *testing.T) {
 	f.stagerActive = false
 	f.status = sysBootcStatus("2026.11.05", "2026.11.08", "")
 	f.mu.Unlock()
-	// Let an observation interval elapse. The window must not follow the
-	// other run, replace the Busy error or claim a newly staged image.
+	// Refocusing must not follow the other run, replace the Busy error or
+	// claim a newly staged image. Also let an observation interval elapse.
+	s.RefreshImageOnFocus()
 	time.Sleep(imageRuntimePoll + 50*time.Millisecond)
 	q.drain()
 	if st := src.Status(); st.Err != busy || st.Running || st.Restart {

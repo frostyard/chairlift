@@ -298,8 +298,9 @@ An agent must not break these:
   system image request, dry run and guarded legacy fallback. It shares the
   Varlink transport with updex. Status reads never call the service or take
   the stager lock: `internal/sysupdate` reads the local runtime state. The
-  opening observer stops at the first image request in the window; the
-  request and ordinary checks keep their own status and error handling.
+  read-only observer checks at startup and on window focus, without polling
+  for new runs. Queuing an image request cancels the current observation;
+  refocusing leaves pending requests and their errors alone.
   `internal/stageexec` owns merged output and
   process handling only for the legacy path; its result tags stay in the
   raw progress events, not in display text.

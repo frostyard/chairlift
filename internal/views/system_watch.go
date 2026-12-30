@@ -13,9 +13,21 @@ const (
 	imageRuntimePoll = 2 * time.Second
 )
 
-// observeImageOnOpen reads local status without requesting an update. Only
-// follow a run found on opening; an idle window has no background polling.
-func (s *System) observeImageOnOpen(ctx context.Context) {
+// RefreshImageOnFocus looks for changes made outside the window. Let any
+// in-flight observation or ordinary check finish, and leave a local request
+// and its errors to the job and the explicit check path.
+func (s *System) RefreshImageOnFocus() {
+	ctx := s.windowCtx
+	if ctx == nil || ctx.Err() != nil || s.checking || s.stopImageObservation != nil ||
+		s.stageErr != "" || s.env.Jobs.Pending(string(SourceImage), imageItemKey) {
+		return
+	}
+	s.observeImage(ctx)
+}
+
+// observeImage reads local status without requesting an update. It follows
+// only a run already found; there is no polling for new runs.
+func (s *System) observeImage(ctx context.Context) {
 	if !s.wantsDeployments() {
 		return
 	}
