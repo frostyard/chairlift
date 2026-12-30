@@ -105,7 +105,7 @@ ChairLift ignores this key.
 - `flatpak_system_group`: System-wide Flatpak applications in the Installed table
 - `brew_group`: Installed Homebrew formulae/casks in the Installed table, with
   uninstall actions, formula pin/unpin actions, and the export to `~/Brewfile`
-- `brew_search_group`: The Search Homebrew tab: search and install Homebrew formulae and casks
+- `brew_search_group`: The Search Homebrew tab: search and install Homebrew formulae and casks; it points to Bazaar for apps with a window when Bazaar is installed and enabled as the software center
 - `brew_bundles_group`: The Bundles tab: curated Homebrew package bundles
   - `bundles_paths`: Array of directories searched for immediate
     `*.Brewfile` entries (default: `['/usr/share/snow/bundles']`). Missing

@@ -395,7 +395,7 @@ func TestAppsPageTabs(t *testing.T) {
 
 // TestAppsSearchPointsGraphicalAppsToBazaarOnlyWhenInstalled: the Search
 // Homebrew tab says it searches Homebrew and points people who want an app
-// with a window to Bazaar, only while Bazaar is installed.
+// with a window to Bazaar, only while Bazaar is the installed software center.
 func TestAppsSearchPointsGraphicalAppsToBazaarOnlyWhenInstalled(t *testing.T) {
 	for _, installed := range []bool{true, false} {
 		name := "missing"

@@ -268,17 +268,12 @@ func (p *appsPage) View(entry EntryFocus) {
 					OnClick(func() { p.s.Flatpak.LaunchApp(appID) })
 				entry.Offer(center)
 			}
-			// The tabs share the header row until Not installed makes five
-			// controls: at the minimum width and large text they would not fit.
-			if !p.defaults() {
-				p.tabBar(entry, tabs)
-			}
 		})
 		p.softwareIntro(fp)
 	})
-	if p.defaults() {
-		p.tabBar(entry, tabs)
-	}
+	// The tabs take a row of their own: beside Open Bazaar they would not
+	// fit at the minimum window width and large text.
+	p.tabBar(entry, tabs)
 	if len(tabs) == 0 {
 		p.nothing()
 		return
