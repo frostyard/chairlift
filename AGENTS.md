@@ -293,8 +293,7 @@ An agent must not break these:
   image identity consumers are unchanged. Technical fields sit under More.
 - **Rollback absence needs evidence.** Overview and Maintenance say “No
   previous version” only when readable bootc status reports an empty rollback
-  slot. The `/run/snosi` fallback does not establish absence; show “Not
-  reported” instead. Keep deployment read and refresh errors visible.
+  slot. The `/run/snosi` fallback does not establish absence. Keep deployment read and refresh errors visible.
 - **OS staging execution has one owner.** `internal/bootc` owns the fixed
   system image request, dry run and guarded legacy fallback. It shares the
   Varlink transport with updex. Status reads never call the service or take
