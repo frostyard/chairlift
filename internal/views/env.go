@@ -152,7 +152,15 @@ func (e *Env) ToastSuccess(message string) {
 
 // ToastError shows a failure that stays until the user closes it.
 func (e *Env) ToastError(message string) {
-	log.Printf("error: %s", message)
+	e.toastError(message, "")
+}
+
+// toastError also accepts a separate diagnostic for messages that name the app.
+func (e *Env) toastError(message, diagnostic string) {
+	if diagnostic == "" {
+		diagnostic = message
+	}
+	log.Printf("error: %s", diagnostic)
 	e.AddToast(ui.Toast{Title: message, Type: "error", Timeout: -1})
 }
 

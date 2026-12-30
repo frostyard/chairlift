@@ -10,6 +10,8 @@ import (
 
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
+
+	"github.com/frostyard/chairlift/internal/launchmode"
 )
 
 // Row is the text displayed by a view row.
@@ -325,7 +327,7 @@ func firmwareAvailableText(count int) string {
 // before one device's firmware update is installed. The body always carries
 // the power warning: an interrupted firmware write can leave a device
 // unusable. The completion sentence says what the device needs afterwards, and
-// the last sentence states that ChairLift itself never restarts the computer.
+// the last sentence states that Snow Manager itself never restarts the computer.
 func FirmwareInstallConfirmation(name, newVersion string, needsReboot, needsShutdown bool) (string, string) {
 	device := name
 	if device == "" {
@@ -345,7 +347,7 @@ func FirmwareInstallConfirmation(name, newVersion string, needsReboot, needsShut
 	default:
 		sentences = append(sentences, "Some devices restart or disconnect while they update.")
 	}
-	sentences = append(sentences, "ChairLift will not restart the computer for you.")
+	sentences = append(sentences, launchmode.DisplayName+" will not restart the computer for you.")
 
 	return fmt.Sprintf("Install firmware for %s?", device), strings.Join(sentences, " ")
 }

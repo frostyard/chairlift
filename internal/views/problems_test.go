@@ -1058,7 +1058,7 @@ func TestSnapshotProblems(t *testing.T) {
 		h.p.sentOpen = true
 
 		var sh frostui.Shell
-		sh.Brand = frostui.Brand{Name: "ChairLift", Tagline: "Snow Linux command center"}
+		sh.Brand = frostui.Brand{Name: "Snow Manager"}
 		sh.Select("problems")
 		view := func() {
 			sh.View(frostui.Frame{

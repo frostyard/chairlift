@@ -1,6 +1,9 @@
 // Package launchmode defines ChairLift's shared desktop identities and launch switches.
 package launchmode
 
+// DisplayName is the name shown to users in both window modes. It is not an ID.
+const DisplayName = "Snow Manager"
+
 // AppID is the main window's application ID: the Wayland app ID and the
 // name of the .desktop file.
 const AppID = "org.frostyard.ChairLift"

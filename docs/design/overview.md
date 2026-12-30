@@ -79,7 +79,8 @@ No package may load a UI library at init: MyGo loads GTK only in `App.Run`
 
 1. With `--dry-run`/`-d`, `app.SetDryRun` puts every backend in dry-run mode
    (see [Dry-run mode](#dry-run-mode)).
-2. `frostui.SetAppID(opts.ID(), "ChairLift")` calls GLib's `g_set_prgname`,
+2. `frostui.SetAppID(opts.ID(), launchmode.DisplayName)` gives GLib the display
+   name Snow Manager and calls `g_set_prgname` with the unchanged ID,
    so the Wayland app ID and the X11 `WM_CLASS` instance match the mode's
    desktop entry without renaming the binary. `Options.ID` is `app.AppID`
    (`org.frostyard.ChairLift`) or, with `--first-run`, `app.FirstRunAppID`
@@ -90,7 +91,8 @@ No package may load a UI library at init: MyGo loads GTK only in `App.Run`
    holds. GDK reads it when it opens the display and GTK when it creates
    the window, so the main window and GDK's client leader window both have
    the `WM_CLASS` `("org.frostyard.ChairLift", "Org.frostyard.ChairLift")`.
-   `make e2e` checks the windows' `WM_CLASS` instance.
+   `make e2e` requires the Snow Manager title and the mode's `WM_CLASS`
+   instance on the same viewable X11 window, not the unmapped client leader.
 3. `mygo.App.SetName` and `mygo.App.RequestSingleInstanceLock` keep one
    process per ID: a second start asks the first to show its window
    (`OnSecondInstance` calls `Show` and `Focus`) and exits 0.
@@ -137,7 +139,7 @@ binds the shortcuts, and calls `Shell.View` with a `frostui.Frame`:
 - the top bar: the palette field, the Check for updates button
   (`Store.CheckAll`, dimmed and still focusable while busy, with repeat
   activation blocked) and the main menu
-  (Command palette, Keyboard shortcuts, Help, About ChairLift, Quit);
+  (Command palette, Keyboard shortcuts, Help, About Snow Manager, Quit);
 - the rail footer: `frostui.JobCard` of the running job and the host card
   (host name, hardware model or OS);
 - the selected page's `View`, the palette's `Main.Commands`, the status bar
@@ -443,7 +445,7 @@ the style writer and writing the completion markers. Dry runs do not inhibit.
 calls `org.gnome.SessionManager.Inhibit` with the logout flag, then
 `Uninhibit` with the returned cookie and closes the connection. GNOME also
 cleans up the hold if the connection goes away. With no session manager,
-the job goes ahead without a warning. GNOME can name ChairLift and show why
+the job goes ahead without a warning. GNOME can name Snow Manager and show why
 in its logout and restart confirmations. While the GNOME inhibitor is held,
 `systemctl reboot` from a terminal is refused with “user session inhibited”,
 even with `sudo`. `systemctl reboot -i` ignores the inhibitor and restarts
@@ -1567,6 +1569,7 @@ summary; the disclosure contains all changed, added and removed packages.
 In both lists, each row is a single accessible text label with the package
 name, version change, and the local boot day (and time if there were multiple
 comparisons that day) or next-restart context. The visible layout is the same.
+Both use the display name Snow Manager for `frostyard-chairlift`.
 On startup a worker also reads up to ten snapshots in
 `/var/lib/snosi-package-history`, comparing consecutive sequence numbers.
 A rollback can reverse a comparison and a clock change can reverse capture
@@ -1728,7 +1731,7 @@ the start count more), chosen with Up, Down and Enter. `Main.Commands`
 builds the list each time the palette asks for it: each visible page's `Commands()`, then "Go to"
 each visible page (with its Alt+number), then the window's own: Check for
 updates (Ctrl R), Stop the running jobs, Show or hide the console (Ctrl J),
-Keyboard shortcuts (Ctrl ?), Help (F1) and About ChairLift. A command may be
+Keyboard shortcuts (Ctrl ?), Help (F1) and About Snow Manager. A command may be
 `Disabled` with a `Reason`. A chosen command runs once the palette has closed
 (`Palette.RunPending`, which the palette posts), and `Main.Commands` wraps its
 `Run` to call `Env.Changed` after it, so the page it opens and the toast it
@@ -2372,7 +2375,7 @@ distribution nothing starts on its own.
   --first-run` (plus `--dry-run`).
 - The GUI package and `make install` install `org.frostyard.ChairLift.FirstRun.desktop`
   under `share/applications`. Its `NoDisplay=true` keeps it out of the app
-  grid; GNOME can still match the window to the ChairLift name and icon.
+  grid; GNOME can still match the window to the Snow Manager name and icon.
   Its `Exec` uses the same gate as the login trigger.
 - snosi ships the trigger on Snow and Snowfield:
   `/etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.desktop` with
@@ -2632,12 +2635,12 @@ is true when the list loaded and its group is enabled but the connectivity
 check said offline; the window reads it when Progress starts and passes it as
 `ProgressSteps.AppsSkipped` to `firstrun.DoneStateFor`, which adds the note
 "This computer was offline, so the starter apps were not offered. You can find
-them later in Apps in ChairLift." Skipped is never inferred from zero actions:
+them later in Apps in Snow Manager." Skipped is never inferred from zero actions:
 an absent or empty list, deselected choices and a successful online retry keep
 the normal success text. When a starter install failed (a failed Flathub remote
 alone only adds the warning and log), an otherwise successful completion reads "Setup finished, but some starter apps were not installed"
 with the note "The failed installs will not be retried automatically. See the
-error log, then find the starter apps later in Apps in ChairLift."; nothing
+error log, then find the starter apps later in Apps in Snow Manager."; nothing
 retries. The
 dry-run and completion-failure descriptions keep precedence, and the note is
 added to them. The headless tests prove the text and layout at 640x560; they
@@ -2774,7 +2777,7 @@ the configuration page, not always the page of the window that shows it (see
 - **Build**: `make build` builds two binaries: `build/chairlift` (main app) and `build/chairlift-first-run` (pure-Go first-run gate), both with `CGO_ENABLED=0`. The window is a MyGo production build (`-tags mygo_noinspector`, `-X github.com/egoist/mygo.production=1`, in the Makefile's `APP_TAGS`/`APP_LDFLAGS` and in `.goreleaser.yaml`): no inspector and no automation plugin. `make build-automation` builds `build/chairlift-automation` (`-tags automation`), a development window that `mygo-automation` can drive and capture (`MYGO_AUTOMATION=<socket>`); it is never shipped.
 - **Tests**: `make test` runs `go test ./...`. The views, the window, the kit and the app are tested headless with MyGo's `ui.NewTester`, which renders on the CPU and needs Pango and cairo but no GTK and no display (the CI unit-test jobs install `libpangocairo-1.0-0` and a font). Set `CHAIRLIFT_SNAPSHOT_DIR` to make the snapshot tests write PNGs of the pages.
 - **Make gate** ([ADR-0016](../adr/0016-adopt-the-repository-baseline.md); core ADR-0043, ADR-0044): `make verify` runs the non-mutating checks — `go mod tidy -diff`, `go vet`, the gofmt check, `golangci-lint` at the `mise.toml` pin (`make lint-version-check` refuses another release), the template gate (`scripts/check-template.mjs` and `test/check-template.test.mjs`: instruction aliases, the `docs/README.md` index, `.github/risk-paths.json`, `.memory/corrections/`, vendored hashes) — and then the unit tests (`./internal/...` under `-run "^Test[^I]" -skip "Integration"`). `make check` formats first and then runs `verify`. `mise install` provisions the pinned golangci-lint and Node (22 or later is required); Go comes from go.mod. `mise.lock` also records Go (mise reads go.mod's go line), and no CI step installs Go through mise, so `internal/installcheck.TestMiseLockGoMatchesGoMod` fails `make verify` when the lock's Go version or a platform's artifact URL differs from go.mod (run `mise lock` after a Go bump; issue #351). It reads both files and writes nothing; it cannot check the checksums offline, only that each is a sha256 digest.
-- **CI mirror**: `make ci` runs `make verify`, then the corrections check against `BASE` when set (`node scripts/check-corrections.mjs --base`), the changelog fragment check (which reports without failing the run), the changelog fixtures, the race detector, and the build, in fail-fast order; the Verify job of `.github/workflows/ci.yml` runs it with the PR base. Its build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into `build/ci-linux-<arch>/` before rebuilding natively, so a compile failure on the non-host architecture cannot pass locally. Codecov's remote project status additionally rejects coverage regressions greater than one percentage point, with no fixed project or patch target; it cannot be mirrored locally. The runtime-dependent E2E job is deliberately separate: `make e2e` builds the two binaries, executes the application's `--help` path (which must list `--first-run`), boots the dry-run window under a private D-Bus/Xvfb session (with no GPU there, GTK draws with its Cairo renderer on the CPU) with `CHAIRLIFT_PROBLEMS_FIXTURES` set to the fixtures of `test/e2e/testdata/problems/`, polls all four readiness markers (`Running in dry-run mode`, `ChairLift activated`, `app: window presented`, and `problems: page built system=16 apps=7 source=ok`) for at most 30 seconds, requires one second of post-readiness stability, then terminates its private process group, and stages the real `make install` layout under a temporary `DESTDIR` (which must hold an executable `usr/bin/chairlift-first-run` and its applications-directory desktop entry, no autostart path and none of the former updex helper). For the first run it also checks `chairlift-first-run --help`, runs `--mark-done` and the gate against temporary homes (as `nobody` when the test runs as root), and boots `chairlift --first-run --dry-run` until it logs `first-run: window presented`, then checks that no marker exists. Before it stops the main window or the first run's, it requires a window whose `WM_CLASS` instance is that mode's app ID (`xwininfo -root -tree` on the display xvfb-run chose, which a shell under xvfb-run prints before it becomes ChairLift), so a window named after the executable, which GNOME shows with a generic icon, fails the job. Its Go test package lives at `test/e2e`, imports no UI package, and is enforced by that explicit target rather than the `./internal/...` unit-test filter. The readiness markers are a log-line contract — decision record [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md).
+- **CI mirror**: `make ci` runs `make verify`, then the corrections check against `BASE` when set (`node scripts/check-corrections.mjs --base`), the changelog fragment check (which reports without failing the run), the changelog fixtures, the race detector, and the build, in fail-fast order; the Verify job of `.github/workflows/ci.yml` runs it with the PR base. Its build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into `build/ci-linux-<arch>/` before rebuilding natively, so a compile failure on the non-host architecture cannot pass locally. Codecov's remote project status additionally rejects coverage regressions greater than one percentage point, with no fixed project or patch target; it cannot be mirrored locally. The runtime-dependent E2E job is deliberately separate: `make e2e` builds the two binaries, executes the application's `--help` path (which must list `--first-run`), boots the dry-run window under a private D-Bus/Xvfb session (with no GPU there, GTK draws with its Cairo renderer on the CPU) with `CHAIRLIFT_PROBLEMS_FIXTURES` set to the fixtures of `test/e2e/testdata/problems/`, polls all four readiness markers (`Running in dry-run mode`, `ChairLift activated`, `app: window presented`, and `problems: page built system=16 apps=7 source=ok`) for at most 30 seconds, requires one second of post-readiness stability, then terminates its private process group, and stages the real `make install` layout under a temporary `DESTDIR` (which must hold an executable `usr/bin/chairlift-first-run` and its applications-directory desktop entry, no autostart path and none of the former updex helper). For the first run it also checks `chairlift-first-run --help`, runs `--mark-done` and the gate against temporary homes (as `nobody` when the test runs as root), and boots `chairlift --first-run --dry-run` until it logs `first-run: window presented`, then checks that no marker exists. Before it stops either mode, it checks that the same viewable X11 window has the Snow Manager title and the mode's app ID as its `WM_CLASS` instance (`xwininfo -root -tree` and per-window `xwininfo -id … -stats` on the display chosen by xvfb-run). A hidden client leader cannot satisfy the check; the wrong instance would give GNOME a generic icon. Its Go test package lives at `test/e2e`, imports no UI package, and is enforced by that explicit target rather than the `./internal/...` unit-test filter. The readiness markers are a log-line contract — decision record [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md).
 - **Dev build**: `make dev` builds with `CGO_ENABLED=1` and `-race` flag for race detection
 - **Version**: Set via ldflags by goreleaser (`buildVersion`, `buildCommit`, `buildDate`, `buildBy`)
 - **Semantic versioning**: Uses [svu](https://github.com/caarlos0/svu) via `make bump`

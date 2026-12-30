@@ -36,7 +36,7 @@ func TestAppItemsFixture(t *testing.T) {
 	wantTitles := []string{
 		"Frostmail reported an error",
 		"nsl stopped unexpectedly",
-		"ChairLift reported an error",
+		"Snow Manager reported an error",
 		"An app reported a problem",
 	}
 	for i, it := range items {

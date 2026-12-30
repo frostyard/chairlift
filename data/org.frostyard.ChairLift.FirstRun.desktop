@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=ChairLift
+Name=Snow Manager
 Icon=org.frostyard.ChairLift
 Exec=chairlift-first-run
 Terminal=false

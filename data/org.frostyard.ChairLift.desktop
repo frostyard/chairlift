@@ -1,5 +1,6 @@
 [Desktop Entry]
-Name=ChairLift
+Name=Snow Manager
+Comment=Updates, apps and features for Snow
 Exec=chairlift-wrapper
 Icon=org.frostyard.ChairLift
 Terminal=false
@@ -8,4 +9,4 @@ Categories=System;GTK;
 StartupNotify=true
 StartupWMClass=org.frostyard.ChairLift
 NoDisplay=false
-Keywords=update;updates;software;firmware;features;
+Keywords=update;updates;software;firmware;features;chairlift;snow;upgrade;install;problems;cleanup;homebrew;extensions;

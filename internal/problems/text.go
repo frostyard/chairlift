@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/frostyard/chairlift/internal/launchmode"
 )
 
 // DetailsText returns the plain text that "Copy details" puts on the
@@ -45,7 +47,7 @@ func DetailsText(it Item) string {
 		line("  week: %s", it.Week)
 	}
 	if it.Reportable {
-		line("Reportable: yes (ChairLift sends nothing)")
+		line("Reportable: yes (%s sends nothing)", launchmode.DisplayName)
 	} else {
 		line("Reportable: no")
 	}

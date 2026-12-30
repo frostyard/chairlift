@@ -142,7 +142,7 @@ func TestOtherAccountsHomebrewWithoutFlatpak(t *testing.T) {
 	updIcons(t)
 	st, _ := otherAccountStore(t, false)
 	for page, absent := range map[string][]string{
-		navigation.Apps:    {"No apps installed", "ChairLift lists no apps here", "Filter apps"},
+		navigation.Apps:    {"No apps installed", "Snow Manager lists no apps here", "Filter apps"},
 		navigation.Updates: {"No update source applies here", "Up to date"},
 	} {
 		tt := ui.NewTester(pageView(st.Env, st.Page(page)), 1360, 900)

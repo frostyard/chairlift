@@ -596,7 +596,7 @@ func TestDefaultAppsConfirmationExplainsCoreFallback(t *testing.T) {
 		t.Run(tc.app, func(t *testing.T) {
 			x := defaultAppsStart(t, defaultAppsConfig(t, true, true, true), defaultCoreList, &fpFake{present: true}, false)
 			tt := openDefaultSelection(t, x, tc.app)
-			if got := tt.HasText("ChairLift installs them for your account only"); got != tc.warn {
+			if got := tt.HasText("Snow Manager installs them for your account only"); got != tc.warn {
 				t.Errorf("core fallback explanation = %t, want %t: %q", got, tc.warn, tt.Texts())
 			}
 		})

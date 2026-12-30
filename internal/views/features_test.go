@@ -706,7 +706,7 @@ func TestFeaturesToggleDryRunChangesNothing(t *testing.T) {
 
 	h.f.AskToggle("incus", true)
 	tt := ui.NewTester(h.view, 1360, 2000)
-	if !tt.HasText("Dry run: ChairLift only logs the request it would make.") {
+	if !tt.HasText("Dry run: Snow Manager only logs the request it would make.") {
 		t.Errorf("the dry-run confirmation says %q", tt.Texts())
 	}
 	if err := tt.Click("Turn on"); err != nil {
@@ -787,12 +787,12 @@ func TestFeaturesToggleSaysWhatHappened(t *testing.T) {
 		},
 		"connection lost": {
 			&updex.OutcomeUnknownError{Err: errors.New("EOF")},
-			"error: ChairLift lost the connection to the updex service and does not know whether incus was set to on. It lists the features again now.",
+			"error: Snow Manager lost the connection to the updex service and does not know whether incus was set to on. It lists the features again now.",
 			unanswered, frostui.JobDone,
 		},
 		"unreadable answer": {
 			&updex.OutcomeUnknownError{Err: errors.New("not JSON"), Unreadable: true},
-			"error: ChairLift could not read the answer of the updex service and does not know whether incus was set to on. It lists the features again now.",
+			"error: Snow Manager could not read the answer of the updex service and does not know whether incus was set to on. It lists the features again now.",
 			unanswered, frostui.JobDone,
 		},
 	} {
@@ -1093,8 +1093,8 @@ func TestFeaturesUpdateWithoutAResult(t *testing.T) {
 	}{
 		{"canceled", &updex.NotPermittedError{}, "info: Canceled: Updating features.", frostui.JobCanceled},
 		{"service missing", &updex.NotStartedError{Reason: "the updex update service is not available"}, "error: Nothing was updated: ", frostui.JobFailed},
-		{"connection lost", &updex.OutcomeUnknownError{Err: errors.New("EOF")}, "error: ChairLift lost the connection", frostui.JobFailed},
-		{"answer unreadable", &updex.OutcomeUnknownError{Unreadable: true, Err: errors.New("features is not a list")}, "error: ChairLift could not read the answer of the update service and does not know whether the update finished.", frostui.JobFailed},
+		{"connection lost", &updex.OutcomeUnknownError{Err: errors.New("EOF")}, "error: Snow Manager lost the connection", frostui.JobFailed},
+		{"answer unreadable", &updex.OutcomeUnknownError{Unreadable: true, Err: errors.New("features is not a list")}, "error: Snow Manager could not read the answer of the update service and does not know whether the update finished.", frostui.JobFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{

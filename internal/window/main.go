@@ -14,6 +14,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysinfo"
 	"github.com/frostyard/chairlift/internal/version"
@@ -50,10 +51,10 @@ type Main struct {
 func NewMain(env *views.Env, store *views.Store) *Main {
 	m := &Main{Env: env, Store: store}
 	m.Items = store.VisiblePages()
-	m.Shell.Brand = frostui.Brand{Name: "ChairLift", Tagline: "Snow Linux command center", Logo: ui.MustParseSVG(logoSVG)}
+	m.Shell.Brand = frostui.Brand{Name: launchmode.DisplayName, Logo: ui.MustParseSVG(logoSVG)}
 	m.Navigate(m.Items[0].Name)
 	m.Shell.Dialogs = env.Dialogs
-	m.Shell.Console.Subtitle = "every command ChairLift runs, as it runs"
+	m.Shell.Console.Subtitle = "Every command " + launchmode.DisplayName + " runs, as it runs"
 	env.SetNavigate(m.Navigate)
 	if env.Enabled(navigation.HelpConfigPage, navigation.HelpGroup) {
 		if g := env.Group(navigation.HelpConfigPage, navigation.HelpGroup); g != nil {
@@ -247,7 +248,7 @@ func (m *Main) View() {
 
 // closeRefusedText says why the window stayed open after a close.
 func closeRefusedText(job string) string {
-	return "ChairLift cannot close yet: " + job + " must finish first."
+	return launchmode.DisplayName + " cannot close yet: " + job + " must finish first."
 }
 
 func configToastText(err error) string {
@@ -286,7 +287,7 @@ func (m *Main) menu(menu *ui.Menu) {
 	menu.Item("Command palette").Shortcut(ui.Cmd, ui.KeyK).OnClick(m.Shell.Palette.Show)
 	menu.Item("Keyboard shortcuts").Shortcut(ui.Cmd|ui.Shift, ui.KeySlash).OnClick(m.showShortcuts)
 	menu.Item("Help").Shortcut(0, ui.KeyF1).OnClick(m.showHelp)
-	menu.Item("About ChairLift").OnClick(m.showAbout)
+	menu.Item(aboutTitle).OnClick(m.showAbout)
 	menu.Separator()
 	menu.Item("Quit").Shortcut(ui.Cmd, ui.KeyQ).OnClick(func() {
 		if m.Quit != nil {
@@ -383,15 +384,15 @@ func (m *Main) Commands() []frostui.Command {
 		})
 	}
 	cmds = append(cmds,
-		frostui.Command{ID: "check", Title: "Check for updates", Group: "ChairLift", Icon: "view-refresh", Keys: []string{"Ctrl", "R"},
+		frostui.Command{ID: "check", Title: "Check for updates", Group: launchmode.DisplayName, Icon: "view-refresh", Keys: []string{"Ctrl", "R"},
 			Disabled: m.Store.Checking(), Reason: "checking", Run: m.Store.CheckAll},
-		frostui.Command{ID: "stop-jobs", Title: "Stop the running jobs", Group: "ChairLift", Icon: "process-stop",
+		frostui.Command{ID: "stop-jobs", Title: "Stop the running jobs", Group: launchmode.DisplayName, Icon: "process-stop",
 			Hint: "cancel queue", Disabled: !m.Env.Jobs.Busy(), Reason: "nothing runs", Run: m.Env.Jobs.CancelAll},
-		frostui.Command{ID: "console", Title: "Show or hide the console", Group: "ChairLift", Icon: "utilities-terminal", Keys: []string{"Ctrl", "J"},
+		frostui.Command{ID: "console", Title: "Show or hide the console", Group: launchmode.DisplayName, Icon: "utilities-terminal", Keys: []string{"Ctrl", "J"},
 			Run: func() { m.Shell.Console.SetOpen(!m.Shell.Console.IsOpen()) }},
-		frostui.Command{ID: "shortcuts", Title: "Keyboard shortcuts", Group: "ChairLift", Icon: "input-keyboard", Keys: []string{"Ctrl", "?"}, Run: m.showShortcuts},
-		frostui.Command{ID: "help", Title: "Help", Group: "ChairLift", Icon: "help-browser", Keys: []string{"F1"}, Run: m.showHelp},
-		frostui.Command{ID: "about", Title: "About ChairLift", Group: "ChairLift", Icon: "help-about", Run: m.showAbout},
+		frostui.Command{ID: "shortcuts", Title: "Keyboard shortcuts", Group: launchmode.DisplayName, Icon: "input-keyboard", Keys: []string{"Ctrl", "?"}, Run: m.showShortcuts},
+		frostui.Command{ID: "help", Title: "Help", Group: launchmode.DisplayName, Icon: "help-browser", Keys: []string{"F1"}, Run: m.showHelp},
+		frostui.Command{ID: "about", Title: aboutTitle, Group: launchmode.DisplayName, Icon: "help-about", Run: m.showAbout},
 	)
 	cmds = uniqueCommands(cmds)
 	for i := range cmds {
@@ -431,7 +432,8 @@ func (m *Main) showShortcuts() {
 func (m *Main) showHelp() {
 	links := m.help
 	m.Shell.Info.Show("Help", func() {
-		frostui.Muted("ChairLift keeps Snow Linux up to date and tidy. Everything it runs shows in the console (Ctrl J).").Style(s.Wrap(true))
+		frostui.Muted(launchmode.DisplayName + " keeps Snow Linux up to date and tidy. " +
+			"Everything it runs shows in the console (Ctrl J).").Style(s.Wrap(true))
 		if len(links) == 0 {
 			frostui.Muted("No help links are configured.")
 			return
@@ -445,9 +447,11 @@ func (m *Main) showHelp() {
 	})
 }
 
+const aboutTitle = "About " + launchmode.DisplayName
+
 func (m *Main) showAbout() {
-	m.Shell.Info.Show("About ChairLift", frostui.AboutBody(frostui.About{
-		Name: "ChairLift", Version: version.Version, Summary: "The system manager of Snow Linux.",
+	m.Shell.Info.Show(aboutTitle, frostui.AboutBody(frostui.About{
+		Name: launchmode.DisplayName, Version: "ChairLift " + version.Version, Summary: "The system manager of Snow Linux.",
 		Logo: "org.frostyard.ChairLift-symbolic", Website: "https://github.com/frostyard/chairlift",
 		Issues: "https://github.com/frostyard/chairlift/issues", License: "MIT",
 		Copyright: "© 2025-2026 Brian Ketelsen", Developers: []string{"Brian Ketelsen", "ChairLift contributors"},

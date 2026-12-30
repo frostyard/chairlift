@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "Current documentation for user-visible naming changes",
+  "correction": "Updating the launcher and window descriptions did not make the rename documentation current. Quotes about setup, firmware, feature errors and the close guard still used the old display name, as did the session-inhibitor description. Sweep current docs for the old display name and check each UI claim against its source while preserving IDs, readiness markers and historical records.",
+  "evidence": "Blocking review of af69419: docs/design/overview.md (GNOME and first-run Done), docs/design/package-managers.md (firmware and feature messages), and docs/design/mygo-parity-baseline.md (close guard).",
+  "promoted_to": "docs/design/engineering-lessons.md#fix-contradicting-prose"
+}

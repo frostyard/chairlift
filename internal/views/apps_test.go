@@ -541,7 +541,7 @@ func TestSnapshotApps(t *testing.T) {
 		fx.page.search = func() bool { return true }
 		fx.page.chosen.Set("flatpak:system:org.mozilla.firefox")
 		var shell frostui.Shell
-		shell.Brand = frostui.Brand{Name: "ChairLift", Tagline: "Snow Linux command center"}
+		shell.Brand = frostui.Brand{Name: "Snow Manager"}
 		shell.Select(navigation.Apps)
 		nav := []frostui.NavSection{{Title: "System", Items: []frostui.NavItem{
 			{ID: navigation.Overview, Title: "Overview", Icon: "view-grid"},
