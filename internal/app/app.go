@@ -71,7 +71,7 @@ func Run(o Options) error {
 	if o.FirstRun {
 		log.Println("Running in first-run mode")
 	}
-	if err := frostui.SetAppID(o.ID(), "ChairLift"); err != nil {
+	if err := frostui.SetAppID(o.ID(), launchmode.DisplayName); err != nil {
 		log.Printf("app: cannot set the app ID: %v", err)
 	}
 	mygo.App.SetName(o.ID())
@@ -163,7 +163,7 @@ func openMain(o Options) *mygo.Window {
 	main := window.NewMain(env, store)
 	main.Quit = mygo.App.Quit
 	win := mygo.NewWindow(mygo.WindowOptions{
-		Title: "ChairLift", Width: 1360, Height: 880, MinWidth: 1040, MinHeight: 640,
+		Title: launchmode.DisplayName, Width: 1360, Height: 880, MinWidth: 1040, MinHeight: 640,
 		TitleBarStyle: mygo.TitleBarHidden,
 		Content:       ui.View(main.View),
 	})
@@ -180,6 +180,7 @@ func openMain(o Options) *mygo.Window {
 type mainWindow interface {
 	updater
 	OnClose(fn func(e *mygo.CloseEvent)) (off func())
+	OnFocus(fn func()) (off func())
 }
 
 // attachMain gives the poster its window and guards the window's close.
@@ -188,6 +189,9 @@ type mainWindow interface {
 // them all.
 func attachMain(w mainWindow, p *poster, m *window.Main) {
 	p.attach(w)
+	// Use the native focus event, not the coalesced active appearance of
+	// the UI, for data that may have changed in another app.
+	w.OnFocus(m.WindowFocused)
 	w.OnClose(func(e *mygo.CloseEvent) {
 		if !m.CanClose() {
 			e.PreventDefault()
@@ -199,7 +203,7 @@ func openFirstRun() *mygo.Window {
 	p := &poster{}
 	fr := window.NewFirstRun(p.post)
 	win := mygo.NewWindow(mygo.WindowOptions{
-		Title: "ChairLift", Width: 760, Height: 680, MinWidth: 640, MinHeight: 560,
+		Title: launchmode.DisplayName, Width: 760, Height: 680, MinWidth: 640, MinHeight: 560,
 		Content: ui.View(fr.View),
 	})
 	p.attach(win)

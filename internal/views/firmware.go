@@ -318,7 +318,7 @@ func (f *Firmware) finishInstall(u fwupd.Update, out *firmwareOutcome, gated boo
 	}
 	switch {
 	case d.IsError:
-		f.env.ToastError(d.Toast)
+		f.env.toastError(d.Toast, d.ToastLog)
 	case out.dryRun:
 		f.env.Toast(d.Toast)
 	default:

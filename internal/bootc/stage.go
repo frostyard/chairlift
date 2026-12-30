@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/frostyard/chairlift/internal/cmdlog"
+	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/stageexec"
 	"github.com/frostyard/chairlift/internal/varlink"
 )
@@ -168,7 +169,7 @@ func stageExchangeError(err error) error {
 		case varlink.Dial:
 			return &StageServiceError{Message: "The system image update service is unavailable. No update was started.", Err: err}
 		case varlink.Encode, varlink.Send:
-			return &StageServiceError{Message: "ChairLift could not send the system image update request. No update was started.", Err: err}
+			return &StageServiceError{Message: launchmode.DisplayName + " could not send the system image update request. No update was started.", Err: err}
 		case varlink.Decode:
 			return unreadableStageReply(err)
 		}

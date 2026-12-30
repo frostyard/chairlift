@@ -36,11 +36,12 @@ cmd/chairlift-first-run ────────► internal/firstrun.Gate ─�
 `internal/launchmode/options.go` defines both IDs and selects one in
 `Options.ID()` based on `--first-run`. `cmd/chairlift/main.go` passes
 `os.Args[1:]` to `app.ParseArgs`, which delegates to `launchmode.ParseArgs`.
-`app.Run` calls `frostui.SetAppID(o.ID(), "ChairLift")` and
+`app.Run` calls `frostui.SetAppID(o.ID(), launchmode.DisplayName)` and
 `mygo.App.SetName(o.ID())` before requesting the single-instance lock or
-opening a window. On Linux, `frostui.SetAppID` sets GLib's program name;
-GTK derives the Wayland app ID and X11 `WM_CLASS` from that name. The E2E
-test checks the `WM_CLASS` instance.
+opening a window. On Linux, `frostui.SetAppID` sets GLib's program name and
+its separate display name. GTK derives the Wayland app ID and X11 `WM_CLASS`
+from the program name. The Xvfb E2E tests check the title Snow Manager and the
+mode's `WM_CLASS` instance on the same viewable window.
 
 ### The command-center pages and their visibility
 
@@ -145,7 +146,7 @@ Command center (`internal/window/main.go` `Main.CanClose`, wired in
 | Idle (no job) | allowed | — |
 | Queued job(s) only, nothing running | allowed | — |
 | A stoppable job (today only an unprivileged maintenance script) running | allowed; the guard itself does not call `CancelAll` | — |
-| A job with `Unstoppable: true` running | **vetoed**; no deadline for pkexec, firmware and updex, the backends' 30-minute timeout for Homebrew and Flatpak | one info toast: `ChairLift cannot close yet: <job title> must finish first.` (toast ID `close-refused`, replaced not stacked) |
+| A job with `Unstoppable: true` running | **vetoed**; no deadline for pkexec, firmware and updex, the backends' 30-minute timeout for Homebrew and Flatpak | one info toast: `Snow Manager cannot close yet: <job title> must finish first.` (toast ID `close-refused`, replaced not stacked) |
 
 The veto is not cancellation: `attachMain` answers the close event and moves no
 queue state, so a permitted close and an explicit Stop (`CancelAll`, which drops
@@ -214,7 +215,7 @@ only from `/usr/share/polkit-1/actions`.
 Desktop entries and autostart. The GUI package has two desktop entries.
 `org.frostyard.ChairLift.desktop` launches `chairlift-wrapper`.
 `org.frostyard.ChairLift.FirstRun.desktop` names `chairlift-first-run` as its
-command and has `NoDisplay=true`. Both use `Name=ChairLift`,
+command and has `NoDisplay=true`. Both use `Name=Snow Manager`,
 `Icon=org.frostyard.ChairLift`, and their own app ID for `StartupWMClass`.
 Neither package installs an autostart entry. `make e2e`'s staged install fails
 on any `autostart` path. The image owns the trigger: snosi ships
@@ -300,8 +301,8 @@ Run these commands from the repository root. The window tests need GTK 4
 | Command | What it proves |
 | --- | --- |
 | `make build` | Builds `build/chairlift` and `build/chairlift-first-run` pure-Go, with the production MyGo flags |
-| `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestApplicationStartsInDryRun$'` | Dry-run startup of the command center: the four readiness markers, one second of stability, and a window whose `WM_CLASS` instance is `org.frostyard.ChairLift`; the pass line names every window instance it read |
-| `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestFirstRunStartsInDryRun$'` | First-run dry-run **Welcome-only startup**: `first-run: window presented`, a window whose `WM_CLASS` instance is `org.frostyard.ChairLift.FirstRun`, and — at that moment, before Progress — no marker file and no marker directory under either the given config home or `$HOME/.config`; the pass lines say `startup` and name the instance and both untouched locations. It stops at Welcome, so it does not exercise the completion marker gate |
+| `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestApplicationStartsInDryRun$'` | Dry-run startup of the command center: the four readiness markers, one second of stability, and a viewable window titled Snow Manager whose `WM_CLASS` instance is `org.frostyard.ChairLift`; the pass line names every window instance it read |
+| `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestFirstRunStartsInDryRun$'` | First-run dry-run **Welcome-only startup**: `first-run: window presented`, a viewable window titled Snow Manager whose `WM_CLASS` instance is `org.frostyard.ChairLift.FirstRun`, and — at that moment, before Progress — no marker file and no marker directory under either the given config home or `$HOME/.config`; the pass lines say `startup` and name the instance and both untouched locations. It stops at Welcome, so it does not exercise the completion marker gate |
 | `go test -v -count=1 ./internal/window -run '^TestFirstRunDryRunWritesNoMarkers$'` | **The completion marker gate**: the fixture walks to Done in dry-run; it writes no marker, creates no config home, logs `[DRY-RUN] would write first-run markers: …`, and its pass line names the absent config home |
 | `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestFirstRunGateMarkersSkipTheFirstRun$/^mark-done_dry_run_writes_nothing$'` | **The standalone gate binary's dry-run marker guard**: `chairlift-first-run --mark-done --dry-run` against a temporary home (as `nobody` when the test runs as root) exits 0, logs `[DRY-RUN] would write first-run markers: …`, and leaves neither marker behind; it needs `make build`'s `build/chairlift-first-run` |
 | `go test -v -count=1 ./internal/views -run '^TestMaintenanceAsksBeforeRunning$'` | A cancelled confirmation with the fake backend: Cancel leaves no dialog, queues no job and dispatches no backend command; the pass line prints `jobs busy = false, backend commands ran = 0` |

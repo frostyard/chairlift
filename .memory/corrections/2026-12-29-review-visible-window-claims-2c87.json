@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "X11 smoke-test evidence and review claims",
+  "correction": "A green X11 smoke test was taken as evidence that both visible windows had the new title. GTK also puts the display name on an unmapped client leader with the same WM_CLASS. When reviewing a UI claim, identify the window the user sees and verify the title and ID together on it; a match anywhere in the window tree is not evidence for that claim.",
+  "evidence": "Blocking review of af69419: reverting both window titles left make e2e green. Under Xvfb, xwininfo shows the GTK client leader is IsUnMapped even though its title and WM_CLASS match.",
+  "promoted_to": "test/e2e/e2e_test.go; docs/design/overview.md"
+}

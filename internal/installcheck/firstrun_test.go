@@ -178,7 +178,7 @@ func TestFirstRunDesktopIdentity(t *testing.T) {
 	got := strings.Split(strings.TrimSpace(entry), "\n")
 	want := []string{
 		"Type=Application",
-		"Name=ChairLift",
+		"Name=" + launchmode.DisplayName,
 		"Icon=" + launchmode.AppID,
 		"Exec=chairlift-first-run",
 		"Terminal=false",

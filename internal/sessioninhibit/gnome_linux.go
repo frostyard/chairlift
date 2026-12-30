@@ -1,4 +1,4 @@
-// Package sessioninhibit asks GNOME to name ChairLift in its logout and
+// Package sessioninhibit asks GNOME to name Snow Manager in its logout and
 // restart confirmations while a software change is running.
 package sessioninhibit
 
@@ -117,7 +117,7 @@ func (g gioBus) hold(address, reason string) func() {
 	}
 
 	// Use the installed desktop entry's ID in both modes, so the dialog
-	// names ChairLift. The X11 window ID is unused (also works on Wayland).
+	// names Snow Manager. The X11 window ID is unused (also works on Wayland).
 	args := [...]uintptr{g.str(launchmode.AppID), g.u32(0), g.str(reason), g.u32(logout)}
 	// GVariant tuples take the floating children, and the calls take the
 	// floating tuples. The reply and the cookie value need explicit unrefs.

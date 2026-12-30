@@ -1,5 +1,7 @@
 package i18n
 
+import "github.com/frostyard/chairlift/internal/launchmode"
+
 // The msgids of the first run and the default apps offer. Every string the first-run window shows goes
 // through T with one of these constants, and a string no catalog translates
 // shows the English msgid. Changing a msgid drops its translations in every
@@ -27,8 +29,9 @@ const (
 	MsgNoInternet          = "You are offline"
 	MsgConnectionAvailable = "Connection available"
 	MsgConnectionDesc      = "This computer can reach the internet."
-	MsgOfflineDesc         = "You can continue without a connection and install applications later from ChairLift"
-	MsgCheckAgain          = "Check Again"
+	MsgOfflineDesc         = "You can continue without a connection and install applications later from " +
+		launchmode.DisplayName
+	MsgCheckAgain = "Check Again"
 
 	// Style step.
 	MsgColorScheme     = "Color Scheme"
@@ -75,36 +78,40 @@ const (
 
 	// Done step: starter apps. Skipped offline; installation incomplete.
 	// Neither promises a retry; both name where starter apps are later.
-	MsgStarterSkippedOffline = "This computer was offline, so the starter apps were not offered. You can find them later in Apps in ChairLift."
+	MsgStarterSkippedOffline = "This computer was offline, so the starter apps were not offered. " +
+		"You can find them later in Apps in " + launchmode.DisplayName + "."
 	MsgStarterIncomplete     = "Setup finished, but some starter apps were not installed"
-	MsgStarterIncompleteNote = "The failed installs will not be retried automatically. See the error log, then find the starter apps later in Apps in ChairLift."
+	MsgStarterIncompleteNote = "The failed installs will not be retried automatically. " +
+		"See the error log, then find the starter apps later in Apps in " + launchmode.DisplayName + "."
 
 	// Reporting step (ADR-0015): the optional problem-reporting consent
 	// of the first run, between Style and Apps.
-	MsgReportingTitle      = "Problem Reports"
-	MsgReportingDesc       = "ChairLift can send problem reports to frostyard so that problems get fixed. Nothing is sent until you turn this on, and you can change it at any time on the Problems page."
+	MsgReportingTitle = "Problem Reports"
+	MsgReportingDesc  = launchmode.DisplayName + " can send problem reports to frostyard so that problems get fixed. " +
+		"Nothing is sent until you turn this on, and you can change it at any time on the Problems page."
 	MsgReportingSwitch     = "Send problem reports"
 	MsgReportingOff        = "Off: nothing leaves this computer."
 	MsgReportingOn         = "On: each report is shown before it is sent."
-	MsgReportingOnAuto     = "On: reports are sent automatically, and ChairLift lists each one."
+	MsgReportingOnAuto     = "On: reports are sent automatically, and " + launchmode.DisplayName + " lists each one."
 	MsgReportingWhat       = "What is sent"
 	MsgReportingSaveFailed = "Could not save the problem reporting setting"
 
 	// Apps page: missing core and starter apps.
-	MsgNotInstalled                = "Not installed"
-	MsgDefaultAppsOffer            = "Choose any of these default apps to install from Flathub."
-	MsgCoreApps                    = "Core apps"
-	MsgCoreAppsScope               = "Install for everyone if allowed, or for your account if available."
-	MsgStarterApps                 = "Starter apps"
-	MsgStarterAppsScope            = "Install for your account only."
-	MsgInstallDefaultSelection     = "Install selected apps"
-	MsgConfirmDefaultInstall       = "Install the selected apps?"
-	MsgDefaultInstallScope         = "ChairLift installs these apps from Flathub."
-	MsgDefaultInstallAdmin         = "An administrator has to install core apps for everyone."
-	MsgDefaultInstallFallback      = "If you cannot install core apps for everyone, ChairLift installs them for your account only."
+	MsgNotInstalled            = "Not installed"
+	MsgDefaultAppsOffer        = "Choose any of these default apps to install from Flathub."
+	MsgCoreApps                = "Core apps"
+	MsgCoreAppsScope           = "Install for everyone if allowed, or for your account if available."
+	MsgStarterApps             = "Starter apps"
+	MsgStarterAppsScope        = "Install for your account only."
+	MsgInstallDefaultSelection = "Install selected apps"
+	MsgConfirmDefaultInstall   = "Install the selected apps?"
+	MsgDefaultInstallScope     = launchmode.DisplayName + " installs these apps from Flathub."
+	MsgDefaultInstallAdmin     = "An administrator has to install core apps for everyone."
+	MsgDefaultInstallFallback  = "If you cannot install core apps for everyone, " +
+		launchmode.DisplayName + " installs them for your account only."
 	MsgDefaultForEveryoneIfAllowed = "For everyone if allowed"
 	MsgInstalledForYouOnly         = "Installed for you only"
-	MsgDefaultInstallUserRemote    = "ChairLift adds Flathub for your account if needed."
+	MsgDefaultInstallUserRemote    = launchmode.DisplayName + " adds Flathub for your account if needed."
 	MsgDefaultDryRun               = "[DRY-RUN] Preview: no apps were installed"
 	MsgInstallingDefaultApps       = "Installing selected apps"
 	MsgCheckingDefaultConnection   = "Checking the connection to Flathub…"
@@ -120,7 +127,7 @@ const (
 	MsgDefaultTryLater             = "Try again later."
 	MsgDefaultForEveryone          = "For everyone"
 	MsgDefaultForYou               = "For you only"
-	MsgDefaultRefreshBeforeInstall = "ChairLift is checking installed apps. When it finishes, confirm your selection again."
+	MsgDefaultRefreshBeforeInstall = launchmode.DisplayName + " is checking installed apps. When it finishes, confirm your selection again."
 	MsgDefaultOfferChanged         = "The offer has changed. Check which apps are still available to install."
 	MsgDefaultSystemCheckFailed    = "Could not check the system installation"
 	MsgDefaultUserCheckFailed      = "Could not check your installation"

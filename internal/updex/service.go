@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/frostyard/chairlift/internal/cmdlog"
+	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/selfreport"
 	"github.com/frostyard/chairlift/internal/varlink"
 )
@@ -82,7 +83,7 @@ func systemdTooOld(ctx context.Context) bool {
 // changed: the service is missing, it refused the call, or updex is busy.
 type NotStartedError struct {
 	// Reason completes the sentences "Nothing was updated: ..." and "Nothing
-	// was changed: ...".
+	// was changed: ...", without the underlying cause.
 	Reason string
 	// Err is the cause, for the log. It may be nil.
 	Err error
@@ -200,7 +201,7 @@ func exchange(ctx context.Context, dial varlink.DialFunc, method string, paramet
 	}
 	switch callErr.Phase {
 	case varlink.Encode:
-		return nil, &NotStartedError{Reason: "ChairLift could not make the request", Err: err}
+		return nil, &NotStartedError{Reason: launchmode.DisplayName + " could not make the request", Err: err}
 	case varlink.Dial:
 		if systemdTooOld(ctx) {
 			log.Printf("updex service: %v", err)

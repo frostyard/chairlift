@@ -801,7 +801,7 @@ func TestSnapshotMaintenance(t *testing.T) {
 			f.env.Jobs.Enqueue(f.m.job(cleanup{Key: "flatpak", Kind: cleanupByFlatpak}))
 			defer func() { close(block); f.settle() }()
 
-			shell := &frostui.Shell{Brand: frostui.Brand{Name: "ChairLift", Tagline: "Snow Linux command center"}}
+			shell := &frostui.Shell{Brand: frostui.Brand{Name: "Snow Manager"}}
 			shell.Select("maintenance")
 			view := func() {
 				shell.View(frostui.Frame{

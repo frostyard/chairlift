@@ -77,6 +77,14 @@ func (s *Store) VisiblePages() []navigation.Item {
 // Page returns the page with a navigation ID, nil for an unknown one.
 func (s *Store) Page(id string) Page { return s.pages[id] }
 
+// RefreshAppShellChoices is called when Apps is shown or its window gets
+// focus. The page only reads the shell files on the Bundles tab.
+func (s *Store) RefreshAppShellChoices() {
+	if p, ok := s.pages[navigation.Apps].(*appsPage); ok {
+		p.refreshShellChoices()
+	}
+}
+
 // Sources are the update sources that apply here, in run order: the
 // system image, features, Flatpak, Homebrew, firmware.
 func (s *Store) Sources() []UpdateSource {

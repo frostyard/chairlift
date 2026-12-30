@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/i18n"
+	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/frostui"
 )
@@ -217,6 +218,13 @@ func (e *Env) restoreAppActionFocus(el ui.Element, target appActionTarget) {
 	}
 }
 
+// refreshShellChoices runs on entering Bundles, not on every redraw.
+func (p *appsPage) refreshShellChoices() {
+	if p.tab == appsTabBundles && p.s != nil && p.s.Brew != nil {
+		p.s.Brew.refreshShellStatus()
+	}
+}
+
 // View draws the page.
 func (p *appsPage) View(entry EntryFocus) {
 	env := p.s.Env
@@ -280,7 +288,7 @@ func (p *appsPage) nothing() {
 		body = "Find and install apps with " + name + "."
 	}
 	frostui.Card().Children(func() {
-		frostui.Empty("package-x-generic", "ChairLift lists no apps here", body)
+		frostui.Empty("package-x-generic", launchmode.DisplayName+" lists no apps here", body)
 	})
 }
 
@@ -300,6 +308,7 @@ func (p *appsPage) tabBar(entry EntryFocus, tabs []appsTab) {
 	ui.Watch(selected.Get, func(i, _ int) {
 		if id := tabs[min(max(i, 0), len(tabs)-1)].id; id != p.tab {
 			p.tab = id
+			p.refreshShellChoices()
 			p.changed()
 		}
 	})

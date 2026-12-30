@@ -711,7 +711,7 @@ func TestOverviewShowsOSReleaseFailure(t *testing.T) {
 // snapshots.
 func ovShell(store *Store, page Page) func() {
 	var sh frostui.Shell
-	sh.Brand = frostui.Brand{Name: "ChairLift", Tagline: "Snow Linux command center", Logo: frostui.IconSVG("org.frostyard.ChairLift-symbolic")}
+	sh.Brand = frostui.Brand{Name: "Snow Manager", Logo: frostui.IconSVG("org.frostyard.ChairLift-symbolic")}
 	return func() {
 		env := store.Env
 		sh.Select(navigation.Overview)

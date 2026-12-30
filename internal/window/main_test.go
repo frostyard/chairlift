@@ -20,6 +20,7 @@ import (
 	"github.com/frostyard/chairlift/internal/cmdlog"
 	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/navigation"
+	"github.com/frostyard/chairlift/internal/version"
 	"github.com/frostyard/chairlift/internal/views"
 	"github.com/frostyard/frostui"
 	"github.com/frostyard/frostui/frostuitest"
@@ -114,7 +115,7 @@ func newTestMainPost(t *testing.T) (*Main, *testPost) {
 
 func TestMainWindowShowsTheShell(t *testing.T) {
 	m, tt := newTestMain(t)
-	for _, want := range []string{"ChairLift", "Overview", "Search or run a command", "Dry run: nothing changes"} {
+	for _, want := range []string{"Snow Manager", "Overview", "Search or run a command", "Dry run: nothing changes"} {
 		if !tt.HasText(want) {
 			t.Errorf("missing %q in %q", want, tt.Texts())
 		}
@@ -131,6 +132,23 @@ func TestMainWindowShowsTheShell(t *testing.T) {
 		if err := png.Encode(f, tt.Image()); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// Check the same accessible brand the desktop's screen reader will receive,
+// at large text and the minimum window size. The live Orca check is separate.
+func TestMainBrandFitsAtLargeText(t *testing.T) {
+	m, post := newTestMainPost(t)
+	tt := ui.NewTesterWith(func() {
+		post.bind(ui.Current())
+		m.View()
+	}, 1040, 640, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+	tt.UseScreenReader()
+	tt.Frame()
+	brand, ok := tt.AccessNamed("Snow Manager")
+	if !ok || brand.Bounds.W <= 0 || brand.Bounds.H <= 0 || brand.Bounds != brand.UnclippedBounds ||
+		brand.Bounds.X+brand.Bounds.W > frostui.RailWidth {
+		t.Errorf("Snow Manager brand is missing or clipped over the sidebar: %+v (found %t)", brand, ok)
 	}
 }
 
@@ -421,7 +439,7 @@ func TestCloseAllowedWithoutARunningUnstoppableJob(t *testing.T) {
 				t.Error("the close is refused")
 			}
 			tt.Frame()
-			if tt.HasText("ChairLift cannot close yet") {
+			if tt.HasText("Snow Manager cannot close yet") {
 				t.Errorf("a toast refuses a close that went through: %q", tt.Texts())
 			}
 			m.Env.Jobs.CancelAll()
@@ -799,7 +817,7 @@ func TestPageConfirmationsAreDrawn(t *testing.T) {
 }
 
 // The About dialog's copyright is LICENSE's line, with the sign for "(c)".
-func TestAboutCopyrightMatchesTheLicense(t *testing.T) {
+func TestAboutShowsBothNamesAndTheLicenseCopyright(t *testing.T) {
 	license, err := os.ReadFile(filepath.Join("..", "..", "LICENSE"))
 	if err != nil {
 		t.Fatal(err)
@@ -817,8 +835,10 @@ func TestAboutCopyrightMatchesTheLicense(t *testing.T) {
 	m, tt := newTestMain(t)
 	m.showAbout()
 	tt.Frame()
-	if !tt.HasText(want) {
-		t.Errorf("the About dialog does not show %q: %q", want, tt.Texts())
+	for _, text := range []string{"About Snow Manager", "ChairLift " + version.Version, want} {
+		if !tt.HasExactText(text) {
+			t.Errorf("the About dialog does not show %q: %q", text, tt.Texts())
+		}
 	}
 }
 

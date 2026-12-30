@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/activity"
+	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysinfo"
 	"github.com/frostyard/chairlift/internal/views/pageview"
@@ -781,9 +782,9 @@ func (p *overviewPage) activityCard(wide bool) {
 	env := p.s.Env
 	entries := env.Activity.Recent(5)
 	sideCard(wide, 1).Children(func() {
-		frostui.CardHeader("Recent activity", "What ChairLift changed on this computer", nil)
+		frostui.CardHeader("Recent activity", "What "+launchmode.DisplayName+" changed on this computer", nil)
 		if len(entries) == 0 {
-			frostui.Empty("document-open-recent", "Nothing yet", "Updates, features and cleanups that ChairLift runs show here.")
+			frostui.Empty("document-open-recent", "Nothing yet", "Updates, features and cleanups that "+launchmode.DisplayName+" runs show here.")
 			return
 		}
 		for i, e := range entries {

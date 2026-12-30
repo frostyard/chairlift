@@ -36,7 +36,7 @@ func TestDetailsTextSystemItem(t *testing.T) {
 		}
 	}
 	reportable := DetailsText(itemByID(t, file.Items, "7353e332c0c70754"))
-	for _, want := range []string{"Reportable: yes (ChairLift sends nothing)", "  Program: /usr/bin/gnome-shell", "  signal: SIGSEGV"} {
+	for _, want := range []string{"Reportable: yes (Snow Manager sends nothing)", "  Program: /usr/bin/gnome-shell", "  signal: SIGSEGV"} {
 		if !strings.Contains(reportable, want) {
 			t.Errorf("crash details text does not contain %q:\n%s", want, reportable)
 		}

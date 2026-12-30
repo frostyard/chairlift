@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/frostyard/chairlift/internal/featurecatalog"
+	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/updex"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/actionstate"
@@ -490,7 +491,7 @@ func (f *Features) askToggle(name string, on bool, onClose func()) {
 	}
 	note := "Needs administrator authentication."
 	if f.env.DryRun {
-		note = "Dry run: ChairLift only logs the request it would make."
+		note = "Dry run: " + launchmode.DisplayName + " only logs the request it would make."
 	}
 	closed := func() {
 		delete(f.asking, name)
@@ -578,7 +579,7 @@ func (f *Features) toggled(name, title string, on bool, err error) {
 	}
 	decision := actionmsg.FeatureToggle(f.env.DryRun, on, name, err)
 	if decision.Persistent {
-		f.env.ToastError(decision.Toast)
+		f.env.toastError(decision.Toast, decision.ToastLog)
 	} else {
 		f.env.Toast(decision.Toast)
 	}
@@ -649,7 +650,7 @@ func (f *Features) updateJob() *frostui.Job {
 func (f *Features) updated(results []updex.FeatureUpdate, err error) {
 	decision := actionmsg.FeatureUpdate(f.env.DryRun, results, err)
 	if decision.Persistent {
-		f.env.ToastError(decision.Toast)
+		f.env.toastError(decision.Toast, decision.ToastLog)
 	} else {
 		f.env.Toast(decision.Toast)
 	}
