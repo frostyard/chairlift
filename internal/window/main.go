@@ -304,8 +304,9 @@ func (m *Main) nav() []frostui.NavSection {
 }
 
 func (m *Main) actions() {
+	desc := views.UpdateCheckDescription(m.Env.DryRun)
 	check := frostui.IconButton("view-refresh", navigation.CheckUpdatesTitle+" (Ctrl R)").
-		Tooltip("Ctrl R: " + views.UpdateCheckDescription).Description(views.UpdateCheckDescription)
+		Tooltip("Ctrl R: " + desc).Description(desc)
 	views.BusyButton(check,
 		func() bool { m.Env.Version(); return m.Store.Checking() }, m.checkAll)
 }
@@ -532,7 +533,7 @@ func (m *Main) statusStart(uptime string) []frostui.StatusItem {
 			Tooltip: "Open Overview for restart instructions", Progress: -1, OnClick: func() { m.Navigate(navigation.Overview) }})
 	}
 	if m.Env.DryRun {
-		items = append(items, frostui.StatusItem{Icon: "dialog-information", Text: "Dry run: nothing changes", Tone: frostui.Warning, Progress: -1})
+		items = append(items, frostui.StatusItem{Icon: "dialog-information", Text: "Dry run: preview only", Tone: frostui.Warning, Progress: -1})
 	}
 	return items
 }

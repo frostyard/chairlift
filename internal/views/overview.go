@@ -571,7 +571,7 @@ func (p *overviewPage) actionButtons(state heroState, tally updateTally, entry E
 	}
 	env := p.s.Env
 	if p.visible(navigation.Updates) {
-		check := checkNowButton().Ref(&p.checkNow)
+		check := checkNowButton(env.DryRun).Ref(&p.checkNow)
 		BusyButton(check, func() bool { return tally.facts.checking }, func() { p.s.CheckAll(); env.Changed() })
 		entry.Offer(check)
 	}

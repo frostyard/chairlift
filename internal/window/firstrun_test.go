@@ -1086,7 +1086,7 @@ func TestFirstRunReportingDryRunSavesNothing(t *testing.T) {
 		t.Error("a dry run does not keep the choice for this run")
 	}
 	f.tt.Frame()
-	f.wantText(actionmsg.ReportingConsent(true, true, string(reporting.ModeAsk)).Toast)
+	f.wantText(i18n.T(i18n.MsgReportingPreview), actionmsg.ReportingConsent(true, true, string(reporting.ModeAsk)).Toast)
 }
 
 func TestFirstRunReportingSaveFailureKeepsTheSwitchOff(t *testing.T) {

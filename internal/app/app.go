@@ -1,7 +1,7 @@
 // Package app starts ChairLift's MyGo application: the main command-center
 // window, or the first-run window with `--first-run` (ADR-0014). It sets
 // the app ID the desktop matches to the .desktop file, keeps one instance
-// per ID, sets every backend's dry-run flag, and wires the console to the
+// per ID for live runs, sets every backend's dry-run flag, and wires the console to the
 // commands the backends run and to the log.
 package app
 
@@ -66,6 +66,11 @@ func SetDryRun() {
 // Run runs the application until its last window closes.
 func Run(o Options) error {
 	if o.DryRun {
+		cleanup, err := rehearsalCache()
+		if err != nil {
+			return err
+		}
+		defer cleanRehearsalCache(cleanup)
 		SetDryRun()
 	}
 	if o.FirstRun {
@@ -75,19 +80,23 @@ func Run(o Options) error {
 		log.Printf("app: cannot set the app ID: %v", err)
 	}
 	mygo.App.SetName(o.ID())
-	if !mygo.App.RequestSingleInstanceLock() {
+	// Do not hand a rehearsal launch to a live window or leave MyGo's
+	// lock files behind. Keep the window's desktop identity in either mode.
+	if !o.DryRun && !mygo.App.RequestSingleInstanceLock() {
 		log.Printf("app: %s already runs; it was asked to show its window", o.ID())
 		return nil
 	}
 	frostui.SetIcons(frostui.NewIcons(map[string][]byte{"org.frostyard.ChairLift-symbolic": window.LogoSVG()}))
 
 	var win *mygo.Window
-	mygo.App.OnSecondInstance(func([]string, string) {
-		if win != nil {
-			win.Show()
-			win.Focus()
-		}
-	})
+	if !o.DryRun {
+		mygo.App.OnSecondInstance(func([]string, string) {
+			if win != nil {
+				win.Show()
+				win.Focus()
+			}
+		})
+	}
 	mygo.App.WhenReady(func() {
 		start := time.Now()
 		if o.FirstRun {

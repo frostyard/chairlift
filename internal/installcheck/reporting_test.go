@@ -137,7 +137,7 @@ func TestProblemsStaysFreeOfTheSender(t *testing.T) {
 // `chairlift --help` shows it.
 func TestSendPendingReportsModeIsWindowless(t *testing.T) {
 	source := readRepoFile(t, filepath.Join("cmd", "chairlift", "main.go"))
-	call := strings.Index(source, "os.Exit(sendPendingReports())")
+	call := strings.Index(source, "os.Exit(sendPendingReports(opts.DryRun))")
 	window := strings.Index(source, "app.Run(opts)")
 	if call < 0 || window < 0 {
 		t.Fatalf("cmd/chairlift/main.go does not hold the mode and the window (call %d, window %d)", call, window)

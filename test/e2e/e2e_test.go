@@ -39,7 +39,7 @@ func TestApplicationHelp(t *testing.T) {
 		"Usage:",
 		"Application Options:",
 		"--dry-run",
-		"Don't make any changes to the system.",
+		"Preview changes without saving them.",
 		"--first-run",
 		"--send-pending-reports",
 	} {

@@ -114,7 +114,7 @@ func newTestMainPost(t *testing.T) (*Main, *testPost) {
 
 func TestMainWindowShowsTheShell(t *testing.T) {
 	m, tt := newTestMain(t)
-	for _, want := range []string{"Snow Manager", "Overview", "Search or run a command", "Dry run: nothing changes"} {
+	for _, want := range []string{"Snow Manager", "Overview", "Search or run a command", "Dry run: preview only"} {
 		if !tt.HasText(want) {
 			t.Errorf("missing %q in %q", want, tt.Texts())
 		}
@@ -544,7 +544,7 @@ func TestMainAnnouncesUpdateChecksFromEveryAllSourceEntry(t *testing.T) {
 				if !got.Busy {
 					t.Errorf("%q is not busy during the check", entry.button)
 				}
-				if !strings.Contains(got.Description, "reads the last system image result") || !strings.Contains(got.Description, "does not download updates") {
+				if !strings.Contains(got.Description, "reads the last system image result") || !strings.Contains(got.Description, "skips Flatpak and Homebrew checks") {
 					t.Errorf("%q has an incomplete description: %q", entry.button, got.Description)
 				}
 				tt.Key(0, ui.KeyEnter) // Busy prevents duplicate activation.

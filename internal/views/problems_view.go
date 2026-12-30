@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/frostyard/chairlift/internal/i18n"
 	"github.com/frostyard/chairlift/internal/problems"
 	"github.com/frostyard/chairlift/internal/reporting"
 	"github.com/frostyard/chairlift/internal/views/pageview"
@@ -295,8 +296,8 @@ func (p *Problems) reportsCard(now time.Time, entry EntryFocus) {
 	frostui.Card().Style(s.Gap(14)).Children(func() {
 		frostui.CardHeader(pageview.ReportingCardTitle, description, nil)
 
-		// The switch and the mode show the saved consent; a change asks
-		// or saves, and the next rebuild shows what was saved.
+		// Both controls show the in-memory consent, including a choice
+		// made for this rehearsal only.
 		on := ui.NewSignal(consent.Allows())
 		switchRow := frostui.SwitchRow(pageview.ReportingSwitchTitle, "", on).Key("reporting-switch").Disabled(!p.reportingLoaded).OnChange(p.then(func() {
 			p.onReportingSwitched(on.Peek())
@@ -315,6 +316,9 @@ func (p *Problems) reportsCard(now time.Time, entry EntryFocus) {
 				p.onReportingModeSelected(modeOf(mode.Peek()))
 			}))
 		})
+		if p.env.DryRun {
+			frostui.Muted(i18n.T(i18n.MsgReportingPreview)).Style(s.Wrap(true))
+		}
 		frostui.Muted(pageview.ReportingLimits()).Style(s.Wrap(true))
 
 		if consent.Allows() && consent.Mode == reporting.ModeAuto {

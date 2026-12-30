@@ -93,9 +93,10 @@ No package may load a UI library at init: MyGo loads GTK only in `App.Run`
    the `WM_CLASS` `("org.frostyard.ChairLift", "Org.frostyard.ChairLift")`.
    `make e2e` requires the Snow Manager title and the mode's `WM_CLASS`
    instance on the same viewable X11 window, not the unmapped client leader.
-3. `mygo.App.SetName` and `mygo.App.RequestSingleInstanceLock` keep one
-   process per ID: a second start asks the first to show its window
-   (`OnSecondInstance` calls `Show` and `Focus`) and exits 0.
+3. For live runs, `mygo.App.SetName` and `mygo.App.RequestSingleInstanceLock`
+   keep one process per ID: a second live start asks the first to show its
+   window (`OnSecondInstance` calls `Show` and `Focus`) and exits 0. A dry
+   run skips the lock and opens its own window with the same desktop ID.
 4. `frostui.SetIcons` registers ChairLift's own symbolic logo
    (`window.LogoSVG`) beside the desktop's icon theme.
 5. `mygo.App.WhenReady` opens the main window (`openMain`, logging
@@ -552,9 +553,27 @@ hint is conditional.
 Decision record: [ADR-0009](../adr/0009-dry-run-output-convention-and-single-decision-structs.md)
 (the `[DRY-RUN]` output convention and single decision structs).
 
-The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun(true)`, set once at startup by `app.SetDryRun` (called from `app.Run`) for homebrew, flatpak, fwupd, bootc, updex and `internal/firstrun` (the first run's color-scheme write and completion markers). The views read `Env.DryRun` for what has no wrapper of its own: the configured maintenance scripts, the Features toggles and update, the Problems page's Dismiss and report sends, and the activity record. The status bar shows "Dry run: nothing changes".
+The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun(true)`, set once at startup by `app.SetDryRun` (called from `app.Run`) for homebrew, flatpak, fwupd, bootc, updex and `internal/firstrun` (the first run's color-scheme write and completion markers). The views read `Env.DryRun` for their local decisions. The status bar shows "Dry run: preview only".
 
 **The general rule, applied uniformly:** every state-changing action branches on the relevant dry-run flag to show an explicit preview toast instead of a completed/saved/installed message. Anywhere that same action would _also_ change a row, a source's items or a switch on success, that decision is pulled out of the view and expressed as a small struct or an `actionstate.Decision` — `ScriptDecision.Execute`, `BundleInstallDecision.Complete`, `TapTrustDecision.MutateUI`, `FeatureUpdateDecision.Persistent`, `FirmwareInstallDecision.PublishList`, `ProblemDismissDecision.Hide`, `PackageInstall`, `PackageUninstall`, or `PackagePin`. The domain reads the flag once, builds the decision, and branches solely on it for both the change _and_ the toast, so a table-driven test proves the change and the toast cannot drift apart (see [package-managers.md](./package-managers.md#view-layer-toast-and-decision-helpers-internalviewsactionmsg-internalviewstrustmsg) for the full function/type list). `FeatureUpdateDecision.Persistent` is the same pattern for the features update's toast: it decides whether the toast stays on screen as an error toast, and the same struct's `Recheck` decides whether the update check runs again, so the rows show the state after the update instead of the startup check's state. Sites with no second decision to gate (package upgrade/update/self-update, Flatpak uninstall, cleanup and Brewfile export) get a plain string function instead. A dry run records no activity (`Env.Record`).
+
+| What can persist in a live run | Rehearsal boundary |
+| --- | --- |
+| Reporting consent (`reporting.SaveConsent`, Problems and first-run Reporting) | `actionmsg.ReportingConsent` keeps the choice in memory. Both surfaces say it is not saved. |
+| Seen/dismissed problems (`problems.Seen.Dismiss` and `DismissMany`) | Individual, group and bulk dismissals stop before the write and do not hide the affected cards. |
+| Sent report history, send budget/pause and `reports.lock` (`reporting.Run`, `SendReport`, `SendPending`) | Manual and automatic previews skip the send, state writes and send lock. |
+| Recent activity (`activity.Log.Add`) | `Env.Record` skips the entry; a dry `activity.Open` cannot persist one either. |
+| First-run completion markers and legacy autostart removal (`firstrun.MarkDone`), and the GNOME style preference (`firstrun.ApplyColorScheme`) | Completion does not call the marker writer, including in `--mark-done --dry-run`; style changes only in the window. |
+| Terminal loader line and enabled links (`shellsetup`) | `Brew.changeShellSetup` returns before queuing the edit. |
+| MyGo instance socket and lock files | Only live windows request the lock. Rehearsal cannot activate the live instance. |
+| Journal problem records and crash files (`selfreport.Init`, MyGo `PathLogs`) | The entry point skips `selfreport.Init`; the GUI's overridden log directory is not created. |
+| GUI caches, including MyGo's embedded fonts | `rehearsalCache` redirects `XDG_CACHE_HOME` to a private temporary directory and removes it on normal exit. |
+| Package inventories, updates, trust and Brewfile export; firmware, feature and system image mutations; configured maintenance scripts | Wrapper and job gates below. Flatpak and Homebrew queries that can write are skipped as unavailable, not reported as empty inventories. |
+
+`TestDryRunWritesNothing` starts a release-version rehearsal beside a live
+window and checks HOME, XDG and runtime paths after exit. It tests startup and
+mode isolation, not the action gates; the Problems and first-run fixtures
+exercise reporting, dismissals and completion by activating the controls.
 
 **Intentional exception:** the system image stage's completion **toast** is dry-run-aware (`actionmsg.ImageStage`), but its **status** deliberately is not. `System.stageJob` re-reads the deployments after the run in both modes — a plain read of what is staged or booted right now, not a completion claim — so the source's note and the hero stay accurate. Only the toast, which answers "what did this click just do," needs dry-run wording, `actionmsg.ImageStage` is the one decision for the completed run's toast and for whether the host counts as current (a fresh `outcome=current` record only; see package-managers.md).
 
@@ -569,7 +588,7 @@ Per-wrapper mechanics:
 - **Features toggles**: `Features.toggled` (`internal/views/features.go`) computes `decision := actionmsg.FeatureToggle(env.DryRun, on, title, err)` once, after the `updex.EnableFeature`/`DisableFeature` call. `decision.Record` defers reporting and recording a saved request until the listing returns, and `decision.Recheck` starts the listing and update check for every live attempt. A dry run previews the request without either read.
 - **First run**: the first-run window reads `firstrun.IsDryRun()` once when the Progress step starts and passes it to `firstrun.CompleteAt`, whose `firstrun.Completion` decision (`WriteMarkers`, `Log`, `DoneDescription`) decides both whether the markers are written and the Done step's text (`[DRY-RUN] Preview: first run finished — no changes made`). `firstrun.ApplyColorScheme` logs `[DRY-RUN] would execute: gsettings ...`, and the Flatpak wrapper skips `remote-add` and `install`.
 - **Firmware install**: `Firmware.installJob` (`internal/views/firmware.go`) calls `fwupd.InstallAndVerify`, then builds `decision := actionmsg.FirmwareInstall(dryRun, err, report, …)` once. `decision.PublishList` decides whether the verified device list is published, `decision.RestoreControl` whether the device offers its install again, and `decision.IsError` whether the toast stays on screen. `fwupdmgr` can exit 0 without flashing a device, so the job never reads the exit status as success on its own.
-- **Problems page Dismiss**: `Problems.dismiss` (`internal/views/problems.go`) computes `decision := actionmsg.ProblemDismiss(env.DryRun, item.ID, title)` once. Under dry-run `decision.Persist` and `decision.Hide` are false: nothing is written to the dismiss store, the card stays, the toast is `[DRY-RUN] Preview: dismiss <title> — no changes made`, and the log line is `[DRY-RUN] would dismiss problem <id>`. Live, the page writes the dismissal and removes the card only after the write succeeds; a failed write keeps the card and shows `actionmsg.ProblemDismissFailed`. Recording a journal problem record (`internal/selfreport`) is logging, not a system change, so it also runs under dry-run.
+- **Problems page Dismiss**: `Problems.dismiss` (`internal/views/problems.go`) computes `decision := actionmsg.ProblemDismiss(env.DryRun, item.ID, title)` once. Under dry-run `decision.Persist` and `decision.Hide` are false: nothing is written to the dismiss store, the card stays, the toast is `[DRY-RUN] Preview: dismiss <title> — no changes made`, and the log line is `[DRY-RUN] would dismiss problem <id>`. Live, the page writes the dismissal and removes the card only after the write succeeds; a failed write keeps the card and shows `actionmsg.ProblemDismissFailed`.
 
 ### Configuration-driven UI visibility
 
@@ -1716,8 +1735,8 @@ before. Lines are split on `\n` or `\r`, trimmed, and cut at `cmdlog.MaxLine`
 (4096 bytes), so one runaway line cannot hold the console's memory. The
 package is a leaf: it imports no UI package and no backend.
 
-Who reports: `homebrew.runBrewCommandAt` and its dry-run skip, Flatpak's
-`runFlatpakCommandAt` and its dry-run skip, the Homebrew and Flatpak
+Who reports: `homebrew.runBrewCommandAt`, Flatpak's `runFlatpakCommandAt`,
+their wrappers' mutation previews, the Homebrew and Flatpak
 `IsInstalled` version probes, fwupd's `runCommandAt`, `bootc.GetStatus`,
 `updex.callService` (a service call, not a command: `cmdlog.Call` and
 `cmdlog.DryRunCall`),
@@ -1776,7 +1795,7 @@ fixed paths ([ADR-0017](../adr/0017-mygo-command-center-window.md)).
 `Main.statusStart` and `Main.statusEnd` build the status bar; they read `Env.Version()`, so the bar follows the state. At
 its start: the running image (`<OS name> <booted version>`), the update
 channel, the uptime, a staged image (`<version> staged`, which opens the
-Overview), and "Dry run: nothing changes" under `--dry-run`. At its end: the
+Overview), and "Dry run: preview only" under `--dry-run`. At its end: the
 running job with the batch's progress (a click opens the console), "N
 updates" from `Store.UpdateCount` (opens Updates, while Updates is visible),
 "N problems" from `Problems.Summary` (opens Problems, in the warning tone when
@@ -2350,10 +2369,10 @@ fails when another package imports it, or when another non-test Go file names
   card (`Problems.reportOffered`), which opens the Report dialog: a modal
   with the report's `Text()` in a monospaced, selectable, scrollable box and
   Cancel and Send; and `reporting.Run` in Auto mode
-  (`Problems.runAutomaticReports`). Consent changes are written
+  (`Problems.runAutomaticReports`). Outside dry run, consent changes are written
   synchronously on the UI thread (`Problems.applyReportingConsent`), and the
   consent and sent log load also when both data groups are off, so a
-  consent can always be withdrawn. A new automatic choice starts an
+  live consent can be withdrawn with both data groups off. A new automatic choice starts an
   automatic run, also under `--dry-run`, where it only logs the previews
   (`reporting.StartsAutoRun`). The decisions come from `actionmsg.Report`
   and `actionmsg.ReportingConsent` (ADR-0009). Report sends stay off the job
@@ -2366,7 +2385,7 @@ fails when another package imports it, or when another non-test Go file names
 ### ChairLift's own problems (`internal/selfreport`)
 
 `cmd/chairlift/main.go` sets `version.Version` from the GoReleaser-stamped
-`main.buildVersion`, then calls `selfreport.Init(version.Version)` (std
+`main.buildVersion`. Outside dry run it calls `selfreport.Init(version.Version)` (std
 `problems.New("org.frostyard.ChairLift", version, ComponentGUI)` and
 `CrashOutput`) and defers `RecoverPanic` directly in `main`. A dev or
 snapshot version is not a release semver, so the recorder is inert and
@@ -2424,8 +2443,8 @@ distribution nothing starts on its own.
 `app.ParseArgs` reads `--first-run` (and `--dry-run`/`-d`) from the command
 line, and `app.Run` then uses the application ID
 `org.frostyard.ChairLift.FirstRun` (`app.FirstRunAppID`) for
-`frostui.SetAppID` and its own single-instance lock; with the main ID a
-running ChairLift would take the activation and the window would never show.
+`frostui.SetAppID` and, outside dry run, a separate single-instance lock from
+that of the main window.
 `chairlift --help` (`printUsage` in `cmd/chairlift/main.go`) lists
 `--first-run`. When MyGo is ready, `openFirstRun` builds
 `window.NewFirstRun(poster.post)`, creates a 760×680 window (at least

@@ -17,8 +17,8 @@ import (
 
 // This file holds the optional problem-reporting step of the first run
 // (ADR-0015). It is user-level: it runs no privileged command, and it never
-// records the completion. The switch writes the same consent file the
-// Problems page writes, through internal/reporting.
+// records the completion. Outside rehearsal the switch writes the same
+// consent file as the Problems page, through internal/reporting.
 
 // reportingStep draws the Reporting step's content: the consent switch
 // (off unless the consent file says on) with its status, and a button that
@@ -34,6 +34,9 @@ func (w *FirstRun) reportingStep() {
 		frostui.SwitchRow(i18n.T(i18n.MsgReportingSwitch), status, on).OnChange(func() {
 			w.onReportingSwitched(on.Peek())
 		})
+		if firstrun.IsDryRun() {
+			frostui.Muted(i18n.T(i18n.MsgReportingPreview)).Style(s.Wrap(true))
+		}
 	})
 	ui.Row().Style(s.Justify(s.Center)).Children(func() {
 		frostui.LabeledButton("web-browser", i18n.T(i18n.MsgReportingWhat), false).OnClick(w.openPrivacyPage)
