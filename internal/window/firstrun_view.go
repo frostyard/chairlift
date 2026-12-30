@@ -1,6 +1,8 @@
 package window
 
 import (
+	"strconv"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -19,10 +21,10 @@ const (
 
 // View draws the window: one card centered on the window's background,
 // with the step indicator, the step's icon, title and description, its
-// content, and Back and Next under it.
+// content, and the navigation buttons under it.
 //
 // MyGo 1.0 runs a view once. The wizard's state is plain Go state moved
-// by the flow; every handler and every posted result bumps the window's
+// by the flow; handlers and posted results that change it bump the window's
 // revision (changed). The step's content is made anew only when the step
 // changes (ui.DynamicOn), so its lists keep their scroll; the parts that
 // follow the state inside it, the step dots and the footer are
@@ -39,8 +41,8 @@ func (w *FirstRun) View() {
 		c.AddToast(toast)
 	}
 	w.toasts = nil
-	// At the top, with a close button: MyGo's own toasts would cover Back
-	// and Next, and the persistent configuration error would block Next.
+	// At the top, with a close button: a persistent toast in MyGo's usual
+	// bottom position would cover the navigation buttons.
 	frostui.TopToasts(i18n.T(i18n.MsgClose))
 	// Follow the introduction for each step after Welcome, including a
 	// connectivity result that arrives while that step is still shown.
@@ -177,16 +179,16 @@ func (w *FirstRun) stepDots() {
 	frostui.StepDots(len(steps), current)
 }
 
-// footer holds Back and Next. Welcome and Done have their own buttons in
-// the content (Start, Exit), as the GTK window had; Back shows when the
-// flow allows it, Next is disabled until the flow allows it.
+// footer holds Back and the primary action: Install with a nonempty app
+// selection, Next otherwise. Welcome and Done have their own buttons in
+// the content (Start, Exit).
 func (w *FirstRun) footer(step firstrun.Step, fromStart bool) {
 	if step == firstrun.StepWelcome || step == firstrun.StepDone {
 		return
 	}
 	ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
-		// Back has a slot of its own, empty when it hides: Next keeps its
-		// place, and so the keyboard focus, when Back comes and goes.
+		// Back has a slot of its own, empty when it hides: the primary
+		// action keeps its place and keyboard focus when Back comes and goes.
 		ui.Box().Children(func() {
 			if w.flow.CanBack() {
 				back := ui.Button(i18n.T(i18n.MsgBack)).Key("back").OnClick(w.goBack)
@@ -197,7 +199,21 @@ func (w *FirstRun) footer(step firstrun.Step, fromStart bool) {
 			}
 		})
 		ui.Spacer()
-		frostui.PrimaryButton(i18n.T(i18n.MsgNext)).Key("next").Disabled(!w.flow.CanNext()).OnClick(w.goNext)
+		label := i18n.MsgNext
+		if step == firstrun.StepApps {
+			// Count the same apps that startProgress will use, not the
+			// remembered switches in categories that are off.
+			count := len(w.selection.Selected())
+			selected := i18n.T(i18n.MsgOneAppSelected)
+			if count != 1 {
+				selected = i18n.Format(i18n.T(i18n.MsgAppsSelected), strconv.Itoa(count))
+			}
+			frostui.Muted(selected)
+			if count > 0 {
+				label = i18n.MsgInstall
+			}
+		}
+		frostui.PrimaryButton(i18n.T(label)).Key("next").Disabled(!w.flow.CanNext()).OnClick(w.goNext)
 	})
 }
 
@@ -378,6 +394,7 @@ func (w *FirstRun) appsStep() {
 						// rows are made anew from the selection as it turns on.
 						ui.Switch(on, "").Label(title).OnChange(func() {
 							w.selection.SetCategory(key, on.Peek())
+							w.changed()
 						})
 					})
 					ui.Show(on, func() {
@@ -403,6 +420,7 @@ func (w *FirstRun) appRows(category firstrun.Category) {
 				on := ui.NewSignal(w.selection.AppOn(id))
 				ui.Switch(on, "").Label(app.Name).OnChange(func() {
 					w.selection.SetApp(id, on.Peek())
+					w.changed()
 				})
 			})
 		})

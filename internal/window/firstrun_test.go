@@ -235,7 +235,11 @@ func (f *frFixture) toConnectivity() {
 func (f *frFixture) toDone() {
 	f.t.Helper()
 	for f.step() != firstrun.StepProgress && f.step() != firstrun.StepDone {
-		f.click(i18n.T(i18n.MsgNext))
+		if _, ok := f.tt.AccessByRole(ui.RoleButton, i18n.T(i18n.MsgInstall)); f.step() == firstrun.StepApps && ok {
+			f.click(i18n.T(i18n.MsgInstall))
+		} else {
+			f.click(i18n.T(i18n.MsgNext))
+		}
 	}
 	f.settle("the Done step", func() bool { return f.step() == firstrun.StepDone })
 }
@@ -297,7 +301,7 @@ func TestFirstRunAnnouncesEachStepAfterWelcome(t *testing.T) {
 	f.click(i18n.T(i18n.MsgNext))
 	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgApplications)+"\n"+i18n.T(i18n.MsgApplicationsDesc)+"\n"+i18n.T(i18n.MsgSelectApps))
 	for _, category := range f.fr.apps.Categories {
-		f.fr.selection.SetCategory(category.Key, false)
+		f.clickRole(ui.RoleSwitch, i18n.T(category.Title))
 	}
 	f.click(i18n.T(i18n.MsgNext))
 	wantAnnouncements(t, f.tt, i18n.T(i18n.MsgProgress)+"\n"+i18n.T(i18n.MsgProgressDesc))
@@ -553,7 +557,7 @@ func TestFirstRunThunderbirdOffer(t *testing.T) {
 				if tc.otherApp {
 					f.wantText("LibreOffice")
 				}
-				f.click(i18n.T(i18n.MsgNext))
+				f.click(i18n.T(i18n.MsgInstall))
 			}
 			f.wantStep(firstrun.StepProgress)
 			f.settle("Progress completion", f.fr.flow.ProgressFinished)
@@ -641,6 +645,46 @@ func TestFirstRunOfflineRetryFiltersInstalledThunderbird(t *testing.T) {
 	}
 }
 
+func TestFirstRunAppsCountFollowsSwitches(t *testing.T) {
+	f := newFRFixture(t, frOptions{online: true, apps: true})
+	f.toConnectivity()
+	f.click("Next")
+	f.click("Next")
+	f.wantStep(firstrun.StepApps)
+
+	wantFooter := func(count, button, absent string) {
+		t.Helper()
+		if !f.tt.HasExactText(count) {
+			t.Errorf("missing %q in %q", count, f.tt.Texts())
+		}
+		if info, ok := f.tt.AccessByRole(ui.RoleButton, button); !ok || info.Disabled {
+			t.Errorf("no enabled %q button: %q", button, f.tt.Texts())
+		}
+		if _, ok := f.tt.AccessByRole(ui.RoleButton, absent); ok {
+			t.Errorf("unexpected %q button: %q", absent, f.tt.Texts())
+		}
+	}
+	wantFooter("4 apps selected", "Install", "Next")
+	f.clickRole(ui.RoleSwitch, "Chromium")
+	wantFooter("5 apps selected", "Install", "Next")
+	f.clickRole(ui.RoleSwitch, "Common Utilities")
+	wantFooter("3 apps selected", "Install", "Next")
+	f.clickRole(ui.RoleSwitch, "Browsers")
+	wantFooter("1 app selected", "Install", "Next")
+	f.clickRole(ui.RoleSwitch, "Office")
+	wantFooter("0 apps selected", "Next", "Install")
+	f.clickRole(ui.RoleSwitch, "Browsers")
+	wantFooter("2 apps selected", "Install", "Next") // remembers both switches
+	f.clickRole(ui.RoleSwitch, "Browsers")
+	wantFooter("0 apps selected", "Next", "Install")
+
+	f.click("Next")
+	f.settle("the Done step", func() bool { return f.step() == firstrun.StepDone })
+	if ran := f.ranActions(); len(ran) != 0 {
+		t.Errorf("zero choices ran %+v, want no app or remote actions", ran)
+	}
+}
+
 func TestFirstRunAppSelectionReachesPlanActions(t *testing.T) {
 	f := newFRFixture(t, frOptions{online: true, apps: true})
 	f.toConnectivity()
@@ -718,7 +762,7 @@ func TestFirstRunCannotCloseWhileProgressRuns(t *testing.T) {
 	if !f.fr.CanClose() || holds.Load() != 0 {
 		t.Fatal("the window is already held before Progress")
 	}
-	f.click(i18n.T(i18n.MsgNext))
+	f.click(i18n.T(i18n.MsgInstall))
 	f.wantStep(firstrun.StepProgress)
 	if f.fr.CanClose() {
 		t.Fatal("the window may close while the actions run")
@@ -727,12 +771,19 @@ func TestFirstRunCannotCloseWhileProgressRuns(t *testing.T) {
 	if holds.Load() != 1 || releases.Load() != 0 {
 		t.Fatal("the first action ran without a hold")
 	}
-	f.wantText(i18n.T(i18n.MsgSettingUpFlathub), i18n.T(i18n.MsgInstalling)+" Firefox")
+	f.wantText("Setting up Flathub", "Firefox")
+	if f.tt.HasText("Installing Firefox") {
+		t.Error("Firefox is labeled Installing while Flathub setup is running")
+	}
 	if f.tt.HasText(i18n.T(i18n.MsgBack)) || !f.nextDisabled() {
 		t.Error("Progress offers Back or Next while it runs")
 	}
 	f.gate <- struct{}{}
 	f.settle("the second action", func() bool { return f.fr.states[1] == firstrun.ActionRunning })
+	f.wantText("Installing Firefox", "Flatseal")
+	if f.tt.HasText("Installing Flatseal") {
+		t.Error("Flatseal is labeled Installing before its turn")
+	}
 	if canClose := f.fr.CanClose(); f.fr.states[0] != firstrun.ActionSucceeded || canClose {
 		t.Errorf("states %v, CanClose %v", f.fr.states, canClose)
 	}
@@ -744,6 +795,15 @@ func TestFirstRunCannotCloseWhileProgressRuns(t *testing.T) {
 	}
 	if holds.Load() != 1 || releases.Load() != 0 {
 		t.Fatal("the install did not inherit the hold")
+	}
+	f.gate <- struct{}{}
+	f.settle("the third action", func() bool { return f.fr.states[2] == firstrun.ActionRunning })
+	f.wantText("Could not install Firefox.", "Installing Flatseal")
+	f.gate <- struct{}{}
+	f.settle("the fourth action", func() bool { return f.fr.states[3] == firstrun.ActionRunning })
+	f.wantText("Flatseal", "Installing Extension Manager")
+	if f.tt.HasText("Installing Firefox") || f.tt.HasText("Installing Flatseal") {
+		t.Error("a finished action is still labeled Installing")
 	}
 	close(f.gate)
 	f.settle("the Done step", func() bool { return f.step() == firstrun.StepDone })
@@ -1062,7 +1122,7 @@ func TestSnapshotFirstRunSteps(t *testing.T) {
 		f.tt.Resize(640, 560)
 		shot(f, "apps-small")
 		f.tt.Resize(760, 680)
-		f.click(i18n.T(i18n.MsgNext))
+		f.click(i18n.T(i18n.MsgInstall))
 		f.gate <- struct{}{}
 		f.gate <- struct{}{}
 		f.settle("the third action", func() bool { return f.fr.states[2] == firstrun.ActionRunning })

@@ -26,6 +26,14 @@ func DrawInstallProgress(actions []firstrun.Action, states []firstrun.ActionStat
 		for i, action := range actions {
 			state := states[i]
 			title := action.Title()
+			if action.Kind == firstrun.ActionInstall && state != firstrun.ActionRunning {
+				// Waiting and finished rows are not installing. Keep the
+				// success text neutral: a dry run also reaches that state.
+				title = action.App.Name
+				if state == firstrun.ActionFailed {
+					title = i18n.Format(i18n.T(i18n.MsgInstallFailed), action.App.Name)
+				}
+			}
 			ui.Column().Key(i).Style(s.Align(s.Stretch)).Children(func() {
 				if i > 0 {
 					frostui.RowDivider()

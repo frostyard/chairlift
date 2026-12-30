@@ -498,6 +498,9 @@ An agent must not break these:
   Connectivity starts a fresh worker check on every entry, not on Welcome.
   Back remains usable during a check and an abandoned check must not publish
   into a later visit. Offline users can retry or continue without starter apps.
+  The Apps step counts the apps that Progress will install. It offers **Install**
+  when the selection is nonempty and **Next** otherwise. Progress labels an
+  app **Installing** only while its action runs.
   Welcome uses the focused Start button's accessible
   description so it is available when a screen reader attaches after the
   first frame; unrelated redraws must not repeat later introductions.

@@ -2467,9 +2467,11 @@ Done and every transition:
 - **Apps** — visible only when the list loaded, `first_run_apps_group` is
   enabled, and the check said online (`Flow.Visible`). One card per
   category with its switch, and under a category that is on, one switch per
-  app; no icons and no network fetch. Before publishing the first online
-  result, the connectivity worker checks local Flatpak inventories when the
-  list contains either Thunderbird ID. A user or system install under either
+  app; no icons and no network fetch. The footer shows the current count
+  from `Selection.Selected`, and **Install** when the count is positive or
+  **Next** at zero. The app list has no size estimate. Before publishing the
+  first online result, the connectivity worker checks local Flatpak inventories
+  when the list contains either Thunderbird ID. A user or system install under either
   ID hides the Thunderbird offer. A failed or timed-out read hides just that
   offer too, rather than risking a duplicate. If no entries remain, the
   Apps step is skipped. The inventory check has a shared five-second deadline
@@ -2482,6 +2484,9 @@ Done and every transition:
   then `flatpak install -y --user --app flathub <id>` per selected app
   (`flatpak.InstallApp(flatpak.FlathubRemoteName, id, true)`). `firstrun.Execute` runs every action, also
   after a failure, and emits Running, then Succeeded or Failed per row.
+  The progress list calls only the running app row **Installing** and keeps
+  Flathub setup separate. Waiting and succeeded app rows show the app name
+  and state icon; failed app rows say which app could not be installed.
 - **Done** — `Finished!`, the completion text, Exit, and a collapsible
   `Error log`. `firstrun.DoneState` composes it from the failed actions'
   entries (`firstrun.ErrorLog`) and the completion outcome: the warning icon
