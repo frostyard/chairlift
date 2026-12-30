@@ -539,13 +539,23 @@ func TestMainAnnouncesUpdateChecksFromEveryAllSourceEntry(t *testing.T) {
 				if err := tt.Focus(entry.button); err != nil {
 					t.Fatal(err)
 				}
+				want := views.UpdateCheckDescription(true)
+				if entry.name == "header" {
+					want = "Ctrl R: " + want
+				}
+				if got := wantFocused(t, tt, ui.RoleButton, entry.button).Description; got != want {
+					t.Errorf("idle description = %q, want %q", got, want)
+				}
 				tt.Key(0, ui.KeyEnter)
 				got := wantFocused(t, tt, ui.RoleButton, entry.button)
 				if !got.Busy {
 					t.Errorf("%q is not busy during the check", entry.button)
 				}
-				if !strings.Contains(got.Description, "reads the last system image result") || !strings.Contains(got.Description, "skips Flatpak and Homebrew checks") {
-					t.Errorf("%q has an incomplete description: %q", entry.button, got.Description)
+				if entry.page == navigation.Updates {
+					want = "A check is running. " + want
+				}
+				if got.Description != want {
+					t.Errorf("busy description = %q, want %q", got.Description, want)
 				}
 				tt.Key(0, ui.KeyEnter) // Busy prevents duplicate activation.
 			} else {

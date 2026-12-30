@@ -345,7 +345,7 @@ func (m *Main) nav() []frostui.NavSection {
 func (m *Main) actions() {
 	desc := views.UpdateCheckDescription(m.Env.DryRun)
 	check := frostui.IconButton("view-refresh", navigation.CheckUpdatesTitle+" (Ctrl R)").
-		Tooltip("Ctrl R: " + desc).Description(desc)
+		Tooltip("Ctrl R: " + desc)
 	views.BusyButton(check,
 		func() bool { m.Env.Version(); return m.Store.Checking() }, m.checkAll)
 }

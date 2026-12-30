@@ -18,8 +18,7 @@ func UpdateCheckDescription(dryRun bool) string {
 }
 
 func checkNowButton(dryRun bool) ui.Element {
-	desc := UpdateCheckDescription(dryRun)
-	return frostui.LabeledButton("view-refresh", "Check now", false).Tooltip(desc).Description(desc)
+	return frostui.LabeledButton("view-refresh", "Check now", false).Tooltip(UpdateCheckDescription(dryRun))
 }
 
 // restartGuidance is text, not a restart action. It takes keyboard focus so

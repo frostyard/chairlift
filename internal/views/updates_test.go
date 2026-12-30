@@ -422,6 +422,10 @@ func TestUpdatesCheckNow(t *testing.T) {
 	updIcons(t)
 	env, q, p, _, fakes, _, ff := updSetup(t)
 	tt := ui.NewTester(pageView(env, p), 1128, 3000)
+	const help = "Checks for app, feature and firmware updates and reads the last system image result. It does not download updates."
+	if b, ok := tt.AccessByRole(ui.RoleButton, "Check now"); !ok || b.Description != help {
+		t.Errorf("idle Check now description = %q (found=%v), want %q", b.Description, ok, help)
+	}
 	calls := ff.listCount()
 	if err := tt.Click("Check now"); err != nil {
 		t.Fatal(err)
@@ -439,6 +443,8 @@ func TestUpdatesCheckNow(t *testing.T) {
 	tt.Frame()
 	if b, ok := tt.AccessByRole(ui.RoleButton, "Check now"); !ok || !b.Busy {
 		t.Errorf("Check now while checking = %+v, %v; want busy", b, ok)
+	} else if want := "A check is running. " + help; b.Description != want {
+		t.Errorf("busy Check now description = %q, want %q", b.Description, want)
 	}
 	if !tt.HasText("Checking for updates…") {
 		t.Errorf("the checking source says nothing: %q", tt.Texts())

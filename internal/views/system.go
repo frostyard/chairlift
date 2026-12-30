@@ -882,7 +882,7 @@ func (src *imageSource) Extra() {
 	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
 		frostui.Muted("Check now only reads the last system image result. Check and download looks for a new image as administrator and downloads it if available.").Style(s.Grow(1), s.Wrap(true))
 		const purpose = "Check for a new system image and download it if available."
-		check := frostui.LabeledButton("view-refresh", imageCheckLabel, false).Tooltip(purpose).Description(purpose)
+		check := frostui.LabeledButton("view-refresh", imageCheckLabel, false).Tooltip(purpose)
 		BusyButton(check, src.stageBlocked, func() { src.Update(imageItemKey) })
 	})
 }

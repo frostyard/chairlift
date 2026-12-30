@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Accessible help for update controls",
+  "correction": "An explicit Description is not required to make Tooltip text available to screen readers. MyGo exposes the tooltip in the accessible description and appends explicit descriptions, so supplying the same prose twice makes Orca repeat it.",
+  "evidence": "MyGo v1.0.0-beta.15 ui/tooltip.go and ui/form.go; on the base code, TestMainAnnouncesUpdateChecksFromEveryAllSourceEntry, TestUpdatesCheckNow and TestSystemCheckAndStageKeepsKeyboardFocus all exposed two copies of the help in the accessible description.",
+  "promoted_to": "AGENTS.md"
+}

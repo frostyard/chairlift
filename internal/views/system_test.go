@@ -355,17 +355,26 @@ func TestSystemCheckAndStageKeepsKeyboardFocus(t *testing.T) {
 	page := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{src} })
 	tt := ui.NewTester(pageView(env, page), 1128, 800)
 	const label = "Check and download"
+	wantDescription := func() {
+		t.Helper()
+		const want = "Check for a new system image and download it if available."
+		if b, ok := tt.AccessByRole(ui.RoleButton, label); !ok || b.Description != want {
+			t.Errorf("%q description = %q (found=%v), want %q", label, b.Description, ok, want)
+		}
+	}
 	if tt.HasExactText("Update run") {
 		t.Fatal("Update run should not show before a check or an offered item")
 	}
 	if err := tt.Focus(label); err != nil {
 		t.Fatal(err)
 	}
+	wantDescription()
 	tt.Key(0, ui.KeyEnter)
 	if !tt.HasExactText("Update run") {
 		t.Fatal("Update run should show while the check is pending")
 	}
 	wantBusyButtonFocus(t, tt, label, true)
+	wantDescription()
 	tt.Key(0, ui.KeyEnter)
 	q.until(t, "the stage to finish", func() bool { return !env.Jobs.Busy() })
 	tt.Frame()

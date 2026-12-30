@@ -495,7 +495,9 @@ An agent must not break these:
   must not scroll. Keep check, reload and feature update
   buttons focusable and busy even when their busy state replaces other content;
   reject repeat activation rather than using MyGo `Disabled`, which removes
-  focus. Feature chips only open a row and move focus to its disclosure.
+  focus. MyGo includes `Tooltip` text in the accessible description; do not
+  repeat that help with `Description` or `DescribedBy`.
+  Feature chips only open a row and move focus to its disclosure.
   **Feature copy is optional and offline.** Read Snosi's fixed catalogue
   path in the listing worker. Join by ID only for image definitions from
   updex; a missing file or entry leaves the updex copy in place. The
