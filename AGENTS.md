@@ -621,8 +621,8 @@ An agent must not break these:
   to the next configuration search path. A dangling symlink is present, not
   missing (`Load` checks it with `Lstat`), so it is authoritative and fails
   closed. The first file that exists is authoritative: read, YAML, or schema errors must disable every configurable
-  group, emit the `CONFIGURATION ERROR` diagnostic, and remain visible in the
-  UI as a persistent toast until the file is fixed and ChairLift is restarted.
+  group, emit the `CONFIGURATION ERROR` diagnostic, and show a warning that
+  stays until dismissed. Fixing the configuration takes a restart.
 - **CI actions are immutable.** Every external `uses:` reference under
   `.github/workflows/` (and `.github/actions/`, if added) must use a full
   40-character commit SHA with a trailing `# vX.Y.Z` comment, or `# vX.Y` when

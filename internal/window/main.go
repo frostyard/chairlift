@@ -110,7 +110,30 @@ func (m *Main) CanClose() bool {
 // commands and the status bar follow the Env's Version.
 func (m *Main) View() {
 	c := ui.Current()
-	m.Env.SetToaster(func(t ui.Toast) { c.AddToast(t) })
+	type notice struct{ text, closeLabel string }
+	notices := ui.NewSignalFunc[[]*notice](nil, nil).OwnedWrite()
+	var noticeArea ui.Element
+	addNotice := func(text, closeLabel string) {
+		notices.Set(append([]*notice{{text, closeLabel}}, notices.Peek()...))
+		// Reveal the new notice even if the person was reading older ones.
+		if noticeArea != (ui.Element{}) {
+			noticeArea.ScrollTo(0, 0)
+		}
+		c.Announce(text)
+	}
+	// SetToaster may deliver errors held before the first frame.
+	m.Env.SetToaster(func(t ui.Toast) {
+		// Only the plain errors from Env.ToastError move inline. Leave timed
+		// toasts and any toast with MyGo identity or actions to MyGo.
+		if t.Type != "error" || t.Timeout >= 0 || t.ID != "" || t.Description != "" || t.Action != "" || t.OnClose != nil {
+			c.AddToast(t)
+			return
+		}
+		addNotice(t.Title, "Close")
+	})
+	if m.Env.ConfigErr != nil {
+		configWarning(c, configToastText(m.Env.ConfigErr), addNotice)
+	}
 	m.Env.SetAnnouncer(c.Announce)
 	ui.Watch(c.WindowActive().Get, func(on, _ bool) { m.Env.WindowActive(on) })
 	// The shell owns the shortcut and its buttons. Watch their shared
@@ -128,9 +151,6 @@ func (m *Main) View() {
 		}
 	})
 	frostui.TopToasts("Close")
-	if m.Env.ConfigErr != nil {
-		configWarning(c, configToastText(m.Env.ConfigErr))
-	}
 	m.bindShortcuts()
 	// The rail, the palette and the pages' links select a page; only a
 	// visible one stays, and Live samples while the Overview shows.
@@ -174,7 +194,7 @@ func (m *Main) View() {
 	// focus leaves the heading at the top; section jumps may scroll.
 	initial := true
 	entryFocus := ui.FocusOptions{PreventScroll: true}
-	m.Shell.View(frostui.Frame{
+	frame := frostui.Frame{
 		Nav:     m.nav,
 		Actions: m.actions,
 		Menu:    m.menu,
@@ -239,6 +259,24 @@ func (m *Main) View() {
 		Status:      start.Get,
 		StatusEnd:   end.Get,
 		ConsoleData: m.Env.Console,
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() { m.Shell.View(frame) })
+		// The shell owns the page scroller; reserve a separate strip below
+		// the shell so the notices neither scroll with nor cover the page.
+		ui.Show(func() bool { return len(notices.Get()) > 0 }, func() {
+			const noticeMaxHeight = 180 // less than a third of the minimum window height
+			noticeArea = ui.ScrollView().Style(s.MaxHeight(noticeMaxHeight), s.Padding(frostui.SpaceS, frostui.SpaceXL),
+				s.Gap(frostui.SpaceS), s.Align(s.Center), s.Background(s.Palette.Background)).Label("Persistent notices")
+			noticeArea.Children(func() {
+				ui.For(notices.Get, func(n *notice) *notice { return n }, func(n *notice) {
+					persistentNotice(n.text, n.closeLabel, func() {
+						notices.Set(slices.DeleteFunc(slices.Clone(notices.Peek()), func(o *notice) bool { return o == n }))
+					})
+				})
+			})
+			ui.OnCleanup(func() { noticeArea = ui.Element{} })
+		})
 	})
 }
 
@@ -247,31 +285,28 @@ func closeRefusedText(job string) string {
 	return launchmode.DisplayName + " cannot close yet: " + job + " must finish first."
 }
 
-// configWarning is a persistent toast with its own dismiss label. Ordinary
-// toasts announce as soon as they are added, before Orca has entered the window.
-func configWarning(c *ui.Context, text string) {
-	open := ui.NewSignal(false)
-	dismiss := func() { open.Set(false) }
-	ui.Show(open.Get, func() {
-		ui.Overlay(func() {
-			ui.Column().Style(s.Position(s.Absolute), s.Top(frostui.SpaceM), s.Left(0), s.Right(0), s.Align(s.Center)).Children(func() {
-				ui.Row().Style(s.Width(frostui.ToastWidth), s.Align(s.Center), s.Gap(frostui.SpaceM), s.Padding(frostui.SpaceS, frostui.SpaceM),
-					s.Radius(frostui.RadiusCard), s.BorderWidth(1), s.BorderColor(func() s.Color { return frostui.ColorsOf(c.Theme()).LineStrong }),
-					s.Background(func() s.Color { return frostui.Panel(c.Theme()) })).Role(ui.RoleStatus).Label(text).
-					OnKey(func(k ui.KeyEvent) bool {
-						if k.Key != ui.KeyEscape || k.Mods != 0 {
-							return false
-						}
-						dismiss()
-						return true
-					}).Children(func() {
-					frostui.Icon("dialog-warning").Style(s.TextColor(s.Palette.Warning))
-					message := ui.Text(text).Style(s.Grow(1), s.Shrink(1))
-					frostui.QuietIconButton("window-close", "Dismiss configuration warning").DescribedBy(message).OnClick(dismiss)
-				})
-			})
-		})
+// persistentNotice stays in the notice strip until closed.
+func persistentNotice(text, closeLabel string, dismiss func()) {
+	c := ui.Current()
+	frostui.Card().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(frostui.SpaceM),
+		s.Padding(frostui.SpaceS, frostui.SpaceM), s.Width(s.Fill), s.MaxWidth(frostui.ToastWidth), s.NoShrink(true),
+		s.BorderColor(func() s.Color { return frostui.ColorsOf(c.Theme()).LineStrong })).Role(ui.RoleStatus).Label(text).
+		OnKey(func(k ui.KeyEvent) bool {
+			if k.Key != ui.KeyEscape || k.Mods != 0 {
+				return false
+			}
+			dismiss()
+			return true
+		}).Children(func() {
+		frostui.Icon("dialog-warning").Style(s.TextColor(s.Palette.Warning))
+		message := ui.Text(text).Style(s.Grow(1), s.Shrink(1), s.Wrap(true))
+		frostui.QuietIconButton("window-close", closeLabel).DescribedBy(message).OnClick(dismiss)
 	})
+}
+
+// configWarning waits to announce the persistent startup notice until the
+// screen reader has entered the window.
+func configWarning(c *ui.Context, text string, show func(text, closeLabel string)) {
 	active, hidden := c.WindowActive(), c.WindowHidden()
 	shown := false
 	ui.Watch(func() bool { return active.Get() && !hidden.Get() }, func(ready, _ bool) {
@@ -280,8 +315,7 @@ func configWarning(c *ui.Context, text string) {
 			// Otherwise some screen readers also read it on entering the window.
 			ui.OnCleanup(c.After(500*time.Millisecond, func() {
 				shown = true
-				open.Set(true)
-				c.Announce(text)
+				show(text, "Dismiss configuration warning")
 			}))
 		}
 	})

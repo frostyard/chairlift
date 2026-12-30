@@ -33,8 +33,8 @@ The first file that exists in this order is authoritative. ChairLift does not
 fall through to a lower-priority file when that file is unreadable, malformed,
 or fails schema validation. A symlink whose target is missing counts as an
 existing, unreadable file: it fails closed rather than falling through. Instead, it disables every feature group, logs a
-high-signal `CONFIGURATION ERROR`, and displays a persistent error toast naming
-the file and cause. Fix the authoritative file and restart ChairLift.
+high-signal `CONFIGURATION ERROR`, and displays a dismissible warning naming the file
+and cause. Fix the authoritative file and restart ChairLift.
 
 These semantics are decision records
 [ADR-0003](docs/adr/0003-two-tier-config-with-fail-closed-semantics.md)
@@ -296,5 +296,5 @@ install -D -m 644 config.yml debian/tmp/usr/share/chairlift/config.yml
 - An unreadable (including a dangling symlink), malformed, or schema-invalid
   authoritative file fails closed:
   all feature groups are hidden, lower-priority files are ignored, and
-  ChairLift reports the path and cause in both its log and a persistent toast
+  ChairLift reports the path and cause in both its log and a dismissible warning
 - Changes require restarting ChairLift to take effect
