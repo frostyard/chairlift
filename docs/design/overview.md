@@ -2529,12 +2529,13 @@ also run in dry run, and they have no config keys (GNOME-only).
 Welcome uses the focused Start button's accessible description for the greeting
 and instructions, so that text remains available if a screen reader attaches
 after the first frame. Activating Start opens Connectivity and puts focus on
-Back while the fresh check runs. Focus stays on Back when the result arrives;
-Tab reaches Next once it is enabled. Later steps
-announce the title and instructions from their visible heading. The wizard also announces connectivity text changes
-while that step is shown, without repeating the introduction on unrelated
-updates. During Progress, the wizard announces each action as it starts and
-names failed actions, without speaking raw errors or repeating toast text.
+Back while the fresh check runs. When the result arrives, Next takes focus if
+Back still has it; after a retry, the same applies when Check Again still has
+it. Next and Back keep those accessible names. Later steps announce the title and
+instructions from their visible heading. The wizard also announces connectivity
+text changes while that step is shown, without repeating the introduction on
+unrelated updates. During Progress, the wizard announces each action as it
+starts and names failed actions, without speaking raw errors or repeating toast text.
 Done announces its summary, not the error log.
 
 ### Application list
