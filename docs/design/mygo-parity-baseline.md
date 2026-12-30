@@ -312,11 +312,13 @@ Run these commands from the repository root. The window tests need GTK 4
 `-count=1` is required: the default test cache would report a cached startup
 result instead of starting the windows.
 
-Both windows run under a private D-Bus session and a private Xvfb display. The
-tests override only the values they list (`LANG`, `LC_ALL`, `NO_AT_BRIDGE`,
-`GTK_A11Y`, `GSETTINGS_BACKEND`, `HOME`, the wizard's `XDG_CONFIG_HOME`, and
-`CHAIRLIFT_PROBLEMS_FIXTURES`), so inherited values such as `XDG_RUNTIME_DIR`
-pass through and config follows the application's search: `/etc/chairlift`,
+Both windows run under a private D-Bus session and a private Xvfb display.
+The shared launcher forces `GDK_BACKEND=x11` after `xvfb-run` sets `DISPLAY`
+and `XAUTHORITY`, even for direct test invocations. The main-window smoke test
+supplies `GDK_BACKEND=wayland` and a nonexistent Wayland socket before the
+launcher to verify the override without reaching a real desktop if it fails.
+`XDG_RUNTIME_DIR` passes through in both smoke tests, and config follows the
+application's search: `/etc/chairlift`,
 then `/usr/share/chairlift`, then the relative `config.yml` beside the
 executable and then in the working directory (the repository root here), as
 `internal/config/paths.go` resolves a relative candidate.

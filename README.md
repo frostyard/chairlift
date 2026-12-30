@@ -102,9 +102,10 @@ make ci        # run the local CI checks
 make run       # build and start the window in dry-run mode
 ```
 
-`make ci` runs the Xvfb window tests when their runtime is installed and
-prints a skip notice otherwise. See [CONTRIBUTING.md](CONTRIBUTING.md#testing-constraints)
-for prerequisites, snapshots, and automation.
+`make ci` runs the window tests on a private Xvfb display, not on your
+desktop. It prints a skip notice if the runtime is missing. See
+[CONTRIBUTING.md](CONTRIBUTING.md#testing-constraints) for prerequisites,
+snapshots, and automation.
 
 ## Where to go next
 

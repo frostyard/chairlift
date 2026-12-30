@@ -46,7 +46,9 @@ The repository's `Tests` workflow runs on pushes and pull requests targeting
 - **E2E** — `make e2e` exercises both window modes under Xvfb and checks staged installation.
 
 `make ci` mirrors those credential-free checks locally in fail-fast order
-(`make verify` first). After rebuilding the native binaries it runs `make e2e`
+(`make verify` first; [ADR-0029](adr/0029-run-isolated-window-tests-in-local-ci.md)
+amends the original sequence in [ADR-0016](adr/0016-adopt-the-repository-baseline.md)).
+After rebuilding the native binaries it runs `make e2e`
 when the prerequisites are present, or prints why it skipped the suite. When
 `GITHUB_ACTIONS=true`, the workflow's separate `make e2e` invocation covers it.
 `make ci` is the pre-submission gate documented in `AGENTS.md`; Codecov's remote

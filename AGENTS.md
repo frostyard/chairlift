@@ -56,7 +56,8 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   the local runtime dependencies are present, in fail-fast order. A missing
   E2E prerequisite gets one skip line. With `GITHUB_ACTIONS=true`, the skip
   line says the workflow runs `make e2e` separately; every workflow that runs
-  `make ci` must also run `make e2e`.
+  `make ci` must also run `make e2e` (see
+  [ADR-0029](docs/adr/0029-run-isolated-window-tests-in-local-ci.md)).
   The build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into
   `build/ci-linux-<arch>/`, then rebuilds natively, so a cross-arch-only
   compile failure cannot pass locally and break CI. Run it before pushing;
@@ -76,6 +77,8 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   polls the four readiness log markers (the fourth is `problems: page built
   system=16 apps=7 source=ok`) for up to 30 seconds, requires one additional second of process stability, and
   terminates the private process group as soon as the smoke check passes.
+  The common `underXvfb` launcher forces `GDK_BACKEND=x11` for every test
+  window so GTK cannot use the caller's Wayland display.
   Before it stops either window, it reads the X server's windows with
   `xwininfo -root -tree` and `xwininfo -id … -stats`. It requires the Snow Manager
   title and the mode's `WM_CLASS` instance on the same viewable window, not

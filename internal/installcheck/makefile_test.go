@@ -139,30 +139,39 @@ func TestMakeCIGatesWindowTests(t *testing.T) {
 
 	const gtk = "\tlibgtk-4.so.1 (libc6) => /lib/libgtk-4.so.1\n"
 	const pango = "\tlibpangocairo-1.0.so.0 (libc6) => /lib/libpangocairo-1.0.so.0\n"
-	for _, tc := range []struct {
+	tools := []string{"dbus-run-session", "dbus-daemon", "xvfb-run", "Xvfb", "xauth", "xwininfo"}
+	type scenario struct {
 		name      string
 		inActions string
 		missing   string
 		libs      string
 		failE2E   bool
 		wantSkip  string
-	}{
+	}
+	cases := []scenario{
 		{name: "local run", libs: gtk + pango},
 		{name: "false is not actions", inActions: "false", libs: gtk + pango},
 		{
-			name: "missing command", missing: "xwininfo", libs: gtk + pango,
-			wantSkip: "missing xwininfo (required by make e2e)",
-		},
-		{
 			name: "missing gtk runtime", libs: pango,
 			wantSkip: "missing libgtk-4.so.1 (required by make e2e)",
+		},
+		{
+			name: "missing pango runtime", libs: gtk,
+			wantSkip: "missing libpangocairo-1.0.so.0 (required by make e2e)",
 		},
 		{
 			name: "workflow runs e2e", inActions: "true", libs: gtk + pango,
 			wantSkip: "the GitHub Actions workflow runs make e2e separately",
 		},
 		{name: "e2e failure", libs: gtk + pango, failE2E: true},
-	} {
+	}
+	for _, tool := range tools {
+		cases = append(cases, scenario{
+			name: "missing " + tool, missing: tool, libs: gtk + pango,
+			wantSkip: "missing " + tool + " (required by make e2e)",
+		})
+	}
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			bin := t.TempDir()
 			writeTool := func(name, script string) {
@@ -171,7 +180,9 @@ func TestMakeCIGatesWindowTests(t *testing.T) {
 					t.Fatalf("write %s stub: %v", name, err)
 				}
 			}
-			for _, name := range []string{"dbus-run-session", "dbus-daemon", "xvfb-run", "Xvfb", "xauth", "xwininfo", "sed", "cut"} {
+			writeTool("sed", "exit 0")
+			writeTool("cut", "exit 0")
+			for _, name := range tools {
 				if name != tc.missing {
 					writeTool(name, "exit 0")
 				}
