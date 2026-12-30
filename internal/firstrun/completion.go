@@ -127,7 +127,7 @@ type Done struct {
 	// Note is the msgid of one more line of guidance under the description,
 	// or "" for none: the starter apps were skipped because the computer was
 	// offline, or some starter installation did not finish. Both point to
-	// Apps in ChairLift; nothing retries by itself.
+	// Apps in Snow Manager; nothing retries by itself.
 	Note string
 	// Entries is the error log; the log is hidden when it is empty.
 	Entries []ErrorEntry

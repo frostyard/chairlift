@@ -67,6 +67,9 @@ type (
 	TransferUpdate = updexapi.UpdateResult
 )
 
+// FeatureOriginImage marks a definition shipped in the image, not a third-party catalogue or local override.
+const FeatureOriginImage = updexapi.FeatureOriginImage
+
 // Singleton API client
 var (
 	clientOnce sync.Once

@@ -111,6 +111,8 @@ are listed in [org-adrs.md](org-adrs.md).
   machinery stays, reads an injectable `fs.FS`, and new catalogs must be
   contributed under MIT (amends ADR-0014's translations)
 
+- [adr/0027-read-written-feature-copy-from-the-image.md](adr/0027-read-written-feature-copy-from-the-image.md)
+  — enrich updex's image features with offline copy; keep updex authoritative
 - [adr/0019-switch-both-chairlift-windows-to-wails-together.md](adr/0019-switch-both-chairlift-windows-to-wails-together.md) — rejected Wails port; both windows stay on MyGo
 - [adr/0020-update-extensions-through-updexs-varlink-service.md](adr/0020-update-extensions-through-updexs-varlink-service.md)
   — extension updates call updex's root service over Varlink, with updex's own
@@ -133,6 +135,9 @@ are listed in [org-adrs.md](org-adrs.md).
 - [adr/0025-leave-boot-entry-cleanup-to-bootc.md](adr/0025-leave-boot-entry-cleanup-to-bootc.md)
   — retire ChairLift’s boot entry cleanup action without rejecting existing
   configuration files or changing other maintenance scripts
+- [adr/0026-separate-feature-details-from-switches.md](adr/0026-separate-feature-details-from-switches.md)
+  — open details from the feature name or an On now chip, not the switch;
+  use the installed catalog's text and links
 
 ### Design
 

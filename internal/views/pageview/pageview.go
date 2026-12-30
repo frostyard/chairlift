@@ -327,7 +327,7 @@ func firmwareAvailableText(count int) string {
 // before one device's firmware update is installed. The body always carries
 // the power warning: an interrupted firmware write can leave a device
 // unusable. The completion sentence says what the device needs afterwards, and
-// the last sentence states that ChairLift itself never restarts the computer.
+// the last sentence states that Snow Manager itself never restarts the computer.
 func FirmwareInstallConfirmation(name, newVersion string, needsReboot, needsShutdown bool) (string, string) {
 	device := name
 	if device == "" {
