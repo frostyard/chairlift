@@ -217,8 +217,12 @@ An agent must not break these:
   updates use updex's separate service and its policy
   ([ADR-0020](docs/adr/0020-update-extensions-through-updexs-varlink-service.md),
   [ADR-0021](docs/adr/0021-change-features-through-updexs-varlink-service.md)),
-  with no helper, policy or fallback of our own. Never repeat a mutation
-  after a lost connection.
+  with no helper, policy or fallback of our own. Maintenance selects the
+  previous image through Snow’s separate `org.frostyard.SystemImage.RollBack`
+  method ([ADR-0028](docs/adr/0028-go-back-to-snow-through-its-system-image-service.md)),
+  without `pkexec`. Send the confirmed previous digest, and send a staged
+  digest only after warning that its waiting update would be lost. Never
+  repeat a mutation after a lost connection.
   Only Enable sends `now: true`, so the same authorization covers saving,
   installing and refreshing the named feature. Disable omits `now`; updex
   2.8.0 and later still remove the feature's own sysext links. Read the
@@ -295,7 +299,10 @@ An agent must not break these:
   image identity consumers are unchanged. Technical fields sit under More.
 - **Rollback absence needs evidence.** Overview and Maintenance say “No
   previous version” only when readable bootc status reports an empty rollback
-  slot. The `/run/snosi` fallback does not establish absence. Keep deployment read and refresh errors visible.
+  slot. The `/run/snosi` fallback does not establish live absence. Its
+  deployment snapshot is a candidate for the Go back action only; check
+  running-image identity and withdraw contradictory evidence. Keep deployment
+  read and refresh errors visible.
 - **OS staging execution has one owner.** `internal/bootc` owns the fixed
   system image request, dry run and guarded legacy fallback. It shares the
   Varlink transport with updex. Status reads never call the service or take

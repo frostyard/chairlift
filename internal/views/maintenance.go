@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/cmdlog"
 	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/homebrew"
@@ -136,6 +137,7 @@ type Maintenance struct {
 	brew, flatpak maintTool
 	started       bool
 	results       map[string]cleanupResult
+	rollback      maintenanceRollback
 
 	// The backends, replaced in tests. Every one of them except the
 	// tool checks runs on a job's goroutine.
@@ -162,6 +164,7 @@ func NewMaintenance(env *Env, s *Store) *Maintenance {
 		env:              env,
 		store:            s,
 		results:          map[string]cleanupResult{},
+		rollback:         maintenanceRollback{run: bootc.RollBack},
 		brewInstalled:    homebrew.IsInstalledCached,
 		flatpakInstalled: flatpak.IsInstalledCached,
 		brewOtherAccount: homebrew.OtherAccountCached,

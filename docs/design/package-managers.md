@@ -1165,6 +1165,7 @@ retain their separate process-group-kill behavior.
 
 `bootc.go` reads unprivileged deployment status. `stage.go` requests an
 image update through Snow’s Varlink service and owns the legacy fallback.
+`rollback.go` selects the previous Snow through that service, with no legacy path.
 
 ### `GetStatus` (no elevation)
 
@@ -1226,8 +1227,8 @@ deployment records alone. The source marks the image current for this session
 only if a live run found nothing newer, left a fresh current record and no
 image is staged. A staged image offers no item, so it does not count as an update. A
 job the queue dropped before it ran changes nothing. The Overview and
-Maintenance draw the same deployments read-only; staging happens only
-through this job. Both pages name the other Snow by its build date. A
+Maintenance draw the same deployments; staging happens only through this
+job, and Maintenance has a separate Go back action. Both pages name the other Snow by its build date. A
 newer Snow (for example, after going back) is shown as also installed,
 not as a version to go back to. Only live bootc status can confirm an
 empty slot. If there is no usable version, Snow Manager says it can't
@@ -1251,6 +1252,38 @@ Other local hints do not identify it either:
   Partition (ESP), excluding the booted and staged deployments. Neither
   a count of deployment directories nor an empty `/boot/loader/entries`
   listing is that inventory: the ESP can be unmounted or root-only.
+
+### Rollback (privileged, single reply)
+
+`bootc.RollBack` sends one `org.frostyard.SystemImage.RollBack` request with
+`targetDigest`, optional `expectedStagedDigest` and interactive authentication
+on the fixed SystemImage socket. It uses Snosi’s non-cached
+`org.frostyard.SystemImage.roll-back` action; it does not run `bootc rollback`
+itself. The bounded unary transport accepts only an unambiguous final reply
+with all three booleans and `rollbackQueued: true` as a confirmed selection.
+A loss after sending, `Failed`, or an unreadable result does not establish
+success or failure. A canceled/refused password does not start the rollback.
+
+`pageview.GoBackLabel` formats the candidate by date and short digest;
+`pageview.GoBackConfirmation` gives the restart warning, adds the discard
+warning only for a waiting update, and chooses the password or dry-run note.
+`snow_rollback_state.go` derives the candidate from `ParseDeployments` of
+`/run/snosi/deployments`. An explicit empty slot differs from a missing or
+malformed record, but neither authorizes a call. The previous digest must
+be distinct from the booted digest and have a dated version. The running
+version must match `/usr/lib/os-release`’s `IMAGE_VERSION`. A readable bootc
+result must agree with the candidate; on root-only bootc, contradictory
+newer runtime evidence also withdraws the candidate. The snapshot cannot
+detect all manual changes. Snow’s service holds the stager lock while
+checking live status, comparing the exact digests and verifying the result.
+
+After a changed selection, the same staged semaphore and `outcome=staged`
+record seen before the call cannot show a waiting update on a later read in
+this window. The normal deployment read still runs and new evidence wins.
+On readable bootc, a live queued rollback with no staged deployment also
+suppresses stale stager entries. A client-side notice is not durable across
+closing the app; the persisted records catch up when the stager checks again.
+See [ADR-0028](../adr/0028-go-back-to-snow-through-its-system-image-service.md).
 
 ## Bootc stager records (`internal/sysupdate/`)
 

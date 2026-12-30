@@ -60,7 +60,7 @@ dialog, not a page, and is always reachable.
 | Group | Key | Description |
 |-------|-----|-------------|
 | System details | `system_info_group` | The System details card: this computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the operating system from `/etc/os-release`, with named links and technical metadata under **More** |
-| Image status | `bootc_status_group` | The system image hero: OS name, channel, Secure Boot and the running and staged deployments and the date of the other Snow, when known; also Maintenance's read-only deployment card |
+| Image status | `bootc_status_group` | The system image hero: OS name, channel, Secure Boot and the running and staged deployments and the date of the other Snow, when known; also Maintenance’s Deployments card and supported Go back action |
 | Health | `health_group` | The live processor and memory chart (sampled each second) and the button that launches a system monitor application |
 
 `health_group` supports:
@@ -241,6 +241,10 @@ The dialog omits project links with empty URLs. Set `chat` to show the Community
 Discussions link. The [rollback guide](https://frostyard.org/docs/images/install-update/#roll-back)
 is always linked in Help, even without configured resources. The Deployments
 card also links to it. Neither link implies a previous image is available.
+On supported images, **Go back to** on that card names the previous Snow by
+its build date and digest. Snow Manager warns that a restart is needed and
+that any waiting system update it would discard will be lost, then asks for
+an administrator password. It does not restart the computer.
 
 ### First-Run Page (`first_run_page`)
 

@@ -45,7 +45,7 @@ internal/views/                 The command-center pages and the state they shar
         ├── internal/flatpak/   Flatpak CLI wrapper (tabular output parsing)
         ├── internal/desktopentry/ Desktop ID lookup through GIO, including entries hidden from menus
         ├── internal/fwupd/     fwupd CLI wrapper (JSON update list, unprivileged install)
-        ├── internal/bootc/     bootc wrapper (status reads, fixed stage adapter)
+        ├── internal/bootc/     bootc wrapper (status reads, fixed stage and rollback requests)
         ├── internal/sysupdate/ Unprivileged bootc stager records
         ├── internal/stageexec/ Legacy OS staging stream/event executor
         ├── internal/varlink/   Shared local Varlink transport
@@ -313,7 +313,7 @@ Help is not a page, and neither is the first-run wizard
 | Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles; Search Homebrew: Homebrew search and install; Not installed: offer to install missing core or starter apps (see [Default apps after setup](#default-apps-after-setup)); the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Search Homebrew), `brew_bundles_group` (Bundles), `flatpak_system_group` (core offer); both Flatpak groups and `first_run_page`'s `first_run_apps_group` (starter offer) |
 | Features    | `features_page.go` (with `features.go`)                    | Wrapping On now chips that open and focus the matching row; one list with expandable details, version, update line and separate switch for each entry; Check for updates and Update features; switches ask first                                                                                  | `features_page`: `features_group`                                                                                                                                |
 | Problems    | `problems_view.go` (with `problems.go`, `problems_reporting.go`) | The system and apps problem lists as expandable cards, and the reporting card ([Problems page](#problems-page))                                                                                                                                                                    | `problems_page`: `problems_system_group`, `problems_apps_group`, `problems_reporting_group`                                                                      |
-| Maintenance | `maintenance_view.go` (with `maintenance.go`)              | The Clean up card (configured actions, Homebrew cleanup, unused Flatpak runtimes; Clean everything), the free space and, read-only, the deployment chain                                                                                                                                  | `maintenance_page`: `maintenance_cleanup_group`, `maintenance_brew_group`, `maintenance_flatpak_group`                                                          |
+| Maintenance | `maintenance_view.go` (with `maintenance.go`)              | The Clean up card (configured actions, Homebrew cleanup, unused Flatpak runtimes; Clean everything), the free space and the deployment chain with a Go back action on supported Snow images                                                                                                                                  | `maintenance_page`: `maintenance_cleanup_group`, `maintenance_brew_group`, `maintenance_flatpak_group`                                                          |
 
 How the configuration maps onto the window: the schema did not change with
 the redesign. `system_page` feeds the Overview's cards; `help_page`'s
@@ -1995,6 +1995,27 @@ because they intentionally own the same files.
 The integration package does **not** ship the service or the legacy
 `/usr/libexec/bootc-update-stage` helper. Their paths are not configurable.
 
+### Going back to the previous Snow
+
+With `system_page.bootc_status_group` enabled, the Deployments card offers
+one **Go back to** button when the System observer has a usable previous
+identity and Snow’s rollback socket. The existing guide stays even without a
+working button. The date and short digest are the selection, not a claim
+that the snapshot captures live boot order. `maintenance_rollback.go`
+checks the same selection before asking and before it sends the queued
+request. The service validates the live selection and staged digest after
+its own administrator check. No pkexec fallback, command, restart action or
+new configuration key is added.
+
+The request is an Unstoppable software-change job, so the window stays open
+while the call runs and GNOME can warn about logging out or restarting. A
+second activation does not open another confirmation or queue another call.
+A confirmed result leaves the restart message on this card; an unconfirmed
+result leaves a neutral notice and no retry action. The latter ends the
+queue’s wait for an answer, not the service’s work. See
+[ADR-0028](../adr/0028-go-back-to-snow-through-its-system-image-service.md)
+and [the rollback backend](package-managers.md#rollback-privileged-single-reply).
+
 ### Maintenance action execution
 
 There are no built-in cleanup scripts. The config loader drops the retired
@@ -2841,7 +2862,7 @@ the configuration page, not always the page of the window that shows it (see
 | Page                | Group                            | Controls                                                                                                                                                                                                |
 | ------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `system_page`       | `system_info_group`              | The Overview's System details card: the computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the operating system from `/etc/os-release`, with named links and technical metadata under **More** |
-| `system_page`       | `bootc_status_group`             | The Overview's system image hero with the deployment chain, and Maintenance's read-only deployment chain                              |
+| `system_page`       | `bootc_status_group`             | The Overview's system image hero with the deployment chain, and Maintenance’s deployment chain and supported Go back action                              |
 | `system_page`       | `health_group`                   | The Overview's live processor and memory chart and system monitor button. `app_id` is a desktop ID or ordered list; the default tries GNOME System Monitor, then KDE System Monitor. |
 | `updates_page`      | `bootc_updates_group`            | The system image source on a bootc host — stage via the SystemImage service or the old-image fallback, apply on restart                                      |
 | `updates_page`      | `firmware_updates_group`         | The firmware source: device firmware through fwupd, one device at a time after a confirmation (gated on `fwupd.IsInstalledCached()`); enabled by default since [ADR-0013](../adr/0013-firmware-updates-are-on-by-default.md) |

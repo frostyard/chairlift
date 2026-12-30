@@ -1,0 +1,286 @@
+package views
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"github.com/frostyard/chairlift/internal/bootc"
+	"github.com/frostyard/chairlift/internal/sysupdate"
+	"github.com/frostyard/chairlift/internal/views/pageview"
+	"github.com/frostyard/frostui"
+)
+
+const backButton = "Go back to 28 Dec 2026 · bbbbbbbbbbbb"
+
+var (
+	runningSnowDigest  = "sha256:" + strings.Repeat("a", 64)
+	previousSnowDigest = "sha256:" + strings.Repeat("b", 64)
+	waitingSnowDigest  = "sha256:" + strings.Repeat("c", 64)
+)
+
+func snowRollbackFile(staged bool) string {
+	file := fmt.Sprintf(`read_at=2026-12-30T02:01:10Z
+booted_version=20261229070000
+booted_digest=%s
+previous=present
+previous_version=20261228070000
+previous_digest=%s
+rollback_queued=false
+staged_locked=false
+`, runningSnowDigest, previousSnowDigest)
+	if !staged {
+		return file + "staged=none\nstaged_version=\nstaged_digest=\n"
+	}
+	return file + "staged=present\nstaged_version=20261230070000\nstaged_digest=" + waitingSnowDigest + "\n"
+}
+
+func rollbackFixture(t *testing.T, waiting, dryRun bool) (*maintFixture, *System, *atomic.Value) {
+	t.Helper()
+	f := newMaintFixture(t, maintConfig(), dryRun)
+	sys := NewSystem(f.env)
+	f.store.System = sys
+	f.m.info = sys.Info
+	file := &atomic.Value{}
+	file.Store(snowRollbackFile(waiting))
+	var record sysupdate.Status
+	if waiting {
+		record = sysupdate.Status{
+			Staged: &sysupdate.StagedUpdate{Version: "20261230070000", Digest: waitingSnowDigest, StagedAt: "2026-12-30T02:01:11Z"},
+			Check: &sysupdate.UpdateCheck{
+				Outcome: sysupdate.OutcomeStaged, RunningVersion: "20261229070000", RemoteVersion: "20261230070000",
+				RollbackVersion: "20261228070000", CheckedAt: "2026-12-30T02:01:12Z",
+			},
+		}
+	}
+	sys.systemBackends = systemBackends{
+		bootcBooted: func() bool { return false }, bootcStageAvailable: func() bool { return true },
+		bootcRollbackAvailable: func() bool { return true },
+		bootcStatus:            func(context.Context) (*bootc.Status, error) { return nil, errors.New("needs root") },
+		stagerRunning:          func() (bool, error) { return false, nil },
+		sysupdateStatus:        func() sysupdate.Status { return record },
+		readFile: func(path string) ([]byte, error) {
+			switch path {
+			case sysupdate.DeploymentsPath:
+				if text := file.Load().(string); text != "" {
+					return []byte(text), nil
+				}
+			case "/usr/lib/os-release":
+				return []byte("IMAGE_VERSION=20261229070000\n"), nil
+			}
+			return nil, os.ErrNotExist
+		},
+	}
+	sys.applyDeployments(sys.readDeployments(context.Background()))
+	return f, sys, file
+}
+
+func TestMaintenanceGoBackRequiresEachSourceAndKeepsTheGuide(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(*System, *atomic.Value)
+	}{
+		{name: "no record", change: func(_ *System, file *atomic.Value) { file.Store("") }},
+		{name: "empty previous", change: func(_ *System, file *atomic.Value) {
+			file.Store(strings.NewReplacer("previous=present", "previous=none", "previous_version=20261228070000", "previous_version=", previousSnowDigest, "").Replace(snowRollbackFile(false)))
+		}},
+		{name: "no listening socket", change: func(s *System, _ *atomic.Value) {
+			s.bootcRollbackAvailable = func() bool { return false }
+		}},
+		{name: "snapshot from another running image", change: func(_ *System, file *atomic.Value) {
+			file.Store(strings.Replace(snowRollbackFile(false), "booted_version=20261229070000", "booted_version=20261228070000", 1))
+		}},
+		{name: "bad target digest", change: func(_ *System, file *atomic.Value) {
+			file.Store(strings.Replace(snowRollbackFile(false), previousSnowDigest, "bad", 1))
+		}},
+		{name: "same digest in two slots", change: func(_ *System, file *atomic.Value) {
+			file.Store(strings.Replace(snowRollbackFile(false), previousSnowDigest, runningSnowDigest, 1))
+		}},
+		{name: "current version unreadable", change: func(s *System, _ *atomic.Value) {
+			read := s.readFile
+			s.readFile = func(path string) ([]byte, error) {
+				if path == "/usr/lib/os-release" {
+					return nil, os.ErrPermission
+				}
+				return read(path)
+			}
+		}},
+		{name: "live boot order contradicts record", change: func(s *System, _ *atomic.Value) {
+			s.bootcBooted = func() bool { return true }
+			s.bootcStatus = func(context.Context) (*bootc.Status, error) {
+				return &bootc.Status{Status: bootc.StatusInfo{
+					Booted:         &bootc.Deployment{Image: &bootc.ImageStatus{ImageDigest: runningSnowDigest, Version: "20261229070000"}},
+					Rollback:       &bootc.Deployment{Image: &bootc.ImageStatus{ImageDigest: previousSnowDigest, Version: "20261228070000"}},
+					RollbackQueued: true,
+				}}, nil
+			}
+		}},
+		{name: "newer waiting update contradicts snapshot", change: func(s *System, _ *atomic.Value) {
+			s.sysupdateStatus = func() sysupdate.Status {
+				return sysupdate.Status{Staged: &sysupdate.StagedUpdate{Digest: waitingSnowDigest, StagedAt: "2026-12-30T02:10:00Z"}}
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, sys, file := rollbackFixture(t, false, false)
+			tc.change(sys, file)
+			sys.applyDeployments(sys.readDeployments(context.Background()))
+			tt := f.tester()
+			defer tt.Close()
+			if tt.HasText(backButton) || !tt.HasText(pageview.RollbackGuideLabel) {
+				t.Fatalf("should show the guide but not a button: %q", tt.Texts())
+			}
+		})
+	}
+}
+
+func TestMaintenanceGoBackWarnsThenSendsOneCallAndHidesOldStage(t *testing.T) {
+	f, sys, _ := rollbackFixture(t, true, false)
+	tt := f.tester()
+	defer tt.Close()
+	called := make(chan [2]string, 2)
+	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	f.m.rollback.run = func(ctx context.Context, target, staged string) (bootc.RollbackResult, error) {
+		called <- [2]string{target, staged}
+		select {
+		case <-release:
+			return bootc.RollbackResult{Changed: true}, nil
+		case <-ctx.Done():
+			return bootc.RollbackResult{}, ctx.Err()
+		}
+	}
+	if !sys.Source().Status().Restart {
+		t.Fatal("fixture did not start with a waiting update")
+	}
+	f.click(tt, backButton)
+	f.m.askRollback(f.m.currentRollback()) // Same activation before the first probe returns.
+	f.loop.RunUntil(t, f.env.Dialogs.Showing)
+	tt.Frame()
+	if !tt.HasText(backButton+"?") || !tt.HasText("An administrator password is needed.") ||
+		!tt.HasText("You’ll need to restart to start the previous Snow. The system update waiting to install will be lost.") || len(called) != 0 {
+		t.Fatalf("wrong confirmation or service called before consent: %q", tt.Texts())
+	}
+	f.click(tt, "Go back")
+	f.loop.RunUntil(t, func() bool { return len(called) != 0 })
+	if got := <-called; got != [2]string{previousSnowDigest, waitingSnowDigest} {
+		t.Fatalf("call selected %v", got)
+	}
+	f.m.askRollback(f.m.currentRollback()) // While authorization or command runs.
+	f.env.Jobs.Enqueue(&frostui.Job{Title: "Must be dropped"})
+	stopWhileHeld(t, f.env, snowRollbackJobTitle, func(cond func() bool) { f.loop.RunUntil(t, cond) })
+	unblock()
+	f.settle()
+	f.loop.RunUntil(t, func() bool { return !sys.checking })
+	f.m.askRollback(f.m.currentRollback())
+	tt.Frame()
+	if len(called) != 0 || f.env.Dialogs.Showing() || tt.HasText(backButton) || !tt.HasText(snowRollbackDone) {
+		t.Fatalf("rollback offered again or missing result: %q", tt.Texts())
+	}
+	if sys.Source().Status().Restart || sys.Info().Staged.Present || sys.deps.outcome == string(sysupdate.OutcomeStaged) {
+		t.Fatalf("old stage survived a confirmed discard and readback: %+v", sys.deps)
+	}
+}
+
+func TestMaintenanceGoBackPreviewDenialAndUnknown(t *testing.T) {
+	for _, tc := range []struct {
+		name, message string
+		dryRun        bool
+		outcome       error
+		calls         int32
+		stillOffered  bool
+	}{
+		{name: "rehearsal", dryRun: true, message: "Dry run: Snow stays as it is.", stillOffered: true},
+		{name: "password canceled", calls: 1, outcome: bootc.ErrRollbackDenied,
+			message: "Administrator permission was not given; nothing was changed.", stillOffered: true},
+		{name: "result unknown", calls: 1, outcome: bootc.ErrRollbackUnknown, message: snowRollbackUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, sys, _ := rollbackFixture(t, false, tc.dryRun)
+			tt := f.tester()
+			defer tt.Close()
+			var calls atomic.Int32
+			got := make(chan [2]string, 1)
+			f.m.rollback.run = func(_ context.Context, target, staged string) (bootc.RollbackResult, error) {
+				calls.Add(1)
+				got <- [2]string{target, staged}
+				return bootc.RollbackResult{}, tc.outcome
+			}
+			f.click(tt, backButton)
+			f.loop.RunUntil(t, f.env.Dialogs.Showing)
+			if tt.HasText("The system update waiting to install will be lost.") {
+				t.Fatal("no update was waiting")
+			}
+			f.click(tt, "Cancel")
+			if f.env.Jobs.Busy() || calls.Load() != 0 {
+				t.Fatal("the first confirmation was canceled")
+			}
+			f.click(tt, backButton)
+			f.loop.RunUntil(t, f.env.Dialogs.Showing)
+			f.click(tt, "Go back")
+			f.settle()
+			f.loop.RunUntil(t, func() bool { return !sys.checking })
+			tt.Frame()
+			if calls.Load() != tc.calls || tt.HasText(backButton) != tc.stillOffered {
+				t.Fatalf("calls=%d, page=%q", calls.Load(), tt.Texts())
+			}
+			if tc.calls > 0 {
+				if req := <-got; req != [2]string{previousSnowDigest, ""} {
+					t.Fatalf("request = %v", req)
+				}
+			}
+			if tc.outcome == bootc.ErrRollbackUnknown {
+				if jobs := f.env.Jobs.History(); len(jobs) != 1 || jobs[0].State != frostui.JobCanceled || !tt.HasText(snowRollbackUnknown) {
+					t.Fatalf("unknown reported as a mutation outcome: %+v, page=%q", jobs, tt.Texts())
+				}
+			}
+			if toasts := f.env.TakeToasts(); len(toasts) != 1 || toasts[0].Title != tc.message || toasts[0].Type != "info" {
+				t.Fatalf("toasts=%+v want neutral message %q", toasts, tc.message)
+			}
+		})
+	}
+}
+
+func TestMaintenanceGoBackRechecksConsentAfterTheDialog(t *testing.T) {
+	f, sys, file := rollbackFixture(t, false, false)
+	tt := f.tester()
+	defer tt.Close()
+	var calls atomic.Int32
+	f.m.rollback.run = func(context.Context, string, string) (bootc.RollbackResult, error) {
+		calls.Add(1)
+		return bootc.RollbackResult{Changed: true}, nil
+	}
+	f.click(tt, backButton)
+	f.loop.RunUntil(t, f.env.Dialogs.Showing)
+	file.Store(snowRollbackFile(true)) // New pending update that wasn't in the confirmation.
+	f.click(tt, "Go back")
+	f.settle()
+	f.loop.RunUntil(t, func() bool { return !sys.checking })
+	if calls.Load() != 0 {
+		t.Fatal("asked for administrator permission after the waiting update changed")
+	}
+}
+
+func TestRollbackReceiptDoesNotHideANewStage(t *testing.T) {
+	_, sys, _ := rollbackFixture(t, true, false)
+	old := sys.deps.record
+	sys.discardedStage = old
+	sys.applyDeployments(sys.deps)
+	if sys.Info().Staged.Present {
+		t.Fatal("unchanged staged evidence stayed visible")
+	}
+	fresh := *old.Staged
+	fresh.StagedAt = "2026-12-30T03:12:59Z" // The same digest can be staged again.
+	d := deployments{kind: KindBootc}
+	d.fromSnosiBootc(sysupdate.Status{Check: old.Check, Staged: &fresh})
+	sys.applyDeployments(d)
+	if !sys.Info().Staged.Present {
+		t.Fatal("discard receipt hid a newly staged update")
+	}
+}
