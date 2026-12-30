@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "What's new boot history in internal/views/whatsnew.go",
+  "correction": "The package history subtitle treated each boot comparison as an update. Snapshots show what changed, not why the computer booted that image. A return to the previous image can lower package versions, so the subtitle says Package changes.",
+  "evidence": "TestWhatsNewAfterRollback at base c34dd07 showed Updated on this computer today alongside Snow Manager going from 0.21.0 to 0.18.0.",
+  "promoted_to": "docs/design/overview.md#whats-new"
+}

@@ -109,7 +109,7 @@ func TestWhatsNewWindowWithAndWithoutNotes(t *testing.T) {
 			}
 			if tc.mode == "waiting" {
 				whatsNewShot(t, tt, tc.shot)
-			} else if !tt.HasText("Updated on this computer today") {
+			} else if !tt.HasExactText("Package changes on this computer today") {
 				t.Fatal("package changes are not dated by this boot")
 			}
 			if err := tt.Focus(disclosure); err != nil {
@@ -135,6 +135,27 @@ func TestWhatsNewWindowWithAndWithoutNotes(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWhatsNewAfterRollback(t *testing.T) {
+	st := views.WhatsNewWindowFixture(t, "after rollback")
+	m := window.NewMain(st.Env, st)
+	tt := ui.NewTester(m.View, 1360, 880)
+	t.Cleanup(tt.Close)
+	tt.Key(ui.Alt, ui.Key3)
+	if !tt.HasExactText("0.21.0 → 0.18.0") {
+		t.Fatalf("missing package change back to the previous version: %q", tt.Texts())
+	}
+	if tt.HasText("Updated on this computer") {
+		t.Errorf("boot history presents the rollback as an update: %q", tt.Texts())
+	}
+	for _, subtitle := range []string{"Package changes on this computer today", "Package changes on this computer that day"} {
+		if !tt.HasExactText(subtitle) {
+			t.Errorf("missing boot history subtitle %q", subtitle)
+		}
+	}
+	when := st.Env.Now().In(time.Local).Format("Today, 2 January")
+	assertPackageLabel(t, tt, "Snow Manager, changed from 0.21.0 to 0.18.0. "+when)
 }
 
 func assertPackageLabel(t *testing.T, tt *ui.Tester, label string) {

@@ -1583,9 +1583,11 @@ image. Missing history or sidecar files (including on older images or with
 an old stager) do not hide running notes or imply an empty comparison.
 
 The view groups notes by local merge day and history by local boot capture
-day, newest day first. Only a note written in the `Security` category is
-labelled security. Package versions are not classified. The page uses no
-network, privilege escalation, or new commands and writes nothing.
+day, newest day first. The history subtitles say “Package changes” because
+snapshots show what changed, not why the computer booted that image. Only a
+note written in the `Security` category is labelled security. Package versions
+are not classified. The page uses no network, privilege escalation, or new
+commands and writes nothing.
 
 ### The Updates page and the update counts
 

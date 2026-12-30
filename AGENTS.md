@@ -564,9 +564,11 @@ An agent must not break these:
   With both bootc groups off, What's new may take a private startup snapshot
   but must not publish shared deployments or stager activity. Missing staged
   files or package history must not hide the running notes
-  or invent a package diff. The System image card's link counts new note
-  IDs, not packages or updates. Expose each package row as one static text
-  label with the name, version change, and boot day or next-restart context.
+  or invent a package diff. Label boot history as package changes, not
+  updates: the same comparison can show a return to a previous image. The
+  System image card's link counts new note IDs, not packages or updates.
+  Expose each package row as one static text label with the name, version
+  change, and boot day or next-restart context.
   See [design](docs/design/overview.md#whats-new).
 - **Config-driven visibility is real.** Any group can be disabled in config
   (`config.IsGroupEnabled(page, group)`), so its widgets may never be
