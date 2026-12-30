@@ -70,7 +70,8 @@ func (v *problemsView) Commands() []frostui.Command {
 func (v *problemsView) View(entry EntryFocus) {
 	p := v.p
 	now := p.env.Now()
-	shown := len(p.system) + len(p.apps)
+	system := p.shownSystem()
+	shown := len(system) + len(p.apps)
 	subtitle := pageview.ProblemsSubtitle(shown, p.loaded, p.dataOn(), p.reportingOn, p.consentCopy())
 	frostui.PageHeader("Problems", subtitle, func() {
 		if p.dataOn() {
@@ -93,7 +94,7 @@ func (v *problemsView) View(entry EntryFocus) {
 					query := p.filter.Get()
 					if p.systemOn {
 						status := p.systemStatus(now)
-						notes := pageview.ProblemsSystemNotes(p.outcome, p.generated, len(p.system), p.systemHidden, now, p.loc)
+						notes := pageview.ProblemsSystemNotes(p.outcome, p.generated, len(p.shownSystem()), p.systemHidden, now, p.loc)
 						p.section(systemProblems, "computer", pageview.ProblemsSystemSection, pageview.ProblemsSystemSectionNote, notes, status, p.shownIn(systemProblems, query), now)
 					}
 					if p.appsOn {

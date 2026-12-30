@@ -92,10 +92,12 @@ After a load published the problems, on the UI thread
 from `problems.BuiltMarker`:
 
 ```text
-problems: page built system=<shown system items> apps=<shown app items> source=<missing|unreadable|malformed|ok|disabled>
+problems: page built system=<system items> apps=<shown app items> source=<missing|unreadable|malformed|ok|disabled>
 ```
 
-`source=disabled` when the system group is off. With both data groups off
+`system` counts undismissed source items before presentation filters, so the
+routine disk unlock does not change the readiness marker. `source=disabled`
+when the system group is off. With both data groups off
 `Problems.Start` logs the line at once with `system=0 apps=0
 source=disabled`.
 
@@ -195,10 +197,19 @@ load without the manual reload announcement or an automatic report send.
 A poll does not start a second load while one is in progress. The app list
 does not have its own poll; use **Reload problems** to reread it on demand.
 
+A `tpm_unlock` record is left out of presentation only when its valid
+`outcome` is `ok_after_retry`, its valid `tpm_rc` is `PCR_CHANGED`, and its
+`retries` is a valid JSON integer from 0 through 9. It gets no card and does
+not contribute to the page, Overview, badge, status-bar or reload-announcement
+counts, or to the attention count. Every other record stays as before. This
+presentation filter does not remove the record from the loaded inventory, the
+readiness marker or report candidates.
+
 **Filter problems** above the lists matches case-insensitive words in the
 problem name, kind and details. Clearing the field restores all undismissed
-cards; the filter does not change report candidates, source statuses, or the
-problem count outside the lists. **Dismiss N shown** counts the matching
+cards except the routine disk unlock above; the text filter does not change
+report candidates, source statuses, or the problem count outside the lists.
+**Dismiss N shown** counts the matching
 cards in its section only, including their visible summaries when their
 details are closed. A folder match selects its whole crash card; dismissing
 that card covers the group through its latest displayed crash. The section
@@ -235,8 +246,8 @@ The palette also offers "Turn problem reports on/off" while the reporting
 group is on and, in Auto mode, "Send pending reports".
 
 Reload announces its start and, after publishing, the undismissed count
-(before filtering). Opening a problem reads its “What it means” explanation,
-not recorded values or log text. Startup and redraws do not repeat these
+excluding the routine disk unlock but before the text filter. Opening a
+problem reads its “What it means” explanation, not recorded values or log text. Startup and redraws do not repeat these
 announcements.
 
 ### Reporting card

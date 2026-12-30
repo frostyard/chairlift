@@ -23,7 +23,7 @@ func (p *Problems) shownIn(section problemSection, query string) []problems.Item
 	switch section {
 	case systemProblems:
 		if p.systemOn && p.outcome == problems.SourceOK {
-			return pageview.FilterProblems(p.system, query)
+			return pageview.FilterProblems(p.shownSystem(), query)
 		}
 	case appProblems:
 		if p.appsOn {

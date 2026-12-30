@@ -192,6 +192,12 @@ func (p *Problems) Reload() {
 	p.loadProblems(problemsManualReload)
 }
 
+// shownSystem returns the system records presented as problems. The
+// unfiltered p.system remains the input to reporting and the readiness log.
+func (p *Problems) shownSystem() []problems.Item {
+	return pageview.FilterRoutineDiskUnlocks(p.system)
+}
+
 // Summary is what the Overview and the status bar show: Known after the
 // first load of a problem group; Count, the problems shown; Attention, the
 // shown system problems. snosi-health's records are about the system that
@@ -201,8 +207,9 @@ func (p *Problems) Summary() ProblemSummary {
 	if !p.loaded || !p.dataOn() {
 		return ProblemSummary{}
 	}
+	system := p.shownSystem()
 	return ProblemSummary{
-		Known: true, Count: len(p.system) + len(p.apps), Attention: len(p.system),
+		Known: true, Count: len(system) + len(p.apps), Attention: len(system),
 		SystemUnavailable: p.systemOn && p.outcome != problems.SourceOK,
 	}
 }
@@ -335,6 +342,8 @@ func (p *Problems) loadProblems(kind problemsLoadKind) {
 		p.reportingEnvelope = snap.System.Envelope
 		p.reportingMu.Unlock()
 
+		// The readiness marker keeps the loaded, undismissed source counts;
+		// shownSystem is presentation-only and does not change this contract.
 		systemCount, appsCount, source := 0, 0, "disabled"
 		if systemOn {
 			systemCount, source = len(system), snap.System.Outcome.String()
@@ -378,7 +387,7 @@ func (p *Problems) announceReload(snap problems.Snapshot) {
 
 // systemStatus and appsStatus are the sections' status (ADR-0015 outcomes).
 func (p *Problems) systemStatus(now time.Time) pageview.ProblemsStatus {
-	return pageview.ProblemsSystemStatus(p.outcome, p.generated, len(p.system), p.systemHidden, now, p.loc)
+	return pageview.ProblemsSystemStatus(p.outcome, p.generated, len(p.shownSystem()), p.systemHidden, now, p.loc)
 }
 
 func (p *Problems) appsStatus() pageview.ProblemsStatus {

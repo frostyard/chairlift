@@ -2248,7 +2248,11 @@ readable results, Overview does not show an all-clear and the status bar
 omits a zero count. `Problems.WatchSystemResults` compares a worker's
 periodic metadata sample with the stamp taken before the last load. A
 change starts a quiet reload when no load is in flight; it does not start a
-report send. Closing the window stops the poll.
+report send. Closing the window stops the poll. Presentation leaves out a
+`tpm_unlock` record only when `outcome=ok_after_retry`, `tpm_rc=PCR_CHANGED`
+and `retries` is a valid JSON integer below 10 (and nonnegative). The record
+stays in the loaded and reporting inventories and in the readiness marker's
+source count, but not in the page, Summary count or attention count.
 
 ### Sources (`internal/problems`)
 
@@ -2322,9 +2326,10 @@ and each known code; an unknown code gets its class's hint), "Recorded
 values", and "On this computer" (details.json values, units, messages, the
 program path, and an app record's `MESSAGE`, `_COMM` and unit), then when it
 was first seen and its actions. Text is drawn as plain text (MyGo parses no
-markup). The rail badge is the undismissed count before filtering, in the
-warning tone. The search field above the lists filters their cards by name,
-kind and details without changing reporting or the badge.
+markup). The rail badge is the undismissed count after the routine disk unlock
+presentation filter and before the text filter, in the warning tone. The
+search field above the lists filters their cards by name, kind and details
+without changing reporting or the badge.
 
 - **Copy details** (`Problems.copyDetails`) puts `problems.DetailsText(item)`
   on the clipboard through the window (`c.WriteClipboard`). It is local text:
