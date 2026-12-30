@@ -500,7 +500,7 @@ An agent must not break these:
   Connectivity starts a fresh worker check on every entry, not on Welcome.
   Back remains usable during a check and an abandoned check must not publish
   into a later visit. When a check ends, Next takes focus only if focus is
-  still on Back after Start or Check Again after a retry; focus the person
+  still on Back or Check Again after a retry; focus the person
   moved elsewhere stays put. Offline users can retry or continue without
   starter apps.
   The Apps step counts the apps that Progress will install. It offers **Install**
