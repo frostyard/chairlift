@@ -12,8 +12,8 @@ github.com/egoist/mygo v1.0.0-beta.15 h1:td46pVP1Sg49AETthIay9Dy0QLgZqptZaue7Wib
 github.com/egoist/mygo v1.0.0-beta.15/go.mod h1:n36WkzLCQcZyfVJ2I5oIN55EilQSkf0urk0t20nQZoY=
 github.com/erofs/go-erofs v0.3.2 h1:GBWc9wyDOBVMLpA9OC0MkFfs4AbiEAAEhNH8SpQwD/4=
 github.com/erofs/go-erofs v0.3.2/go.mod h1:XkSeN9MHszGd4+3gcEjadJLYHCQpWzJ7/8yznzMuzJs=
-github.com/frostyard/frostui v0.12.1 h1:kLH9u8CjEQOMm95YBOuM1cvFlot8yMsGSXPsXFszGGw=
-github.com/frostyard/frostui v0.12.1/go.mod h1:MFX/SLOJqQ4hn6uarxqWXPWN3RodebdTXJaD9lArxTU=
+github.com/frostyard/frostui v0.13.0 h1:468JdrvDo71a9epBVCwOEz+4m+5W5o/0IQ8wHzjRZN4=
+github.com/frostyard/frostui v0.13.0/go.mod h1:MFX/SLOJqQ4hn6uarxqWXPWN3RodebdTXJaD9lArxTU=
 github.com/frostyard/std v0.5.2 h1:UeMdQ9mCNNUSYkhPJsKr1NVEX57M00fxfG07oMUzDbs=
 github.com/frostyard/std v0.5.2/go.mod h1:guLFq76K5MfNQ2NVyjZ+vpVEXf0KDjWGAV7G27RDMTE=
 github.com/frostyard/updex/v2 v2.4.2 h1:XDTvkePXPdtABL23/QC6RViufb+pVo8JbiGx6lB3BKA=

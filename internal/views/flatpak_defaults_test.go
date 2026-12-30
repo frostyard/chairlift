@@ -391,6 +391,48 @@ func TestDefaultAppsRecordAndAnnounceOnlyRealInstalls(t *testing.T) {
 	}
 }
 
+func TestDefaultAppInstallAnnouncesOutcomeOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"success", nil, "Installed Calculator"},
+		{"failure", errors.New("fixture install failed"), "Some apps could not be installed. Review the offer and try again."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k := &fpFake{present: true}
+			x := defaultAppsStart(t, defaultAppsConfig(t, false, true, false), defaultCoreList, k, false)
+			x.f.defaults.online = func(context.Context) bool { return true }
+			x.f.defaults.run = func(a firstrun.Action) error {
+				if tc.err != nil {
+					return tc.err
+				}
+				return installedDefaultRunner(k, a)
+			}
+			draw := pageView(x.env, x.page)
+			tt := ui.NewTester(func() {
+				c := ui.Current()
+				x.env.SetToaster(func(t ui.Toast) { c.AddToast(t) })
+				draw()
+			}, 800, 720)
+			t.Cleanup(tt.Close)
+			tt.UseScreenReader()
+			defaultClick(t, tt, "Not installed")
+			defaultClick(t, tt, "Calculator")
+			defaultClick(t, tt, "Install selected apps")
+			tt.Announcements()
+			defaultClick(t, tt, "Install selected apps")
+			x.loop.RunUntil(t, func() bool { return !x.env.Jobs.Busy() && !x.f.appsLoading })
+			tt.Frame()
+			wantViewAnnouncements(t, tt, tc.want)
+			x.env.Changed()
+			tt.Frame()
+			wantViewAnnouncements(t, tt)
+		})
+	}
+}
+
 func TestDefaultAppsFailedRecheckBlocksTheWholeSelection(t *testing.T) {
 	for _, scope := range []string{"system", "user"} {
 		t.Run(scope, func(t *testing.T) {

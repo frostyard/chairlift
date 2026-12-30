@@ -24,6 +24,7 @@ func TestPageLinksMoveFocusToTheDestination(t *testing.T) {
 		name, from, to, scenario string
 		role                     ui.AccessRole
 		section, sectionTab      string
+		description              string
 	}{
 		{name: "Updates: 1", role: button, from: overview, to: updates},
 		{name: "Problems: 0", role: button, from: overview, to: problems},
@@ -37,9 +38,9 @@ func TestPageLinksMoveFocusToTheDestination(t *testing.T) {
 		{name: "Review Homebrew taps", role: button, from: overview, to: updates, scenario: "taps", section: "Homebrew tap: example/tap", sectionTab: "Trust demo"},
 		{name: "9 changes come with the restart", role: link, from: updates, to: navigation.WhatsNew},
 		{name: "Features", role: link, from: navigation.Apps, to: features},
-		{name: "Open Updates", role: button, from: overview, to: updates},
-		{name: "Open Problems", role: button, from: overview, to: problems},
-		{name: "Open Overview for restart instructions", role: button, from: updates, to: overview},
+		{name: "1 update", description: "Open Updates", role: button, from: overview, to: updates},
+		{name: "0 problems", description: "Open Problems", role: button, from: overview, to: problems},
+		{name: "0123456789ab staged", description: "Open Overview for restart instructions", role: button, from: updates, to: overview},
 	} {
 		for _, keyboard := range []bool{true, false} {
 			via := "click"
@@ -74,6 +75,9 @@ func TestPageLinksMoveFocusToTheDestination(t *testing.T) {
 				a, ok := tt.AccessByRole(tc.role, tc.name)
 				if !ok {
 					t.Fatalf("source control %q is missing", tc.name)
+				}
+				if tc.description != "" && a.Description != tc.description {
+					t.Fatalf("source control %q describes %q, want %q", tc.name, a.Description, tc.description)
 				}
 				if keyboard {
 					if tc.from == navigation.Apps {

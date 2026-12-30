@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -164,6 +165,10 @@ func (m *Main) View() {
 		}
 		return shownDisk
 	})
+	// Env.Version and Jobs.Rev also change when no item actually changes.
+	// Do not replace the shell's buttons just because those signals moved.
+	start := ui.NewMemoFunc(func() []frostui.StatusItem { return m.statusStart(uptime.Get()) }, sameStatusItems)
+	end := ui.NewMemoFunc(func() []frostui.StatusItem { return m.statusEnd(disk.Get()) }, sameStatusItems)
 	// Startup focuses the region without putting an action under Enter.
 	// Later, Navigate transfers focus into the page. Ordinary entry
 	// focus leaves the heading at the top; section jumps may scroll.
@@ -231,8 +236,8 @@ func (m *Main) View() {
 			})
 		},
 		Commands:    m.Commands,
-		Status:      func() []frostui.StatusItem { return m.statusStart(uptime.Get()) },
-		StatusEnd:   func() []frostui.StatusItem { return m.statusEnd(disk.Get()) },
+		Status:      start.Get,
+		StatusEnd:   end.Get,
 		ConsoleData: m.Env.Console,
 	})
 }
@@ -507,6 +512,16 @@ func (m *Main) hostCard() {
 			}
 			frostui.Caption(sub).Style(s.SingleLine(true))
 		})
+	})
+}
+
+// The main window's status actions are fixed: they navigate to a particular
+// page or show the console, and never capture changing state from an item.
+func sameStatusItems(a, b []frostui.StatusItem) bool {
+	return slices.EqualFunc(a, b, func(a, b frostui.StatusItem) bool {
+		return a.Icon == b.Icon && a.Text == b.Text && a.Tone == b.Tone &&
+			a.Tooltip == b.Tooltip && a.Progress == b.Progress &&
+			(a.OnClick == nil) == (b.OnClick == nil) && a.Menu == nil && b.Menu == nil
 	})
 }
 
