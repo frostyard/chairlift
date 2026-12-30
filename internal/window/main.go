@@ -75,9 +75,10 @@ func (m *Main) Navigate(page string) {
 	}
 }
 
-// WindowFocused refreshes external state on the visible Apps tab each time the
-// native window receives the keyboard, even if its drawn appearance did not change.
+// WindowFocused refreshes image status and external state on the visible Apps
+// tab when the native window receives the keyboard.
 func (m *Main) WindowFocused() {
+	m.Store.System.RefreshImageOnFocus()
 	if m.Shell.Selected() == navigation.Apps {
 		m.Store.RefreshAppShellChoices()
 	}

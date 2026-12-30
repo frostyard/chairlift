@@ -1195,7 +1195,7 @@ updates group's kind with a staging backend (`System.sourceAvailable`), and
 shows as checking while the first read runs. The
 card's "Check and download" button (the source's `Extra`, there while the source is available) and the "Check and download the system image" command queue
 `System.stageJob`. A stage request does nothing while its job waits or runs
-(`Jobs.Pending`), or while the opening observer shows an already-running
+(`Jobs.Pending`), or while the observer shows an already-running
 update. The job calls `bootc.StageUpdate`, sets each `EventMessage` as the job's progress status, and then
 re-reads the deployments (`readDeployments`) with a fresh context, in both
 modes. `System.finishStage` applies the result on the UI thread: it takes a

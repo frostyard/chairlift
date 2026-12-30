@@ -28,7 +28,7 @@
 
 On GNOME, the Log Out and Restart dialogs name Snow Manager when it is installing apps or updating the system image, features, Flatpaks, or Homebrew packages. While that work is running in GNOME, `systemctl reboot` from a terminal is refused. `systemctl reboot -i` ignores the session inhibitor and restarts after authentication.
 
-On Snow, when either bootc group is enabled, a newly opened ChairLift shows an already-running system image update and follows it until it finishes. It checks what is staged for restart without asking for a password. With both groups off, staged notes can still appear in What's new, but Overview and Updates won't show a restart reminder for the system image.
+On Snow, when either bootc group is enabled, Snow Manager checks system image status when you open it or return to its window. It shows an update already in progress and follows it until it finishes. Reading this status does not ask for a password. With both groups off, staged notes can still appear in What's new, but Overview and Updates won't show a restart reminder for the system image.
 
 Dismissing the administrator password prompt while staging a system image or running a privileged cleanup cancels that action without a failure notification.
 
