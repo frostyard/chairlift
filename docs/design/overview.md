@@ -131,7 +131,10 @@ once, as MyGo 1.0 runs every view: it hands toasts to the window
 (`Env.SetToaster`, which first shows the toasts queued before the window
 existed), shows `LoadError.ToastMessage` in a persistent, dismissible
 configuration warning (ADR-0003), binds the shortcuts, and calls `Shell.View`
-with a `frostui.Frame`. The warning appears after the main window has been
+with a `frostui.Frame`. The configuration warning and persistent action
+errors sit above the page in its scroll area, not over the top bar or page
+controls. They stay until dismissed, even when the selected page changes.
+The configuration warning appears after the main window has been
 visible and active for a short interval, so startup focus and the native
 accessibility tree can settle before MyGo's `Context.Announce` announces it.
 The same message names the persistent status for screen readers that attach

@@ -936,3 +936,57 @@ func TestHelpOffersTheRollbackGuideWithoutConfiguredLinks(t *testing.T) {
 		t.Fatalf("Help opened %q, want the rollback guide", got)
 	}
 }
+
+func TestPersistentErrorsDoNotCoverTheToolbarOrPage(t *testing.T) {
+	m, post := newTestMainPost(t)
+	const first = "Could not update Homebrew packages. Try again from Updates."
+	const second = "Could not refresh installed apps."
+	const third = "Could not check Homebrew taps. Check your connection and try again."
+	// One failure predates the first frame, the others happen in the window.
+	m.Env.ToastError(first)
+	tt := ui.NewTester(func() {
+		post.bind(ui.Current())
+		m.View()
+	}, 1040, 640)
+	t.Cleanup(tt.Close)
+	tt.UseScreenReader()
+	tt.Announcements()
+	m.Env.ToastError(second)
+	m.Env.ToastError(third)
+	tt.Frame()
+	wantAnnouncements(t, tt, second, third)
+	tt.Advance(time.Minute)
+	m.Navigate(navigation.Apps)
+	tt.Frame()
+	search, foundSearch := tt.AccessByRole(ui.RoleButton, "Search or run a command")
+	apps, foundApps := tt.AccessByRole(ui.RoleHeading, "Apps")
+	if !foundSearch || !foundApps || search.Offscreen || apps.Offscreen {
+		t.Fatalf("search or page heading not visible: search=%+v heading=%+v", search, apps)
+	}
+	for _, message := range []string{first, second, third} {
+		a, ok := tt.AccessByRole(ui.RoleStatus, message)
+		if !ok || a.Offscreen || a.Bounds.Y < search.Bounds.Y+search.Bounds.H || a.Bounds.Y+a.Bounds.H > apps.Bounds.Y {
+			t.Errorf("%q is missing or not in the space between the toolbar and page: %+v", message, a)
+		}
+	}
+	if err := tt.Click("Search or run a command"); err != nil || !m.Shell.Palette.Showing() {
+		t.Fatalf("could not open the palette with errors showing: %v", err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if err := tt.Click("Close"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasExactText(third) || !tt.HasExactText(first) || !tt.HasExactText(second) {
+		t.Errorf("closing the latest error affected other messages: %q", tt.Texts())
+	}
+	if err := tt.Focus("Close"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if tt.HasExactText(second) || !tt.HasExactText(first) {
+		t.Errorf("Escape on the focused close control did not dismiss only its error: %q", tt.Texts())
+	}
+	if got := tt.OwnedWrites(); len(got) != 0 {
+		t.Errorf("unexpected writes while drawing: %v", got)
+	}
+}
