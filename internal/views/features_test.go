@@ -15,6 +15,7 @@ import (
 
 	"github.com/frostyard/chairlift/internal/activity"
 	"github.com/frostyard/chairlift/internal/config"
+	"github.com/frostyard/chairlift/internal/featurecatalog"
 	"github.com/frostyard/chairlift/internal/updex"
 	"github.com/frostyard/frostui"
 	"github.com/frostyard/frostui/frostuitest"
@@ -88,6 +89,7 @@ func (u *fakeUpdex) wait(ctx context.Context) error {
 }
 
 func (u *fakeUpdex) install(f *Features) {
+	f.catalog = func() map[string]featurecatalog.Entry { return nil }
 	f.installed = func() bool { return !u.missing }
 	f.list = func(context.Context) ([]updex.Feature, error) {
 		u.record("list")
@@ -243,13 +245,13 @@ func TestFeaturesListThenCheck(t *testing.T) {
 	}
 
 	tt := ui.NewTester(h.view, 1360, 2000)
-	for _, want := range []string{"Features", "2 of 6 on · system extensions that add to /usr without changing the image", "Docker Containers", "docker", "On · 28.5.1 · update ready", "Update available for docker (v28.5.1 → v28.5.2)", "Update features", "Check for updates", "1 ready · checked today at 09:30"} {
+	for _, want := range []string{"Features", "2 of 6 on · extra apps and tools you can turn on or off", "On now", "Docker", "Containers", "28.5.1", "Update available for docker (v28.5.1 → v28.5.2)", "Update features", "Check for updates", "1 ready · checked today at 09:30"} {
 		if !tt.HasText(want) {
 			t.Errorf("page lacks %q; it shows %q", want, tt.Texts())
 		}
 	}
-	if sw := featureSwitches(tt, "docker, Docker Containers"); len(sw) != 2 || !sw[0].Checked || !sw[1].Checked {
-		t.Errorf("docker tile and switch = %+v", sw)
+	if sw := featureSwitches(tt, "docker, Docker Containers"); len(sw) != 1 || !sw[0].Checked {
+		t.Errorf("docker switch = %+v", sw)
 	}
 	// incus's description, "Incus", only repeats its name.
 	if sw := featureSwitches(tt, "incus"); len(sw) != 1 || sw[0].Checked {
@@ -353,7 +355,7 @@ func TestFeaturesKeepFocusOnRetryWithStaleListing(t *testing.T) {
 
 func TestFeaturesKeepFocusWithoutScrollingOnRedraw(t *testing.T) {
 	for _, retry := range []bool{false, true} {
-		name, role, label := "tile", ui.RoleSwitch, "demo-00"
+		name, role, label := "disclosure", ui.RoleDisclosure, "demo-00 details"
 		if retry {
 			name, role, label = "retry", ui.RoleButton, "Try again"
 		}
@@ -375,14 +377,8 @@ func TestFeaturesKeepFocusWithoutScrollingOnRedraw(t *testing.T) {
 			if !ok {
 				t.Fatalf("%q not found", label)
 			}
-			if retry {
-				if err := tt.Focus(label); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				// Focus the tile via mouse, dismissing its confirmation.
-				tt.ClickAt(before.Bounds.Center())
-				tt.Key(0, ui.KeyEscape)
+			if err := tt.Focus(label); err != nil {
+				t.Fatal(err)
 			}
 			tt.Scroll(ui.Point{X: 800, Y: 400}, 0, 660)
 			before, ok = tt.AccessByRole(role, label)
@@ -454,7 +450,7 @@ func TestFeaturesEnableAsksThenShowsTheInstalledFeatureWithoutAnUpdate(t *testin
 		t.Errorf("enable called the bulk update: %v", h.fake.Calls())
 	}
 	row, _ := h.f.row("incus")
-	if !row.On || row.Version != "6.0.1" || !tt.HasText("On · 6.0.1") {
+	if !row.On || row.Version != "6.0.1" || !tt.HasText("6.0.1") {
 		t.Errorf("new feature not shown as on at 6.0.1: row %+v, view %q", row, tt.Texts())
 	}
 	if h.f.rowOffersUpdate(row) || slices.ContainsFunc(h.f.updatable(), func(r featureRow) bool { return r.Name == row.Name }) {
@@ -504,8 +500,8 @@ func TestFeatureSwitchRegainsKeyboardFocusAfterConfirmation(t *testing.T) {
 	hold := make(chan struct{})
 	release := sync.OnceFunc(func() { close(hold) })
 	t.Cleanup(release)
-	// A single off feature makes its tile appear when work starts, so this
-	// also catches a shift in the list's identity during the rebuild.
+	// The first chip appears when the new listing reports the feature on;
+	// the switch that opened the dialog stays focused through that redraw.
 	features := []updex.Feature{{Name: "incus"}}
 	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: features, hold: hold})
 	h.start(t)
@@ -546,74 +542,6 @@ func TestFeatureSwitchRegainsKeyboardFocusAfterConfirmation(t *testing.T) {
 	}
 }
 
-func TestFeatureTileRegainsKeyboardFocusAfterConfirmation(t *testing.T) {
-	for _, moveFocus := range []bool{false, true} {
-		name := "focus follows the removed tile to its list switch"
-		if moveFocus {
-			name = "the result does not steal focus after the user moves"
-		}
-		t.Run(name, func(t *testing.T) {
-			hold := make(chan struct{})
-			release := sync.OnceFunc(func() { close(hold) })
-			t.Cleanup(release)
-			const feature = "incus"
-			features := []updex.Feature{{Name: feature, Enabled: true}, {Name: "dev", Enabled: true}}
-			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: features, hold: hold})
-			h.start(t)
-			tt := ui.NewTester(h.view, 1360, 1000)
-			wantTile := func(busy bool) {
-				t.Helper()
-				switches := featureSwitches(tt, feature)
-				if len(switches) != 2 || !switches[0].Focused || switches[0].Busy != busy || switches[0].Disabled {
-					t.Fatalf("tile must be focused (busy %v): %+v", busy, switches)
-				}
-			}
-			for range 6 {
-				tt.Key(0, ui.KeyTab)
-				if sw, ok := tt.AccessByRole(ui.RoleSwitch, feature); ok && sw.Focused {
-					break
-				}
-			}
-			wantTile(false)
-			tt.Key(0, ui.KeyEnter)
-			if !h.env.Dialogs.Showing() {
-				t.Fatal("Enter did not open the tile confirmation")
-			}
-			tt.Key(0, ui.KeyEscape)
-			wantTile(false)
-			tt.Key(0, ui.KeyEnter)
-			if err := tt.Focus("Turn off"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Key(0, ui.KeyEnter)
-			wantTile(true)
-			tt.Key(0, ui.KeyEnter)
-			if h.env.Dialogs.Showing() {
-				t.Fatal("the busy tile reopened its confirmation")
-			}
-			if moveFocus {
-				if err := tt.Focus("Check for updates"); err != nil {
-					t.Fatal(err)
-				}
-			}
-			h.fake.set(func(u *fakeUpdex) { u.features = []updex.Feature{{Name: feature}, {Name: "dev", Enabled: true}} })
-			release()
-			h.ui.settle(t)
-			tt.Frame()
-			switches := featureSwitches(tt, feature)
-			if len(switches) != 1 || switches[0].Focused == moveFocus || switches[0].Busy || switches[0].Checked {
-				t.Fatalf("wrong list switch after the tile was removed: %+v", switches)
-			}
-			if moveFocus {
-				wantBusyButtonFocus(t, tt, "Check for updates", false)
-			}
-			if calls := h.fake.count("disable incus"); calls != 1 {
-				t.Errorf("disable ran %d times, want once", calls)
-			}
-		})
-	}
-}
-
 func TestFeaturesTurnOffRunsDisable(t *testing.T) {
 	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
 	activityLog, err := activity.Open("", false)
@@ -624,13 +552,12 @@ func TestFeaturesTurnOffRunsDisable(t *testing.T) {
 	h.start(t)
 	tt := ui.NewTester(h.view, 1360, 2000)
 
-	// The list's switch, after the tile of the same name, asks as the
-	// tile does.
+	// Only the list switch asks to turn the feature off.
 	sw := featureSwitches(tt, "dev, Development Tools")
-	if len(sw) != 2 {
-		t.Fatalf("dev tile and switch = %+v", sw)
+	if len(sw) != 1 {
+		t.Fatalf("dev switch = %+v", sw)
 	}
-	tt.ClickAt(sw[1].Bounds.Center())
+	tt.ClickAt(sw[0].Bounds.Center())
 	if !tt.HasText("Turn off Development Tools?") {
 		t.Fatalf("no confirmation: %q", tt.Texts())
 	}
@@ -670,10 +597,13 @@ func TestFeaturesToggleShowsBusyWhileItRuns(t *testing.T) {
 	if !h.f.busy("incus") {
 		t.Fatal("no job pending for incus")
 	}
-	// The off feature has a tile while its job runs ("Working…"), and its
-	// switch is marked busy beside a spinner.
-	if !tt.HasText("Working…") || !tt.HasText("Working on Incus") {
-		t.Errorf("no busy state: %q", tt.Texts())
+	// The switch is busy, but a requested job does not give an off
+	// feature an On now chip.
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, "incus"); !ok || !sw.Busy || sw.Checked || !tt.HasText("Working on Incus") {
+		t.Errorf("wrong busy state: %+v; %q", sw, tt.Texts())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Show Incus details"); ok {
+		t.Error("requested but not yet on: incus has a chip")
 	}
 	// A second ask while the job runs asks nothing.
 	h.f.AskToggle("incus", true)
@@ -759,50 +689,7 @@ func countText(tt *ui.Tester, s string) int {
 	return n
 }
 
-func TestFeaturesTilesShowOnlyFeaturesThatAreOn(t *testing.T) {
-	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: manyFeatures()})
-	h.start(t)
-	tt := ui.NewTester(h.view, 1360, 2600)
-
-	// A feature that is on has a tile and a row, each with a switch named
-	// by its name and description; one that is off only a row.
-	if sw := featureSwitches(tt, "docker, Docker feature"); len(sw) != 2 {
-		t.Errorf("docker has %d switches, want a tile and a row", len(sw))
-	}
-	if sw := featureSwitches(tt, "incus, Incus feature"); len(sw) != 1 {
-		t.Errorf("incus, which is off, has %d switches, want only its row", len(sw))
-	}
-	if n := countText(tt, "incus"); n != 1 {
-		t.Errorf("incus is drawn %d times, want only its row", n)
-	}
-	if !tt.HasText("27 more in the list below") {
-		t.Errorf("no count of the others: %q", tt.Texts())
-	}
-	// Clicking a tile asks, as the switch does.
-	if err := tt.Click("tailscale, Tailscale feature"); err != nil {
-		t.Fatal(err)
-	}
-	if !tt.HasText("Turn off Tailscale feature?") {
-		t.Errorf("the tile did not ask: %q", tt.Texts())
-	}
-	// An off feature's row says nothing more than its switch.
-	if tt.HasText("Off") {
-		t.Error("a row still reads Off")
-	}
-
-	none := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures()[2:]})
-	none.start(t)
-	tt = ui.NewTester(none.view, 1360, 1200)
-	if !tt.HasText("No features are on. Turn one on in the list below.") {
-		t.Errorf("page shows %q", tt.Texts())
-	}
-	if tt.HasText("more in the list below") {
-		t.Error("counted the others although no tile is shown")
-	}
-}
-
-// featureSwitches returns what assistive technology reads of the switches
-// named label, in reading order: a tile's first, then the list's.
+// featureSwitches returns the switches assistive technology reads with this label.
 func featureSwitches(tt *ui.Tester, label string) []ui.AccessInfo {
 	var out []ui.AccessInfo
 	for _, a := range tt.AccessAll() {
@@ -811,63 +698,6 @@ func featureSwitches(tt *ui.Tester, label string) []ui.AccessInfo {
 		}
 	}
 	return out
-}
-
-// A feature's tile and row show its sysext name first, as its title, and
-// its description after it in the row only; the tile and the row's switch
-// are named by both, and a feature with no description shows its name
-// once.
-func TestFeaturesShowTheNameFirst(t *testing.T) {
-	const (
-		desc    = "Bitwarden password manager, with its browser integration and command line"
-		version = "5+29.10.2-1~debian.13~trixie"
-	)
-	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: []updex.Feature{
-		fakeFeature("bitwarden", desc, true, version),
-		fakeFeature("incus", "Containers and virtual machines", false, ""),
-		fakeFeature("obsidian", "", false, ""),
-	}})
-	h.start(t)
-	tt := ui.NewTester(h.view, 1360, 1200)
-
-	// The tile: a switch named by the name and the description, which
-	// shows the name as its title and the version on its line.
-	sw := featureSwitches(tt, "bitwarden, "+desc)
-	if len(sw) != 2 {
-		t.Fatalf("bitwarden has %d switches named by name and description, want a tile and a row: %q", len(sw), tt.Texts())
-	}
-	if want := "On · " + version; sw[0].Description != want {
-		t.Errorf("bitwarden tile describes itself as %q, want %q", sw[0].Description, want)
-	}
-	if n := countText(tt, "bitwarden"); n != 2 {
-		t.Errorf("bitwarden's name is drawn %d times, want the tile's title and the row's", n)
-	}
-	if n := countText(tt, desc); n != 1 {
-		t.Errorf("bitwarden's description is drawn %d times, want only in its row", n)
-	}
-
-	// The row: the name, then the description on its right.
-	name, okName := tt.Find("incus")
-	line, okLine := tt.Find("Containers and virtual machines")
-	if !okName || !okLine {
-		t.Fatalf("incus row lacks its name or description: %q", tt.Texts())
-	}
-	if name.X >= line.X {
-		t.Errorf("incus row shows its description at x=%.0f before its name at x=%.0f", line.X, name.X)
-	}
-	if sw := featureSwitches(tt, "incus, Containers and virtual machines"); len(sw) != 1 {
-		t.Errorf("incus has %d switches named by name and description, want its row's", len(sw))
-	}
-
-	// No description: the name drawn once (Texts holds the switch's name
-	// too), and the switch named by it.
-	sw = featureSwitches(tt, "obsidian")
-	if len(sw) != 1 {
-		t.Errorf("obsidian has %d switches named obsidian, want its row's", len(sw))
-	}
-	if n := countText(tt, "obsidian") - len(sw); n != 1 {
-		t.Errorf("obsidian is drawn %d times, want once", n)
-	}
 }
 
 func TestFeaturesToggleDryRunChangesNothing(t *testing.T) {
@@ -908,8 +738,8 @@ func TestFeaturesToggleFailureKeepsTheState(t *testing.T) {
 	if row, _ := h.f.row("docker"); !row.On {
 		t.Error("a failed disable turned docker off")
 	}
-	if sw := featureSwitches(tt, "docker, Docker Containers"); len(sw) != 2 || !sw[0].Checked || !sw[1].Checked {
-		t.Errorf("docker tile and switch = %+v; want them on again", sw)
+	if sw := featureSwitches(tt, "docker, Docker Containers"); len(sw) != 1 || !sw[0].Checked {
+		t.Errorf("docker switch = %+v; want it on again", sw)
 	}
 	if got := h.toasts(); len(got) != 1 || got[0] != "error: Could not set docker to off: not authorized" {
 		t.Errorf("toasts = %q", got)
@@ -1893,7 +1723,7 @@ func TestFeaturesUpdatedSourceOffersNoRepeatJob(t *testing.T) {
 	}
 }
 
-// A feature that a feature rollback holds says so on its tile and its row,
+// A feature that a feature rollback holds says so on its row,
 // keeps its version, and is not an update.
 func TestFeaturesShowRollbackHolds(t *testing.T) {
 	cur := func(c string, mod func(*updexapi.CheckResult)) updexapi.CheckResult {
@@ -1924,21 +1754,6 @@ func TestFeaturesShowRollbackHolds(t *testing.T) {
 	h.start(t)
 	tt := ui.NewTester(h.view, 1360, 1600)
 
-	tile := func(name, desc string) string {
-		sw := featureSwitches(tt, name+", "+desc)
-		if len(sw) == 0 {
-			t.Fatalf("no switch for %s: %q", name, tt.Texts())
-		}
-		return sw[0].Description
-	}
-	for name, desc := range map[string]string{"docker": "Docker Containers", "dev": "Development Tools", "podman": "Podman Containers"} {
-		if got, want := tile(name, desc), "On · 28.5.1 · held"; got != want {
-			t.Errorf("%s tile = %q, want %q", name, got, want)
-		}
-	}
-	if got, want := tile("nix", "Nix Package Manager"), "On · 28.5.1"; got != want {
-		t.Errorf("current tile = %q, want %q", got, want)
-	}
 	for _, want := range []string{
 		"Held at v28.5.1 by a feature rollback — rejected v28.5.2",
 		"Held at v28.5.1 by a feature rollback — held with a related component or feature",
@@ -1958,7 +1773,7 @@ func TestFeaturesShowRollbackHolds(t *testing.T) {
 	if b, _ := h.page.(interface{ Badge() (string, frostui.Tone) }).Badge(); b != "" {
 		t.Errorf("badge = %q, want none", b)
 	}
-	// An off feature keeps its quiet row and has no tile.
+	// An off feature keeps its quiet row and has no chip.
 	if n := countText(tt, "Held at v28.5.1 by a feature rollback — rejected v28.5.2"); n != 1 {
 		t.Error("the off feature shows a hold")
 	}

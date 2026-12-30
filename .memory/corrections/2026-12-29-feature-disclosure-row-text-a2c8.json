@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "internal/views/features_page.go",
+  "correction": "Putting visible catalog and update lines inside a named disclosure did not expose those lines to screen readers. MyGo exposes the disclosure as one control, not its text children. Copy the visible subline and status into that control's accessible description.",
+  "evidence": "TestFeatureDisclosureExposesCatalogTextAndUpdateStatus fails with empty accessibility descriptions before the fix and passes for waiting, pending restart and incomplete checks, whether the row is closed or open.",
+  "promoted_to": "docs/design/overview.md#features-page"
+}
