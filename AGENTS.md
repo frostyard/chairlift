@@ -489,6 +489,9 @@ An agent must not break these:
   A feature toggle's saved-setting reply is not proof of success. Use the
   fresh listing for its on/off result, and only that feature's fresh status
   for a restart hint. On means enabled and not masked, not running or visible.
+  An off feature whose extension is still merged says on its row that it keeps
+  running; name the restart only when no component is linked for the next boot
+  and every state was read.
   Return from a feature confirmation to its list switch; use that switch
   if a focused chip or update button disappears. Keep a row's disclosure
   state and focus across refreshes without scrolling. Return from Apps Install, Uninstall, Pin, Unpin and Brewfile

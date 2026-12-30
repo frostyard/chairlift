@@ -539,8 +539,13 @@ change the page lists and checks the features again. A saved setting gets a
 result toast only when the current listing returns; a failed read or a missing
 row says the setting could not be checked. On means enabled and not masked,
 not that every component is running. Pending restart and image waits come
-from the named feature's fresh transfer status. The listing does not say
-whether a feature adds a desktop app, so the sign-out hint is conditional.
+from the named feature's fresh transfer status. An off feature whose
+component is still merged says so on its row (and in the turn-off result):
+`It keeps running until the restart.` only when every component's state was
+read and none is linked for the next boot; with a link still present (older
+updex leaves it) or an unreadable link it says only `It keeps running.` The
+listing does not say whether a feature adds a desktop app, so the sign-out
+hint is conditional.
 
 ### Dry-run mode
 

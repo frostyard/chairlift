@@ -47,6 +47,7 @@ import (
 	"github.com/frostyard/chairlift/internal/fwupd"
 	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/updex"
+	"github.com/frostyard/chairlift/internal/views/featurestatus"
 )
 
 // BundleDump returns the toast text for a Homebrew Brewfile dump. When dryRun
@@ -525,19 +526,31 @@ func FeatureToggle(dryRun bool, on bool, title string, err error) FeatureToggleD
 
 // FeatureToggleResult describes the fresh listing after a saved setting. Nil
 // means the feature could not be read. On means enabled and not masked, not
-// that anything is running or that an app is visible in search.
+// that anything is running or that an app is visible in search. A feature
+// that is off while still merged says so, and names the restart only when the
+// listing shows no link for the next boot.
 func FeatureToggleResult(on bool, title string, feature *updex.Feature) string {
+	stillRunning := ""
+	if feature != nil && (!feature.Enabled || feature.Masked) {
+		stillRunning = featurestatus.OffButRunning(feature.TransferStatus)
+	}
+	withRunning := func(text string) string {
+		if stillRunning == "" {
+			return text
+		}
+		return text + " " + stillRunning
+	}
 	switch {
 	case feature == nil:
 		return fmt.Sprintf("Could not check whether %s is on or off.", title)
 	case feature.Masked:
-		return fmt.Sprintf("This computer's settings keep %s off.", title)
+		return withRunning(fmt.Sprintf("This computer's settings keep %s off.", title))
 	case feature.Enabled && !on:
 		return fmt.Sprintf("%s is still on. Another setting may be keeping it on. No files were removed.", title)
 	case !feature.Enabled && on:
-		return fmt.Sprintf("%s is still off. Another setting may be keeping it off.", title)
+		return withRunning(fmt.Sprintf("%s is still off. Another setting may be keeping it off.", title))
 	case !feature.Enabled:
-		return fmt.Sprintf("%s is off. No files were removed.", title)
+		return withRunning(fmt.Sprintf("%s is off. No files were removed.", title))
 	}
 	for _, status := range feature.TransferStatus {
 		if status.Error == "" && status.NeedsImage != "" {

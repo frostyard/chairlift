@@ -858,3 +858,37 @@ func TestFeatureHeldPrereleaseMatchesUpdex(t *testing.T) {
 		t.Errorf("Feature = %+v, %v", got, ok)
 	}
 }
+
+func TestOffButRunning(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		transfers []updex.TransferStatus
+		want      string
+	}{
+		{name: "no transfers", transfers: nil, want: ""},
+		{name: "off and not merged", transfers: []updex.TransferStatus{{Component: "a"}}, want: ""},
+		{name: "merged, no link", transfers: []updex.TransferStatus{{Component: "a", RunningVersion: "1.0"}}, want: "It keeps running until the restart."},
+		{name: "merged, unknown version, no link", transfers: []updex.TransferStatus{{Component: "a", RunningVersion: "unknown"}}, want: "It keeps running until the restart."},
+		{name: "merged and linked", transfers: []updex.TransferStatus{{Component: "a", RunningVersion: "1.0", LinkedVersion: "1.0"}}, want: "It keeps running."},
+		{name: "one component still linked", transfers: []updex.TransferStatus{
+			{Component: "a", RunningVersion: "1.0"},
+			{Component: "b", RunningVersion: "1.0", LinkedVersion: "1.0"},
+		}, want: "It keeps running."},
+		{name: "state unreadable", transfers: []updex.TransferStatus{
+			{Component: "a", RunningVersion: "1.0", Error: "failed to inspect sysext link: denied"},
+		}, want: "It keeps running."},
+		{name: "one running, another unreadable", transfers: []updex.TransferStatus{
+			{Component: "a", RunningVersion: "1.0"},
+			{Component: "b", Error: "failed to read merged state: denied"},
+		}, want: "It keeps running."},
+		{name: "error without a running version", transfers: []updex.TransferStatus{
+			{Component: "a", Error: "failed to read merged state: denied"},
+		}, want: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := OffButRunning(tc.transfers); got != tc.want {
+				t.Errorf("OffButRunning = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

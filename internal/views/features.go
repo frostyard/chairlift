@@ -47,6 +47,9 @@ type featureRow struct {
 	Version string
 	// Transfers are its components, active or not.
 	Transfers []string
+	// TransferStatus is the listing's running and next-boot state per
+	// component, used to say when an off feature is still merged.
+	TransferStatus []updex.TransferStatus
 }
 
 // Features holds updex's features (system extensions) and the features
@@ -222,13 +225,14 @@ func (f *Features) load() {
 		f.checks = make(map[string][]updex.CheckResult, len(r.features))
 		for _, feat := range r.features {
 			row := featureRow{
-				Name:          feat.Name,
-				Description:   feat.Description,
-				Documentation: feat.Documentation,
-				On:            feat.Enabled && !feat.Masked,
-				Masked:        feat.Masked,
-				Version:       featureVersion(feat),
-				Transfers:     feat.Transfers,
+				Name:           feat.Name,
+				Description:    feat.Description,
+				Documentation:  feat.Documentation,
+				On:             feat.Enabled && !feat.Masked,
+				Masked:         feat.Masked,
+				Version:        featureVersion(feat),
+				Transfers:      feat.Transfers,
+				TransferStatus: feat.TransferStatus,
 			}
 			if feat.Origin == updex.FeatureOriginImage {
 				row.Copy = r.catalog[feat.Name]
@@ -285,12 +289,26 @@ func agreedVersion(versions []string) string {
 
 // baseSubtitle is a row's line while no check answered for it: empty, as
 // the switch says on or off and the version has its own column, except
-// for a masked feature, whose switch cannot say why it is off.
+// for a masked feature, whose switch cannot say why it is off, and a
+// feature that is off while its extension is still merged.
 func baseSubtitle(row featureRow) string {
+	var lines []string
 	if row.Masked {
-		return "This computer's settings keep this feature off"
+		lines = append(lines, "This computer's settings keep this feature off")
 	}
-	return ""
+	if !row.On {
+		if fact := featurestatus.OffButRunning(row.TransferStatus); fact != "" {
+			lines = append(lines, fact)
+		}
+	}
+	switch len(lines) {
+	case 0:
+		return ""
+	case 1:
+		return lines[0]
+	default:
+		return lines[0] + ". " + lines[1]
+	}
 }
 
 // featureCheckResult is what a check goroutine hands back.
