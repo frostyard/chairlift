@@ -387,11 +387,7 @@ thread. The queue logs `» <title>`, `✓ <title>`, `Canceled: <title>` or
 `<title> failed: <err>` to the console, turns a panic in `Run` into the
 job's error, keeps the last 200 ended jobs, and counts the batch since it was
 last idle (`Batch`, `BatchFraction`: "Job 3 of 10" in the rail's job card and
-the status bar). A job's `Source` is its domain (the `SourceID`,
-`maintenance`) and its `Key` the item, so `Jobs.Find` and `Jobs.Pending` tell
-any row — on the Updates page, in the Apps table, in the palette — that its
-job waits or runs, and the domains check `Pending` before they queue, so an
-item never has two jobs. A job dropped before it ran gets `Done` with
+the status bar). A job dropped before it ran gets `Done` with
 `context.Canceled` and no result, which each domain treats as "nothing
 happened" (`stageResult.ran`, a nil `firmwareOutcome`, the features jobs'
 `ran`). The rail's job card and the palette's "Stop the running jobs" call
@@ -1711,9 +1707,7 @@ the update run as a `frostui.Pipeline`: one stage per source, one step per
 item, each step's state from its job (`frostui.StateOf`: queued, running with
 its time, done, failed), else held for a held item or one that waits for a
 confirmation, else ready. The look for a system image is a step only while its
-job waits or runs. The card's "Job 1 of 3" and its percentage are the queue's,
-without the jobs that turn a feature on or off (`updatesPage.progress`); the
-summary of the last run leaves those out too. A stage's time adds each of its
+job waits or runs. A stage's time adds each of its
 jobs once, so the features that share one service call count that call's time
 once. Then one card per available source: its title, blurb,
 status (checking, its error, its note, when it was last checked), its
