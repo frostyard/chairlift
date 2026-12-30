@@ -827,7 +827,11 @@ func TestProblemsConsentInADryRunWritesNothing(t *testing.T) {
 	}
 	h.start()
 	h.clickSwitch()
-	if toasts := h.toasts(); len(toasts) != 1 || toasts[0] != "[DRY-RUN] Preview: problem reporting on — no changes made" {
+	h.tt.Frame()
+	if !h.tt.HasText("Preview only. Reporting choices are not saved.") {
+		t.Error("the reporting card does not explain that the choice is not saved")
+	}
+	if toasts := h.toasts(); len(toasts) != 1 || toasts[0] != "[DRY-RUN] Preview: problem reporting on (choice not saved) — no changes made" {
 		t.Errorf("toasts = %q", toasts)
 	}
 	if !strings.Contains(h.logs.String(), "[DRY-RUN] would save problem reporting enabled=true mode=ask") {

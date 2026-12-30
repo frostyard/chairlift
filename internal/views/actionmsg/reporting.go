@@ -61,7 +61,7 @@ type ConsentDecision struct {
 
 // ReportingConsent decides the reporting switch for an enabled state and a
 // consent mode ("ask" or "auto"). Dry run: nothing is written, the toast
-// "[DRY-RUN] Preview: problem reporting <on|off> — no changes made" and the
+// "[DRY-RUN] Preview: problem reporting <on|off> (choice not saved) — no changes made" and the
 // log line "[DRY-RUN] would save problem reporting enabled=<b> mode=<m>".
 // Live: write, and show "Problem reporting is on" or "Problem reporting is
 // off".
@@ -71,7 +71,7 @@ func ReportingConsent(dryRun, enabled bool, mode string) ConsentDecision {
 	}
 	if dryRun {
 		return ConsentDecision{
-			Toast: fmt.Sprintf("[DRY-RUN] Preview: problem reporting %s — no changes made", onOff(enabled)),
+			Toast: fmt.Sprintf("[DRY-RUN] Preview: problem reporting %s (choice not saved) — no changes made", onOff(enabled)),
 			Log:   fmt.Sprintf("[DRY-RUN] would save problem reporting enabled=%t mode=%s", enabled, mode),
 		}
 	}

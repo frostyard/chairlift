@@ -250,10 +250,10 @@ func TestQueryFailuresPropagate(t *testing.T) {
 	}
 }
 
-func TestDryRunSkipsEveryStateChangingCommand(t *testing.T) {
+func TestDryRunSkipsRepositoryCommands(t *testing.T) {
 	SetDryRun(true)
 	t.Cleanup(func() { SetDryRun(false) })
-	t.Setenv("PATH", t.TempDir())
+	capture := installCapturingFlatpak(t, "exit 0")
 
 	for command := range stateChangingCommands {
 		t.Run(command, func(t *testing.T) {
@@ -266,6 +266,14 @@ func TestDryRunSkipsEveryStateChangingCommand(t *testing.T) {
 				t.Fatalf("dry-run output = %q, want %q", output, want)
 			}
 		})
+	}
+	for _, command := range []string{"list", "remotes", "remote-ls", "info"} {
+		if output, err := runFlatpakCommand(command, "--user"); output != "" || err == nil {
+			t.Errorf("dry-run %q returned %q, %v; want an unavailable result", command, output, err)
+		}
+	}
+	if _, err := os.Lstat(capture); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Flatpak was called during rehearsal: %v", err)
 	}
 	if !IsDryRun() {
 		t.Fatal("IsDryRun() = false after SetDryRun(true)")

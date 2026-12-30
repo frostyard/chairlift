@@ -50,7 +50,7 @@ var (
 )
 
 // Init makes the process recorder for the release version and returns it.
-// main calls it once, right after it sets version.Version, and then defers
+// main calls it once outside dry run, after it sets version.Version, and defers
 // RecoverPanic on the result. Init also calls CrashOutput, which records the
 // crash of an earlier run at this start and covers the panics of every
 // goroutine and fatal errors of this run.
@@ -81,8 +81,7 @@ func Recorder() *stdproblems.Recorder {
 }
 
 // Error records a coded error with err's text as the local MESSAGE. It is
-// logging, not a system change, so it also runs under --dry-run. Before
-// Init, or with an inert recorder, it writes nothing.
+// inert before Init (including under --dry-run) or with an inactive recorder.
 func Error(code string, err error) {
 	Recorder().Error(code, err)
 }

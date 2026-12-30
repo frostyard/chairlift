@@ -250,7 +250,7 @@ computer"), which must not come back:
 | Control | Text (`internal/views/pageview`) | Behaviour |
 | --- | --- | --- |
 | Header | `ReportingCardTitle` ("Problem reports") with `ReportingDescription(consent)`: "Off: nothing leaves this computer.", "On: Ask each time." / "On: Send automatically.", or the stale-format text "The report format changed. Turn reporting on to agree again."; `ReportingEndpointInvalid` instead when the configured endpoint is not valid | — |
-| "Send problem reports" | `ReportingSwitchTitle` | A switch showing `Consent.Allows()`; a change goes through `actionmsg.ReportingConsent` and writes the consent with `reporting.SaveConsent`, synchronously on the UI thread ([problem-reporting.md](problem-reporting.md)); a failed write keeps the value in memory and shows an error toast |
+| "Send problem reports" | `ReportingSwitchTitle` | A switch showing `Consent.Allows()`; a change goes through `actionmsg.ReportingConsent` and outside dry run writes the consent with `reporting.SaveConsent` on the UI thread ([problem-reporting.md](problem-reporting.md)); in a dry run the card says choices are not saved |
 | "When a problem is found" | `ReportingModeTitle` over 2 segments, `ReportingModeAsk` ("Ask each time") and `ReportingModeAuto` ("Send automatically") | Enabled only while reporting is on. The second segment moves to a new row if the two choices do not fit side by side. |
 | Limits | `ReportingLimits()`: at most 20 reports a day, each problem once a week, plus one weekly count | — |
 | "Send pending reports" | `ReportingSendPending` | Shows in Auto mode only; runs `reporting.Run` now, disabled with its reason while it cannot (loading, not Auto mode, an invalid endpoint, not a release build, a run going) |

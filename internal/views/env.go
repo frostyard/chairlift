@@ -55,6 +55,10 @@ type Env struct {
 	Now func() time.Time
 	// DesktopApps lists visible desktop entries on a worker; nil disables lookup.
 	DesktopApps func() ([]mygo.InstalledApp, error)
+	// LaunchDesktopApp and OpenURI dispatch user-initiated launches on
+	// workers. A nil OpenURI leaves links to MyGo (live and headless tests).
+	LaunchDesktopApp func(string) error
+	OpenURI          func(string) error
 
 	toasts   []ui.Toast
 	toaster  func(ui.Toast)
@@ -89,6 +93,7 @@ func NewEnv(cfg *config.Config, dryRun bool, post func(func())) *Env {
 			e.Changed()
 		})
 	}
+	e.LaunchDesktopApp = launchDesktopApp
 	e.Console = frostui.NewConsole(5000)
 	e.Jobs = &sessionJobs{Jobs: frostui.NewJobs(post, e.Console)}
 	e.Jobs.OnIdle = e.Jobs.onIdle
@@ -238,6 +243,24 @@ func (e *Env) Record(source, title, detail string) {
 	}
 }
 
+// ExternalLink keeps MyGo's link widget and live behavior. In rehearsal the
+// default opener would pass ChairLift's private cache to the handler.
+func (e *Env) ExternalLink(label, uri string) ui.Element {
+	launch := e.OpenURI
+	if launch == nil {
+		return ui.Link(label, uri)
+	}
+	// OnClick replaces MyGo's default callback but keeps the link target
+	// exposed to assistive technology in rich text.
+	return ui.Link(label, uri).OnClick(func() {
+		go func() {
+			if err := launch(uri); err != nil {
+				log.Printf("open %s: %v", uri, err)
+			}
+		}()
+	})
+}
+
 // launchDesktopApp starts a desktop application by its desktop file ID and
 // shows the launch in the console (cmdlog.Launch). frostui.LaunchDesktopApp
 // resolves the desktop entry and launches it in process through GIO: no
@@ -256,8 +279,8 @@ func launchDesktopApp(id string) error {
 // backend (launchDesktopApp, or a test's fake), and does not wait for the
 // application. Called on the UI thread, it runs launch on a goroutine and
 // hands the result back with Post: a failure is an error toast, with the
-// reason in the log. A launch changes nothing on the system, so a dry run
-// launches too.
+// reason in the log. In a dry run these launches are real; the external application is not
+// in rehearsal.
 func (e *Env) launchApp(launch func(id string) error, id string) {
 	log.Printf("Launching app: %s", id)
 	Go(e, func() error { return launch(id) }, func(err error) {
