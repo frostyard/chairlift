@@ -2,7 +2,10 @@ package homebrew
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -51,8 +54,8 @@ func TestParsePackagesJSONReadsInstalledFormulae(t *testing.T) {
 	}
 
 	want := []Package{
-		{Name: "ripgrep", Version: "14.1.0", InstalledOnRequest: true, Pinned: true, Outdated: true},
-		{Name: "jq", Version: "1.7.1", InstalledOnRequest: false, Pinned: false, Outdated: false},
+		{Kind: Formula, Name: "ripgrep", Version: "14.1.0", InstalledOnRequest: true, Pinned: true, Outdated: true},
+		{Kind: Formula, Name: "jq", Version: "1.7.1", InstalledOnRequest: false, Pinned: false, Outdated: false},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("parsePackagesJSON(formulae) = %+v, want %+v", got, want)
@@ -83,8 +86,8 @@ func TestParsePackagesJSONReadsInstalledCasks(t *testing.T) {
 	// Casks carry their name in "token" and their installed version in
 	// "installed"; brew reports no pin or on-request state for them.
 	want := []Package{
-		{Name: "firefox", Version: "141.0", Outdated: true},
-		{Name: "obsidian", Version: "1.8.10", Outdated: false},
+		{Kind: Cask, Name: "firefox", Version: "141.0", Latest: "142.0", Outdated: true},
+		{Kind: Cask, Name: "obsidian", Version: "1.8.10", Latest: "1.8.10"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("parsePackagesJSON(casks) = %+v, want %+v", got, want)
@@ -192,5 +195,128 @@ func TestParseOutdatedKeepsTheVersionAnUpgradeBrings(t *testing.T) {
 	}
 	if _, err := parseOutdated("not json"); err == nil {
 		t.Error("bad JSON gave no error")
+	}
+}
+
+func TestTapFormulaInventoryAndUpdatesKeepTheSameShortName(t *testing.T) {
+	installed, err := parsePackagesJSON(`{"formulae":[{"name":"nsl","full_name":"frostyard/tap/nsl","tap":"frostyard/tap","installed":[{"version":"1"}]}]}`, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outdated, err := parseOutdated(`{"formulae":[{"name":"frostyard/tap/nsl","installed_versions":["1"],"current_version":"2"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(installed) != 1 || len(outdated) != 1 {
+		t.Fatalf("want one row from each listing, got %+v and %+v", installed, outdated)
+	}
+	for _, p := range []Package{installed[0], outdated[0]} {
+		if p.Kind != Formula || p.Tap != "frostyard/tap" || p.Name != "nsl" || p.QualifiedName() != "frostyard/tap/nsl" {
+			t.Errorf("incorrect identity: %+v", p)
+		}
+	}
+}
+
+func TestListOutdatedIdentifiesBareCaskTokensOnlyFromEvidence(t *testing.T) {
+	const outdated = `{"casks":[{"name":"tool","installed_versions":["1,12"],"current_version":"2,24"}]}`
+	const cask = `{"token":"tool","installed":"1,12","version":"2,24","outdated":true`
+	for _, tt := range []struct {
+		name, info, tap string
+	}{
+		{"tap cask", cask + `,"tap":"team/tap","full_token":"team/tap/tool"}`, "team/tap"},
+		{"official cask", cask + `,"tap":"homebrew/cask","full_token":"tool"}`, CoreCaskTap},
+		{"unknown source", cask + `,"full_token":"tool"}`, ""},
+		{"conflicting source fields", cask + `,"tap":"team/tap","full_token":"elsewhere/tap/tool"}`, ""},
+		{"ambiguous source", cask + `,"tap":"team/tap"},` + cask + `,"tap":"elsewhere/tap"}`, ""},
+		{"one source unknown", cask + `,"tap":"team/tap"},` + cask + `}`, ""},
+		{"other installed version", strings.Replace(cask, "1,12", "0,10", 1) + `,"tap":"team/tap"}`, ""},
+		{"other current version", strings.Replace(cask, "2,24", "3,36", 1) + `,"tap":"team/tap"}`, ""},
+		{"not outdated in info", strings.Replace(cask, "true", "false", 1) + `,"tap":"team/tap"}`, ""},
+		{"lookup failure", "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			run := func(args ...string) (string, error) {
+				switch strings.Join(args, " ") {
+				case "outdated --json=v2":
+					return outdated, nil
+				case "info --installed --json=v2 --cask":
+					if tt.info == "" {
+						return "", errors.New("cannot read installed casks")
+					}
+					return `{"casks":[` + tt.info + `]}`, nil
+				default:
+					t.Fatalf("unexpected command %v", args)
+					return "", nil
+				}
+			}
+			got, err := listOutdatedWith(run)
+			if err != nil || len(got) != 1 {
+				t.Fatalf("lost the Updates row: got %+v, error %v", got, err)
+			}
+			if p := got[0]; p.Kind != Cask || p.Name != "tool" || p.Tap != tt.tap || p.Latest != "2,24" {
+				t.Errorf("got %+v, want cask tool from %q going to 2,24", p, tt.tap)
+			}
+		})
+	}
+}
+
+func TestListOutdatedKeepsCustomRemoteTapName(t *testing.T) {
+	// For a tap cloned from a custom origin, e.g. https://brew.example.org/tools.git,
+	// Homebrew uses the remote in package trust, but its package JSON still
+	// names the local tap. The package listing must not try to read trust or
+	// interpret that tap name as a trust grant for the remote.
+	const tap = "example/own-tools"
+	run := func(args ...string) (string, error) {
+		if !slices.Equal(args, []string{"outdated", "--json=v2"}) {
+			return "", fmt.Errorf("unexpected command %v", args)
+		}
+		return `{"formulae":[{"name":"example/own-tools/tool","installed_versions":["1"],"current_version":"2"}]}`, nil
+	}
+	updates, err := listOutdatedWith(run)
+	if err != nil || len(updates) != 1 {
+		t.Fatalf("Updates = %+v, error %v", updates, err)
+	}
+	installed, err := parsePackagesJSON(`{"formulae":[{"name":"tool","tap":"example/own-tools","full_name":"example/own-tools/tool","installed":[{"version":"1"}]}]}`, true)
+	if err != nil || len(installed) != 1 {
+		t.Fatalf("installed = %+v, error %v", installed, err)
+	}
+	for _, p := range []Package{updates[0], installed[0]} {
+		if p.Kind != Formula || p.Tap != tap || p.Name != "tool" {
+			t.Errorf("custom-remote package identity lost: %+v", p)
+		}
+	}
+}
+
+func TestListOutdatedDoesNotGuessTheSourceOfABareFormula(t *testing.T) {
+	run := func(args ...string) (string, error) {
+		switch strings.Join(args, " ") {
+		case "outdated --json=v2":
+			return `{"formulae":[{"name":"core-tool","installed_versions":["1"],"current_version":"2"},{"name":"tap-tool","installed_versions":["1"],"current_version":"2"},{"name":"local-tool","installed_versions":["1"],"current_version":"2"}]}`, nil
+		case "info --installed --json=v2 --formula":
+			return `{"formulae":[{"name":"core-tool","tap":"homebrew/core","outdated":true,"installed":[{"version":"1"}]},{"name":"tap-tool","tap":"team/tap","outdated":true,"installed":[{"version":"1"}]},{"name":"local-tool","outdated":true,"installed":[{"version":"1"}]}]}`, nil
+		default:
+			t.Fatalf("unexpected command %v", args)
+			return "", nil
+		}
+	}
+	got, err := listOutdatedWith(run)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("got %+v, error %v", got, err)
+	}
+	if got[0].Tap != CoreTap || got[1].Tap != "" || got[2].Tap != "" {
+		t.Errorf("assigned sources without evidence: %+v", got)
+	}
+}
+
+func TestUpgradePassesKindAndQualifiedName(t *testing.T) {
+	for _, kind := range []PackageKind{Formula, Cask} {
+		t.Run(string(kind), func(t *testing.T) {
+			var got []string
+			run := func(args ...string) (string, error) { got = args; return "", nil }
+			err := upgradeWith(run, Package{Kind: kind, Tap: "team/tap", Name: "tool"})
+			if want := []string{"upgrade", "--" + string(kind), "team/tap/tool"}; err != nil || !slices.Equal(got, want) {
+				t.Errorf("upgrade command = %v, error %v, want %v", got, err, want)
+			}
+		})
 	}
 }

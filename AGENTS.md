@@ -553,10 +553,13 @@ An agent must not break these:
   Failure, cancellation and dry-run previews do not reload it.
 - **Homebrew update actions preserve known state.** Per-package upgrades and
   the top-level metadata update use `internal/views/actionstate` gates before
-  spawning work. Failures and dry-run previews restore their controls without
-  changing rows or counts. A live package success removes its row, decrements
-  the count/badge, and refreshes; a failed refresh preserves that last known
-  row/count state instead of replacing it with an invented zero.
+  spawning work. Match Apps badges and upgrade actions by kind, tap and short
+  package name, never by the short name alone. An unknown tap on either side
+  means no Apps badge or update action. Tap identity is distinct from the
+  address used for custom-remote trust. Failures and dry-run previews restore
+  controls without changing rows or counts. A live success removes only its
+  update row and matching badge before refreshing; a failed refresh preserves
+  the remaining rows and count instead of inventing an empty result.
 - **Flatpak row mutations are scoped.** Update and uninstall take the app
   ID, branch (including `stable`), and user/system installation from the row.
   Never use a bare app ID or infer the branch from the row key.

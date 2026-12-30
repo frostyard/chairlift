@@ -25,59 +25,38 @@ type brewInventory struct {
 	refresh actionstate.RefreshGate
 	loading uint64 // the generation in flight, 0 when none
 
-	// rows are the installed packages' controls by key ("formula:gh"):
+	// rows are the installed packages' controls by kind and qualified name:
 	// one gate per row, shared by its pin, unpin, uninstall and update.
 	rows map[string]*brewAction
 }
 
-func (inv *brewInventory) find(kind homebrew.PackageKind, name string) (homebrew.Package, bool) {
-	list := inv.formulae
+func (inv *brewInventory) packages(kind homebrew.PackageKind) []homebrew.Package {
 	if kind == homebrew.Cask {
-		list = inv.casks
+		return inv.casks
 	}
-	for _, p := range list {
-		if p.Name == name {
-			return p, true
-		}
-	}
-	return homebrew.Package{}, false
+	return inv.formulae
 }
 
-// kinds maps each installed name to its kind, for the Updates page's
-// detail line: brew outdated does not say.
-func (inv *brewInventory) kinds() map[string]homebrew.PackageKind {
-	m := make(map[string]homebrew.PackageKind, len(inv.formulae)+len(inv.casks))
-	for _, p := range inv.casks {
-		m[p.Name] = homebrew.Cask
-	}
-	for _, p := range inv.formulae {
-		m[p.Name] = homebrew.Formula
-	}
-	return m
-}
-
-// installedKey reports whether a package of kind and name is installed, as
-// the last inventory load found.
+// installedKey is for search results. A qualified result must match its tap.
 func (b *Brew) installedKey(kind homebrew.PackageKind, name string) bool {
-	_, ok := b.inv.find(kind, name)
-	return ok
-}
-
-// rowInUse reports whether an installed row named name has an action in
-// flight or done: the upgrade of that name waits for it.
-func (b *Brew) rowInUse(name string) bool {
-	for _, kind := range []homebrew.PackageKind{homebrew.Formula, homebrew.Cask} {
-		if a := b.inv.rows[brewKey(kind, name)]; a != nil && a.inUse() {
+	for _, p := range b.inv.packages(kind) {
+		if p.QualifiedName() == name || p.Name == name {
 			return true
 		}
 	}
 	return false
 }
 
-// upgradeInUse reports whether the upgrade of name runs or ended.
-func (b *Brew) upgradeInUse(name string) bool {
-	a := b.updates.upgrades[name]
-	return (a != nil && a.inUse()) || b.pending(name)
+// rowInUse reports whether the exact installed package has a closed control.
+func (b *Brew) rowInUse(p homebrew.Package) bool {
+	a := b.inv.rows[brewPackageKey(p)]
+	return a != nil && a.inUse()
+}
+
+// upgradeInUse reports whether the exact package's upgrade runs or ended.
+func (b *Brew) upgradeInUse(key string) bool {
+	a := b.updates.upgrades[key]
+	return (a != nil && a.inUse()) || b.pending(key)
 }
 
 // appsBrewErrorMessage keeps Homebrew's diagnostic out of the Apps page.
@@ -129,37 +108,41 @@ func (b *Brew) Apps() []AppEntry {
 		return nil
 	}
 	taps := b.updates.untrustedPackages()
-	outdated := map[string]string{} // name → the version an upgrade brings
+	outdated := map[string]string{} // complete update key → the version an upgrade brings
 	if b.enabled(brewUpdatesPage, groupBrewUpdates) {
 		for _, p := range b.updates.outdated {
-			outdated[p.Name] = p.Latest
-			if outdated[p.Name] == "" {
-				outdated[p.Name] = "newer" // brew did not name it
+			if p.Tap == "" {
+				continue
 			}
+			latest := p.Latest
+			if latest == "" {
+				latest = "newer" // brew did not name it
+			}
+			outdated[brewUpgradeKey(p)] = latest
 		}
 	}
 	out := make([]AppEntry, 0, len(b.inv.formulae)+len(b.inv.casks))
-	add := func(kind homebrew.PackageKind, p homebrew.Package) {
-		key := brewKey(kind, p.Name)
-		e := AppEntry{Key: key, Kind: AppFormula, Name: p.Name, ID: p.Name, Version: p.Version,
-			Origin: taps[p.Name], Pinned: p.Pinned}
-		if kind == homebrew.Cask {
+	add := func(p homebrew.Package) {
+		key := brewPackageKey(p)
+		e := AppEntry{Key: key, Kind: AppFormula, Name: p.Name, ID: brewDisplayName(p), Version: p.Version,
+			Origin: p.Tap, Pinned: p.Pinned}
+		if p.Kind == homebrew.Cask {
 			e.Kind = AppCask
 		}
 		row := b.inv.rows[key]
-		upgrading := b.upgradeInUse(p.Name)
+		upgrading := b.upgradeInUse(brewUpgradeKey(p))
 		e.Busy = b.pending(key) || upgrading || (row != nil && row.inUse())
-		if latest, ok := outdated[p.Name]; ok {
-			e.Update = latest
+		if p.Tap != "" {
+			e.Update = outdated[brewUpgradeKey(p)]
 		}
 		if row != nil && row.completed != "" {
 			out = append(out, e)
 			return
 		}
-		if e.Update != "" && !p.Pinned && taps[p.Name] == "" && !upgrading {
+		if e.Update != "" && !p.Pinned && taps[key] == "" && !upgrading {
 			e.Actions = append(e.Actions, ActUpdate)
 		}
-		if kind == homebrew.Formula {
+		if p.Kind == homebrew.Formula {
 			if p.Pinned {
 				e.Actions = append(e.Actions, ActUnpin)
 			} else {
@@ -170,10 +153,10 @@ func (b *Brew) Apps() []AppEntry {
 		out = append(out, e)
 	}
 	for _, p := range b.inv.formulae {
-		add(homebrew.Formula, p)
+		add(p)
 	}
 	for _, p := range b.inv.casks {
-		add(homebrew.Cask, p)
+		add(p)
 	}
 	return out
 }
@@ -187,11 +170,8 @@ func (b *Brew) StateLabel(key string) string {
 		}
 		return a.completed
 	}
-	name := key
-	if _, n, ok := parseBrewKey(key); ok {
-		name = n
-	}
-	if a := b.updates.upgrades[name]; a != nil && a.inUse() {
+	key = brewUpgradePrefix + strings.TrimPrefix(key, brewUpgradePrefix)
+	if a := b.updates.upgrades[key]; a != nil && a.inUse() {
 		if a.running != "" {
 			return a.running
 		}
@@ -279,36 +259,35 @@ func (b *Brew) Act(key string, act AppAction) {
 	if !b.enabled(brewAppsPage, groupBrew) || b.have != brewInstalled {
 		return
 	}
-	kind, name, ok := parseBrewKey(key)
+	kind, _, ok := parseBrewKey(key)
 	if !ok {
 		return
 	}
-	p, found := b.inv.find(kind, name)
-	if !found {
+	for _, p := range b.inv.packages(kind) {
+		if brewPackageKey(p) != key {
+			continue
+		}
+		switch act {
+		case ActUpdate:
+			if p.Tap != "" && !p.Pinned {
+				b.src.Update(brewUpgradeKey(p))
+			}
+		case ActPin, ActUnpin:
+			if p.Kind == homebrew.Formula && p.Pinned != (act == ActPin) {
+				b.askPin(p, act)
+			}
+		case ActUninstall:
+			b.askUninstall(p)
+		}
 		return
-	}
-	switch act {
-	case ActUpdate:
-		if b.rowInUse(name) {
-			return
-		}
-		b.src.Update(name)
-	case ActPin, ActUnpin:
-		pin := act == ActPin
-		if kind != homebrew.Formula || p.Pinned == pin {
-			return
-		}
-		b.askPin(name, act)
-	case ActUninstall:
-		b.askUninstall(kind, name)
 	}
 }
 
-func (b *Brew) askPin(name string, act AppAction) {
+func (b *Brew) askPin(p homebrew.Package, act AppAction) {
 	pin := act == ActPin
-	key := brewKey(homebrew.Formula, name)
+	key, name := brewPackageKey(p), brewDisplayName(p)
 	row := brewActionFor(b.inv.rows, key)
-	if b.upgradeInUse(name) || !row.take() {
+	if b.upgradeInUse(brewUpgradeKey(p)) || !row.take() {
 		return
 	}
 	verb := "Unpin"
@@ -322,11 +301,12 @@ func (b *Brew) askPin(name string, act AppAction) {
 		Body:      description,
 		Action:    verb,
 		OnCancel:  row.restore,
-		OnConfirm: func() { b.runPin(name, pin, row) },
+		OnConfirm: func() { b.runPin(p, pin, row) },
 	})
 }
 
-func (b *Brew) runPin(name string, pin bool, row *brewAction) {
+func (b *Brew) runPin(p homebrew.Package, pin bool, row *brewAction) {
+	name := brewDisplayName(p)
 	verb, completed, errorPrefix := "Unpin", "Unpinned", "Unpin failed"
 	run := b.be.unpin
 	if pin {
@@ -334,7 +314,7 @@ func (b *Brew) runPin(name string, pin bool, row *brewAction) {
 		run = b.be.pin
 	}
 	row.running = verb + "ning…"
-	b.enqueue(brewKey(homebrew.Formula, name), fmt.Sprintf("%sning %s", verb, name), false, func() error { return run(name) }, func(err error) {
+	b.enqueue(brewPackageKey(p), fmt.Sprintf("%sning %s", verb, name), false, func() error { return run(p.QualifiedName()) }, func(err error) {
 		dryRun := b.dryRun()
 		decision := actionstate.PackagePin(err == nil, dryRun)
 		if b.finishMutation(row, decision, err, errorPrefix, actionmsg.Pin(dryRun, name, pin), completed, dryRun) {
@@ -343,31 +323,32 @@ func (b *Brew) runPin(name string, pin bool, row *brewAction) {
 	})
 }
 
-func (b *Brew) askUninstall(kind homebrew.PackageKind, name string) {
-	key := brewKey(kind, name)
+func (b *Brew) askUninstall(p homebrew.Package) {
+	key, name := brewPackageKey(p), brewDisplayName(p)
 	row := brewActionFor(b.inv.rows, key)
-	if b.upgradeInUse(name) || !row.take() {
+	if b.upgradeInUse(brewUpgradeKey(p)) || !row.take() {
 		return
 	}
 	b.env.askAppAction(installedAppAction(key, ActUninstall), frostui.Confirm{
 		Title:       fmt.Sprintf("Uninstall %s?", name),
-		Body:        fmt.Sprintf("Homebrew will remove the %s %s and its package-managed files.", strings.ToLower(kind.DisplayName()), name),
+		Body:        fmt.Sprintf("Homebrew will remove the %s %s and its package-managed files.", strings.ToLower(p.Kind.DisplayName()), name),
 		Action:      "Uninstall",
 		Destructive: true,
 		OnCancel:    row.restore,
-		OnConfirm:   func() { b.runUninstall(kind, name, row) },
+		OnConfirm:   func() { b.runUninstall(p, row) },
 	})
 }
 
-func (b *Brew) runUninstall(kind homebrew.PackageKind, name string, row *brewAction) {
+func (b *Brew) runUninstall(p homebrew.Package, row *brewAction) {
+	name := brewDisplayName(p)
 	row.running = "Uninstalling…"
 	uninstall := b.be.uninstall
-	cask := kind == homebrew.Cask
-	b.enqueue(brewKey(kind, name), "Uninstalling "+name, false, func() error { return uninstall(name, cask) }, func(err error) {
+	cask := p.Kind == homebrew.Cask
+	b.enqueue(brewPackageKey(p), "Uninstalling "+name, false, func() error { return uninstall(p.QualifiedName(), cask) }, func(err error) {
 		dryRun := b.dryRun()
 		decision := actionstate.PackageUninstall(err == nil, dryRun)
 		if b.finishMutation(row, decision, err, "Uninstall failed", actionmsg.Uninstall(dryRun, name), "Uninstalled", dryRun) {
-			b.env.Record(brewJobSource, "Uninstalled "+name, strings.ToLower(kind.DisplayName()))
+			b.env.Record(brewJobSource, "Uninstalled "+name, strings.ToLower(p.Kind.DisplayName()))
 		}
 	})
 }

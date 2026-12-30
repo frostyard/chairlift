@@ -1043,10 +1043,10 @@ func TestAppsConfirmationReturnsKeyboardFocus(t *testing.T) {
 	}{
 		{"bundle install", appsTabBundles, "", "Install the fonts bundle", "Install the cli bundle", false, false},
 		{"search install", appsTabSearch, "", "Install docker (cask)", "Install docker (formula)", false, false},
-		{"Homebrew uninstall", appsTabInstalled, "formula:gh", "Uninstall", "Pin this version", false, true},
+		{"Homebrew uninstall", appsTabInstalled, "formula:homebrew/core/gh", "Uninstall", "Pin this version", false, true},
 		{"Flatpak uninstall", appsTabInstalled, "flatpak:system:org.mozilla.firefox", "Uninstall", "Open", false, true},
-		{"Homebrew pin", appsTabInstalled, "formula:gh", "Pin this version", "Uninstall", true, false},
-		{"Homebrew unpin", appsTabInstalled, "formula:go", "Unpin version", "Uninstall", true, false},
+		{"Homebrew pin", appsTabInstalled, "formula:homebrew/core/gh", "Pin this version", "Uninstall", true, false},
+		{"Homebrew unpin", appsTabInstalled, "formula:homebrew/core/go", "Unpin version", "Uninstall", true, false},
 		{"Brewfile export", appsTabBundles, "", "Export to ~/Brewfile", "Install the cli bundle", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

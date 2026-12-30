@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,7 +33,7 @@ type brewUpdates struct {
 	checked time.Time
 	refresh actionstate.RefreshGate
 	loading uint64 // the generation in flight, 0 when none
-	// upgrades are the outdated packages' upgrade controls, by name.
+	// upgrades are the outdated packages' upgrade controls, by update key.
 	upgrades map[string]*brewAction
 
 	// meta is the "brew update" control.
@@ -51,16 +52,15 @@ type brewUpdates struct {
 	revealTaps bool
 }
 
-// untrustedPackages maps the short name of every installed package of an
-// untrusted tap to that tap.
+// untrustedPackages maps each tap's exact installed packages to that tap.
 func (u *brewUpdates) untrustedPackages() map[string]string {
 	m := map[string]string{}
 	for _, t := range u.taps {
-		for _, list := range [][]string{t.Formulae, t.Casks} {
-			for _, q := range list {
-				m[pageview.BrewShortName(q)] = t.Name
-				m[q] = t.Name
-			}
+		for _, q := range t.Formulae {
+			m[brewKey(homebrew.Formula, q)] = t.Name
+		}
+		for _, q := range t.Casks {
+			m[brewKey(homebrew.Cask, q)] = t.Name
 		}
 	}
 	return m
@@ -85,11 +85,11 @@ func (u *brewUpdates) removeTap(name string) {
 	u.taps = out
 }
 
-// removeOutdated drops the outdated package name and reports whether it was
+// removeOutdated drops the outdated package with key and reports whether it was
 // there: an upgrade that a reload already retired removes nothing.
-func (u *brewUpdates) removeOutdated(name string) bool {
+func (u *brewUpdates) removeOutdated(key string) bool {
 	for i, p := range u.outdated {
-		if p.Name == name {
+		if brewUpgradeKey(p) == key {
 			u.outdated = append(u.outdated[:i:i], u.outdated[i+1:]...)
 			return true
 		}
@@ -236,11 +236,12 @@ func (b *Brew) UpgradeAll() {
 	b.env.enqueueSoftwareChange(jobs...)
 }
 
-// upgradeJob returns the job that upgrades name, or nil when its upgrade or
+// upgradeJob returns the job that upgrades p, or nil when its upgrade or
 // its installed row's action is already in use.
-func (b *Brew) upgradeJob(name, from string) *frostui.Job {
-	a := brewActionFor(b.updates.upgrades, name)
-	if b.rowInUse(name) || !a.take() {
+func (b *Brew) upgradeJob(p homebrew.Package) *frostui.Job {
+	key, name := brewUpgradeKey(p), brewDisplayName(p)
+	a := brewActionFor(b.updates.upgrades, key)
+	if b.rowInUse(p) || !a.take() {
 		return nil
 	}
 	a.running = "Upgrading…"
@@ -249,18 +250,19 @@ func (b *Brew) upgradeJob(name, from string) *frostui.Job {
 	// (see enqueue).
 	return &frostui.Job{
 		Source:      brewJobSource,
-		Key:         name,
+		Key:         key,
 		Title:       "Upgrading " + name,
 		Unstoppable: true,
-		Run:         func(context.Context, *frostui.Progress) error { return upgrade(name) },
-		Done:        func(err error) { b.finishUpgrade(name, from, a, err) },
+		Run:         func(context.Context, *frostui.Progress) error { return upgrade(p) },
+		Done:        func(err error) { b.finishUpgrade(p, a, err) },
 	}
 }
 
 // finishUpgrade applies an upgrade's result as the old outdated row did: a
 // failure and a preview reopen the control and keep the row; a live success
 // removes the row, which lowers the count, and reloads the outdated list.
-func (b *Brew) finishUpgrade(name, from string, a *brewAction, err error) {
+func (b *Brew) finishUpgrade(p homebrew.Package, a *brewAction, err error) {
+	name := brewDisplayName(p)
 	if brewCanceled(err) {
 		a.restore()
 		return
@@ -284,10 +286,10 @@ func (b *Brew) finishUpgrade(name, from string, a *brewAction, err error) {
 	b.notify(dryRun, actionmsg.Upgrade(dryRun, name))
 	if decision.RemoveRow {
 		a.complete("Upgraded")
-		b.updates.removeOutdated(name)
+		b.updates.removeOutdated(brewUpgradeKey(p))
 		detail := ""
-		if from != "" {
-			detail = "from " + from
+		if p.Version != "" {
+			detail = "from " + p.Version
 		}
 		b.env.Record(brewJobSource, "Upgraded "+name, detail)
 	}
@@ -471,51 +473,48 @@ func (s *brewSource) Items() []UpdateItem {
 		return nil
 	}
 	taps := b.updates.untrustedPackages()
-	kinds := b.inv.kinds()
 	items := make([]UpdateItem, 0, len(b.updates.outdated))
 	for _, p := range b.updates.outdated {
-		it := UpdateItem{Key: p.Name, Title: p.Name, From: p.Version, To: p.Latest, Action: "Upgrade"}
-		var detail []string
-		if kind, ok := kinds[p.Name]; ok {
-			detail = append(detail, strings.ToLower(kind.DisplayName()))
+		it := UpdateItem{Key: brewUpgradeKey(p), Title: brewDisplayName(p), From: p.Version, To: p.Latest, Action: "Upgrade"}
+		it.Detail = strings.ToLower(p.Kind.DisplayName())
+		if tap := taps[brewPackageKey(p)]; tap != "" {
+			it.Detail += " · " + tap
 		}
-		tap := taps[p.Name]
-		if tap != "" {
-			detail = append(detail, tap)
-		}
-		it.Detail = strings.Join(detail, " · ")
-		switch {
-		case tap != "":
-			it.Held, it.HeldWhy = true, "tap not trusted"
-		case p.Pinned:
-			it.Held, it.HeldWhy = true, "pinned"
-		}
+		it.HeldWhy = brewHeldWhy(p, taps)
+		it.Held = it.HeldWhy != ""
 		items = append(items, it)
 	}
 	return items
 }
 
-// upgradable are the items of keys (every item, without keys) that an
-// upgrade may start for now: not held, and no upgrade of theirs in use.
-func (s *brewSource) upgradable(keys []string) []UpdateItem {
+func brewHeldWhy(p homebrew.Package, taps map[string]string) string {
+	switch {
+	case taps[brewPackageKey(p)] != "":
+		return "tap not trusted"
+	case p.Pinned:
+		return "pinned"
+	default:
+		return ""
+	}
+}
+
+// upgradable are the packages of keys (every package, without keys) whose
+// upgrade may start: not held, and neither of their controls in use.
+func (s *brewSource) upgradable(keys []string) []homebrew.Package {
 	b := s.b
-	items := s.Items()
-	byKey := make(map[string]UpdateItem, len(items))
-	for _, it := range items {
-		byKey[it.Key] = it
+	if !b.enabled(brewUpdatesPage, groupBrewUpdates) || b.unusable() {
+		return nil
 	}
-	if len(keys) == 0 {
-		for _, it := range items {
-			keys = append(keys, it.Key)
-		}
-	}
-	var out []UpdateItem
-	for _, key := range keys {
-		it, ok := byKey[key]
-		if !ok || it.Held || b.upgradeInUse(key) || b.rowInUse(key) {
+	taps := b.updates.untrustedPackages()
+	var out []homebrew.Package
+	for _, p := range b.updates.outdated {
+		key := brewUpgradeKey(p)
+		if len(keys) > 0 && !slices.Contains(keys, key) {
 			continue
 		}
-		out = append(out, it)
+		if brewHeldWhy(p, taps) == "" && !b.upgradeInUse(key) && !b.rowInUse(p) {
+			out = append(out, p)
+		}
 	}
 	return out
 }
@@ -532,8 +531,8 @@ func (s *brewSource) Refresh() {
 
 func (s *brewSource) Jobs(keys ...string) []*frostui.Job {
 	var jobs []*frostui.Job
-	for _, it := range s.upgradable(keys) {
-		if j := s.b.upgradeJob(it.Key, it.From); j != nil {
+	for _, p := range s.upgradable(keys) {
+		if j := s.b.upgradeJob(p); j != nil {
 			jobs = append(jobs, j)
 		}
 	}

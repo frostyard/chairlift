@@ -11,6 +11,8 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -71,17 +73,28 @@ func (e *NotFoundError) Error() string {
 	return e.Message
 }
 
-// Package represents an installed Homebrew package
+// Package represents an installed or outdated Homebrew package.
 type Package struct {
-	Name               string   `json:"name"`
-	Version            string   `json:"version"`
-	InstalledOnRequest bool     `json:"installed_on_request"`
-	Pinned             bool     `json:"pinned"`
-	Outdated           bool     `json:"outdated"`
-	Dependencies       []string `json:"dependencies,omitempty"`
-	// Latest is the version an upgrade brings; ListOutdated sets it from
-	// brew's current_version, and it is empty elsewhere.
+	Kind               PackageKind `json:"kind"`
+	Tap                string      `json:"tap,omitempty"` // empty when the source is unknown
+	Name               string      `json:"name"`
+	Version            string      `json:"version"`
+	InstalledOnRequest bool        `json:"installed_on_request"`
+	Pinned             bool        `json:"pinned"`
+	Outdated           bool        `json:"outdated"`
+	Dependencies       []string    `json:"dependencies,omitempty"`
+	// Latest is the version an upgrade brings. For an installed cask,
+	// brew info reports the available version even when no upgrade is due.
 	Latest string `json:"latest,omitempty"`
+}
+
+// QualifiedName is the name Homebrew accepts as an argument. Include the
+// source when known so a same-named package in another tap cannot be selected.
+func (p Package) QualifiedName() string {
+	if p.Tap != "" {
+		return p.Tap + "/" + p.Name
+	}
+	return p.Name
 }
 
 // SearchResult represents a search result
@@ -90,14 +103,16 @@ type SearchResult struct {
 	Kind PackageKind
 }
 
-// PackageKind identifies which Homebrew install namespace a search result
-// belongs to. Formulae and casks can share a name, so the kind must travel
-// with the result all the way to the install command.
+// PackageKind identifies the Homebrew namespace. Formulae and casks can
+// share a name, including within a single tap.
 type PackageKind string
 
 const (
 	Formula PackageKind = "formula"
 	Cask    PackageKind = "cask"
+
+	CoreTap     = "homebrew/core"
+	CoreCaskTap = "homebrew/cask"
 )
 
 func (k PackageKind) DisplayName() string {
@@ -306,10 +321,9 @@ func ListInstalledCasks() ([]Package, error) {
 func parsePackagesJSON(jsonData string, isFormula bool) ([]Package, error) {
 	var data struct {
 		Formulae []struct {
-			Name     string `json:"name"`
-			Versions struct {
-				Stable string `json:"stable"`
-			} `json:"versions"`
+			Name      string `json:"name"`
+			FullName  string `json:"full_name"`
+			Tap       string `json:"tap"`
 			Installed []struct {
 				Version            string `json:"version"`
 				InstalledOnRequest bool   `json:"installed_on_request"`
@@ -319,6 +333,9 @@ func parsePackagesJSON(jsonData string, isFormula bool) ([]Package, error) {
 		} `json:"formulae"`
 		Casks []struct {
 			Token     string `json:"token"`
+			FullToken string `json:"full_token"`
+			Tap       string `json:"tap"`
+			Pinned    bool   `json:"pinned"`
 			Version   string `json:"version"`
 			Installed string `json:"installed"`
 			Outdated  bool   `json:"outdated"`
@@ -333,10 +350,12 @@ func parsePackagesJSON(jsonData string, isFormula bool) ([]Package, error) {
 
 	if isFormula {
 		for _, f := range data.Formulae {
-			if len(f.Installed) == 0 {
+			if !validPackagePart(f.Name) || len(f.Installed) == 0 {
 				continue
 			}
 			packages = append(packages, Package{
+				Kind:               Formula,
+				Tap:                packageTap(f.Name, f.FullName, f.Tap),
 				Name:               f.Name,
 				Version:            f.Installed[0].Version,
 				InstalledOnRequest: f.Installed[0].InstalledOnRequest,
@@ -346,10 +365,17 @@ func parsePackagesJSON(jsonData string, isFormula bool) ([]Package, error) {
 		}
 	} else {
 		for _, c := range data.Casks {
+			if !validPackagePart(c.Token) || c.Installed == "" {
+				continue
+			}
 			packages = append(packages, Package{
+				Kind:     Cask,
+				Tap:      packageTap(c.Token, c.FullToken, c.Tap),
 				Name:     c.Token,
 				Version:  c.Installed,
+				Latest:   c.Version,
 				Outdated: c.Outdated,
+				Pinned:   c.Pinned,
 			})
 		}
 	}
@@ -357,54 +383,141 @@ func parsePackagesJSON(jsonData string, isFormula bool) ([]Package, error) {
 	return packages, nil
 }
 
-// ListOutdated returns all outdated packages
+// ListOutdated returns all outdated packages.
 func ListOutdated() ([]Package, error) {
-	output, err := runBrewCommand("outdated", "--json=v2")
+	return listOutdatedWith(runBrewCommand)
+}
+
+func listOutdatedWith(run func(...string) (string, error)) ([]Package, error) {
+	output, err := run("outdated", "--json=v2")
 	if err != nil {
 		return nil, err
 	}
-	return parseOutdated(output)
+	packages, err := parseOutdated(output)
+	if err != nil {
+		return nil, err
+	}
+	for _, kind := range []PackageKind{Formula, Cask} {
+		if !slices.ContainsFunc(packages, func(p Package) bool { return p.Kind == kind && p.Tap == "" }) {
+			continue
+		}
+		// Homebrew 7.0.24's Cask#outdated_info writes a bare token even for
+		// a tapped cask; Formula#full_name can be bare for core or no tap.
+		// Query the same installed namespace as outdated, but with source
+		// and per-package outdated evidence (Formula#to_hash / Cask#to_h).
+		info, err := run("info", "--installed", "--json=v2", "--"+string(kind))
+		if err != nil {
+			log.Printf("Could not identify sources of Homebrew %s updates: %v", kind, err)
+			continue
+		}
+		installed, err := parsePackagesJSON(info, kind == Formula)
+		if err != nil {
+			log.Printf("Could not identify sources of Homebrew %s updates: %v", kind, err)
+			continue
+		}
+		resolveOutdatedTaps(packages, installed, kind)
+	}
+	return packages, nil
+}
+
+// resolveOutdatedTaps uses positive, version-specific evidence from brew info.
+// A second installed candidate, even one with an unknown tap, makes a bare
+// outdated name ambiguous. Never fill in a tap just because a name exists.
+func resolveOutdatedTaps(packages, installed []Package, kind PackageKind) {
+	byName := make(map[string]Package, len(installed))
+	for _, p := range installed {
+		if _, exists := byName[p.Name]; exists {
+			byName[p.Name] = Package{} // ambiguous
+		} else {
+			byName[p.Name] = p
+		}
+	}
+	counts := make(map[string]int)
+	for _, p := range packages {
+		if p.Kind == kind {
+			counts[p.Name]++
+		}
+	}
+	for i, p := range packages {
+		if p.Kind != kind || p.Tap != "" || counts[p.Name] != 1 {
+			continue
+		}
+		candidate := byName[p.Name]
+		if candidate.Tap == "" || !candidate.Outdated || candidate.Version == "" {
+			continue
+		}
+		switch kind {
+		case Formula:
+			// A non-core tapped formula is never bare in outdated.
+			if candidate.Tap != CoreTap || !slices.Contains(strings.Split(p.Version, ", "), candidate.Version) {
+				continue
+			}
+		case Cask:
+			if candidate.Version != p.Version || p.Latest == "" || p.Latest != candidate.Latest {
+				continue
+			}
+		}
+		packages[i].Tap = candidate.Tap
+	}
+}
+
+var packagePart = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_+.@-]*$`)
+
+func validPackagePart(part string) bool { return packagePart.MatchString(part) }
+
+// packageTap reads the tap name, not its trust reference. Both brew info
+// and the qualified names in brew outdated use owner/repo even for taps
+// cloned from a custom address. A bare name never implies a tap.
+func packageTap(name, fullName, tap string) string {
+	if tap != "" {
+		owner, repo, ok := strings.Cut(tap, "/")
+		if !ok || !validPackagePart(owner) || !validPackagePart(repo) {
+			return ""
+		}
+	}
+	if fullName == "" || fullName == name {
+		return tap
+	}
+	qualifiedTap, hasName := strings.CutSuffix(fullName, "/"+name)
+	owner, repo, ok := strings.Cut(qualifiedTap, "/")
+	if !hasName || !ok || !validPackagePart(owner) || !validPackagePart(repo) || (tap != "" && tap != qualifiedTap) {
+		return ""
+	}
+	return qualifiedTap
 }
 
 // parseOutdated reads `brew outdated --json=v2`.
 func parseOutdated(output string) ([]Package, error) {
-	var data struct {
-		Formulae []struct {
-			Name              string   `json:"name"`
-			InstalledVersions []string `json:"installed_versions"`
-			CurrentVersion    string   `json:"current_version"`
-			Pinned            bool     `json:"pinned"`
-		} `json:"formulae"`
-		Casks []struct {
-			Name              string   `json:"name"`
-			InstalledVersions []string `json:"installed_versions"`
-			CurrentVersion    string   `json:"current_version"`
-		} `json:"casks"`
+	type entry struct {
+		Name              string   `json:"name"`
+		InstalledVersions []string `json:"installed_versions"`
+		CurrentVersion    string   `json:"current_version"`
+		Pinned            bool     `json:"pinned"`
 	}
-
+	var data struct {
+		Formulae []entry `json:"formulae"`
+		Casks    []entry `json:"casks"`
+	}
 	if err := json.Unmarshal([]byte(output), &data); err != nil {
 		return nil, &Error{Message: fmt.Sprintf("Failed to parse JSON: %v", err)}
 	}
 
 	var packages []Package
-	for _, f := range data.Formulae {
-		packages = append(packages, Package{
-			Name:     f.Name,
-			Version:  strings.Join(f.InstalledVersions, ", "),
-			Latest:   f.CurrentVersion,
-			Outdated: true,
-			Pinned:   f.Pinned,
-		})
+	add := func(kind PackageKind, entries []entry) {
+		for _, e := range entries {
+			name := e.Name[strings.LastIndexByte(e.Name, '/')+1:]
+			tap := packageTap(name, e.Name, "")
+			if !validPackagePart(name) || (e.Name != name && tap == "") {
+				continue // not a Homebrew package reference
+			}
+			packages = append(packages, Package{
+				Kind: kind, Tap: tap, Name: name, Version: strings.Join(e.InstalledVersions, ", "),
+				Latest: e.CurrentVersion, Outdated: true, Pinned: e.Pinned,
+			})
+		}
 	}
-	for _, c := range data.Casks {
-		packages = append(packages, Package{
-			Name:     c.Name,
-			Version:  strings.Join(c.InstalledVersions, ", "),
-			Latest:   c.CurrentVersion,
-			Outdated: true,
-		})
-	}
-
+	add(Formula, data.Formulae)
+	add(Cask, data.Casks)
 	return packages, nil
 }
 
@@ -481,14 +594,17 @@ func Uninstall(name string, isCask bool) error {
 	return err
 }
 
-// Upgrade upgrades a package or all packages
-func Upgrade(name string) error {
-	args := []string{"upgrade"}
-	if name != "" {
-		args = append(args, name)
-	}
+// Upgrade upgrades a single formula or cask.
+func Upgrade(p Package) error {
+	return upgradeWith(runBrewCommand, p)
+}
 
-	_, err := runBrewCommand(args...)
+func upgradeWith(run func(...string) (string, error), p Package) error {
+	if (p.Kind != Formula && p.Kind != Cask) || !validPackagePart(p.Name) ||
+		packageTap(p.Name, "", p.Tap) != p.Tap {
+		return &Error{Message: "invalid Homebrew upgrade target"}
+	}
+	_, err := run("upgrade", "--"+string(p.Kind), p.QualifiedName())
 	return err
 }
 
