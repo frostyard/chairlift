@@ -219,7 +219,7 @@ An agent must not break these:
   [ADR-0021](docs/adr/0021-change-features-through-updexs-varlink-service.md)),
   with no helper, policy or fallback of our own. Maintenance selects the
   previous image through Snow’s separate `org.frostyard.SystemImage.RollBack`
-  method ([ADR-0028](docs/adr/0028-go-back-to-snow-through-its-system-image-service.md)),
+  method ([ADR-0029](docs/adr/0029-go-back-to-snow-through-its-system-image-service.md)),
   without `pkexec`. Send the confirmed previous digest, and send a staged
   digest only after warning that its waiting update would be lost. Never
   repeat a mutation after a lost connection.
@@ -313,6 +313,13 @@ An agent must not break these:
   `internal/stageexec` owns merged output and
   process handling only for the legacy path; its result tags stay in the
   raw progress events, not in display text.
+- **Unanswered update notices are not update state.** A live image check,
+  feature update or enable request can leave one user-local receipt per
+  kind ([ADR-0028](docs/adr/0028-remember-unanswered-update-requests.md)).
+  Only workers touch receipts; rehearsal does not read or write them.
+  Reconcile them with fresh status. A confirmed save of an off setting
+  retires only that feature's older enable receipt. A receipt cannot add or
+  hide an offer, establish a failure or start a request.
 - **System-integration split.** The
   `frostyard-chairlift-system-integration` nFPM package contains the legacy
   bootc PolicyKit policy and package-maintainer config, but no binary: not
@@ -347,6 +354,8 @@ An agent must not break these:
   group: its buttons expose their visible text as their accessible name
   and describe the action and any progress. Keep explicit job result
   announcements separate from the footer.
+  The Overview card wraps the running job's progress message at its
+  existing width, in both the side-by-side and stacked layouts.
   Only the status bar holds its free-space text while a job runs; it shows
   the latest sample when the job ends, including on failure or cancellation
   and when another job starts at once. The sampler and low-space indicators

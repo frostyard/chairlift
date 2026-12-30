@@ -14,12 +14,12 @@ const (
 )
 
 // RefreshImageOnFocus looks for changes made outside the window. Let any
-// in-flight observation or ordinary check finish, and leave a local request
-// and its errors to the job and the explicit check path.
+// in-flight observation or ordinary check finish. A local job owns its errors;
+// an unanswered request can still reconcile with fresh deployment evidence.
 func (s *System) RefreshImageOnFocus() {
 	ctx := s.windowCtx
 	if ctx == nil || ctx.Err() != nil || s.checking || s.stopImageObservation != nil ||
-		s.stageErr != "" || s.env.Jobs.Pending(string(SourceImage), imageItemKey) ||
+		(s.stageErr != "" && !s.deps.unansweredRequest) || s.env.Jobs.Pending(string(SourceImage), imageItemKey) ||
 		s.env.Jobs.Pending(maintSource, snowRollbackKey) {
 		return
 	}
@@ -34,6 +34,9 @@ func (s *System) observeImage(ctx context.Context) {
 	}
 	ctx, s.stopImageObservation = context.WithCancel(ctx)
 	s.checking = true
+	// A running stager is not an answer to the request that lost its
+	// reply. Its status must not suppress that request's warning.
+	follow := s.stageErr == ""
 	go func() {
 		// Sample the lock before deployments, so an already released lock
 		// cannot leave us showing a deployment snapshot from before release.
@@ -44,10 +47,10 @@ func (s *System) observeImage(ctx context.Context) {
 		read := func() deployments {
 			readCtx, cancel := context.WithTimeout(ctx, bootc.DefaultTimeout)
 			defer cancel()
-			return s.readDeployments(readCtx)
+			return s.readImage(readCtx)
 		}
 		d := read()
-		running = running && d.kind == KindBootc
+		running = follow && running && d.kind == KindBootc
 		s.postObservedImage(ctx, d, running)
 		if !running {
 			return

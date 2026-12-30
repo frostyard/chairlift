@@ -28,6 +28,7 @@ import (
 	"github.com/frostyard/chairlift/internal/activity"
 	"github.com/frostyard/chairlift/internal/cmdlog"
 	"github.com/frostyard/chairlift/internal/config"
+	"github.com/frostyard/chairlift/internal/updateattempt"
 	"github.com/frostyard/frostui"
 )
 
@@ -46,10 +47,11 @@ type Env struct {
 	// postUI is the underlying post without Changed, for Live's own signals.
 	postUI func(fn func())
 
-	Jobs     *sessionJobs
-	Console  *frostui.Console
-	Dialogs  *frostui.Dialogs
-	Activity *activity.Log
+	Jobs           *sessionJobs
+	Console        *frostui.Console
+	Dialogs        *frostui.Dialogs
+	Activity       *activity.Log
+	UpdateAttempts *updateattempt.Store
 
 	// Now is the clock, replaceable in tests.
 	Now func() time.Time

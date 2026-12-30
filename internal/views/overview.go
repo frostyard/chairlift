@@ -514,7 +514,7 @@ func (p *overviewPage) heroStatus(tally updateTally, state heroState, align s.Al
 			}).Style(s.SingleLine(true))
 			ui.Dynamic(func() {
 				if cur := jobs.Current(); cur != nil && cur.Status != "" {
-					frostui.Caption(cur.Status).Style(s.SingleLine(true), s.MaxWidth(360))
+					frostui.Caption(cur.Status).Style(s.Wrap(true), s.MaxWidth(360), s.TextAlign(align))
 				}
 			})
 			return

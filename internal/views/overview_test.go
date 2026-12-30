@@ -1115,3 +1115,43 @@ func TestOverviewReviewRevealsBrewTrustBanner(t *testing.T) {
 		})
 	}
 }
+
+func TestOverviewWrapsJobProgress(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		width float32
+	}{{name: "stacked", width: 1040}, {name: "wide", width: 1360}} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, page, post := ovStore(t, sysConfig("system_page/bootc_status_group"), false, ovBootc(""))
+			const message = "Preparing to check for a system update. The existing system stays available during this check."
+			messages := make(chan string, 1)
+			done := make(chan struct{})
+			t.Cleanup(func() { close(done) })
+			job := &frostui.Job{Title: "Checking for updates", Status: "Preparing", Run: func(_ context.Context, progress *frostui.Progress) error {
+				select {
+				case msg := <-messages:
+					progress.Set(-1, msg)
+					<-done
+				case <-done:
+				}
+				return nil
+			}}
+			store.Env.Jobs.Enqueue(job)
+			tt := ui.NewTester(ovView(page), tc.width, 750)
+			t.Cleanup(tt.Close)
+			tt.SetPreferences(ui.Preferences{TextScale: 2})
+			tt.Frame()
+			short, ok := tt.Find("Preparing")
+			if !ok {
+				t.Fatal("initial progress line missing")
+			}
+			messages <- message
+			post.until(t, "long progress text", func() bool { return job.Status == message })
+			tt.Frame()
+			long, ok := tt.Find(message)
+			if !ok || long.H <= short.H || long.X < 0 || long.X+long.W > tc.width || long.Y+long.H > 750 {
+				t.Errorf("progress = %+v, want all of a multiline message visible (short line height %v)", long, short.H)
+			}
+		})
+	}
+}

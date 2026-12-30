@@ -160,6 +160,14 @@ func Feature(name string, results []updex.CheckResult) (Status, bool) {
 	return Status{Subtitle: subtitleText(name, results, updates)}, true
 }
 
+// OffersUnreachedVersion reports whether this offer can still deliver an
+// earlier requested version (or a newer version), without mistaking a staged
+// file for the linked version. An unknown target accepts any offer.
+func OffersUnreachedVersion(result updex.CheckResult, target string) bool {
+	return result.UpdateAvailable && (target == "" || (version.Compare(result.NewestVersion, target) >= 0 &&
+		(result.LinkedVersion == "" || version.Compare(result.LinkedVersion, target) < 0)))
+}
+
 // Held reports whether a feature rollback record holds a component, also when
 // the feature's Status says something else first, as a pending reboot.
 func Held(results []updex.CheckResult) bool {

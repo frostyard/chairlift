@@ -172,6 +172,35 @@ func TestOpenMainGuardsTheClose(t *testing.T) {
 	t.Fatal("app.go has no openMain")
 }
 
+// openMain needs a real window; pin the store wiring before it constructs the views.
+func TestOpenMainWiresUpdateAttempts(t *testing.T) {
+	src, err := os.ReadFile("app.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	positions := token.NewFileSet()
+	f, err := parser.ParseFile(positions, "app.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "openMain" {
+			continue
+		}
+		for _, stmt := range fn.Body.List {
+			start, end := positions.Position(stmt.Pos()).Offset, positions.Position(stmt.End()).Offset
+			switch string(src[start:end]) {
+			case "env.UpdateAttempts = updateattempt.New(os.Getenv, o.DryRun)":
+				return
+			case "store := views.NewStore(env)":
+				t.Fatal("openMain builds the views before wiring the update receipt store")
+			}
+		}
+	}
+	t.Fatal("app.go has no update receipt wiring in openMain")
+}
+
 func TestParseArgs(t *testing.T) {
 	o := ParseArgs([]string{"-d", "--first-run"})
 	if !o.DryRun || !o.FirstRun || o.ID() != FirstRunAppID {

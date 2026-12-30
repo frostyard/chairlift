@@ -1,4 +1,4 @@
-# 0028 — Go back to Snow through its system image service
+# 0029 — Go back to Snow through its system image service
 
 - **Status:** Proposed
 - **Date:** 2026-12-30

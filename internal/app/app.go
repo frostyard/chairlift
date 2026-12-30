@@ -29,6 +29,7 @@ import (
 	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/selfreport"
 	"github.com/frostyard/chairlift/internal/sessioninhibit"
+	"github.com/frostyard/chairlift/internal/updateattempt"
 	"github.com/frostyard/chairlift/internal/updex"
 	"github.com/frostyard/chairlift/internal/views"
 	"github.com/frostyard/chairlift/internal/window"
@@ -156,6 +157,7 @@ func openMain(o Options, launch *rehearsalLaunch) *mygo.Window {
 	p := &poster{}
 	post := p.post
 	env := views.NewEnv(cfg, o.DryRun, post)
+	env.UpdateAttempts = updateattempt.New(os.Getenv, o.DryRun)
 	if launch != nil {
 		env.OpenURI = launch.openURI
 		env.LaunchDesktopApp = launch.desktopApp
