@@ -30,6 +30,7 @@ func TestPageLinksMoveFocusToTheDestination(t *testing.T) {
 		{name: "Features on: 0 of 1", role: button, from: overview, to: features},
 		{name: "Free space: 250 GB", role: button, from: overview, to: maintenance},
 		{name: "Free up space", role: button, from: overview, to: maintenance},
+		{name: "Find Check and download for the system image", role: link, from: overview, to: updates, scenario: "unchecked image", section: "System image", sectionTab: "Check and download"},
 		{name: "Review updates", role: button, from: overview, to: updates, scenario: "held"},
 		{name: "Review firmware", role: button, from: overview, to: updates, section: "Firmware", sectionTab: "Install Demo device"},
 		{name: "Review firmware", role: button, from: overview, to: updates, scenario: "no stage", section: "Firmware", sectionTab: "Install Demo device"},
@@ -38,7 +39,7 @@ func TestPageLinksMoveFocusToTheDestination(t *testing.T) {
 		{name: "Features", role: link, from: navigation.Apps, to: features},
 		{name: "Open Updates", role: button, from: overview, to: updates},
 		{name: "Open Problems", role: button, from: overview, to: problems},
-		{name: "Restart to use it", role: button, from: updates, to: overview},
+		{name: "Open Overview for restart instructions", role: button, from: updates, to: overview},
 	} {
 		for _, keyboard := range []bool{true, false} {
 			via := "click"
@@ -103,7 +104,7 @@ func TestPageLinksMoveFocusToTheDestination(t *testing.T) {
 					if got.Name != tc.section || got.Offscreen {
 						t.Fatalf("focused %q (offscreen %t), want visible %q", got.Name, got.Offscreen, tc.section)
 					}
-					if st.Env.Dialogs.Showing() {
+					if st.Env.Dialogs.Showing() || st.Env.Jobs.Busy() {
 						t.Fatal("jump should not activate an action")
 					}
 					tt.Key(0, ui.KeyTab)

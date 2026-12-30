@@ -56,9 +56,10 @@ func (e *ActivationIncompleteError) Error() string {
 
 // Type aliases to the updex API types
 type (
-	Feature      = updexapi.FeatureInfo
-	CheckResult  = updexapi.CheckResult
-	FeatureCheck = updexapi.CheckFeaturesResult
+	Feature        = updexapi.FeatureInfo
+	TransferStatus = updexapi.TransferStatus
+	CheckResult    = updexapi.CheckResult
+	FeatureCheck   = updexapi.CheckFeaturesResult
 	// InactiveTransfer is a transfer a check left out because it is not active.
 	InactiveTransfer = updexapi.InactiveTransfer
 	// FeatureUpdate is one feature's result of the update command.

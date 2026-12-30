@@ -561,8 +561,8 @@ func useService(t *testing.T, path string) {
 	t.Cleanup(func() { serviceSocket = real })
 }
 
-// One change is one call, so polkit asks at most once. Only enabling asks
-// to download and activate extensions; disabling still saves the setting only.
+// One change is one call, so polkit asks at most once. Only enabling sends
+// now; this test checks the request, not what updex does with it.
 func TestFeatureChangeIsOneCallAndOnlyEnableRequestsNow(t *testing.T) {
 	for _, change := range changes {
 		t.Run(change.name, func(t *testing.T) {

@@ -31,8 +31,9 @@ type updatesPage struct {
 	// does or Homebrew does not apply; nil in tests without Homebrew.
 	brewNotice func() string
 
-	// One-shot jump from the Overview's Review firmware button.
+	// One-shot jumps from the Overview to specific source cards.
 	revealFirmware bool
+	revealImage    bool
 
 	// run is the newest batch of jobs, in queue order, kept after it ends.
 	run []*frostui.Job
@@ -55,10 +56,12 @@ func newUpdatesPage(env *Env, sources func() []UpdateSource) *updatesPage {
 // View makes the page; the window makes it anew on each Env.Version.
 func (p *updatesPage) View(entry EntryFocus) {
 	srcs := p.sources()
-	revealFirmware := p.revealFirmware
-	p.revealFirmware = false
+	revealFirmware, revealImage := p.revealFirmware, p.revealImage
+	p.revealFirmware, p.revealImage = false, false
 	p.track(srcs)
+	facts := p.env.pageFacts(srcs)
 	frostui.PageHeader("Updates", p.subtitle(srcs), func() { p.actions(entry, srcs) })
+	ui.Show(facts.restart && !facts.shutdown, restartGuidance)
 	notice := ""
 	if p.brewNotice != nil {
 		notice = p.brewNotice()
@@ -74,7 +77,7 @@ func (p *updatesPage) View(entry EntryFocus) {
 	// by position, and starting a stage must not shift the source cards.
 	ui.Show(p.env.Jobs.Busy() || p.anyToShow(srcs), func() { p.runCard(srcs) })
 	for _, src := range srcs {
-		p.sourceCard(src, revealFirmware && src.ID() == SourceFirmware)
+		p.sourceCard(src, (revealFirmware && src.ID() == SourceFirmware) || (revealImage && src.ID() == SourceImage))
 	}
 	if notice != "" {
 		frostui.Card().Key("brew-notice").Style(s.Gap(frostui.SpaceS)).Children(func() {
@@ -244,13 +247,13 @@ func (p *updatesPage) subtitle(srcs []UpdateSource) string {
 }
 
 func (p *updatesPage) actions(entry EntryFocus, srcs []UpdateSource) {
-	check := BusyButton(frostui.LabeledButton("view-refresh", "Check now", false), func() bool {
+	check := BusyButton(checkNowButton(), func() bool {
 		p.env.Version()
 		return updatesChecking(p.sources())
 	}, p.checkNow)
 	entry.Offer(check)
 	if updatesChecking(srcs) {
-		check.Tooltip("A check runs")
+		check.Tooltip("A check is running. " + UpdateCheckDescription)
 	}
 	reason := p.everythingReason(srcs)
 	all := frostui.LabeledButton("software-update-available", "Update everything", true).Disabled(reason != "").OnClick(p.updateEverything)
@@ -289,8 +292,8 @@ func (p *updatesPage) everythingReason(srcs []UpdateSource) string {
 	return "Nothing to update"
 }
 
-// checkNow checks every source, as Store.CheckAll does, and forgets the
-// last run: the user asked for a fresh look.
+// checkNow refreshes update status, as Store.CheckAll does, and forgets
+// the last run. It does not download updates.
 func (p *updatesPage) checkNow() {
 	if !p.env.Jobs.Busy() {
 		p.run = nil
@@ -514,7 +517,7 @@ func (p *updatesPage) sourceCard(src UpdateSource, reveal bool) {
 			frostui.IconTile(src.Icon(), frostui.Accent, 32)
 			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
 				heading := frostui.Heading(src.Title())
-				if src.ID() == SourceFirmware {
+				if src.ID() == SourceFirmware || src.ID() == SourceImage {
 					heading.TabStop(false)
 					if reveal {
 						focusSection(heading)
@@ -551,7 +554,11 @@ func (p *updatesPage) sourceCard(src UpdateSource, reveal bool) {
 			}
 			if !status.Checking && updatesUnchecked(status) && !status.Restart {
 				ui.Row().Style(s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceXS, 0), s.Align(s.Center)).Children(func() {
-					frostui.Muted("Not checked yet · Check now looks for updates")
+					if src.ID() == SourceImage {
+						frostui.Muted("Not checked yet · use " + imageCheckLabel)
+					} else {
+						frostui.Muted("Not checked yet · Check now looks for updates")
+					}
 				})
 			} else if !status.Checking && status.Err == "" {
 				if updateFactsOf([]UpdateSource{src}).current() {

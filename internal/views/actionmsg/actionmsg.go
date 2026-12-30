@@ -47,6 +47,7 @@ import (
 	"github.com/frostyard/chairlift/internal/fwupd"
 	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/updex"
+	"github.com/frostyard/chairlift/internal/views/featurestatus"
 )
 
 // BundleDump returns the toast text for a Homebrew Brewfile dump. When dryRun
@@ -474,8 +475,8 @@ func MaintenanceScript(dryRun bool, title string) ScriptDecision {
 // after a call to updex.EnableFeature or DisableFeature (Features.toggled in
 // internal/views/features.go).
 type FeatureToggleDecision struct {
-	// Record is true only when updex reports a successful change. The switch
-	// always follows the listing, not this reply.
+	// Record marks a saved setting, to be reported and recorded after the
+	// listing. The switch always follows the listing, not this reply.
 	Record bool
 	// Toast is the message to show. ToastLog overrides it for the diagnostic log.
 	Toast, ToastLog string
@@ -486,23 +487,15 @@ type FeatureToggleDecision struct {
 	Recheck bool
 }
 
-// FeatureToggle decides what follows from turning a feature on (enable) or off
-// with the error err. The texts say what was asked for and what the service
-// answered. Enable requests installation and activation; disable only saves
-// the setting. The reply does not prove that the setting took effect, that an
-// extension is active, or that a restart is needed. The next read shows the
-// effective state instead.
-func FeatureToggle(dryRun bool, enable bool, name string, err error) FeatureToggleDecision {
-	if dryRun {
-		change := fmt.Sprintf("%s would be set to off", name)
-		if enable {
-			change = fmt.Sprintf("would turn on %s and try to install and activate its extensions", name)
-		}
-		return FeatureToggleDecision{Toast: "[DRY-RUN] Preview: " + change + " — no changes made"}
+// FeatureToggle decides what to do with the service's reply. A saved setting
+// has no toast yet: only the next listing can confirm the effective setting.
+func FeatureToggle(dryRun bool, on bool, title string, err error) FeatureToggleDecision {
+	verb, state := "turn off", "off"
+	if on {
+		verb, state = "turn on", "on"
 	}
-	state := "off"
-	if enable {
-		state = "on"
+	if dryRun {
+		return FeatureToggleDecision{Toast: fmt.Sprintf("[DRY-RUN] Preview: would %s %s — no changes made", verb, title)}
 	}
 
 	var notPermitted *updex.NotPermittedError
@@ -511,32 +504,65 @@ func FeatureToggle(dryRun bool, enable bool, name string, err error) FeatureTogg
 	switch {
 	case errors.As(err, &notPermitted):
 		return FeatureToggleDecision{
-			Toast:   fmt.Sprintf("Canceled: %s was not set to %s. Administrator permission was not given, so nothing changed.", name, state),
-			Recheck: true,
+			Toast: fmt.Sprintf("Permission to %s %s wasn't given. Nothing changed.", verb, title), Recheck: true,
 		}
 	case errors.As(err, &notStarted):
-		return FeatureToggleDecision{Toast: "Nothing was changed: " + notStarted.Reason + ".", Persistent: true, Recheck: true}
+		toast := fmt.Sprintf("Could not start turning %s %s. Nothing changed.", title, state)
+		if notStarted.Reason == updex.NeedsNewerSystem {
+			toast += " This needs a newer system."
+		} else {
+			toast += " See the console for details."
+		}
+		return FeatureToggleDecision{Toast: toast, ToastLog: err.Error(), Persistent: true, Recheck: true}
 	case errors.As(err, &unknown):
-		cause := "lost the connection to the updex service"
-		if unknown.Unreadable {
-			cause = "could not read the answer of the updex service"
-		}
-		toast, diagnostic := namedToast("{app} %s and does not know whether %s was set to %s. It lists the features again now.",
-			cause, name, state)
-		return FeatureToggleDecision{Toast: toast, ToastLog: diagnostic, Persistent: true, Recheck: true}
+		toast := fmt.Sprintf("We don't know if %s was turned %s. Checking its current setting.", title, state)
+		return FeatureToggleDecision{Toast: toast, ToastLog: err.Error(), Persistent: true, Recheck: true}
 	case err != nil:
-		toast := fmt.Sprintf("Could not set %s to off: %v", name, err)
-		if enable {
-			toast = fmt.Sprintf("Could not finish turning on %s: %v", name, err)
-		}
-		return FeatureToggleDecision{Toast: toast, Persistent: true, Recheck: true}
+		toast := fmt.Sprintf("Could not finish turning %s %s. See the console for details.", title, state)
+		return FeatureToggleDecision{Toast: toast, ToastLog: err.Error(), Persistent: true, Recheck: true}
 	}
+	return FeatureToggleDecision{Record: true, Recheck: true}
+}
 
-	toast := fmt.Sprintf("%s set to off. No files were removed. An administrator setting can keep it on.", name)
-	if enable {
-		toast = fmt.Sprintf("Saved the on setting for %s. Checking its current state.", name)
+// FeatureToggleResult describes the fresh listing after a saved setting. Nil
+// means the feature could not be read. On means enabled and not masked, not
+// that anything is running or that an app is visible in search. A feature
+// that is off while still merged says so, and names the restart only when the
+// listing shows no link for the next boot.
+func FeatureToggleResult(on bool, title string, feature *updex.Feature) string {
+	stillRunning := ""
+	if feature != nil && (!feature.Enabled || feature.Masked) {
+		stillRunning = featurestatus.OffButRunning(feature.TransferStatus)
 	}
-	return FeatureToggleDecision{Record: true, Toast: toast, Recheck: true}
+	withRunning := func(text string) string {
+		if stillRunning == "" {
+			return text
+		}
+		return text + " " + stillRunning
+	}
+	switch {
+	case feature == nil:
+		return fmt.Sprintf("Could not check whether %s is on or off.", title)
+	case feature.Masked:
+		return withRunning(fmt.Sprintf("This computer's settings keep %s off.", title))
+	case feature.Enabled && !on:
+		return fmt.Sprintf("%s is still on. Another setting may be keeping it on. No files were removed.", title)
+	case !feature.Enabled && on:
+		return withRunning(fmt.Sprintf("%s is still off. Another setting may be keeping it off.", title))
+	case !feature.Enabled:
+		return withRunning(fmt.Sprintf("%s is off. No files were removed.", title))
+	}
+	for _, status := range feature.TransferStatus {
+		if status.Error == "" && status.NeedsImage != "" {
+			return fmt.Sprintf("%s is waiting for a newer version of Snow.", title)
+		}
+	}
+	for _, status := range feature.TransferStatus {
+		if status.Error == "" && status.PendingReboot {
+			return fmt.Sprintf("Changes for %s are waiting for a restart.", title)
+		}
+	}
+	return fmt.Sprintf("%s is on. If it adds an app and the app doesn't appear in search, sign out and back in.", title)
 }
 
 // FeatureUpdateDecision is the result of deciding what the Features page's

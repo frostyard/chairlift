@@ -403,7 +403,7 @@ func TestFeaturesEnableAsksThenShowsTheInstalledFeatureWithoutAnUpdate(t *testin
 	if err := tt.Click("incus"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Turn on Incus?") || !tt.HasText("Needs administrator authentication.") {
+	if !tt.HasText("Turn on Incus?") || !tt.HasText("You may be asked for an administrator password.") {
 		t.Fatalf("no confirmation: %q", tt.Texts())
 	}
 	if h.fake.count("enable incus") != 0 {
@@ -439,7 +439,7 @@ func TestFeaturesEnableAsksThenShowsTheInstalledFeatureWithoutAnUpdate(t *testin
 	if h.fake.count("enable incus") != 1 {
 		t.Fatalf("calls = %v, want one enable incus", h.fake.Calls())
 	}
-	if got := h.toasts(); len(got) != 1 || got[0] != "info: Saved the on setting for incus. Checking its current state." {
+	if got := h.toasts(); len(got) != 1 || got[0] != "info: Incus is on. If it adds an app and the app doesn't appear in search, sign out and back in." {
 		t.Errorf("toasts = %q", got)
 	}
 	// After the change the page lists and checks again.
@@ -458,18 +458,167 @@ func TestFeaturesEnableAsksThenShowsTheInstalledFeatureWithoutAnUpdate(t *testin
 	}
 }
 
-func TestFeaturesEnableWaitsForTheEffectiveSetting(t *testing.T) {
-	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures(), checks: snowChecks()})
-	h.start(t)
-	// Even a clean reply only confirms the save. An administrator override
-	// still leaves the feature off, both before and after the listing.
-	h.f.toggled("incus", "Incus", true, nil)
-	if row, _ := h.f.row("incus"); row.On {
-		t.Fatal("incus flipped before the effective setting was read")
+func TestFeaturesToggleUsesTheListNameAndVerifiedState(t *testing.T) {
+	bitwarden := updex.Feature{Name: "bitwarden", Description: "Bitwarden — Password manager", Transfers: []string{"bitwarden"}}
+	for _, tc := range []struct {
+		name                    string
+		turnOn, enabled, masked bool
+		status                  updexapi.TransferStatus
+		want                    string
+	}{
+		{name: "on", turnOn: true, enabled: true,
+			want: "Bitwarden is on. If it adds an app and the app doesn't appear in search, sign out and back in."},
+		{name: "waiting for restart", turnOn: true, enabled: true,
+			status: updexapi.TransferStatus{Component: "bitwarden", LinkedVersion: "1.0", PendingReboot: true},
+			want:   "Changes for Bitwarden are waiting for a restart."},
+		{name: "waiting for system", turnOn: true, enabled: true,
+			status: updexapi.TransferStatus{Component: "bitwarden", NeedsImage: "needs image >= 42"},
+			want:   "Bitwarden is waiting for a newer version of Snow."},
+		{name: "blocked", turnOn: true, enabled: true, masked: true,
+			want: "This computer's settings keep Bitwarden off."},
+		{name: "still off", turnOn: true, want: "Bitwarden is still off. Another setting may be keeping it off."},
+		{name: "still on", enabled: true, want: "Bitwarden is still on. Another setting may be keeping it on. No files were removed."},
+		{name: "turned off, still running, no link", status: updexapi.TransferStatus{Component: "bitwarden", RunningVersion: "1.0"},
+			want: "Bitwarden is off. No files were removed. It keeps running until the restart."},
+		{name: "turned off, still running, still linked", status: updexapi.TransferStatus{Component: "bitwarden", RunningVersion: "1.0", LinkedVersion: "1.0"},
+			want: "Bitwarden is off. No files were removed. It keeps running."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := bitwarden
+			before.Enabled = !tc.turnOn
+			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: []updex.Feature{before}})
+			h.start(t)
+			h.f.AskToggle(bitwarden.Name, tc.turnOn)
+			tt := ui.NewTester(h.view, 1360, 1000)
+			text := "Turn off"
+			call := "disable bitwarden"
+			if tc.turnOn {
+				text, call = "Turn on", "enable bitwarden"
+				if !tt.HasText("Snow will download what Bitwarden needs and try to turn it on. This can also apply other feature changes.") {
+					t.Errorf("confirmation doesn't explain the download: %q", tt.Texts())
+				}
+			}
+			if !tt.HasText(text+" Bitwarden?") || !tt.HasText("You may be asked for an administrator password.") {
+				t.Fatalf("confirmation texts = %q", tt.Texts())
+			}
+			h.fake.set(func(u *fakeUpdex) {
+				u.features[0].Enabled, u.features[0].Masked = tc.enabled, tc.masked
+				u.features[0].TransferStatus = []updexapi.TransferStatus{tc.status}
+			})
+			if err := tt.Click(text); err != nil {
+				t.Fatal(err)
+			}
+			h.ui.settle(t)
+			if got := h.toasts(); !slices.Equal(got, []string{"info: " + tc.want}) {
+				t.Errorf("toasts = %q, want %q", got, tc.want)
+			}
+			if row, _ := h.f.row(bitwarden.Name); row.On != (tc.enabled && !tc.masked) {
+				t.Errorf("row %+v disagrees with the effective setting", row)
+			}
+			if h.fake.count(call) != 1 || h.fake.count("list") != 2 || h.fake.count("check") != 2 {
+				t.Errorf("calls = %v, want %s once and a fresh list and check", h.fake.Calls(), call)
+			}
+		})
 	}
+}
+
+// A feature that is turned off while its extension is still merged says so
+// on its row. It names the restart only when no component is linked for the
+// next boot: older updex left the link, and the next boot merges it again.
+func TestFeaturesTurnedOffStillRunning(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status updexapi.TransferStatus
+		want   string
+	}{
+		{
+			name:   "still running with no link",
+			status: updexapi.TransferStatus{Component: "dev", RunningVersion: "2026.10"},
+			want:   "It keeps running until the restart.",
+		},
+		{
+			name:   "still running with a link",
+			status: updexapi.TransferStatus{Component: "dev", RunningVersion: "2026.10", LinkedVersion: "2026.10"},
+			want:   "It keeps running.",
+		},
+		{
+			name:   "not running",
+			status: updexapi.TransferStatus{Component: "dev"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			features := snowFeatures()
+			features[1].Enabled = false
+			features[1].Transfers = []string{"dev"}
+			features[1].TransferStatus = []updexapi.TransferStatus{tc.status}
+			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: features, checks: snowChecks()[:1]})
+			h.start(t)
+			if got := h.f.subtitle("dev"); got != tc.want {
+				t.Errorf("dev subtitle = %q, want %q", got, tc.want)
+			}
+			tt := ui.NewTester(h.view, 1360, 2000)
+			if tc.want != "" && !tt.HasText(tc.want) {
+				t.Errorf("page lacks %q; it shows %q", tc.want, tt.Texts())
+			}
+			if tc.want == "" && strings.Contains(strings.Join(tt.Texts(), " "), "keeps running") {
+				t.Errorf("page claims the off feature keeps running: %q", tt.Texts())
+			}
+		})
+	}
+}
+
+func TestFeaturesToggleDoesNotUseOldStateWhenVerificationFails(t *testing.T) {
+	for _, missing := range []bool{false, true} {
+		t.Run(fmt.Sprintf("missing %v", missing), func(t *testing.T) {
+			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures()})
+			h.start(t)
+			h.fake.set(func(u *fakeUpdex) {
+				if missing {
+					u.features = nil
+				} else {
+					u.listErr = errors.New("list failed")
+				}
+			})
+			h.f.toggle("incus", "Incus", true)
+			h.ui.settle(t)
+			if got := h.toasts(); !slices.Equal(got, []string{"info: Could not check whether Incus is on or off."}) {
+				t.Errorf("toasts = %q, want unverified state", got)
+			}
+			if h.f.busy("incus") {
+				t.Error("the switch is still busy after a failed verification")
+			}
+		})
+	}
+}
+
+func TestFeaturesTogglesWaitForTheCurrentListing(t *testing.T) {
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: snowFeatures()})
+	h.start(t)
+	old := snowFeatures()
+	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(unblock)
+	h.f.list = func(context.Context) ([]updex.Feature, error) { <-release; return old, nil }
+	h.f.toggled("incus", "Incus", true, nil)
+	if got := h.toasts(); len(got) != 0 || !h.f.busy("incus") {
+		t.Fatalf("result came before the new listing: toasts = %q", got)
+	}
+	current := snowFeatures()
+	current[2].Enabled, current[1].Enabled = true, false
+	h.f.list = func(context.Context) ([]updex.Feature, error) { return current, nil }
+	h.f.toggled("dev", "Development Tools", false, nil)
+	h.ui.RunUntil(t, func() bool { return !h.f.loading && !h.f.checking })
+	unblock()
 	h.ui.settle(t)
-	if row, _ := h.f.row("incus"); row.On {
-		t.Error("incus shows on even though its effective setting is off")
+	want := []string{
+		"info: Incus is on. If it adds an app and the app doesn't appear in search, sign out and back in.",
+		"info: Development Tools is off. No files were removed. It keeps running.",
+	}
+	if got := h.toasts(); !slices.Equal(got, want) {
+		t.Errorf("toasts = %q, want both results from the latest listing", got)
+	}
+	if row, _ := h.f.row("incus"); !row.On || h.f.busy("incus") {
+		t.Errorf("the older listing replaced the result: row %+v, busy %v", row, h.f.busy("incus"))
 	}
 }
 
@@ -487,7 +636,7 @@ func TestFeaturesEnableFailureCanLeaveTheSettingOn(t *testing.T) {
 	if !row.On || row.Version != "" {
 		t.Errorf("partial change must show the effective setting but no installed version: %+v", row)
 	}
-	want := []string{"error: Could not finish turning on incus: " + failure.Message}
+	want := []string{"error: Could not finish turning Incus on. See the console for details."}
 	if got := h.toasts(); !slices.Equal(got, want) {
 		t.Errorf("toasts = %q, want %q", got, want)
 	}
@@ -558,15 +707,16 @@ func TestFeaturesTurnOffRunsDisable(t *testing.T) {
 		t.Fatalf("dev switch = %+v", sw)
 	}
 	tt.ClickAt(sw[0].Bounds.Center())
-	if !tt.HasText("Turn off Development Tools?") {
+	if !tt.HasText("Turn off Development Tools?") || !tt.HasText("You may be asked for an administrator password.") {
 		t.Fatalf("no confirmation: %q", tt.Texts())
 	}
 	// Another setting can keep the feature on, and updex's disable without
-	// --now removes no file, so the text promises neither.
-	const body = "This asks to set dev to off. An administrator setting can keep it on. No files are removed now."
+	// --now removes no extension file, so the text promises neither.
+	const body = "Snow will try to turn off Development Tools. This won't remove any files."
 	if !tt.HasText(body) {
 		t.Errorf("confirmation texts = %q, want %q", tt.Texts(), body)
 	}
+	h.fake.set(func(u *fakeUpdex) { u.features[1].Enabled = false })
 	if err := tt.Click("Turn off"); err != nil {
 		t.Fatal(err)
 	}
@@ -574,10 +724,13 @@ func TestFeaturesTurnOffRunsDisable(t *testing.T) {
 	if got := h.fake.Calls(); !slices.Contains(got, "disable dev") || slices.Contains(got, "enable dev") {
 		t.Errorf("calls = %v, want disable dev", got)
 	}
-	if got := h.toasts(); len(got) != 1 || got[0] != "info: dev set to off. No files were removed. An administrator setting can keep it on." {
+	if got := h.toasts(); len(got) != 1 || got[0] != "info: Development Tools is off. No files were removed. It keeps running." {
 		t.Errorf("toasts = %q", got)
 	}
-	if got := h.env.Activity.Recent(1); len(got) != 1 || got[0].Title != "Set to off: Development Tools" {
+	if row, _ := h.f.row("dev"); row.On {
+		t.Error("the checked switch did not turn off")
+	}
+	if got := h.env.Activity.Recent(1); len(got) != 1 || got[0].Title != "Asked to turn off Development Tools" {
 		t.Errorf("activity = %+v", got)
 	}
 }
@@ -716,7 +869,7 @@ func TestFeaturesToggleDryRunChangesNothing(t *testing.T) {
 	if row, _ := h.f.row("incus"); row.On {
 		t.Error("a dry run turned incus on")
 	}
-	if got := h.toasts(); len(got) != 1 || got[0] != "info: [DRY-RUN] Preview: would turn on incus and try to install and activate its extensions — no changes made" {
+	if got := h.toasts(); len(got) != 1 || got[0] != "info: [DRY-RUN] Preview: would turn on Incus — no changes made" {
 		t.Errorf("toasts = %q", got)
 	}
 	if h.fake.count("list") != 1 {
@@ -741,7 +894,7 @@ func TestFeaturesToggleFailureKeepsTheState(t *testing.T) {
 	if sw := featureSwitches(tt, "docker, Docker Containers"); len(sw) != 1 || !sw[0].Checked {
 		t.Errorf("docker switch = %+v; want it on again", sw)
 	}
-	if got := h.toasts(); len(got) != 1 || got[0] != "error: Could not set docker to off: not authorized" {
+	if got := h.toasts(); len(got) != 1 || got[0] != "error: Could not finish turning Docker off. See the console for details." {
 		t.Errorf("toasts = %q", got)
 	}
 	if h.fake.count("list") != 2 {
@@ -749,7 +902,7 @@ func TestFeaturesToggleFailureKeepsTheState(t *testing.T) {
 	}
 }
 
-// What the page says after a change comes from the service's answer. After a
+// Failures and uncertain outcomes come from the service's answer. After a
 // lost connection or an unreadable answer it says that it does not know, claims
 // and records nothing, and reads the state again: the change can have finished.
 func TestFeaturesToggleSaysWhatHappened(t *testing.T) {
@@ -767,32 +920,32 @@ func TestFeaturesToggleSaysWhatHappened(t *testing.T) {
 	}{
 		"the service's own text": {
 			&updex.Error{Message: "This system has no feature with this name. Nothing was changed."},
-			"error: Could not finish turning on incus: This system has no feature with this name. Nothing was changed.",
+			"error: Could not finish turning Incus on. See the console for details.",
 			failed, frostui.JobFailed,
 		},
 		"no permission": {
 			&updex.NotPermittedError{},
-			"info: Canceled: incus was not set to on. Administrator permission was not given, so nothing changed.",
+			"info: Permission to turn on Incus wasn't given. Nothing changed.",
 			canceled, frostui.JobCanceled,
 		},
 		"not started": {
 			&updex.NotStartedError{Reason: "the updex service is not available"},
-			"error: Nothing was changed: the updex service is not available.",
+			"error: Could not start turning Incus on. Nothing changed. See the console for details.",
 			failed, frostui.JobFailed,
 		},
 		"old system": {
 			&updex.NotStartedError{Reason: updex.NeedsNewerSystem},
-			"error: Nothing was changed: this needs a newer system, with systemd 262 or later.",
+			"error: Could not start turning Incus on. Nothing changed. This needs a newer system.",
 			failed, frostui.JobFailed,
 		},
 		"connection lost": {
 			&updex.OutcomeUnknownError{Err: errors.New("EOF")},
-			"error: Snow Manager lost the connection to the updex service and does not know whether incus was set to on. It lists the features again now.",
+			"error: We don't know if Incus was turned on. Checking its current setting.",
 			unanswered, frostui.JobDone,
 		},
 		"unreadable answer": {
 			&updex.OutcomeUnknownError{Err: errors.New("not JSON"), Unreadable: true},
-			"error: Snow Manager could not read the answer of the updex service and does not know whether incus was set to on. It lists the features again now.",
+			"error: We don't know if Incus was turned on. Checking its current setting.",
 			unanswered, frostui.JobDone,
 		},
 	} {
@@ -860,8 +1013,8 @@ func TestFeaturesTogglePanicIsNoSuccess(t *testing.T) {
 	h.f.enable = func(context.Context, string) error { panic("boom") }
 	h.f.toggle("incus", "Incus", true)
 	h.ui.settle(t)
-	if got := h.toasts(); len(got) != 1 || !strings.HasPrefix(got[0], "error: ") || !strings.Contains(got[0], "boom") {
-		t.Errorf("toasts = %q, want one error that names the panic", got)
+	if got := h.toasts(); len(got) != 1 || got[0] != "error: Could not finish turning Incus on. See the console for details." {
+		t.Errorf("toasts = %q, want one error about the failed change", got)
 	}
 	if got := activityLog.Recent(1); len(got) != 0 {
 		t.Errorf("recorded %+v, want nothing", got)
@@ -997,7 +1150,7 @@ func TestFeaturesToggleShowsARestartOnlyFromUpdex(t *testing.T) {
 	h.start(t)
 	h.f.AskToggle("incus", true)
 	tt := ui.NewTester(h.view, 1360, 2000)
-	const body = "Turning on incus asks updex to download and activate its extensions now. This can also apply other pending extension changes. An administrator setting can keep the feature off."
+	const body = "Snow will download what Incus needs and try to turn it on. This can also apply other feature changes."
 	if !tt.HasText(body) {
 		t.Errorf("the confirmation says %q, want %q", tt.Texts(), body)
 	}
@@ -1434,7 +1587,7 @@ func TestFeaturesCommands(t *testing.T) {
 	for _, cmd := range h.page.Commands() {
 		byTitle[cmd.Title] = cmd
 	}
-	for _, want := range []string{"Turn off Docker Containers", "Turn on Incus", "Turn on Tailscale VPN", "Check features for updates", "Update features"} {
+	for _, want := range []string{"Turn off Docker", "Turn on Incus", "Turn on Tailscale", "Check features for updates", "Update features"} {
 		if _, ok := byTitle[want]; !ok {
 			t.Errorf("no command %q in %v", want, byTitle)
 		}

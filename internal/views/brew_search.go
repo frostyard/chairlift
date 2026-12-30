@@ -1,7 +1,9 @@
 package views
 
 import (
+	"errors"
 	"fmt"
+	"log"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -14,6 +16,10 @@ import (
 	"github.com/frostyard/frostui"
 )
 
+// appsBrewSearchErrorMessage keeps an ordinary search diagnostic off Apps.
+// The full error remains in brewSearch.err and the log for a report.
+const appsBrewSearchErrorMessage = "Snow Manager could not search Homebrew."
+
 // brewSearch is the Search Homebrew tab (brew_search_group): a Homebrew search of
 // both namespaces and installs from its results.
 type brewSearch struct {
@@ -24,11 +30,12 @@ type brewSearch struct {
 	// refresh orders the searches: only the newest one shows. It is not
 	// the installed inventory's: a search and a reload never retire each
 	// other.
-	refresh actionstate.RefreshGate
-	loading uint64 // the generation in flight, 0 when none
-	ran     bool
-	results []homebrew.SearchResult
-	err     string
+	refresh      actionstate.RefreshGate
+	loading      uint64 // the generation in flight, 0 when none
+	ran          bool
+	results      []homebrew.SearchResult
+	err          string
+	trustRefusal bool // keep the established trust text instead of the plain error
 	// rows are the results' install controls by key ("cask:firefox"); a
 	// new search starts them afresh.
 	rows map[string]*brewAction
@@ -85,11 +92,15 @@ func (b *Brew) runSearch() {
 		bs.loading = 0
 		bs.ran = true
 		if r.err != nil {
+			log.Printf("Homebrew search failed: %v", r.err)
 			bs.err = fmt.Sprintf("Error: %v", r.err)
+			var trustErr *homebrew.UntrustedTapError
+			bs.trustRefusal = errors.As(r.err, &trustErr)
 			bs.results = nil
 			return
 		}
 		bs.err = ""
+		bs.trustRefusal = false
 		bs.results = r.results
 		bs.rows = brewKeepRunning(bs.rows)
 		bs.scroll = nil
@@ -212,7 +223,13 @@ func (b *Brew) drawResults() {
 				frostui.Loading("Searching Homebrew…")
 			})
 		case bs.err != "":
-			ui.Row().Style(s.Padding(frostui.SpaceM)).Children(func() { frostui.Problem(bs.err) })
+			ui.Row().Style(s.Padding(frostui.SpaceM)).Children(func() {
+				message := appsBrewSearchErrorMessage
+				if bs.trustRefusal {
+					message = bs.err
+				}
+				frostui.Problem(message)
+			})
 		case !bs.ran:
 			frostui.Empty("edit-find", "Search Homebrew", "Find formulae and casks by name, then install them for your user. Nothing needs administrator rights.")
 		case len(bs.results) == 0:

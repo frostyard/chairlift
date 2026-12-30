@@ -441,8 +441,9 @@ func (p *featuresView) version(row featureRow, status featurestatus.Status, ok b
 func (p *featuresView) list(focus featureControl) {
 	f := p.f
 	frostui.Card().Style(s.Gap(0), s.Padding(6, 18)).Children(func() {
-		ui.Row().Style(s.Padding(frostui.SpaceS, 0, frostui.SpaceM, 0)).Children(func() {
+		ui.Column().Style(s.Gap(frostui.SpaceXS), s.Padding(frostui.SpaceS, 0, frostui.SpaceM, 0)).Children(func() {
 			frostui.CardHeader("All features", f.groupDescription(), nil)
+			ui.Show(f.Source().Status().Restart, restartGuidance)
 		})
 		for _, row := range f.features {
 			frostui.RowDivider().Key("divider:" + row.Name)
@@ -527,7 +528,7 @@ func (p *featuresView) listRow(row featureRow, focus featureControl) ui.Element 
 					ui.Spinner().Label("Working on " + title)
 				}
 				if row.Masked {
-					sw.Tooltip("Masked by the administrator")
+					sw.Tooltip("This computer's settings keep this feature off")
 				}
 				sw.OnChange(func() {
 					want := on.Peek()
@@ -621,13 +622,14 @@ func (p *featuresView) Commands() []frostui.Command {
 			continue
 		}
 		name, on := row.Name, !row.On
+		title, _ := featureRowText(row)
 		verb := "Turn on "
 		if row.On {
 			verb = "Turn off "
 		}
 		cmd := frostui.Command{
 			ID:    "features.toggle." + row.Name,
-			Title: verb + featureTitle(row),
+			Title: verb + title,
 			Group: "Features",
 			Icon:  featureIcon(row.Name),
 			Hint:  row.Name,

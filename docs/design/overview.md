@@ -129,14 +129,21 @@ the enabled groups and the running notes capability), sets
 `Env.Navigate` to `Main.Navigate`, and reads the Help links. `Main.View` runs
 once, as MyGo 1.0 runs every view: it hands toasts to the window
 (`Env.SetToaster`, which first shows the toasts queued before the window
-existed), shows the configuration error once as a toast that stays
-(`ID: "config-error"`, `Timeout: -1`, `LoadError.ToastMessage`; ADR-0003),
-binds the shortcuts, and calls `Shell.View` with a `frostui.Frame`:
+existed), shows `LoadError.ToastMessage` in a persistent, dismissible
+configuration warning (ADR-0003), binds the shortcuts, and calls `Shell.View`
+with a `frostui.Frame`. The warning appears after the main window has been
+visible and active for a short interval, so startup focus and the native
+accessibility tree can settle before MyGo's `Context.Announce` announces it.
+The same message names the persistent status for screen readers that attach
+later; the dismiss button identifies the warning and uses its text as the
+accessible description. The warning does not take focus.
+
+The shell frame supplies:
 
 - the rail: each visible page's title, icon, Alt+number hint and
   `Page.Badge()` (Features: features with an update; Problems: problems
   shown);
-- the top bar: the palette field, the Check for updates button
+- the top bar: the palette field, the Check app, feature and firmware updates button
   (`Store.CheckAll`, dimmed and still focusable while busy, with repeat
   activation blocked) and the main menu
   (Command palette, Keyboard shortcuts, Help, About Snow Manager, Quit);
@@ -314,10 +321,11 @@ Features figures appear only while those pages are visible, and Maintenance show
 `system_page`'s `bootc_status_group` on a host that booted an image.
 
 **Help, About and Keyboard shortcuts** are dialogs of the window
-(`frostui.Info`). `Main.showHelp` (F1, the main menu, the palette) lists
+(`frostui.Info`). `Main.showHelp` (F1, the main menu, the palette) always
+links to the same rollback guide as the Maintenance Deployments card, even
+if the configuration has no help links. It also lists
 `pageview.HelpResources(website, issues, chat)` of `help_page`'s
-`help_resources_group` as links, or says that no help links are configured
-when the group is off or names no URL. `Main.showAbout` shows
+`help_resources_group` as links. `Main.showAbout` shows
 `frostui.AboutBody` with the version, the website, the issue tracker, the
 copyright (`LICENSE`'s line) and the license (MIT,
 [ADR-0018](../adr/0018-relicense-mit-and-drop-inherited-translations.md)).
@@ -526,6 +534,19 @@ feature ID and control does not scroll. A removed focused link returns
 focus to the disclosure. A deliberate chip jump reveals the focused row
 if it is out of sight.
 
+Turn on and Turn off confirmations use the visible row title. After a live
+change the page lists and checks the features again. A saved setting gets a
+result toast only when the current listing returns; a failed read or a missing
+row says the setting could not be checked. On means enabled and not masked,
+not that every component is running. Pending restart and image waits come
+from the named feature's fresh transfer status. An off feature whose
+component is still merged says so on its row (and in the turn-off result):
+`It keeps running until the restart.` only when every component's state was
+read and none is linked for the next boot; with a link still present (older
+updex leaves it) or an unreadable link it says only `It keeps running.` The
+listing does not say whether a feature adds a desktop app, so the sign-out
+hint is conditional.
+
 ### Dry-run mode
 
 Decision record: [ADR-0009](../adr/0009-dry-run-output-convention-and-single-decision-structs.md)
@@ -545,7 +566,7 @@ Per-wrapper mechanics:
 - **fwupd**: `Install` logs `[DRY-RUN] Would execute: fwupdmgr update --no-reboot-check <id>` and runs nothing, and `InstallAndVerify` returns an empty report (the console shows the line through the log tee, as a dry-run line).
 - **Homebrew tap trust**: `Brew.runTrust` (`internal/views/brew_source.go`) computes `decision := actionmsg.TapTrust(dryRun, tap.Name)` once, after a successful `homebrew.TrustPackages` call, and gates removing the tap's banner and refreshing the outdated packages on `decision.MutateUI`.
 - **Custom maintenance scripts**: `Maintenance.job` (`internal/views/maintenance.go`) calls `actionmsg.MaintenanceScript(env.DryRun, title)` once, on the UI thread before the job is queued, to get a `ScriptDecision{Execute, Toast}`: when `Execute` is false no `exec.Cmd` is ever constructed (no `pkexec`, no direct script exec) — only a `[DRY-RUN] Would execute: ...` log line and a `cmdlog.DryRun` console line — and the row reads as previewed.
-- **Features toggles**: `Features.toggled` (`internal/views/features.go`) computes `decision := actionmsg.FeatureToggle(env.DryRun, on, name, err)` once, after the `updex.EnableFeature`/`DisableFeature` call. `decision.Record` decides whether the saved setting is recorded, and `decision.Recheck` whether the page lists and checks the features again. That read, not the request or its reply, decides what the switch and On now strip show.
+- **Features toggles**: `Features.toggled` (`internal/views/features.go`) computes `decision := actionmsg.FeatureToggle(env.DryRun, on, title, err)` once, after the `updex.EnableFeature`/`DisableFeature` call. `decision.Record` defers reporting and recording a saved request until the listing returns, and `decision.Recheck` starts the listing and update check for every live attempt. A dry run previews the request without either read.
 - **First run**: the first-run window reads `firstrun.IsDryRun()` once when the Progress step starts and passes it to `firstrun.CompleteAt`, whose `firstrun.Completion` decision (`WriteMarkers`, `Log`, `DoneDescription`) decides both whether the markers are written and the Done step's text (`[DRY-RUN] Preview: first run finished — no changes made`). `firstrun.ApplyColorScheme` logs `[DRY-RUN] would execute: gsettings ...`, and the Flatpak wrapper skips `remote-add` and `install`.
 - **Firmware install**: `Firmware.installJob` (`internal/views/firmware.go`) calls `fwupd.InstallAndVerify`, then builds `decision := actionmsg.FirmwareInstall(dryRun, err, report, …)` once. `decision.PublishList` decides whether the verified device list is published, `decision.RestoreControl` whether the device offers its install again, and `decision.IsError` whether the toast stays on screen. `fwupdmgr` can exit 0 without flashing a device, so the job never reads the exit status as success on its own.
 - **Problems page Dismiss**: `Problems.dismiss` (`internal/views/problems.go`) computes `decision := actionmsg.ProblemDismiss(env.DryRun, item.ID, title)` once. Under dry-run `decision.Persist` and `decision.Hide` are false: nothing is written to the dismiss store, the card stays, the toast is `[DRY-RUN] Preview: dismiss <title> — no changes made`, and the log line is `[DRY-RUN] would dismiss problem <id>`. Live, the page writes the dismissal and removes the card only after the write succeeds; a failed write keeps the card and shows `actionmsg.ProblemDismissFailed`. Recording a journal problem record (`internal/selfreport`) is logging, not a system change, so it also runs under dry-run.
@@ -1402,11 +1423,7 @@ On an authoritative failure, `LoadError.LogMessage` prefixes the full
 path-and-cause diagnostic with `CONFIGURATION ERROR`, states that all groups
 were disabled, and instructs the user to restart after fixing the file.
 `config.Load` logs that line itself. `openMain` (`internal/app/app.go`)
-keeps the same `LoadError` in `Env.ConfigErr`, and `Main.View` shows
-`LoadError.ToastMessage` once, in the window's first frame, as an error toast
-with `ID: "config-error"` and `Timeout: -1`, so the startup error stays on
-screen until the user closes it instead of expiring; the first-run window
-does the same (`newFirstRun`). MyGo toasts are plain text and parse no
+keeps the same `LoadError` in `Env.ConfigErr`. MyGo toasts are plain text and parse no
 markup, so a path or tool error containing `<`, `>` or `&` shows as it is.
 Every toast is built and shown on the UI thread: the views make them with
 `Env.Toast`, `Env.ToastSuccess` and `Env.ToastError`, which show them through
@@ -1461,7 +1478,10 @@ draws the "Check and download" button. When the observer reports a
 held lock, the header and source card say "An update is running" and the
 button cannot start another run. A staged image is the source's note
 (`pageview.StagedNote`) and the Overview's "Restart to finish" state;
-ChairLift never restarts the computer itself.
+the restart instruction is keyboard-reachable text that names the desktop's
+system menu at the top right. The staged status bar button opens Overview;
+it does not restart the computer. The Deployments card and the pending notes
+on What's new also show the instruction when they show a staged update.
 
 `System.stageJob` is a job on the serial queue. It calls `bootc.StageUpdate`
 with no deadline (the job is
@@ -1472,7 +1492,11 @@ generation (the run's read is newer than any load in flight), shows the
 error (a cancel is a plain toast), or the dry-run-aware toast
 (`actionmsg.ImageStage`); after a live run that left a fresh current record and nothing staged
 the source's note begins with "Already up to date", and after a live run that staged a new image it records the activity.
-"Check now" re-reads the status only; it never prompts.
+For the system image, "Check now" re-reads local status only; it does not
+query the registry, prompt for permission or queue downloads. If the image
+has not been checked, the Overview's link opens the System image card and
+focuses its heading. Tab reaches "Check and download"; following the link
+alone does not start the check.
 
 ### Firmware updates (the firmware source)
 
@@ -1648,8 +1672,8 @@ enable Update everything alone (`updatesReady`).
 
 The Updates page (`internal/views/updates.go`) owns no update state. Its
 header is `Env.pageHeader`, with Check now
-(`updatesPage.checkNow`: `Refresh` on every source, and it forgets the last
-run) and Update everything (disabled with a reason while jobs run or no update
+(`updatesPage.checkNow`: `Refresh` on each source, just a local status read
+for the system image, and it forgets the last run) and Update everything (disabled with a reason while jobs run or no update
 is ready). While jobs run, a source has an update, or a still-offered look for a
 system image has a job in the history, the run card draws
 the update run as a `frostui.Pipeline`: one stage per source, one step per
@@ -1767,8 +1791,8 @@ even if the next job has started. Overview and Maintenance still follow live
 disk readings, including the Overview's low-space indicators.
 The pinned frostui `Frame.Status` and `Frame.StatusEnd` accept plain items.
 A change to displayed uptime (about once a minute while sampling) rebuilds
-the whole start group, including the staged image's Restart to use it
-button. A change to displayed free space rebuilds the whole end group,
+the whole start group, including the staged image's Open Overview for
+restart instructions button. A change to displayed free space rebuilds the whole end group,
 including Open Updates. Replacing a focused status button may make a screen
 reader announce it again. A sample never rebuilds either group whose
 shown inputs stay the same. `TestLiveSamplesRefreshOnlyTheChangedStatusGroup`
@@ -1892,8 +1916,9 @@ the connection, and the service asks polkit about the caller with updex's own
 actions, `org.frostyard.Updex.change-features` and
 `org.frostyard.Updex.update-features`, which the updex package
 installs. Enable sends `now: true` so the change authorization also covers
-installing the named feature and refreshing extensions; disable still only
-saves the setting ([ADR-0023](../adr/0023-install-a-feature-when-turning-it-on.md)).
+installing the named feature and refreshing extensions. Disable omits `now`;
+updex saves the setting and, from 2.8.0 on, also removes the feature's own
+sysext links ([ADR-0023](../adr/0023-install-a-feature-when-turning-it-on.md)).
 ChairLift ships no policy, no helper and no fallback for them.
 The contract is updex's
 [Varlink interface spec](https://github.com/frostyard/updex/blob/main/docs/specs/varlink-interface.md);
@@ -1999,7 +2024,7 @@ The shortcuts are:
   Maintenance 7)
 - `Ctrl+K` → the command palette
 - `Ctrl+J` → show or hide the console
-- `Ctrl+R` → check for updates (`Store.CheckAll`)
+- `Ctrl+R` → check apps, features and firmware and re-read the system image result (`Store.CheckAll`)
 - `Ctrl+?` → the keyboard shortcuts dialog
 - `F1` → the Help dialog
 - `Ctrl+Q` → quit
@@ -2099,7 +2124,11 @@ and again after the MyGo port.
   mutation timeout, which kills the command's process group; a long but
   healthy brew or flatpak change keeps the window open that long.
 - **Homebrew inventory:** `Brew.RefreshApps` lists formulae and then casks,
-  one after the other, under one generation.
+  one after the other, under one generation. A failed list keeps the last
+  known rows and logs its full diagnostic; Apps offers a plain error and
+  **Try again**. The loading line stays hidden while that error row is present
+  so it cannot move the button and drop keyboard focus. Trust refusals and
+  another account's Homebrew keep their established text.
 - **Large inventories:** no limit caps the size of an inventory, and every
   frame of the Apps page builds the merged, filtered and sorted row list
   (`appsSort(appsFilter(...))`) and the rows of every visible kind
@@ -2421,7 +2450,7 @@ Toasts sit at the top of the window, over the step indicator, each with a
 close button (`topToasts`): MyGo's own toasts sit at the bottom, where they
 would cover Back and Next, and have no close button. When `config.Load`
 returns an error, `newFirstRun` queues `LoadError.ToastMessage()` as an
-error toast with `Timeout: -1`, as the main window does, so it stays until
+error toast with `Timeout: -1`, so it stays until
 closed; the toast is plain text. The Apps step is hidden and the user can
 still finish.
 
@@ -2467,9 +2496,11 @@ Done and every transition:
 - **Apps** — visible only when the list loaded, `first_run_apps_group` is
   enabled, and the check said online (`Flow.Visible`). One card per
   category with its switch, and under a category that is on, one switch per
-  app; no icons and no network fetch. Before publishing the first online
-  result, the connectivity worker checks local Flatpak inventories when the
-  list contains either Thunderbird ID. A user or system install under either
+  app; no icons and no network fetch. The footer shows the current count
+  from `Selection.Selected`, and **Install** when the count is positive or
+  **Next** at zero. The app list has no size estimate. Before publishing the
+  first online result, the connectivity worker checks local Flatpak inventories
+  when the list contains either Thunderbird ID. A user or system install under either
   ID hides the Thunderbird offer. A failed or timed-out read hides just that
   offer too, rather than risking a duplicate. If no entries remain, the
   Apps step is skipped. The inventory check has a shared five-second deadline
@@ -2482,6 +2513,9 @@ Done and every transition:
   then `flatpak install -y --user --app flathub <id>` per selected app
   (`flatpak.InstallApp(flatpak.FlathubRemoteName, id, true)`). `firstrun.Execute` runs every action, also
   after a failure, and emits Running, then Succeeded or Failed per row.
+  The progress list calls only the running app row **Installing** and keeps
+  Flathub setup separate. Waiting and succeeded app rows show the app name
+  and state icon; failed app rows say which app could not be installed.
 - **Done** — `Finished!`, the completion text, Exit, and a collapsible
   `Error log`. `firstrun.DoneState` composes it from the failed actions'
   entries (`firstrun.ErrorLog`) and the completion outcome: the warning icon

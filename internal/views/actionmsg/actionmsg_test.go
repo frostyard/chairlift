@@ -562,8 +562,8 @@ func TestMaintenanceScript(t *testing.T) {
 	}
 }
 
-// TestFeatureToggle: only a successful change is recorded, every message
-// says what is known, and only a dry run skips the new listing.
+// Only a saved setting is recorded. A live attempt always initiates a read,
+// and no reply on its own produces an on or off result.
 func TestFeatureToggle(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
@@ -572,54 +572,101 @@ func TestFeatureToggle(t *testing.T) {
 		err    error
 		want   FeatureToggleDecision
 	}{
+		{"on", false, true, nil, FeatureToggleDecision{Record: true, Recheck: true}},
+		{"off", false, false, nil, FeatureToggleDecision{Record: true, Recheck: true}},
+		{"dry run on", true, true, nil, FeatureToggleDecision{Toast: "[DRY-RUN] Preview: would turn on Docker — no changes made"}},
+		{"dry run off", true, false, nil, FeatureToggleDecision{Toast: "[DRY-RUN] Preview: would turn off Docker — no changes made"}},
+		{"failed", false, false, &updex.Error{Message: "The setting could not be saved."}, FeatureToggleDecision{
+			Persistent: true, Recheck: true, Toast: "Could not finish turning Docker off. See the console for details.",
+			ToastLog: "The setting could not be saved.",
+		}},
+		{"no permission", false, false, &updex.NotPermittedError{}, FeatureToggleDecision{
+			Recheck: true, Toast: "Permission to turn off Docker wasn't given. Nothing changed.",
+		}},
+		{"not started", false, false, &updex.NotStartedError{Reason: "busy", Err: errors.New("detail for the log")}, FeatureToggleDecision{
+			Persistent: true, Recheck: true, Toast: "Could not start turning Docker off. Nothing changed. See the console for details.",
+			ToastLog: "busy (detail for the log)",
+		}},
+		{"connection lost", false, false, &updex.OutcomeUnknownError{Err: errors.New("EOF")}, FeatureToggleDecision{
+			Persistent: true, Recheck: true, Toast: "We don't know if Docker was turned off. Checking its current setting.",
+			ToastLog: "lost the connection to the updex service: EOF",
+		}},
+		{"unreadable answer", false, true, &updex.OutcomeUnknownError{Err: errors.New("bad"), Unreadable: true}, FeatureToggleDecision{
+			Persistent: true, Recheck: true, Toast: "We don't know if Docker was turned on. Checking its current setting.",
+			ToastLog: "cannot read the answer of the updex service: bad",
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := FeatureToggle(tt.dryRun, tt.enable, "Docker", tt.err); got != tt.want {
+				t.Errorf("= %+v\nwant %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// FeatureToggleResult reports an off feature that is still merged, and
+// promises the restart stops it only when no component has a link for the
+// next boot.
+func TestFeatureToggleResultOffButStillRunning(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		on      bool
+		feature updex.Feature
+		want    string
+	}{
 		{
-			name: "on", enable: true,
-			want: FeatureToggleDecision{Record: true, Recheck: true, Toast: "Saved the on setting for docker. Checking its current state."},
+			name: "off, still running, no link",
+			feature: updex.Feature{Name: "docker", Transfers: []string{"docker"}, TransferStatus: []updex.TransferStatus{
+				{Component: "docker", RunningVersion: "28.5.1"},
+			}},
+			want: "Docker is off. No files were removed. It keeps running until the restart.",
 		},
 		{
-			name: "off",
-			want: FeatureToggleDecision{Record: true, Recheck: true, Toast: "docker set to off. No files were removed. An administrator setting can keep it on."},
+			name: "off, still running, still linked",
+			feature: updex.Feature{Name: "docker", Transfers: []string{"docker"}, TransferStatus: []updex.TransferStatus{
+				{Component: "docker", RunningVersion: "28.5.1", LinkedVersion: "28.5.1"},
+			}},
+			want: "Docker is off. No files were removed. It keeps running.",
 		},
 		{
-			name: "dry run on", dryRun: true, enable: true,
-			want: FeatureToggleDecision{Toast: "[DRY-RUN] Preview: would turn on docker and try to install and activate its extensions — no changes made"},
+			name: "off, still running, link unreadable",
+			feature: updex.Feature{Name: "docker", Transfers: []string{"docker"}, TransferStatus: []updex.TransferStatus{
+				{Component: "docker", RunningVersion: "28.5.1", Error: "failed to inspect sysext link: denied"},
+			}},
+			want: "Docker is off. No files were removed. It keeps running.",
 		},
 		{
-			name: "dry run off", dryRun: true,
-			want: FeatureToggleDecision{Toast: "[DRY-RUN] Preview: docker would be set to off — no changes made"},
+			name:    "off, not running",
+			feature: updex.Feature{Name: "docker", Transfers: []string{"docker"}},
+			want:    "Docker is off. No files were removed.",
 		},
 		{
-			name: "failed", err: &updex.Error{Message: "The setting of the feature could not be saved."},
-			want: FeatureToggleDecision{Persistent: true, Recheck: true, Toast: "Could not set docker to off: The setting of the feature could not be saved."},
+			name: "masked, still running, no link",
+			feature: updex.Feature{Name: "docker", Masked: true, Transfers: []string{"docker"}, TransferStatus: []updex.TransferStatus{
+				{Component: "docker", RunningVersion: "28.5.1"},
+			}},
+			want: "This computer's settings keep Docker off. It keeps running until the restart.",
 		},
 		{
-			name: "no permission", err: &updex.NotPermittedError{},
-			want: FeatureToggleDecision{Recheck: true, Toast: "Canceled: docker was not set to off. Administrator permission was not given, so nothing changed."},
+			name: "still off, still running, no link",
+			on:   true,
+			feature: updex.Feature{Name: "docker", Transfers: []string{"docker"}, TransferStatus: []updex.TransferStatus{
+				{Component: "docker", RunningVersion: "28.5.1"},
+			}},
+			want: "Docker is still off. Another setting may be keeping it off. It keeps running until the restart.",
 		},
 		{
-			name: "not started", err: &updex.NotStartedError{Reason: "busy", Err: errors.New("detail for the log")},
-			want: FeatureToggleDecision{Persistent: true, Recheck: true, Toast: "Nothing was changed: busy."},
-		},
-		{
-			name: "connection lost", err: &updex.OutcomeUnknownError{Err: errors.New("EOF")},
-			want: FeatureToggleDecision{
-				Persistent: true, Recheck: true,
-				Toast:    "Snow Manager lost the connection to the updex service and does not know whether docker was set to off. It lists the features again now.",
-				ToastLog: "ChairLift lost the connection to the updex service and does not know whether docker was set to off. It lists the features again now.",
-			},
-		},
-		{
-			name: "unreadable answer", enable: true, err: &updex.OutcomeUnknownError{Err: errors.New("bad"), Unreadable: true},
-			want: FeatureToggleDecision{
-				Persistent: true, Recheck: true,
-				Toast:    "Snow Manager could not read the answer of the updex service and does not know whether docker was set to on. It lists the features again now.",
-				ToastLog: "ChairLift could not read the answer of the updex service and does not know whether docker was set to on. It lists the features again now.",
-			},
+			name: "on",
+			on:   true,
+			feature: updex.Feature{Name: "docker", Enabled: true, Transfers: []string{"docker"}, TransferStatus: []updex.TransferStatus{
+				{Component: "docker", RunningVersion: "28.5.1", LinkedVersion: "28.5.1"},
+			}},
+			want: "Docker is on. If it adds an app and the app doesn't appear in search, sign out and back in.",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := FeatureToggle(tt.dryRun, tt.enable, "docker", tt.err); got != tt.want {
-				t.Errorf("= %+v\nwant %+v", got, tt.want)
+			if got := FeatureToggleResult(tt.on, "Docker", &tt.feature); got != tt.want {
+				t.Errorf("FeatureToggleResult = %q, want %q", got, tt.want)
 			}
 		})
 	}

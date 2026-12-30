@@ -239,7 +239,7 @@ func TestSnapshotDefaultApps(t *testing.T) {
 			defaultClick(t, tt, "Install selected apps")
 			x.loop.RunUntil(t, func() bool { return len(x.f.defaults.states) > 0 && x.f.defaults.states[0] == firstrun.ActionRunning })
 			tt.Frame()
-			if !tt.HasText("Installing Bazaar") || !tt.HasText("Installing Firefox") || x.env.RunningUnstoppable() == nil {
+			if !tt.HasText("Installing Bazaar") || !tt.HasText("Firefox") || tt.HasText("Installing Firefox") || x.env.RunningUnstoppable() == nil {
 				t.Fatalf("running state: %q", tt.Texts())
 			}
 			snapshot(t, tt, "default-apps-"+size.name+"-installing")

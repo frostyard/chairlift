@@ -17,7 +17,9 @@ Configuration files are searched in order (first found wins):
 Only a missing candidate advances the search. The first existing candidate is
 authoritative. If it cannot be read or fails YAML/schema validation, ChairLift
 hides every feature group, logs a `CONFIGURATION ERROR`, and displays a
-persistent toast with the path and cause. Fix the file and restart ChairLift.
+persistent toast with the path and cause. The main window sends a screen reader
+announcement once it is active and the toast remains available until dismissed.
+Fix the file and restart ChairLift.
 If no file is found, built-in defaults apply: all groups are enabled except
 `maintenance_cleanup_group`.
 
@@ -173,9 +175,15 @@ systemd 262 or later, and updex 2.5.0 or later to update or 2.6.0 or later to
 enable and disable. Without them, ChairLift says that it cannot make the change.
 Turning a feature on also asks updex to download and activate its extensions
 under the same authorization. This can also apply other pending extension
-changes. Turning it off saves the setting without removing files. ChairLift
-reads the feature state back after the operation and installs no passwordless
-authorization rule.
+changes. Turning it off saves the setting without deleting the extension
+images. Updex 2.8.0 and later also remove the feature's own links for the next
+boot; older versions leave those links in place. A feature that is still
+running after you turn it off says so on its row, and says it keeps running
+until the restart when updex reports no linked version and all component
+states were read. Snow Manager reads the feature state back
+after the operation and installs no passwordless authorization rule. An on
+setting does not mean every part is running. If a feature adds an app and the
+app doesn't appear in search, sign out and back in.
 
 ### Problems Page (`problems_page`): the Problems page
 
@@ -229,8 +237,10 @@ Help is a dialog (F1, the main menu, the command palette), not a page.
 | `issues` | Issue tracker URL |
 | `chat` | Community chat or discussions URL (empty by default) |
 
-The dialog omits links with empty URLs. Set `chat` to show the Community
-Discussions link.
+The dialog omits project links with empty URLs. Set `chat` to show the Community
+Discussions link. The [rollback guide](https://frostyard.org/docs/images/install-update/#roll-back)
+is always linked in Help, even without configured resources. The Deployments
+card also links to it. Neither link implies a previous image is available.
 
 ### First-Run Page (`first_run_page`)
 

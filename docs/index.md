@@ -27,14 +27,21 @@ when you click them.
 | **Overview** | The system image with its deployment chain (rollback, booted, staged) and its one main action (Check now, Update everything, or Review), figures for updates, problems, features and free space, live processor and memory use, the disk, the system details, and what Snow Manager changed recently. Always shown. |
 | **Updates** | One update run across every source — the system image (staged with bootc, applies on restart), features, Flatpak, Homebrew and firmware — drawn as a pipeline, then a card per source. "Update everything" leaves out held packages and firmware, which installs device by device after a confirmation. Homebrew trust banners offer to trust one named package or a count of packages, not a whole tap. If Snow Manager cannot check trust, it says so instead of showing those banners. |
 | **What's new** | Read Snow or Snowfield release notes offline, by day. If an applicable staged image has new notes, the System image card links to this page. Package changes are shown when the image provides the comparison data. The page is hidden on images that do not have readable notes. |
-| **Apps** | Installed: every Flatpak app and Homebrew formula and cask in one sortable, filterable table, with an inspector to update, open, pin or unpin, and uninstall. Bundles: curated Brewfiles to install. Search Homebrew: Homebrew search and install, pointing to Bazaar for apps with a window when Bazaar is installed and enabled as the software center. Not installed: missing defaults from the image’s core list and the first-run starter list, when available. Check the ones you want and select Install selected apps. Core apps install for everyone if allowed, otherwise for your account only when the user Flatpak group is enabled. Starter apps install for your account only. If you are offline, connect and try again. The software center (Bazaar by default) is for finding other Flatpak apps. |
-| **Features** | Turn system features managed by updex on or off, after a confirmation, and update them. |
+| **Apps** | Installed: every Flatpak app and Homebrew formula and cask in one sortable, filterable table, with an inspector to update, open, pin or unpin, and uninstall. Bundles: curated Brewfiles to install. Search Homebrew: Homebrew search and install, pointing to Bazaar for apps with a window when Bazaar is installed and enabled as the software center. If Homebrew cannot list installed packages or complete a search, Apps shows plain words instead of the full error text while the log keeps the full diagnostic for a report. Trust refusals and another account's Homebrew keep their own explanations. Not installed: missing defaults from the image’s core list and the first-run starter list, when available. Check the ones you want and select Install selected apps. Core apps install for everyone if allowed, otherwise for your account only when the user Flatpak group is enabled. Starter apps install for your account only. If you are offline, connect and try again. The software center (Bazaar by default) is for finding other Flatpak apps. |
+| **Features** | Turn extra apps and tools on or off, and check for updates. After a change, Snow Manager checks whether the feature is on or off. |
 | **Problems** | Problems recorded on this computer — Snow's system checks (`snosi-health`), crashes of your programs, and frostyard app problems — each with a hint, Copy details, Dismiss and Report…. Reporting is opt-in and off by default; then each report is either shown before it is sent or sent automatically, at most 20 a day plus one weekly count ([ADR-0015](adr/0015-problems-page-and-opt-in-reporting.md), [specs/problem-reporting.md](specs/problem-reporting.md)). |
 | **Maintenance** | Clean up Homebrew, remove unused Flatpak runtimes, and run the configured maintenance scripts, one at a time or with Clean everything; the free space and the deployments. |
 
 On a fresh Snow install, **Rollback** shows **Not reported** in Overview and
 Maintenance. `bootc status` requires administrator rights on Snow, so
-Snow Manager cannot tell whether a previous version is available.
+Snow Manager cannot tell whether a previous version is available. **Help**
+and **Maintenance → Deployments** link to the [rollback guide](https://frostyard.org/docs/images/install-update/#roll-back).
+
+**Check now** looks for app, feature and firmware updates without downloading
+any updates. It only reads the last system image result. To check the system
+image itself, use **Check and download** in the System image card on Updates.
+When an update needs a restart, use the system menu at the top right of your
+screen: open the power menu and choose **Restart**.
 
 A configurable page is omitted when all of its groups are disabled. What's
 new instead follows the running image's notes. The Overview always shows. **Help** is a dialog (F1, the main
@@ -49,7 +56,7 @@ configured. **About Snow Manager** and **Keyboard shortcuts** are dialogs too.
 | `Alt+1` … `Alt+N` | Open the first through Nth visible page in rail order; omitted pages leave no gaps. What's new moves the shortcuts below it by one when it appears. |
 | `Ctrl+K` | Command palette |
 | `Ctrl+J` | Show or hide the console |
-| `Ctrl+R` | Check for updates |
+| `Ctrl+R` | Check app, feature and firmware updates; read the last system image result |
 | `Ctrl+?` | Keyboard shortcuts dialog |
 | `F1` | Help |
 | `Ctrl+Q` | Quit |
