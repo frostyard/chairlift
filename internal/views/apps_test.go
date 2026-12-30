@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/config"
+	"github.com/frostyard/chairlift/internal/firstrun"
 	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/homebrew"
 	"github.com/frostyard/chairlift/internal/navigation"
@@ -217,6 +218,13 @@ func TestAppsHelpers(t *testing.T) {
 	if got := appsSubtitle(entries[7:], both, AppsStatus{}); got != "1 Flatpak app installed" {
 		t.Errorf("subtitle = %q", got)
 	}
+	failed := AppsStatus{Available: true, Err: "list failed"}
+	if got := appsSubtitle(entries, both, failed); got != "1 Flatpak app installed" {
+		t.Errorf("subtitle with incomplete Homebrew rows = %q", got)
+	}
+	if got := appsSubtitle(entries, failed, both); got != "7 Homebrew packages installed" {
+		t.Errorf("subtitle with incomplete Flatpak rows = %q", got)
+	}
 	if got := appsSubtitle(nil, AppsStatus{Available: true, Loading: true}, AppsStatus{}); got != "Looking for installed apps…" {
 		t.Errorf("subtitle = %q", got)
 	}
@@ -341,8 +349,12 @@ func TestAppsHomebrewErrorIsPlainAndRetryable(t *testing.T) {
 	t.Cleanup(func() { log.SetOutput(previousLog) })
 
 	f := newFakeBrew()
+	f.formulae, f.casks = nil, nil
 	f.formulaeErr = errors.New(detail)
 	h := startBrew(t, f, "brew_group")
+	for _, group := range []string{"flatpak_user_group", "flatpak_system_group", "applications_installed_group"} {
+		h.env.Config.ApplicationsPage[group] = config.GroupConfig{Enabled: false}
+	}
 	st := NewStore(h.env)
 	st.Brew = h.b
 	tt := appsTester(newAppsPage(st), false)
@@ -350,6 +362,11 @@ func TestAppsHomebrewErrorIsPlainAndRetryable(t *testing.T) {
 	const plain = "Snow Manager could not load the Homebrew packages."
 	if !tt.HasText(plain) {
 		t.Errorf("missing plain error %q in %q", plain, tt.Texts())
+	}
+	for _, invalid := range []string{"0 Homebrew packages", "No apps installed"} {
+		if tt.HasText(invalid) {
+			t.Errorf("failed inventory shows %q: %q", invalid, tt.Texts())
+		}
 	}
 	for _, raw := range []string{"raw-formulae-line-one", "raw-formulae-line-two"} {
 		if tt.HasText(raw) {
@@ -373,6 +390,9 @@ func TestAppsHomebrewErrorIsPlainAndRetryable(t *testing.T) {
 	if tt.HasText(plain) || tt.HasText("Try again") {
 		t.Errorf("a successful retry kept the error row: %q", tt.Texts())
 	}
+	if !tt.HasText("0 Homebrew packages installed") || !tt.HasText("No apps installed") {
+		t.Errorf("successful empty inventory missing its count or empty state: %q", tt.Texts())
+	}
 }
 
 func TestAppsHomebrewRetryKeepsKeyboardFocusWithoutRows(t *testing.T) {
@@ -380,15 +400,21 @@ func TestAppsHomebrewRetryKeepsKeyboardFocusWithoutRows(t *testing.T) {
 	f.formulae, f.casks = nil, nil
 	f.formulaeErr = errors.New("list failed")
 	h := startBrew(t, f, "brew_group")
-	h.env.Config.ApplicationsPage["flatpak_user_group"] = config.GroupConfig{Enabled: true}
-	for _, group := range []string{"flatpak_system_group", "applications_installed_group"} {
-		h.env.Config.ApplicationsPage[group] = config.GroupConfig{Enabled: false}
+	for _, group := range []string{"flatpak_user_group", "flatpak_system_group"} {
+		h.env.Config.ApplicationsPage[group] = config.GroupConfig{Enabled: true}
 	}
+	h.env.Config.ApplicationsPage["applications_installed_group"] = config.GroupConfig{Enabled: false}
+	h.env.Config.FirstRunPage = config.PageConfig{"first_run_apps_group": {Enabled: false}}
+	h.env.Config.UpdatesPage["flatpak_updates_group"] = config.GroupConfig{Enabled: false}
 	st := NewStore(h.env)
 	st.Brew = h.b
 	(&fpFake{present: true}).wire(st.Flatpak, false)
-	st.Flatpak.RefreshApps()
+	st.Flatpak.defaults.loadCore = func() ([]firstrun.App, error) { return defaultCoreList, nil }
+	st.Flatpak.Start()
 	tt := appsTester(newAppsPage(st), false)
+	if appsShows(tt, "Not installed") {
+		t.Fatal("Not installed shows before the Flatpak load")
+	}
 	if !tt.HasText("Loading Flatpak apps…") {
 		t.Fatalf("missing Flatpak loading row: %q", tt.Texts())
 	}
@@ -408,11 +434,16 @@ func TestAppsHomebrewRetryKeepsKeyboardFocusWithoutRows(t *testing.T) {
 	}
 	wantBusyButtonFocus(t, tt, "Try again", true)
 
-	// Apply the Flatpak result while Homebrew is still held in its retry.
-	h.loop.until(t, "Flatpak load", func() bool { return !st.Flatpak.AppsStatus().Loading })
+	// Publish the Flatpak inventory and defaults offer during the Homebrew retry.
+	h.loop.until(t, "Flatpak load and defaults offer", func() bool {
+		return !st.Flatpak.AppsStatus().Loading && st.Flatpak.DefaultAppsAvailable()
+	})
 	tt.Frame()
 	if tt.HasText("Loading Flatpak apps…") {
 		t.Errorf("Flatpak finished but its loading row remains: %q", tt.Texts())
+	}
+	if !appsShows(tt, "Not installed") {
+		t.Fatalf("Flatpak finished without the Not installed tab: %q", tt.Texts())
 	}
 	wantBusyButtonFocus(t, tt, "Try again", true)
 
@@ -420,6 +451,49 @@ func TestAppsHomebrewRetryKeepsKeyboardFocusWithoutRows(t *testing.T) {
 	h.idle()
 	tt.Frame()
 	wantBusyButtonFocus(t, tt, "Try again", false)
+}
+
+func TestAppsHomebrewSuccessfulRetryFocus(t *testing.T) {
+	for _, tc := range []struct {
+		name, moveTo, want string
+	}{
+		{"focus stays on retry", "", "Refresh installed apps"},
+		{"focus moved during retry", "Filter apps", "Filter apps"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeBrew()
+			f.formulaeErr = errors.New("list failed")
+			h := startBrew(t, f, "brew_group")
+			st := NewStore(h.env)
+			st.Brew = h.b
+			tt := appsTester(newAppsPage(st), false)
+
+			hold := make(chan struct{})
+			release := sync.OnceFunc(func() { close(hold) })
+			t.Cleanup(release)
+			f.set(func(f *fakeBrew) {
+				f.formulaeErr = nil
+				f.holds = map[string]chan struct{}{"formulae": hold}
+			})
+			if err := tt.Focus("Try again"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			wantBusyButtonFocus(t, tt, "Try again", true)
+			if tc.moveTo != "" {
+				if err := tt.Focus(tc.moveTo); err != nil {
+					t.Fatal(err)
+				}
+			}
+			release()
+			h.idle()
+			tt.Frame()
+			if tt.HasText("Try again") || !tt.Focused(tc.want) {
+				t.Errorf("successful retry: want focus on %q and no retry button; text = %q", tc.want, tt.Texts())
+			}
+		})
+	}
 }
 
 func TestAppsHomebrewTrustErrorKeepsItsText(t *testing.T) {
@@ -456,6 +530,11 @@ func TestAppsPageLoadingErrorsAndEmpty(t *testing.T) {
 		t.Error("empty state while Flatpak loads")
 	}
 	fx.page.flatpakStatus = func() AppsStatus { return AppsStatus{Available: true} }
+	fx.env.Changed()
+	tt.Frame()
+	if !tt.HasText("0 Flatpak apps installed") || tt.HasText("0 Homebrew packages") || appsShows(tt, "No apps installed") {
+		t.Errorf("only Flatpak is known empty: %q", tt.Texts())
+	}
 	fx.brewSt = AppsStatus{Available: true}
 	fx.env.Changed()
 	tt.Frame()

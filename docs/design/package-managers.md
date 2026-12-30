@@ -199,18 +199,17 @@ list that fails keeps the rows it had, records its full error in
 
 ### Installed Homebrew actions
 
-The Apps page shows every installed formula and cask, with the Flatpak
-apps, in one sortable table with an inspector (`internal/views/apps.go`).
-An ordinary inventory-list failure shows `appsBrewErrorMessage` and **Try
-again** instead of Homebrew's raw output; the button stays focusable while
-busy and reloads only Homebrew. While the error row is present, the loading
-line stays hidden so it cannot move **Try again** and drop keyboard focus
-(`TestAppsHomebrewRetryKeepsKeyboardFocusWithoutRows`). An `UntrustedTapError`
-keeps its established trust text without gaining that generic row, and another
-account's Homebrew keeps `brewOtherAccountText`. `Brew.Apps` gives the Homebrew rows and
-`Brew.Act` runs their actions. A
-formula offers Pin or Unpin and Uninstall, a cask Uninstall, and an outdated
-package Update, which queues the same upgrade job as the Updates page. A
+The Apps page shows the formula and cask rows from the inventory with the
+Flatpak apps, in one sortable table with an inspector (`internal/views/apps.go`).
+An ordinary list failure shows `appsBrewErrorMessage` and **Try again**
+instead of Homebrew's raw output. The button stays focusable while busy and
+reloads only Homebrew. The loading line stays hidden and the tab bar keeps
+its slot even before **Not installed** appears. When the retry succeeds,
+**Refresh installed apps** inherits focus if it was still on **Try again**,
+without scrolling. An `UntrustedTapError` keeps its established trust text,
+and another account's Homebrew keeps `brewOtherAccountText`. `Brew.Apps`
+gives the Homebrew rows and `Brew.Act` runs their actions. A formula offers
+Pin or Unpin and Uninstall, a cask Uninstall, and an outdated package Update, which queues the same upgrade job as the Updates page. A
 formula's pinned state shows in the table and the inspector. Each installed
 row has one `brewAction` (an `actionstate.Gate` plus the label of what runs)
 shared by all its controls, so a pin and an uninstall cannot overlap; an

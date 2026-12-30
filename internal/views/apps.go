@@ -79,6 +79,9 @@ type appsPage struct {
 	// scroll is where the table shows its rows: a table the page makes
 	// anew, at each Env revision, starts where the last one was.
 	scroll *ui.ScrollState
+
+	brewRetryEl  ui.Element
+	focusRefresh bool // one frame, when a successful reload removes the focused retry
 }
 
 // NewAppsPage returns the Apps page.
@@ -259,6 +262,18 @@ func (p *appsPage) View(entry EntryFocus) {
 	if len(tabs) > 0 && !slices.ContainsFunc(tabs, func(t appsTab) bool { return t.id == p.tab }) {
 		p.tab = tabs[0].id
 	}
+	// Inherit focus only from the retry button that is about to disappear,
+	// not when the user has moved to a different control or tab.
+	if entry != nil || p.tab != appsTabInstalled || !br.Available || br.Loading || br.Err != "" {
+		p.focusRefresh = false
+	} else if ui.Untrack(p.brewRetryEl.Focused) {
+		p.focusRefresh = true
+	}
+	p.brewRetryEl = ui.Element{}
+	if p.focusRefresh {
+		// Posts may rebuild the page more than once before layout.
+		ui.AfterFrame(func() { p.focusRefresh = false })
+	}
 	ui.Column().Style(s.Gap(frostui.SpaceXS), s.Align(s.Stretch)).Children(func() {
 		frostui.PageHeader("Apps", appsSubtitle(entries, fp, br), func() {
 			if appID, name, ok := p.center(); ok {
@@ -272,7 +287,9 @@ func (p *appsPage) View(entry EntryFocus) {
 	})
 	// The tabs take a row of their own: beside Open Bazaar they would not
 	// fit at the minimum window width and large text.
-	p.tabBar(entry, tabs)
+	// Keep the slot even without pills: adding Not installed must not shift
+	// the positional focus path of the Installed controls below it.
+	ui.Show(len(tabs) > 1, func() { p.tabBar(entry, tabs) })
 	if len(tabs) == 0 {
 		p.nothing()
 		return
@@ -301,12 +318,9 @@ func (p *appsPage) nothing() {
 	})
 }
 
-// tabBar draws the tabs as pills, when there is more than one. The pills
-// choose an index of this rebuild's tabs; the page keeps the tab's ID.
+// tabBar draws the tabs as pills. They choose an index of this rebuild's
+// tabs; the page keeps the tab's ID.
 func (p *appsPage) tabBar(entry EntryFocus, tabs []appsTab) {
-	if len(tabs) < 2 {
-		return
-	}
 	idx := max(slices.IndexFunc(tabs, func(t appsTab) bool { return t.id == p.tab }), 0)
 	pills := make([]frostui.Tab, len(tabs))
 	for i, tab := range tabs {
@@ -347,12 +361,15 @@ func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
 			})
 		})
 		ui.Spacer()
-		BusyButton(frostui.IconButton("view-refresh", "Refresh installed apps"), func() bool {
+		refresh := BusyButton(frostui.IconButton("view-refresh", "Refresh installed apps"), func() bool {
 			return appsLoading(p.flatpakStatus(), p.brewStatus())
 		}, func() {
 			p.refresh()
 			p.changed()
 		})
+		if p.focusRefresh {
+			refresh.AutoFocus(ui.FocusOptions{PreventScroll: true})
+		}
 		ui.SearchField(p.query).Placeholder("Filter apps").Label("Filter apps").Style(s.Width(260))
 	})
 	// The rows follow the field; the field itself stays out of this part,
@@ -366,8 +383,8 @@ func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
 				}
 				p.loadState(entries, fp, br)
 				switch {
-				case len(entries) == 0 && appsLoading(fp, br):
-					// The loading lines say it all.
+				case len(entries) == 0 && (appsLoading(fp, br) || fp.Err != "" || br.Err != ""):
+					// The status lines explain why the inventory is not known empty.
 				case len(entries) == 0:
 					body := ""
 					if _, name, ok := p.center(); ok {
@@ -448,7 +465,7 @@ func (p *appsPage) loadState(entries []AppEntry, fp, br AppsStatus) {
 							}, func() {
 								p.refreshBrew()
 								p.changed()
-							})
+							}).Ref(&p.brewRetryEl)
 						})
 					}
 				}
@@ -784,8 +801,8 @@ func appsDigits(s string) (digits, rest string) {
 	return digits, s[i:]
 }
 
-// appsSubtitle counts the installed entries by kind: "20 installed: 10
-// Flatpak apps and 10 Homebrew packages".
+// appsSubtitle counts the installed entries by source, leaving out a source
+// whose inventory failed even if the table still shows some of its rows.
 func appsSubtitle(entries []AppEntry, fp, br AppsStatus) string {
 	flatpaks, brews := 0, 0
 	for _, e := range entries {
@@ -800,12 +817,13 @@ func appsSubtitle(entries []AppEntry, fp, br AppsStatus) string {
 	}
 	fps := appsCount(flatpaks, "Flatpak app", "Flatpak apps")
 	bws := appsCount(brews, "Homebrew package", "Homebrew packages")
+	fpCounted, brCounted := fp.Available && fp.Err == "", br.Available && br.Err == ""
 	switch {
-	case fp.Available && br.Available:
+	case fpCounted && brCounted:
 		return fmt.Sprintf("%d installed: %s and %s", flatpaks+brews, fps, bws)
-	case fp.Available:
+	case fpCounted:
 		return fps + " installed"
-	case br.Available:
+	case brCounted:
 		return bws + " installed"
 	}
 	return "Find and install apps"

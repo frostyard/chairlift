@@ -566,9 +566,12 @@ An agent must not break these:
   (`brewKeepRows`); only a list that loaded resets them. An inventory failure
   keeps its full diagnostic in `AppsStatus.Err` and the log, while Apps shows
   `appsBrewErrorMessage` and a busy-safe **Try again** button that reloads only
-  Homebrew. While that error row is present, its loading line stays hidden.
-  Trust refusals keep their established text, and `brewOtherAccountText` is
-  unchanged.
+  Homebrew. A failed inventory is not counted and does not establish an empty
+  Apps list. Keep the loading line hidden while the error row is present and
+  reserve the tab bar's slot so **Not installed** can appear without moving the
+  retry's focus path. After a successful retry, move focus to **Refresh
+  installed apps** only if it was still on **Try again**. Trust refusals and
+  `brewOtherAccountText` keep their established text.
 - **Update counts have one owner per source.** Each update source
   (`views.UpdateSource`: system image, features, Flatpak, Homebrew, firmware)
   owns its items, held items included. A live success removes its item before
