@@ -1,2 +1,2 @@
 ### Fixed
-- Apps shows Homebrew update badges only on packages that match the update's kind, tap and name. Homebrew commands are unchanged.
+- Apps now shows Homebrew update badges for formulae from your own tap.

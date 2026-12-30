@@ -133,7 +133,12 @@ type brewBadgeKey struct {
 }
 
 func brewBadge(p homebrew.Package) brewBadgeKey {
-	return brewBadgeKey{p.Kind, p.Tap, pageview.BrewShortName(p.Name)}
+	if p.Kind == homebrew.Formula && p.Tap != "" {
+		return brewBadgeKey{p.Kind, p.Tap, pageview.BrewShortName(p.Name)}
+	}
+	// Casks match by the exact reported name. A formula with no source
+	// can still retire its Updates item by that name, but gets no badge.
+	return brewBadgeKey{kind: p.Kind, name: p.Name}
 }
 
 func (b *Brew) appUpdates() map[brewBadgeKey]homebrew.Package {
@@ -142,7 +147,7 @@ func (b *Brew) appUpdates() map[brewBadgeKey]homebrew.Package {
 	}
 	out := make(map[brewBadgeKey]homebrew.Package, len(b.updates.outdated))
 	for _, p := range b.updates.outdated {
-		if p.Tap != "" {
+		if p.Kind == homebrew.Cask || (p.Kind == homebrew.Formula && p.Tap != "") {
 			out[brewBadge(p)] = p
 		}
 	}

@@ -88,7 +88,7 @@ func (u *brewUpdates) removeTap(name string) {
 // removeOutdated drops only the update whose row and badge should retire.
 func (u *brewUpdates) removeOutdated(applied homebrew.Package) {
 	for i, p := range u.outdated {
-		if brewBadge(p) == brewBadge(applied) && (applied.Tap != "" || p.Name == applied.Name) {
+		if brewBadge(p) == brewBadge(applied) {
 			u.outdated = append(u.outdated[:i:i], u.outdated[i+1:]...)
 			return
 		}

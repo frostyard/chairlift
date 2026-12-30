@@ -76,15 +76,15 @@ func (e *NotFoundError) Error() string {
 // Package represents an installed or outdated Homebrew package.
 type Package struct {
 	Kind               PackageKind `json:"kind"`
-	Tap                string      `json:"tap,omitempty"` // empty when the source is unknown
+	Tap                string      `json:"tap,omitempty"` // formula tap, when known
 	Name               string      `json:"name"`          // as reported by brew; used unchanged for mutations
 	Version            string      `json:"version"`
 	InstalledOnRequest bool        `json:"installed_on_request"`
 	Pinned             bool        `json:"pinned"`
 	Outdated           bool        `json:"outdated"`
 	Dependencies       []string    `json:"dependencies,omitempty"`
-	// Latest is the version an upgrade brings. For an installed cask,
-	// brew info reports the available version even when no upgrade is due.
+	// Latest is the version an upgrade brings; ListOutdated sets it from
+	// brew's current_version, and it is empty elsewhere.
 	Latest string `json:"latest,omitempty"`
 }
 
@@ -323,9 +323,6 @@ func parsePackagesJSON(jsonData string, isFormula bool) ([]Package, error) {
 		} `json:"formulae"`
 		Casks []struct {
 			Token     string `json:"token"`
-			FullToken string `json:"full_token"`
-			Tap       string `json:"tap"`
-			Version   string `json:"version"`
 			Installed string `json:"installed"`
 			Outdated  bool   `json:"outdated"`
 		} `json:"casks"`
@@ -356,10 +353,8 @@ func parsePackagesJSON(jsonData string, isFormula bool) ([]Package, error) {
 		for _, c := range data.Casks {
 			packages = append(packages, Package{
 				Kind:     Cask,
-				Tap:      packageTap(c.Token, c.FullToken, c.Tap),
 				Name:     c.Token,
 				Version:  c.Installed,
-				Latest:   c.Version,
 				Outdated: c.Outdated,
 			})
 		}
@@ -382,33 +377,29 @@ func listOutdatedWith(run func(...string) (string, error)) ([]Package, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, kind := range []PackageKind{Formula, Cask} {
-		if !slices.ContainsFunc(packages, func(p Package) bool { return p.Kind == kind && p.Tap == "" }) {
-			continue
-		}
-		// Homebrew 7.0.24's Cask#outdated_info writes a bare token even for
-		// a tapped cask; Formula#full_name can be bare for core or no tap.
-		// Query the same installed namespace as outdated, but with source
-		// and per-package outdated evidence (Formula#to_hash / Cask#to_h).
-		info, err := run("info", "--installed", "--json=v2", "--"+string(kind))
-		if err != nil {
-			log.Printf("Could not identify sources of Homebrew %s updates: %v", kind, err)
-			continue
-		}
-		installed, err := parsePackagesJSON(info, kind == Formula)
-		if err != nil {
-			log.Printf("Could not identify sources of Homebrew %s updates: %v", kind, err)
-			continue
-		}
-		resolveOutdatedTaps(packages, installed, kind)
+	if !slices.ContainsFunc(packages, func(p Package) bool { return p.Kind == Formula && p.Tap == "" }) {
+		return packages, nil
 	}
+	// Formula#full_name can be bare for core or no tap. Casks come
+	// directly from outdated even when info would report outdated:false.
+	info, err := run("info", "--installed", "--json=v2", "--formula")
+	if err != nil {
+		log.Printf("Could not identify sources of Homebrew formula updates: %v", err)
+		return packages, nil
+	}
+	installed, err := parsePackagesJSON(info, true)
+	if err != nil {
+		log.Printf("Could not identify sources of Homebrew formula updates: %v", err)
+		return packages, nil
+	}
+	resolveOutdatedFormulaTaps(packages, installed)
 	return packages, nil
 }
 
-// resolveOutdatedTaps uses positive, version-specific evidence from brew info.
-// A second installed candidate, even one with an unknown tap, makes a bare
+// resolveOutdatedFormulaTaps uses positive, version-specific evidence from
+// brew info. A second candidate, even with an unknown tap, makes a bare
 // outdated name ambiguous. Never fill in a tap just because a name exists.
-func resolveOutdatedTaps(packages, installed []Package, kind PackageKind) {
+func resolveOutdatedFormulaTaps(packages, installed []Package) {
 	byName := make(map[string]Package, len(installed))
 	for _, p := range installed {
 		if _, exists := byName[p.Name]; exists {
@@ -419,28 +410,19 @@ func resolveOutdatedTaps(packages, installed []Package, kind PackageKind) {
 	}
 	counts := make(map[string]int)
 	for _, p := range packages {
-		if p.Kind == kind {
+		if p.Kind == Formula {
 			counts[shortPackageName(p.Name)]++
 		}
 	}
 	for i, p := range packages {
-		if p.Kind != kind || p.Tap != "" || p.Name != shortPackageName(p.Name) || counts[p.Name] != 1 {
+		if p.Kind != Formula || p.Tap != "" || p.Name != shortPackageName(p.Name) || counts[p.Name] != 1 {
 			continue
 		}
 		candidate := byName[p.Name]
-		if candidate.Tap == "" || !candidate.Outdated || candidate.Version == "" {
+		// A non-core tapped formula is never bare in outdated.
+		if candidate.Tap != coreTap || !candidate.Outdated || candidate.Version == "" ||
+			!slices.Contains(strings.Split(p.Version, ", "), candidate.Version) {
 			continue
-		}
-		switch kind {
-		case Formula:
-			// A non-core tapped formula is never bare in outdated.
-			if candidate.Tap != coreTap || !slices.Contains(strings.Split(p.Version, ", "), candidate.Version) {
-				continue
-			}
-		case Cask:
-			if candidate.Version != p.Version || p.Latest == "" || p.Latest != candidate.Latest {
-				continue
-			}
 		}
 		packages[i].Tap = candidate.Tap
 	}
@@ -495,12 +477,15 @@ func parseOutdated(output string) ([]Package, error) {
 	var packages []Package
 	add := func(kind PackageKind, entries []entry) {
 		for _, e := range entries {
-			name := shortPackageName(e.Name)
-			packages = append(packages, Package{
-				Kind: kind, Tap: packageTap(name, e.Name, ""), Name: e.Name,
-				Version: strings.Join(e.InstalledVersions, ", "), Latest: e.CurrentVersion,
-				Outdated: true, Pinned: kind == Formula && e.Pinned,
-			})
+			p := Package{
+				Kind: kind, Name: e.Name, Version: strings.Join(e.InstalledVersions, ", "),
+				Latest: e.CurrentVersion, Outdated: true,
+			}
+			if kind == Formula {
+				p.Tap = packageTap(shortPackageName(e.Name), e.Name, "")
+				p.Pinned = e.Pinned
+			}
+			packages = append(packages, p)
 		}
 	}
 	add(Formula, data.Formulae)

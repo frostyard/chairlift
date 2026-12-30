@@ -11,11 +11,11 @@ Wraps the `brew` CLI. Uses JSON output (`--json=v2`) for structured data where a
 
 ### Key types
 
-- **`Package`** — kind, name as reported by Homebrew, tap (empty if unknown),
+- **`Package`** — kind, name as reported by Homebrew, formula tap (empty if unknown),
   installed version, pinned and outdated flags, `InstalledOnRequest`, and a
   `Dependencies` slice (not populated by the parser). `Latest` is
-  `current_version` in `brew outdated --json=v2` or `version` in installed
-  cask info. Updates shows `Version → Latest`.
+  `current_version` in `brew outdated --json=v2`. Updates shows
+  `Version → Latest`.
 - **`SearchResult`** — name plus a required `PackageKind` (`Formula` or
   `Cask`). The kind is not cosmetic: it selects whether installation adds
   `--cask`.
@@ -26,7 +26,7 @@ Wraps the `brew` CLI. Uses JSON output (`--json=v2`) for structured data where a
 |----------|------------|---------|-------|
 | `ListInstalledFormulae()` | `brew info --installed --json=v2 --formula` | 30s | JSON parsed |
 | `ListInstalledCasks()` | `brew info --installed --json=v2 --cask` | 30s | JSON parsed |
-| `ListOutdated()` | `brew outdated --json=v2` and, for bare entries, `brew info --installed --json=v2 --formula` or `--cask` | 30s per call | Keeps both namespaces, `Version` from `installed_versions` (joined with `, `), `Latest` from `current_version`, and `Pinned`; info may establish an otherwise unknown tap |
+| `ListOutdated()` | `brew outdated --json=v2` and, when formula sources need resolving, `brew info --installed --json=v2 --formula` | 30s per call | Keeps both namespaces, `Version` from `installed_versions` (joined with `, `), `Latest` from `current_version`, and formula `Pinned`; info may establish a core formula’s tap |
 | `Search(query)` | `brew search --formula <query>`, then `brew search --cask <query>` | 30s each | Text output parsed into typed formula/cask results; one namespace's normal no-match exit is treated as empty |
 | `Install(name, isCask)` | `brew install [--cask] <name>` | 30m | State-changing, dry-run aware |
 | `Uninstall(name, isCask)` | `brew uninstall [--cask] <name>` | 30m | State-changing, dry-run aware |
@@ -269,21 +269,22 @@ to the first one on Updates. This action does not run a command or grant
 trust. When `brew_trust_group` is off, the tap check and its banners stay
 off; the summary points to `brew trust --help` in the terminal instead.
 
-Apps joins installed and outdated packages by kind, tap and short name. The
-installed reader takes the tap from `tap` or a qualified `full_name` /
-`full_token`; `parseOutdated` gets kind from the two arrays and tap from the
-qualified name. Homebrew uses the local `owner/repo` tap name in both package
-listings even for a custom Git remote. The address-based trust reference is a
-separate rule (see below).
+Apps joins installed and outdated formulae by kind, tap and short name.
+The installed reader takes the tap from `tap` or a qualified `full_name`;
+`parseOutdated` gets kind from the two arrays and a formula’s tap from its
+qualified name. The tap identity is the local `owner/repo` name, including
+for a custom Git remote. The address-based trust reference is separate.
 
-Homebrew 7.0.24's `Formula#full_name` can omit the tap for core or tapless
-formulae, and `Cask#outdated_info` emits a bare token. For these entries,
-`ListOutdated` looks for one installed candidate in that kind's `brew info`
-output, distinct from the Apps inventory. It requires a known tap, the
-installed version and an explicit `outdated` result; it accepts only core
-for a bare formula and requires the current version to agree for a bare cask.
-Missing, failed or ambiguous evidence leaves the Updates item visible but
-without a matching Apps badge or Update button.
+For bare formulae, `ListOutdated` reads the installed formulae separately
+from Apps. It accepts a unique installed core candidate with a reported
+version that appears in the outdated entry and with `outdated` set. Missing,
+failed or ambiguous source evidence leaves the formula on Updates but gives
+it no Apps badge or Update button.
+
+Apps matches casks by kind and exact reported name. `ListOutdated` does not
+look up cask sources or require installed cask info to say `outdated`: a
+self-updating cask can appear in `brew outdated` in greedy mode even when
+`brew info` reports `outdated: false`.
 
 Each upgrade is one job (`Brew.upgradeJob`), keyed by the unchanged name
 from `brew outdated`. The badge match does not rewrite that name or add a
@@ -292,7 +293,8 @@ including at a changed custom tap address. Conversely, qualifying a name
 for an installed row's pin, unpin or uninstall can fail after the source
 moves or is removed. A badge identifies the matching offer, not the target
 Homebrew will resolve: if a bare name is ambiguous, Homebrew can act on a
-different package. Tap warnings and held state are unchanged.
+different package. Badge identity does not change how the tap trust check
+identifies untrusted packages.
 
 `Brew.finishUpgrade` applies `actionstate.PackageUpgrade`: a failure restores
 the control and leaves the item and the count unchanged (an untrusted-tap

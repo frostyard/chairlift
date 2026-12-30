@@ -86,8 +86,8 @@ func TestParsePackagesJSONReadsInstalledCasks(t *testing.T) {
 	// Casks carry their name in "token" and their installed version in
 	// "installed"; brew reports no pin or on-request state for them.
 	want := []Package{
-		{Kind: Cask, Name: "firefox", Version: "141.0", Latest: "142.0", Outdated: true},
-		{Kind: Cask, Name: "obsidian", Version: "1.8.10", Latest: "1.8.10"},
+		{Kind: Cask, Name: "firefox", Version: "141.0", Outdated: true},
+		{Kind: Cask, Name: "obsidian", Version: "1.8.10"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("parsePackagesJSON(casks) = %+v, want %+v", got, want)
@@ -180,16 +180,16 @@ func TestParseOutdatedKeepsTheVersionAnUpgradeBrings(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Package{
-		{Name: "gh", Version: "2.82.0", Latest: "2.83.1", Outdated: true},
-		{Name: "go", Version: "1.25.3, 1.25.4", Latest: "1.26.0", Outdated: true, Pinned: true},
-		{Name: "firefox", Version: "141.0", Latest: "142.0", Outdated: true},
+		{Kind: Formula, Name: "gh", Version: "2.82.0", Latest: "2.83.1", Outdated: true},
+		{Kind: Formula, Name: "go", Version: "1.25.3, 1.25.4", Latest: "1.26.0", Outdated: true, Pinned: true},
+		{Kind: Cask, Name: "firefox", Version: "141.0", Latest: "142.0", Outdated: true},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d packages, want %d: %+v", len(got), len(want), got)
 	}
 	for i := range want {
 		g, w := got[i], want[i]
-		if g.Name != w.Name || g.Version != w.Version || g.Latest != w.Latest || g.Pinned != w.Pinned || !g.Outdated {
+		if g.Kind != w.Kind || g.Name != w.Name || g.Version != w.Version || g.Latest != w.Latest || g.Pinned != w.Pinned || !g.Outdated {
 			t.Errorf("package %d = %+v, want %+v", i, g, w)
 		}
 	}
@@ -221,46 +221,16 @@ func TestTapFormulaInventoryAndUpdatesKeepTheSameShortName(t *testing.T) {
 	}
 }
 
-func TestListOutdatedIdentifiesBareCaskTokensOnlyFromEvidence(t *testing.T) {
-	const outdated = `{"casks":[{"name":"tool","installed_versions":["1,12"],"current_version":"2,24"}]}`
-	const cask = `{"token":"tool","installed":"1,12","version":"2,24","outdated":true`
-	for _, tt := range []struct {
-		name, info, tap string
-	}{
-		{"tap cask", cask + `,"tap":"team/tap","full_token":"team/tap/tool"}`, "team/tap"},
-		{"official cask", cask + `,"tap":"homebrew/cask","full_token":"tool"}`, "homebrew/cask"},
-		{"unknown source", cask + `,"full_token":"tool"}`, ""},
-		{"conflicting source fields", cask + `,"tap":"team/tap","full_token":"elsewhere/tap/tool"}`, ""},
-		{"ambiguous source", cask + `,"tap":"team/tap"},` + cask + `,"tap":"elsewhere/tap"}`, ""},
-		{"one source unknown", cask + `,"tap":"team/tap"},` + cask + `}`, ""},
-		{"other installed version", strings.Replace(cask, "1,12", "0,10", 1) + `,"tap":"team/tap"}`, ""},
-		{"other current version", strings.Replace(cask, "2,24", "3,36", 1) + `,"tap":"team/tap"}`, ""},
-		{"not outdated in info", strings.Replace(cask, "true", "false", 1) + `,"tap":"team/tap"}`, ""},
-		{"lookup failure", "", ""},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			run := func(args ...string) (string, error) {
-				switch strings.Join(args, " ") {
-				case "outdated --json=v2":
-					return outdated, nil
-				case "info --installed --json=v2 --cask":
-					if tt.info == "" {
-						return "", errors.New("cannot read installed casks")
-					}
-					return `{"casks":[` + tt.info + `]}`, nil
-				default:
-					t.Fatalf("unexpected command %v", args)
-					return "", nil
-				}
-			}
-			got, err := listOutdatedWith(run)
-			if err != nil || len(got) != 1 {
-				t.Fatalf("lost the Updates row: got %+v, error %v", got, err)
-			}
-			if p := got[0]; p.Kind != Cask || p.Name != "tool" || p.Tap != tt.tap || p.Latest != "2,24" {
-				t.Errorf("got %+v, want cask tool from %q going to 2,24", p, tt.tap)
-			}
-		})
+func TestListOutdatedKeepsGreedyCaskWithoutSourceLookup(t *testing.T) {
+	got, err := listOutdatedWith(func(args ...string) (string, error) {
+		if !slices.Equal(args, []string{"outdated", "--json=v2"}) {
+			t.Fatalf("unexpected cask source lookup: %v", args)
+		}
+		return `{"casks":[{"name":"tool","installed_versions":["1,12"],"current_version":"2,24"}]}`, nil
+	})
+	want := []Package{{Kind: Cask, Name: "tool", Version: "1,12", Latest: "2,24", Outdated: true}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("greedy cask offer = %+v, error %v, want %+v", got, err, want)
 	}
 }
 

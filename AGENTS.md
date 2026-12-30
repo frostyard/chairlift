@@ -562,11 +562,13 @@ An agent must not break these:
   Failure, cancellation and dry-run previews do not reload it.
 - **Homebrew update actions preserve known state.** Per-package upgrades and
   the top-level metadata update use `internal/views/actionstate` gates before
-  spawning work. Match Apps update offers by kind, known tap and short name.
-  An unknown tap on either side means no Apps badge or Update button. This
-  identity is for the offer and its removal, never for qualifying a command
-  or changing a job key. Pass through the name from `brew outdated` for
-  upgrade and the name from the installed list for uninstall, pin and unpin.
+  spawning work. Match Apps formula offers by kind, known tap and short name;
+  an unknown formula tap on either side means no Apps badge or Update button.
+  Match casks by kind and exact reported name, without requiring source or
+  `outdated` evidence from `brew info`. This identity is for the offer and
+  its removal, never for qualifying a command or changing a job key. Pass
+  through the name from `brew outdated` for upgrades and the name from the
+  installed list for uninstall, pin and unpin.
   Keep name-based gates. Tap identity is distinct from the address used for
   custom-remote trust. Failures and dry-run previews restore
   controls without changing rows or counts. A live success removes only its
