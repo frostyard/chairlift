@@ -503,23 +503,24 @@ func TestAppsPageTabs(t *testing.T) {
 	}
 }
 
-// TestAppsSearchPointsGraphicalAppsToBazaarOnlyWhenInstalled: the Search
-// Homebrew tab says it searches Homebrew and points people who want an app
-// with a window to Bazaar, only while Bazaar is the installed software center.
-func TestAppsSearchPointsGraphicalAppsToBazaarOnlyWhenInstalled(t *testing.T) {
-	for _, installed := range []bool{true, false} {
-		name := "missing"
-		if installed {
-			name = "installed"
-		}
-		t.Run(name, func(t *testing.T) {
+func TestAppsSearchPointsGraphicalAppsToBazaar(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		brew    brewPresence
+		missing bool
+	}{
+		{name: "installed", brew: brewInstalled},
+		{name: "missing", brew: brewInstalled, missing: true},
+		{name: "another account's Homebrew", brew: brewOtherAccount},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			cfg := appsConfig(true, "")
 			cfg.ApplicationsPage[groupBrewSearch] = config.GroupConfig{Enabled: true}
 			fx := newAppsFixture(t, cfg, false)
-			fx.page.search = func() bool { return true }
+			fx.page.search = fx.page.s.Brew.SearchShown
 			fx.page.bundles = func() bool { return false }
-			fx.page.s.Brew.have = brewInstalled
-			if !installed {
+			fx.page.s.Brew.have = tc.brew
+			if tc.missing {
 				fx.fake.set(func(k *fpFake) {
 					k.system = slices.DeleteFunc(k.system, func(a flatpak.Application) bool { return a.ApplicationID == appsDefaultCenter })
 					k.user = slices.DeleteFunc(k.user, func(a flatpak.Application) bool { return a.ApplicationID == appsDefaultCenter })
@@ -533,17 +534,22 @@ func TestAppsSearchPointsGraphicalAppsToBazaarOnlyWhenInstalled(t *testing.T) {
 			if err := tt.Click("Search Homebrew"); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.HasText("Type a name and press Enter to search Homebrew's formulae and casks.") {
-				t.Errorf("the tab is not the Homebrew search: %q", tt.Texts())
+			wantText := "Type a name and press Enter to search Homebrew's formulae and casks."
+			if tc.brew == brewOtherAccount {
+				wantText = brewOtherAccountText
 			}
+			if !tt.HasText(wantText) {
+				t.Errorf("the Search Homebrew tab is missing %q: %q", wantText, tt.Texts())
+			}
+			wantLink := !tc.missing
 			const sentence = "Looking for an app with a window? Open Bazaar."
-			if _, shown := tt.AccessByRole(ui.RoleText, sentence); shown != installed {
-				t.Fatalf("Bazaar pointer shown = %v, want %v: %q", shown, installed, tt.Texts())
+			if _, shown := tt.AccessByRole(ui.RoleText, sentence); shown != wantLink {
+				t.Fatalf("Bazaar pointer shown = %v, want %v: %q", shown, wantLink, tt.Texts())
 			}
-			if _, ok := tt.AccessByRole(ui.RoleLink, "Bazaar"); ok != installed {
-				t.Fatalf("Bazaar link shown = %v, want %v", ok, installed)
+			if _, ok := tt.AccessByRole(ui.RoleLink, "Bazaar"); ok != wantLink {
+				t.Fatalf("Bazaar link shown = %v, want %v", ok, wantLink)
 			}
-			if !installed {
+			if tc.missing {
 				return
 			}
 			if err := tt.Click("Bazaar"); err != nil {

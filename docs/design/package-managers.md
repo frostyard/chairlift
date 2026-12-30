@@ -50,8 +50,8 @@ reports false and brew's own errors show as before.
 loads only the bundle cards; `Maintenance.Start` asks it for the cleanup. Each
 place that would show Homebrew says `brewOtherAccountText` instead: a line in
 the Overview's hero (a card of its own when the hero is off), a card on Updates
-(`Brew.UpdatesNotice`), the Installed (`AppsStatus.Notice`), Bundles and Find
-more tabs (`Brew.SearchShown`), and the cleanup's row (`cleanup.Blocked`). The
+(`Brew.UpdatesNotice`), the Installed (`AppsStatus.Notice`), Bundles and Search
+Homebrew tabs (`Brew.SearchShown`), and the cleanup's row (`cleanup.Blocked`). The
 Homebrew source is unavailable, but the update header says "Homebrew not
 checked", never "Everything is up to date" (`Env.brewUnchecked`). No Homebrew
 action or palette command is offered; a bundle's Install button stays, turned
@@ -172,16 +172,17 @@ errors remain failures. `homebrew_test.go` drives a fake runner to assert both
 argv sequences, type preservation, empty-category handling, error
 propagation, blank-query behavior, and header filtering.
 
-`Brew.Search` and `runSearch` (`internal/views/brew_search.go`, the Find
-more tab of the Apps page, `brew_search_group`) give each query a generation
+`Brew.Search` and `runSearch` (`internal/views/brew_search.go`, the Search
+Homebrew tab of the Apps page, `brew_search_group`) give each query a generation
 from the search's own `actionstate.RefreshGate`, so an older slow query cannot
 replace newer results; a search and an inventory reload never retire each
 other. An ordinary failed search logs its full diagnostic and draws
 `appsBrewSearchErrorMessage` instead of the raw output. An `UntrustedTapError`
 keeps its established trust text, and another account's Homebrew keeps its
-notice. Results keep their `Formula` or `Cask` kind; each result row shows the
-exact command an install runs (`pageview.BrewInstallCommand`), and
-`pageview.BrewSearchStatus` says what the field searched for and found.
+notice instead of the search controls. The tab still links to Bazaar when
+Apps shows **Open Bazaar**. Results keep their `Formula` or `Cask` kind;
+each result row shows the exact install command (`pageview.BrewInstallCommand`),
+and `pageview.BrewSearchStatus` says what the field searched for and found.
 `askInstall` takes the result's `brewAction` gate (an `actionstate.Gate`) and
 asks through `Env.Dialogs`; cancel restores it. On confirm `runInstall` queues
 `homebrew.Install(result.Name, result.Kind == homebrew.Cask)` as a job (key

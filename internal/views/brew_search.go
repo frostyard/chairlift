@@ -172,8 +172,20 @@ func (b *Brew) DrawSearch(openBazaar func()) {
 	if !b.SearchShown() {
 		return
 	}
+	drawBazaarLink := func() {
+		if openBazaar != nil {
+			ui.RichText(func() {
+				ui.Text("Looking for an app with a window? Open ")
+				ui.Link("Bazaar", "").OnClick(openBazaar).Style(s.Underline(true))
+				ui.Text(".")
+			}).Style(s.FontSize(textSize(12.5)), s.TextColor(s.Palette.TextMuted), s.Wrap(true))
+		}
+	}
 	if notice := b.notice(); notice != "" {
-		frostui.Card().Children(func() { brewNotice(notice) })
+		ui.Column().Style(s.Gap(frostui.SpaceM), s.Align(s.Stretch)).Children(func() {
+			frostui.Card().Children(func() { brewNotice(notice) })
+			drawBazaarLink()
+		})
 		return
 	}
 	bs := &b.search
@@ -194,13 +206,7 @@ func (b *Brew) DrawSearch(openBazaar func()) {
 				Disabled(func() bool { return loading || strings.TrimSpace(bs.query.Get()) == "" }).
 				OnClick(search)
 		})
-		if openBazaar != nil {
-			ui.RichText(func() {
-				ui.Text("Looking for an app with a window? Open ")
-				ui.Link("Bazaar", "").OnClick(openBazaar).Style(s.Underline(true))
-				ui.Text(".")
-			}).Style(s.FontSize(textSize(12.5)), s.TextColor(s.Palette.TextMuted), s.Wrap(true))
-		}
+		drawBazaarLink()
 		status := pageview.BrewSearchStatus(bs.loading != 0, bs.searched, bs.ran, len(bs.results), bs.err != "")
 		if !b.SearchAvailable() {
 			status = "Looking for Homebrew…"

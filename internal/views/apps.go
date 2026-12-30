@@ -174,9 +174,8 @@ func (p *appsPage) center() (appID, name string, ok bool) {
 	return appID, appsCenterName(strings.TrimSuffix(appID, ".desktop")), true
 }
 
-// bazaar reports how to open Bazaar when it is installed and is the
-// configured software center. The Search Homebrew tab points people who
-// want an app with a window to it; another configured center is not Bazaar.
+// bazaar supplies a link action for the Search Homebrew tab when the Apps
+// page offers Open Bazaar, including while the inventory is unknown.
 func (p *appsPage) bazaar() (open func(), ok bool) {
 	appID, _, ok := p.center()
 	if !ok || strings.TrimSuffix(appID, ".desktop") != appsDefaultCenter {
