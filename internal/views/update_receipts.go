@@ -19,7 +19,8 @@ import (
 
 const (
 	imageReceiptNote   = launchmode.DisplayName + " didn't see the last system image check finish."
-	featureReceiptNote = launchmode.DisplayName + " didn't see the last feature change finish."
+	featureReceiptNote = launchmode.DisplayName + " didn't see an earlier feature change finish."
+	featureEnableNote  = launchmode.DisplayName + " didn't see the request to turn on %s finish."
 )
 
 func (e *Env) updateAttempts() *updateattempt.Store {

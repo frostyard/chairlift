@@ -310,8 +310,9 @@ An agent must not break these:
   feature update or enable request can leave one user-local receipt per
   kind ([ADR-0028](docs/adr/0028-remember-unanswered-update-requests.md)).
   Only workers touch receipts; rehearsal does not read or write them.
-  Reconcile them with fresh status. A receipt cannot add or hide an offer,
-  establish a failure or start a request.
+  Reconcile them with fresh status. A confirmed save of an off setting
+  retires only that feature's older enable receipt. A receipt cannot add or
+  hide an offer, establish a failure or start a request.
 - **System-integration split.** The
   `frostyard-chairlift-system-integration` nFPM package contains the legacy
   bootc PolicyKit policy and package-maintainer config, but no binary: not

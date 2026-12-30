@@ -541,7 +541,7 @@ func (p *featuresView) listRow(row featureRow, focus featureControl) ui.Element 
 			})
 		})
 		ui.Show(f.notice.switchFor == row.Name && !busy, func() {
-			frostui.Muted(featureReceiptNote).Style(s.Wrap(true), s.AlignSelf(s.End))
+			frostui.Muted(fmt.Sprintf(featureEnableNote, title)).Style(s.Wrap(true), s.AlignSelf(s.End))
 		})
 		disclosure.Panel(func(panel ui.Element) {
 			panel.Style(s.Padding(0, frostui.SpaceS, frostui.SpaceM, frostui.SpaceL), s.Gap(frostui.SpaceXS))

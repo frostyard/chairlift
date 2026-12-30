@@ -1742,16 +1742,18 @@ private files replaced atomically by `internal/updateattempt`. The job
 worker records the request just before invocation, never on submission.
 A known result or refusal removes the new receipt; a lost or unreadable
 reply can leave it behind. A refused retry does not erase an older receipt.
-Turning a feature off does not create a receipt.
+Turning a feature off does not create a receipt. A reply confirming the off
+setting was saved retires an older enable receipt only for that feature.
+The fresh listing still determines the effective setting.
 
 Image readback can retire the note when an image is staged, a newer Snow
 has booted, or a newer dated check says current or held. Otherwise the note
 sits next to **Check and download** when the observer and queue are idle.
 Features use a fresh listing and check, not the previous rows kept after a
-check failure. An unfinished enable belongs by the switch if still off, or
-by **Update features** if on and a component still needs installing. An
-unanswered feature update keeps track of the offered component versions
-when known, so linking them can retire the note even if there are new offers.
+check failure. An unfinished enable names the feature by its switch if still
+off, or appears by **Update features** if on and a component still needs
+installing. An unanswered feature update keeps track of the offered component
+versions when known, so linking them can retire the note even if there are new offers.
 A normal recheck or returning focus can pick up work completed elsewhere.
 The note never changes the counts or controls, and starting either operation
 still requires the existing user action.

@@ -28,10 +28,10 @@
 
 **Check now** looks for app, feature and firmware updates without downloading them. For the system image it only reads the last result. To look for a new system image, go to **Updates → System image → Check and download**. On GNOME, to finish a staged update, open the system menu at the top right of your screen, then open the power menu and choose **Restart**. **Maintenance → Deployments** and **Help** link to [how to go back after an update](https://frostyard.org/docs/images/install-update/#roll-back); the link does not tell you whether an older image is available.
 
-If Snow Manager did not see its system image check, feature update, or feature
-installation finish, it can show a note beside the existing action after you
-reopen it. If a fresh check shows nothing left to do, it stays quiet. The note
-is not a failure message, and Snow Manager never retries the work on its own.
+On reopening, Snow Manager can note an unanswered system image check, feature
+update, or feature installation beside the existing action. The note goes away
+when a fresh check shows no work remains or you save the off setting for a
+feature you tried to turn on. It is not a failure message. Nothing retries by itself.
 
 On GNOME, the Log Out and Restart dialogs name Snow Manager when it is installing apps or updating the system image, features, Flatpaks, or Homebrew packages. While that work is running in GNOME, `systemctl reboot` from a terminal is refused. `systemctl reboot -i` ignores the session inhibitor and restarts after authentication.
 

@@ -184,7 +184,7 @@ func TestFeatureEnableReceiptFollowsTheExistingRetryControl(t *testing.T) {
 	h.env.UpdateAttempts = attemptStore(root)
 	h.start(t)
 	tt := ui.NewTester(h.view, 1128, 1000)
-	assertReceiptText(t, tt, featureReceiptNote, true)
+	assertReceiptText(t, tt, "Snow Manager didn't see the request to turn on Visual Studio Code finish.", true)
 	if h.f.notice.switchFor != "vscode" || h.f.notice.update {
 		t.Fatal("turning the feature on is the retry when the setting did not survive")
 	}
@@ -208,6 +208,71 @@ func TestFeatureEnableReceiptFollowsTheExistingRetryControl(t *testing.T) {
 	h.ui.settle(t)
 	assertReceiptText(t, tt, featureReceiptNote, false)
 	assertReceipt(t, root, updateattempt.Features, false)
+}
+
+func TestFeatureEnableReceiptRetiredByTurningOffTheSameFeature(t *testing.T) {
+	root := t.TempDir()
+	fake := &fakeUpdex{
+		features: []updex.Feature{
+			{Name: "vscode", Description: "Visual Studio Code", Transfers: []string{"vscode"}},
+			{Name: "docker", Description: "Docker", Enabled: true},
+		},
+		checks: []updex.FeatureCheck{{Feature: "vscode", Results: []updex.CheckResult{
+			{Component: "vscode", NewestVersion: "1", UpdateAvailable: true},
+		}}},
+	}
+	open := func() *featuresHarness {
+		h := newFeaturesHarness(t, enabledFeatures(), false, fake)
+		h.env.UpdateAttempts = attemptStore(root)
+		h.start(t)
+		return h
+	}
+	h := open()
+	tt := ui.NewTester(h.view, 1128, 1000)
+	atInvocation := make(chan updateattempt.Receipt, 1)
+	h.f.enable = func(context.Context, string) error {
+		atInvocation <- attemptStore(root).Read(updateattempt.Features)
+		fake.set(func(f *fakeUpdex) { f.features[0].Enabled = true })
+		return &updex.OutcomeUnknownError{Err: context.Canceled}
+	}
+	h.f.AskToggle("vscode", true)
+	tt.Frame()
+	if err := tt.Click("Turn on"); err != nil {
+		t.Fatal(err)
+	}
+	h.ui.settle(t)
+	select {
+	case receipt := <-atInvocation:
+		if receipt.Started.IsZero() || receipt.Enable != "vscode" {
+			t.Fatalf("receipt at invocation = %+v, want a Visual Studio Code enable", receipt)
+		}
+	default:
+		t.Fatal("turning on did not reach the service")
+	}
+	assertReceipt(t, root, updateattempt.Features, true)
+	assertReceiptText(t, tt, featureReceiptNote, true)
+
+	turnOff := func(index int, name string) {
+		t.Helper()
+		h.f.AskToggle(name, false)
+		fake.set(func(f *fakeUpdex) { f.features[index].Enabled = false })
+		tt.Frame()
+		if err := tt.Click("Turn off"); err != nil {
+			t.Fatal(err)
+		}
+		h.ui.settle(t)
+		if row, ok := h.f.row(name); !ok || row.On || fake.count("disable "+name) != 1 {
+			t.Fatalf("turning off %s did not reach the service and read back off", name)
+		}
+	}
+	turnOff(1, "docker")
+	assertReceipt(t, root, updateattempt.Features, true)
+	turnOff(0, "vscode")
+	assertReceipt(t, root, updateattempt.Features, false)
+	assertReceiptText(t, tt, featureReceiptNote, false)
+	h = open()
+	assertReceiptText(t, ui.NewTester(h.view, 1128, 1000),
+		"Snow Manager didn't see the request to turn on Visual Studio Code finish.", false)
 }
 
 func TestFeatureReceiptRefusalAndDryRunLeaveNoReceipt(t *testing.T) {

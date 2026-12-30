@@ -582,9 +582,6 @@ func (f *Features) toggle(name, title string, on bool) {
 	}
 	run := f.disable
 	attempts := f.env.updateAttempts()
-	if !on {
-		attempts = nil // Turning off does not download or update anything.
-	}
 	jobTitle := "Turning off " + title
 	if on {
 		run = f.enable
@@ -603,10 +600,22 @@ func (f *Features) toggle(name, title string, on bool) {
 	}
 	job.Run = func(ctx context.Context, _ *frostui.Progress) error {
 		ran = true
-		finish := attempts.Begin(updateattempt.Features, updateattempt.Receipt{Enable: name})
+		var finishEnable func(keep, success bool)
+		if on {
+			finishEnable = attempts.Begin(updateattempt.Features, updateattempt.Receipt{Enable: name})
+		}
 		err := run(ctx, name)
 		unknown := featureOutcomeUnknown(err)
-		finish(unknown, err == nil)
+		if finishEnable != nil {
+			finishEnable(unknown, err == nil)
+		} else if err == nil {
+			// Saving off supersedes this feature's older enable request.
+			// The fresh listing still decides the effective setting.
+			receipt := attempts.Read(updateattempt.Features)
+			if receipt.Enable == name {
+				attempts.Clear(updateattempt.Features, receipt)
+			}
+		}
 		if unknown {
 			// The change may have finished, and the queue has no state for an
 			// unknown result. An error would make the job a failed one, so it
