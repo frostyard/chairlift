@@ -420,11 +420,11 @@ An agent must not break these:
   (`internal/installcheck.TestViewsDrawInKitMetrics`). See
   [the Frostyard look](docs/design/frostui.md#the-frostyard-look).
 - **Views are tested headless.** `internal/views`, `internal/window` and
-  `internal/app` hold tests that render with `ui.NewTester`; backends are injected as function fields, so no test runs
-  brew, flatpak, bootc, fwupdmgr, updex or pkexec in the ordinary gates. The
-  opt-in Flatpak local-repo check exercises the CLI in a disposable user
-  installation without rendering a view. A test that stands in for
-  the UI thread posts to a `frostuitest.Loop` (`github.com/frostyard/frostui/frostuitest`). Decisions still live in the
+  `internal/app` hold tests that render with `ui.NewTester`; backends are
+  injected as function fields. The opt-in Flatpak local-repo check exercises
+  the CLI in a disposable user installation without rendering a view. A test
+  that stands in for the UI thread posts to a `frostuitest.Loop`
+  (`github.com/frostyard/frostui/frostuitest`). Decisions still live in the
   pure leaf packages (`pageview`, `actionmsg`, `actionstate`, `bundleview`,
   `featurestatus`, `flatpakstatus`, `trustmsg`). No package may load a UI
   library at init (`TestNoGTK4Bindings` keeps puregotk out).

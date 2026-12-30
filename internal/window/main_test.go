@@ -28,8 +28,7 @@ import (
 // newTestMain builds the main window over a Store whose update sources
 // are empty, posting through the Tester's Context.Post, which runs what
 // workers post at the next frame, as the window's Update does. It fails
-// the test if anything starts an external command: window tests never
-// reach brew, flatpak, bootc, fwupdmgr or updex.
+// the test if anything starts an external command.
 func newTestMain(t *testing.T) (*Main, *ui.Tester) {
 	t.Helper()
 	m, post := newTestMainPost(t)

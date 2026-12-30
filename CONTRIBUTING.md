@@ -73,8 +73,8 @@ line-ending, indentation, final-newline, and whitespace conventions.
 
 Views are tested headless with MyGo's `ui.NewTester`, which renders on the
 CPU and needs Pango and cairo but no GTK and no display. Inject backends as
-function fields, so no test runs brew, flatpak, bootc, fwupdmgr, updex or
-pkexec, and keep decisions in the pure leaf packages under `internal/views/`.
+function fields and keep decisions in the pure leaf packages under
+`internal/views/`.
 Set `CHAIRLIFT_SNAPSHOT_DIR` to make the snapshot tests write PNGs of the
 pages (`CHAIRLIFT_SNAPSHOT_DIR=/tmp/shots go test ./internal/views -run
 Snapshot`). The README's pictures come from that run:

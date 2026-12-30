@@ -262,8 +262,7 @@ The contracts (`internal/views/source.go`):
 
 Each domain takes its backend as function fields that the constructor fills
 with the real wrappers, so the views' tests (`ui.NewTester`, headless, with
-Pango and cairo but no GTK and no display) inject fakes and no test runs
-brew, flatpak, bootc, fwupdmgr, updex or pkexec in the ordinary gates. The
+Pango and cairo but no GTK and no display) inject fakes. The
 [opt-in Flatpak local-repo check](./package-managers.md#per-row-flatpak-mutations)
 uses a disposable user installation without rendering a view. The snapshot tests
 (`TestSnapshotOverview`, `TestSnapshotUpdates`, `TestSnapshotApps`,
