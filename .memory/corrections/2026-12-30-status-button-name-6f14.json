@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Current status bar documentation",
+  "correction": "Changing the status button label in the implementation and architecture overview did not update AGENTS.md. Its focus invariant does not depend on a particular button label; omit the label there and leave historical evidence as recorded.",
+  "evidence": "Blocking review of 9eb3e9c: AGENTS.md:339 named Restart to use it after internal/window/main.go changed the button to Open Overview for restart instructions.",
+  "promoted_to": "internal/installcheck/documentation_test.go"
+}

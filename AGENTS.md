@@ -336,8 +336,7 @@ An agent must not break these:
   the latest sample when the job ends, including on failure or cancellation
   and when another job starts at once. The sampler and low-space indicators
   keep using live readings.
-  A focused status button such as Open Updates or Restart to use it may
-  then be announced again.
+  A focused status button may then be announced again.
 - **Changes run in the serial job queue.** In the command center, every
   mutation a page starts (install, update, stage, enable, clean, trust, flash)
   is a `frostui.Job` on `Env.Jobs`: one runs at a time, `Run` on a goroutine,

@@ -441,8 +441,9 @@ func (p *featuresView) version(row featureRow, status featurestatus.Status, ok b
 func (p *featuresView) list(focus featureControl) {
 	f := p.f
 	frostui.Card().Style(s.Gap(0), s.Padding(6, 18)).Children(func() {
-		ui.Row().Style(s.Padding(frostui.SpaceS, 0, frostui.SpaceM, 0)).Children(func() {
+		ui.Column().Style(s.Gap(frostui.SpaceXS), s.Padding(frostui.SpaceS, 0, frostui.SpaceM, 0)).Children(func() {
 			frostui.CardHeader("All features", f.groupDescription(), nil)
+			ui.Show(f.Source().Status().Restart, restartGuidance)
 		})
 		for _, row := range f.features {
 			frostui.RowDivider().Key("divider:" + row.Name)

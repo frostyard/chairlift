@@ -44,6 +44,14 @@ func TestCurrentDocumentationMatchesSourceFacts(t *testing.T) {
 		}
 	})
 
+	t.Run("status bar guidance does not name the old restart button", func(t *testing.T) {
+		for _, path := range []string{"AGENTS.md", filepath.Join("docs", "design", "overview.md")} {
+			if strings.Contains(strings.ToLower(readRepoFile(t, path)), "restart to use it") {
+				t.Errorf("%s still names the retired restart status button", path)
+			}
+		}
+	})
+
 	t.Run("historical port guide is marked and non-runnable", func(t *testing.T) {
 		guide := readRepoFile(t, "README-go-port.md")
 		for _, required := range []string{
