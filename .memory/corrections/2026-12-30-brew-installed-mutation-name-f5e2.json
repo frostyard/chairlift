@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Homebrew installed row actions",
+  "correction": "The badge's tap was assumed to be usable in installed-package mutation arguments. The blocking review found that full names can fail once a formula leaves core or its tap is removed, while the installed short name works. Pin, unpin and uninstall must use the installed name without adding the tap.",
+  "evidence": "Blocking review of dc88814 (Homebrew behavior reported); TestBrewTappedInstalledMutationsKeepBareNames checks mutation names and keys.",
+  "promoted_to": "AGENTS.md"
+}

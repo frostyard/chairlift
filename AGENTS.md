@@ -568,12 +568,19 @@ An agent must not break these:
   known packages to trust; the link does not grant trust. A confirmed
   live success reloads the installed inventory through `Brew.RefreshApps`.
   Failure, cancellation and dry-run previews do not reload it.
+- **Homebrew update badges are Apps-only matches.** Match formulae by
+  kind, known tap and short name; an unknown tap on either side means no
+  Apps badge or Update button. Match casks by kind and exact reported name
+  without requiring cask source or `outdated` evidence from `brew info`.
+  Tap names are distinct from custom-remote trust addresses. Do not use
+  badge keys to qualify mutation arguments, key jobs, or remove Updates
+  rows.
 - **Homebrew update actions preserve known state.** Per-package upgrades and
   the top-level metadata update use `internal/views/actionstate` gates before
   spawning work. Failures and dry-run previews restore their controls without
-  changing rows or counts. A live package success removes its row, decrements
-  the count/badge, and refreshes; a failed refresh preserves that last known
-  row/count state instead of replacing it with an invented zero.
+  changing rows or counts. A live package success removes a row by the
+  reported upgrade name and refreshes; a failed refresh preserves that last
+  known row/count state instead of replacing it with an invented zero.
 - **Flatpak row mutations are scoped.** Update and uninstall take the app
   ID, branch (including `stable`), and user/system installation from the row.
   Never use a bare app ID or infer the branch from the row key.

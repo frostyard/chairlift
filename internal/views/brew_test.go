@@ -52,15 +52,15 @@ func newFakeBrew() *fakeBrew {
 	return &fakeBrew{
 		installed: true,
 		formulae: []homebrew.Package{
-			{Name: "bbrew", Version: "0.4.1"},
-			{Name: "gh", Version: "2.82.0"},
-			{Name: "go", Version: "1.25.3", Pinned: true},
+			{Kind: homebrew.Formula, Tap: "valkyrie00/bbrew", Name: "bbrew", Version: "0.4.1"},
+			{Kind: homebrew.Formula, Tap: "homebrew/core", Name: "gh", Version: "2.82.0"},
+			{Kind: homebrew.Formula, Tap: "homebrew/core", Name: "go", Version: "1.25.3", Pinned: true},
 		},
-		casks: []homebrew.Package{{Name: "font-inter", Version: "4.1"}},
+		casks: []homebrew.Package{{Kind: homebrew.Cask, Name: "font-inter", Version: "4.1"}},
 		outdated: []homebrew.Package{
-			{Name: "gh", Version: "2.82.0", Outdated: true},
-			{Name: "go", Version: "1.25.3", Outdated: true, Pinned: true},
-			{Name: "bbrew", Version: "0.4.1", Outdated: true},
+			{Kind: homebrew.Formula, Tap: "homebrew/core", Name: "gh", Version: "2.82.0", Outdated: true},
+			{Kind: homebrew.Formula, Tap: "homebrew/core", Name: "go", Version: "1.25.3", Outdated: true, Pinned: true},
+			{Kind: homebrew.Formula, Tap: "valkyrie00/bbrew", Name: "bbrew", Version: "0.4.1", Outdated: true},
 		},
 		taps:   []homebrew.UntrustedTap{{Name: "valkyrie00/bbrew", Formulae: []string{"valkyrie00/bbrew/bbrew"}}},
 		search: map[string][]homebrew.SearchResult{},
@@ -1314,5 +1314,160 @@ func TestBrewSearchResultsKeepTheirScroll(t *testing.T) {
 	search("other")
 	if _, ok := tt.Find("other-01"); !ok {
 		t.Errorf("a new search does not start at the top: %q", tt.Texts())
+	}
+}
+
+func TestBrewFormulaBadgesRequireKindTapAndShortName(t *testing.T) {
+	f := newFakeBrew()
+	f.taps = nil
+	f.formulae = []homebrew.Package{
+		{Kind: homebrew.Formula, Tap: "team/tap", Name: "tool"},
+		{Kind: homebrew.Formula, Tap: "other/tap", Name: "tool"},
+		{Kind: homebrew.Formula, Name: "tool"}, // installed source unknown
+		{Kind: homebrew.Formula, Tap: "example/own-tools", Name: "helper"},
+		{Kind: homebrew.Formula, Tap: "team/tap", Name: "other"},
+	}
+	f.casks = []homebrew.Package{
+		{Kind: homebrew.Cask, Name: "helper"},
+	}
+	f.outdated = []homebrew.Package{
+		{Kind: homebrew.Formula, Tap: "team/tap", Name: "team/tap/tool", Latest: "2"},
+		{Kind: homebrew.Formula, Tap: "example/own-tools", Name: "example/own-tools/helper", Latest: "3"},
+		{Kind: homebrew.Formula, Name: "other", Latest: "5"}, // update source unknown
+		{Kind: homebrew.Formula, Name: "tool", Latest: "6"},
+	}
+	h := startBrew(t, f, allBrewGroups...)
+	entries := h.b.Apps()
+	want := []string{"2", "", "", "3", "", ""}
+	if len(entries) != len(want) {
+		t.Fatalf("Apps = %+v, want %d entries", entries, len(want))
+	}
+	for i, e := range entries {
+		if e.Update != want[i] || slices.Contains(e.Actions, ActUpdate) != (want[i] != "") {
+			t.Errorf("row %d: got %+v, want update %q", i, e, want[i])
+		}
+	}
+	h.b.Act("formula:other", ActUpdate) // A stale click must not fall back to the bare name.
+	if h.env.Jobs.Busy() {
+		t.Error("an Apps row without a source match queued an upgrade")
+	}
+}
+
+func TestBrewGreedyCaskKeepsItsBadge(t *testing.T) {
+	f := newFakeBrew()
+	f.taps = nil
+	f.formulae = []homebrew.Package{{Kind: homebrew.Formula, Tap: "homebrew/core", Name: "tool"}}
+	// An auto-updating cask can be outdated in brew outdated under
+	// HOMEBREW_UPGRADE_GREEDY(_CASKS) but not in brew info.
+	f.casks = []homebrew.Package{{Kind: homebrew.Cask, Name: "tool", Version: "1", Outdated: false}}
+	f.outdated = []homebrew.Package{{Kind: homebrew.Cask, Name: "tool", Version: "1", Latest: "2", Outdated: true}}
+	h := startBrew(t, f, allBrewGroups...)
+	if e := h.entry("cask:tool"); e.Update != "2" || !slices.Contains(e.Actions, ActUpdate) {
+		t.Errorf("greedy cask lost its update offer: %+v", e)
+	}
+	if e := h.entry("formula:tool"); e.Update != "" || slices.Contains(e.Actions, ActUpdate) {
+		t.Errorf("same-name formula took the cask's update offer: %+v", e)
+	}
+}
+
+func TestBrewAppsUpgradeKeepsReportedNameAndGate(t *testing.T) {
+	for _, tc := range []struct {
+		name, formulaTap, formulaArg, key, arg string
+	}{
+		{"qualified formula", "team/tap", "team/tap/tool", "formula:tool", "team/tap/tool"},
+		{"bare formula sharing a name", "homebrew/core", "tool", "formula:tool", "tool"},
+		{"greedy cask sharing a name", "homebrew/core", "tool", "cask:tool", "tool"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			formula := homebrew.Package{Kind: homebrew.Formula, Tap: tc.formulaTap, Name: "tool", Version: "1", Latest: "2"}
+			cask := homebrew.Package{Kind: homebrew.Cask, Name: "tool", Version: "1"}
+			outdatedCask := cask
+			outdatedCask.Latest, outdatedCask.Outdated = "4", true
+			outdatedFormula := formula
+			outdatedFormula.Name = tc.formulaArg
+			f := newFakeBrew()
+			f.taps = nil
+			f.formulae, f.casks = []homebrew.Package{formula}, []homebrew.Package{cask}
+			f.outdated = []homebrew.Package{outdatedFormula, outdatedCask}
+			h := startBrew(t, f, allBrewGroups...)
+			if e := h.entry(tc.key); !slices.Contains(e.Actions, ActUpdate) {
+				t.Fatalf("no Update action before upgrade: %+v", e)
+			}
+			h.b.Act(tc.key, ActUpdate)
+			if !h.b.pending(tc.arg) {
+				t.Errorf("upgrade did not take the job key %q", tc.arg)
+			}
+			if tc.key == "cask:tool" {
+				// The cask upgrade still holds the formula's same-name controls.
+				if !h.entry("formula:tool").Busy {
+					t.Error("bare cask upgrade did not lock the same-name formula")
+				}
+				h.b.Act("formula:tool", ActPin)
+				if h.env.Dialogs.Showing() {
+					t.Fatal("pin asked while a same-name upgrade was queued")
+				}
+			}
+			h.b.Source().Update(tc.arg) // Apps and Updates share the same name lock.
+			h.jobsDone()
+			h.idle()
+			if call := "upgrade " + tc.arg; f.count(call) != 1 {
+				t.Errorf("calls = %v, want one %s", f.calls, call)
+			}
+		})
+	}
+}
+
+func TestBrewUpdatesRetiresFirstRowWithReportedName(t *testing.T) {
+	f := newFakeBrew()
+	f.taps = nil
+	// As in brew outdated, formulae are listed before casks.
+	formula := homebrew.Package{Kind: homebrew.Formula, Tap: "homebrew/core", Name: "tool", Latest: "2"}
+	cask := homebrew.Package{Kind: homebrew.Cask, Name: "tool", Latest: "4"}
+	f.outdated = []homebrew.Package{formula, cask}
+	h := startBrew(t, f, allBrewGroups...)
+	// Keep the state immediately after the upgrade, not a fresh listing.
+	f.set(func(f *fakeBrew) { f.outdatedErr = errors.New("refresh unavailable") })
+	h.b.Source().Update("tool")
+	h.jobsDone()
+	h.idle()
+	if got := h.b.updates.outdated; !reflect.DeepEqual(got, []homebrew.Package{cask}) {
+		t.Errorf("remaining outdated packages = %+v, want only %+v", got, cask)
+	}
+}
+
+func TestBrewTappedInstalledMutationsKeepBareNames(t *testing.T) {
+	for _, tc := range []struct {
+		name, verb, call string
+		act              AppAction
+		cask, pinned     bool
+	}{
+		{"uninstall formula", "Uninstall", "uninstall tool", ActUninstall, false, false},
+		{"uninstall cask", "Uninstall", "uninstall --cask tool", ActUninstall, true, false},
+		{"pin formula", "Pin", "pin tool", ActPin, false, false},
+		{"unpin formula", "Unpin", "unpin tool", ActUnpin, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeBrew()
+			f.taps = nil
+			pkg := homebrew.Package{Kind: homebrew.Formula, Tap: "old/tap", Name: "tool", Pinned: tc.pinned}
+			if tc.cask {
+				pkg.Kind, pkg.Tap = homebrew.Cask, ""
+				f.casks = []homebrew.Package{pkg}
+			} else {
+				f.formulae = []homebrew.Package{pkg}
+			}
+			h := startBrew(t, f, allBrewGroups...)
+			key := string(pkg.Kind) + ":tool"
+			h.b.Act(key, tc.act)
+			h.confirm(tc.verb)
+			if !h.b.pending(key) {
+				t.Errorf("mutation did not take the job key %q", key)
+			}
+			h.jobsDone()
+			h.idle()
+			if f.count(tc.call) != 1 {
+				t.Errorf("calls = %v, want one %s", f.calls, tc.call)
+			}
+		})
 	}
 }

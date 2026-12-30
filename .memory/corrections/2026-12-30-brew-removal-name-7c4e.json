@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Homebrew badge matching and Updates row removal",
+  "correction": "Apps badge identity was also used to remove Updates rows after an upgrade. The Updates job uses the reported name, and the established behavior is to drop the first row with that exact name; the badge key must stay in Apps.",
+  "evidence": "Blocking review of 5634debb; TestBrewUpdatesRetiresFirstRowWithReportedName exercises a formula and cask with the same reported name and a failed reload.",
+  "promoted_to": "AGENTS.md"
+}

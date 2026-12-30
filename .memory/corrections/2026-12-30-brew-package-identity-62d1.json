@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Homebrew formula update badges in Apps",
+  "correction": "The installed and outdated formula listings were treated as though they reported the same unique name. Homebrew can qualify an outdated formula by tap while reporting its installed short name. Match formula badges by kind, known tap and short name, without using that match to remove Updates rows.",
+  "evidence": "Homebrew 7.0.24 Formula#full_name; TestTapFormulaInventoryAndUpdatesKeepTheSameShortName and TestBrewFormulaBadgesRequireKindTapAndShortName.",
+  "promoted_to": "AGENTS.md"
+}

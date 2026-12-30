@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Homebrew cask update badges",
+  "correction": "Installed cask info was treated as proof that a cask listed by brew outdated also had an update. In greedy mode brew outdated can list an auto-updating cask even when brew info says outdated is false. Match casks by kind and reported name without looking up the source; only formula badges require tap evidence.",
+  "evidence": "Second blocking review of 67acad08 (Homebrew behavior reported); TestListOutdatedKeepsGreedyCaskWithoutSourceLookup and TestBrewGreedyCaskKeepsItsBadge failed before the fix with the greedy cask fixtures.",
+  "promoted_to": "AGENTS.md"
+}

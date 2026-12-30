@@ -9,6 +9,7 @@ import (
 	"github.com/frostyard/chairlift/internal/homebrew"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/actionstate"
+	"github.com/frostyard/chairlift/internal/views/pageview"
 	"github.com/frostyard/frostui"
 )
 
@@ -123,21 +124,43 @@ func (b *Brew) AppsStatus() AppsStatus {
 	return st
 }
 
+// brewBadgeKey joins the installed and outdated listings for Apps only.
+// Job keys and Updates row removal use brew's reported names.
+type brewBadgeKey struct {
+	kind homebrew.PackageKind
+	tap  string
+	name string
+}
+
+func brewBadge(p homebrew.Package) brewBadgeKey {
+	if p.Kind == homebrew.Formula && p.Tap != "" {
+		return brewBadgeKey{p.Kind, p.Tap, pageview.BrewShortName(p.Name)}
+	}
+	// Casks match by the exact reported name. Formulae with no known
+	// tap are not in appUpdates.
+	return brewBadgeKey{kind: p.Kind, name: p.Name}
+}
+
+func (b *Brew) appUpdates() map[brewBadgeKey]homebrew.Package {
+	if !b.enabled(brewUpdatesPage, groupBrewUpdates) {
+		return nil
+	}
+	out := make(map[brewBadgeKey]homebrew.Package, len(b.updates.outdated))
+	for _, p := range b.updates.outdated {
+		if p.Kind == homebrew.Cask || (p.Kind == homebrew.Formula && p.Tap != "") {
+			out[brewBadge(p)] = p
+		}
+	}
+	return out
+}
+
 // Apps are the installed formulae and casks, for the Apps table.
 func (b *Brew) Apps() []AppEntry {
 	if !b.enabled(brewAppsPage, groupBrew) || b.unusable() {
 		return nil
 	}
 	taps := b.updates.untrustedPackages()
-	outdated := map[string]string{} // name → the version an upgrade brings
-	if b.enabled(brewUpdatesPage, groupBrewUpdates) {
-		for _, p := range b.updates.outdated {
-			outdated[p.Name] = p.Latest
-			if outdated[p.Name] == "" {
-				outdated[p.Name] = "newer" // brew did not name it
-			}
-		}
-	}
+	outdated := b.appUpdates()
 	out := make([]AppEntry, 0, len(b.inv.formulae)+len(b.inv.casks))
 	add := func(kind homebrew.PackageKind, p homebrew.Package) {
 		key := brewKey(kind, p.Name)
@@ -147,16 +170,20 @@ func (b *Brew) Apps() []AppEntry {
 			e.Kind = AppCask
 		}
 		row := b.inv.rows[key]
-		upgrading := b.upgradeInUse(p.Name)
+		update, matched := outdated[brewBadge(p)]
+		upgrading := b.upgradeInUse(p.Name) || (matched && b.upgradeInUse(update.Name))
 		e.Busy = b.pending(key) || upgrading || (row != nil && row.inUse())
-		if latest, ok := outdated[p.Name]; ok {
-			e.Update = latest
+		if matched {
+			e.Update = update.Latest
+			if e.Update == "" {
+				e.Update = "newer" // brew did not name it
+			}
 		}
 		if row != nil && row.completed != "" {
 			out = append(out, e)
 			return
 		}
-		if e.Update != "" && !p.Pinned && taps[p.Name] == "" && !upgrading {
+		if matched && !p.Pinned && !update.Pinned && taps[p.Name] == "" && taps[update.Name] == "" && !upgrading {
 			e.Actions = append(e.Actions, ActUpdate)
 		}
 		if kind == homebrew.Formula {
@@ -289,10 +316,15 @@ func (b *Brew) Act(key string, act AppAction) {
 	}
 	switch act {
 	case ActUpdate:
-		if b.rowInUse(name) {
+		update, matched := b.appUpdates()[brewBadge(p)]
+		taps := b.updates.untrustedPackages()
+		if !matched || p.Pinned || update.Pinned || taps[name] != "" || taps[update.Name] != "" ||
+			b.rowInUse(name) || b.upgradeInUse(name) || b.upgradeInUse(update.Name) {
 			return
 		}
-		b.src.Update(name)
+		if j := b.upgradeJob(update.Name, update.Version); j != nil {
+			b.env.enqueueSoftwareChange(j)
+		}
 	case ActPin, ActUnpin:
 		pin := act == ActPin
 		if kind != homebrew.Formula || p.Pinned == pin {
