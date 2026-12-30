@@ -141,7 +141,7 @@ are listed in [org-adrs.md](org-adrs.md).
 
 - [adr/0028-remember-unanswered-update-requests.md](adr/0028-remember-unanswered-update-requests.md)
   — keep at most one unanswered request per update kind and verify what is still needed before drawing a note
-- [adr/0029-go-back-to-snow-through-its-system-image-service.md](adr/0029-go-back-to-snow-through-its-system-image-service.md)
+- [adr/0030-go-back-to-snow-through-its-system-image-service.md](adr/0030-go-back-to-snow-through-its-system-image-service.md)
   — select the previous Snow through its authenticated, digest-checked service;
   keep the guide when no target is usable
 

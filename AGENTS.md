@@ -219,7 +219,7 @@ An agent must not break these:
   [ADR-0021](docs/adr/0021-change-features-through-updexs-varlink-service.md)),
   with no helper, policy or fallback of our own. Maintenance selects the
   previous image through Snow’s separate `org.frostyard.SystemImage.RollBack`
-  method ([ADR-0029](docs/adr/0029-go-back-to-snow-through-its-system-image-service.md)),
+  method ([ADR-0030](docs/adr/0030-go-back-to-snow-through-its-system-image-service.md)),
   without `pkexec`. Send the confirmed previous digest, and send a staged
   digest only after warning that its waiting update would be lost. Never
   repeat a mutation after a lost connection.

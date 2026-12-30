@@ -2049,7 +2049,7 @@ it ends; nothing retries by itself.
 A confirmed result leaves the restart message on this card; an unconfirmed
 result leaves a neutral notice and no retry action. The latter ends the
 queue’s wait for an answer, not the service’s work. See
-[ADR-0029](../adr/0029-go-back-to-snow-through-its-system-image-service.md)
+[ADR-0030](../adr/0030-go-back-to-snow-through-its-system-image-service.md)
 and [the rollback backend](package-managers.md#rollback-privileged-single-reply).
 
 ### Maintenance action execution

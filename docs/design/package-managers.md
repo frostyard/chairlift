@@ -1294,7 +1294,7 @@ read still runs and new evidence wins.
 On readable bootc, a live queued rollback with no staged deployment also
 suppresses stale stager entries. A client-side notice is not durable across
 closing the app; the persisted records catch up when the stager checks again.
-See [ADR-0029](../adr/0029-go-back-to-snow-through-its-system-image-service.md).
+See [ADR-0030](../adr/0030-go-back-to-snow-through-its-system-image-service.md).
 
 ## Bootc stager records (`internal/sysupdate/`)
 
