@@ -152,9 +152,12 @@ The shell frame supplies:
 - the top bar: the palette field, the Check app, feature and firmware updates button
   (`Store.CheckAll`, dimmed and still focusable while busy, with repeat
   activation blocked) and the main menu
-  (Command palette, Keyboard shortcuts, Help, About Snow Manager, Quit);
+  (Command palette, Keyboard shortcuts, Help, About Snow Manager, Quit).
+  FrostUI sizes the palette field for the current text scale and shows a
+  compact search button when there is not enough room;
 - the rail footer: `frostui.JobCard` of the running job and the host card
-  (host name, hardware model or OS);
+  (host name, hardware model or OS). The job's progress text wraps within
+  the rail;
 - the selected page's `View`, the palette's `Main.Commands`, the status bar
   (`statusStart`, `statusEnd`) and the console.
 
@@ -262,8 +265,7 @@ The contracts (`internal/views/source.go`):
 
 Each domain takes its backend as function fields that the constructor fills
 with the real wrappers, so the views' tests (`ui.NewTester`, headless, with
-Pango and cairo but no GTK and no display) inject fakes and no test runs
-brew, flatpak, bootc, fwupdmgr, updex or pkexec in the ordinary gates. The
+Pango and cairo but no GTK and no display) inject fakes. The
 [opt-in Flatpak local-repo check](./package-managers.md#per-row-flatpak-mutations)
 uses a disposable user installation without rendering a view. The snapshot tests
 (`TestSnapshotOverview`, `TestSnapshotUpdates`, `TestSnapshotApps`,
@@ -529,8 +531,9 @@ falls back to the ID; a single unsplit phrase keeps the ID beneath it. Its
 open row gives the ID if needed and the usable listing link if supplied;
 the Frostyard home page says “Frostyard website”.
 
-The strip shows only features reported on. A chip opens the row's disclosure
-and takes the keyboard there. Tab moves between the disclosure, the separate
+The **On now** strip and the on counts use the same rule. A chip opens the
+row's disclosure and takes the keyboard there. If a focused chip disappears
+because a check found no version, focus returns to that row's switch. Tab moves between the disclosure, the separate
 update and switch controls, and any revealed link. The disclosure uses MyGo's
 expanded state, not a checked or switch role. Its accessible description
 carries the same catalog subline and update status as the visible row,
@@ -543,9 +546,14 @@ if it is out of sight.
 Turn on and Turn off confirmations use the visible row title. After a live
 change the page lists and checks the features again. A saved setting gets a
 result toast only when the current listing returns; a failed read or a missing
-row says the setting could not be checked. On means enabled and not masked,
-not that every component is running. Pending restart and image waits come
-from the named feature's fresh transfer status. An off feature whose
+row says the setting could not be checked. The switch means enabled and not
+masked, not that every component is running. If the current successful check
+reports no version for a switched-on feature and its listing has no linked
+or merged component, the row says `No version for this Snow was found.` The
+feature stays in **All features** and the switch can still be turned off.
+It is excluded from the on counts and **On now** strip. A check in progress,
+a missing feature reply, or a failure is not evidence of absence. Pending
+restart and image waits come from the named feature's fresh transfer status. An off feature whose
 component is still merged says so on its row (and in the turn-off result):
 `It keeps running until the restart.` only when every component's state was
 read and none is linked for the next boot; with a link still present (older
@@ -602,7 +610,7 @@ Per-wrapper mechanics:
 - **Updex**: under dry-run `EnableFeature`, `DisableFeature` and `UpdateFeatures` do not connect to updex's service (reporting `cmdlog.DryRunCall`). They return a nil error, `UpdateFeatures` with nil results, and `actionmsg.FeatureToggle` or `actionmsg.FeatureUpdate` gives the preview toast.
 - **bootc**: `StageUpdate` previews the SystemImage call through `cmdlog.DryRunCall`. It neither connects to the service nor runs the legacy stager; deployment status stays live.
 - **fwupd**: `Install` logs `[DRY-RUN] Would execute: fwupdmgr update --no-reboot-check <id>` and runs nothing, and `InstallAndVerify` returns an empty report (the console shows the line through the log tee, as a dry-run line).
-- **Homebrew tap trust**: `Brew.runTrust` (`internal/views/brew_source.go`) computes `decision := actionmsg.TapTrust(dryRun, tap.Name)` once, after a successful `homebrew.TrustPackages` call, and gates removing the tap's banner and refreshing the outdated packages on `decision.MutateUI`.
+- **Homebrew tap trust**: `Brew.runTrust` (`internal/views/brew_source.go`) computes `decision := actionmsg.TapTrust(dryRun, tap.Name)` once, after a successful `homebrew.TrustPackages` call, and gates removing the tap's banner and refreshing the outdated and installed packages on `decision.MutateUI`.
 - **Custom maintenance scripts**: `Maintenance.job` (`internal/views/maintenance.go`) calls `actionmsg.MaintenanceScript(env.DryRun, title)` once, on the UI thread before the job is queued, to get a `ScriptDecision{Execute, Toast}`: when `Execute` is false no `exec.Cmd` is ever constructed (no `pkexec`, no direct script exec) — only a `[DRY-RUN] Would execute: ...` log line and a `cmdlog.DryRun` console line — and the row reads as previewed.
 - **Features toggles**: `Features.toggled` (`internal/views/features.go`) computes `decision := actionmsg.FeatureToggle(env.DryRun, on, title, err)` once, after the `updex.EnableFeature`/`DisableFeature` call. `decision.Record` defers reporting and recording a saved request until the listing returns, and `decision.Recheck` starts the listing and update check for every live attempt. A dry run previews the request without either read.
 - **First run**: the first-run window reads `firstrun.IsDryRun()` once when the Progress step starts and passes it to `firstrun.CompleteAt`, whose `firstrun.Completion` decision (`WriteMarkers`, `Log`, `DoneDescription`) decides both whether the markers are written and the Done step's text (`[DRY-RUN] Preview: first run finished — no changes made`). `firstrun.ApplyColorScheme` logs `[DRY-RUN] would execute: gsettings ...`, and the Flatpak wrapper skips `remote-add` and `install`.
@@ -1869,7 +1877,7 @@ button may make a screen reader announce that button again.
 `Main.View`, including an unrelated `Env.Changed` and keyboard activation
 of the updates button afterward.
 
-Since frostui v0.13.0, the footer is a non-live group named
+The footer is a non-live group named
 “Status bar”. Screen readers can read its text and reach its buttons during
 ordinary navigation. Buttons are named by their visible text, such as
 “1 update” or the staged image version, and describe their action, such as
@@ -2286,7 +2294,11 @@ readable results, Overview does not show an all-clear and the status bar
 omits a zero count. `Problems.WatchSystemResults` compares a worker's
 periodic metadata sample with the stamp taken before the last load. A
 change starts a quiet reload when no load is in flight; it does not start a
-report send. Closing the window stops the poll.
+report send. Closing the window stops the poll. Presentation leaves out a
+`tpm_unlock` record only when `outcome=ok_after_retry`, `tpm_rc=PCR_CHANGED`
+and `retries` is a valid JSON integer below 10 (and nonnegative). The record
+stays in the loaded and reporting inventories and in the readiness marker's
+source count, but not in the page, Summary count or attention count.
 
 ### Sources (`internal/problems`)
 
@@ -2360,9 +2372,10 @@ and each known code; an unknown code gets its class's hint), "Recorded
 values", and "On this computer" (details.json values, units, messages, the
 program path, and an app record's `MESSAGE`, `_COMM` and unit), then when it
 was first seen and its actions. Text is drawn as plain text (MyGo parses no
-markup). The rail badge is the undismissed count before filtering, in the
-warning tone. The search field above the lists filters their cards by name,
-kind and details without changing reporting or the badge.
+markup). The rail badge is the undismissed count after the routine disk unlock
+presentation filter and before the text filter, in the warning tone. The
+search field above the lists filters their cards by name, kind and details
+without changing reporting or the badge.
 
 - **Copy details** (`Problems.copyDetails`) puts `problems.DetailsText(item)`
   on the clipboard through the window (`c.WriteClipboard`). It is local text:
@@ -2939,7 +2952,8 @@ the configuration page, not always the page of the window that shows it (see
 - **Build**: `make build` builds two binaries: `build/chairlift` (main app) and `build/chairlift-first-run` (pure-Go first-run gate), both with `CGO_ENABLED=0`. The window is a MyGo production build (`-tags mygo_noinspector`, `-X github.com/egoist/mygo.production=1`, in the Makefile's `APP_TAGS`/`APP_LDFLAGS` and in `.goreleaser.yaml`): no inspector and no automation plugin. `make build-automation` builds `build/chairlift-automation` (`-tags automation`), a development window that `mygo-automation` can drive and capture (`MYGO_AUTOMATION=<socket>`); it is never shipped.
 - **Tests**: `make test` runs `go test ./...`. The views, the window, the kit and the app are tested headless with MyGo's `ui.NewTester`, which renders on the CPU and needs Pango and cairo but no GTK and no display (the CI unit-test jobs install `libpangocairo-1.0-0` and a font). Set `CHAIRLIFT_SNAPSHOT_DIR` to make the snapshot tests write PNGs of the pages.
 - **Make gate** ([ADR-0016](../adr/0016-adopt-the-repository-baseline.md); core ADR-0043, ADR-0044): `make verify` runs the non-mutating checks — `go mod tidy -diff`, `go vet`, the gofmt check, `golangci-lint` at the `mise.toml` pin (`make lint-version-check` refuses another release), the template gate (`scripts/check-template.mjs` and `test/check-template.test.mjs`: instruction aliases, the `docs/README.md` index, `.github/risk-paths.json`, `.memory/corrections/`, vendored hashes) — and then the unit tests (`./internal/...` under `-run "^Test[^I]" -skip "Integration"`). `make check` formats first and then runs `verify`. `mise install` provisions the pinned golangci-lint and Node (22 or later is required); Go comes from go.mod. `mise.lock` also records Go (mise reads go.mod's go line), and no CI step installs Go through mise, so `internal/installcheck.TestMiseLockGoMatchesGoMod` fails `make verify` when the lock's Go version or a platform's artifact URL differs from go.mod (run `mise lock` after a Go bump; issue #351). It reads both files and writes nothing; it cannot check the checksums offline, only that each is a sha256 digest.
-- **CI mirror**: `make ci` runs `make verify`, then the corrections check against `BASE` when set (`node scripts/check-corrections.mjs --base`), the changelog fragment check (which reports without failing the run), the changelog fixtures, the race detector, and the build, in fail-fast order; the Verify job of `.github/workflows/ci.yml` runs it with the PR base. Its build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into `build/ci-linux-<arch>/` before rebuilding natively, so a compile failure on the non-host architecture cannot pass locally. Codecov's remote project status additionally rejects coverage regressions greater than one percentage point, with no fixed project or patch target; it cannot be mirrored locally. The runtime-dependent E2E job is deliberately separate: `make e2e` builds the two binaries, executes the application's `--help` path (which must list `--first-run`), boots the dry-run window under a private D-Bus/Xvfb session (with no GPU there, GTK draws with its Cairo renderer on the CPU) with `CHAIRLIFT_PROBLEMS_FIXTURES` set to the fixtures of `test/e2e/testdata/problems/`, polls all four readiness markers (`Running in dry-run mode`, `ChairLift activated`, `app: window presented`, and `problems: page built system=16 apps=7 source=ok`) for at most 30 seconds, requires one second of post-readiness stability, then terminates its private process group, and stages the real `make install` layout under a temporary `DESTDIR` (which must hold an executable `usr/bin/chairlift-first-run` and its applications-directory desktop entry, no autostart path and none of the former updex helper). For the first run it also checks `chairlift-first-run --help`, runs `--mark-done` and the gate against temporary homes (as `nobody` when the test runs as root), and boots `chairlift --first-run --dry-run` until it logs `first-run: window presented`, then checks that no marker exists. Before it stops either mode, it checks that the same viewable X11 window has the Snow Manager title and the mode's app ID as its `WM_CLASS` instance (`xwininfo -root -tree` and per-window `xwininfo -id … -stats` on the display chosen by xvfb-run). A hidden client leader cannot satisfy the check; the wrong instance would give GNOME a generic icon. Its Go test package lives at `test/e2e`, imports no UI package, and is enforced by that explicit target rather than the `./internal/...` unit-test filter. The readiness markers are a log-line contract — decision record [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md).
+- **CI mirror**: `make ci` runs `make verify`, then the corrections check against `BASE` when set (`node scripts/check-corrections.mjs --base`), the changelog fragment check (which reports without failing the run), the changelog fixtures, the race detector, the build, and the local E2E gate, in fail-fast order. The Verify job of `.github/workflows/ci.yml` runs `make ci` with the PR base. Its build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into `build/ci-linux-<arch>/` before rebuilding natively, so a compile failure on the non-host architecture cannot pass locally. Codecov's remote project status additionally rejects coverage regressions greater than one percentage point, with no fixed project or patch target; it cannot be mirrored locally. Local `make ci` calls `make e2e` after the native build when the runtime prerequisites are present. The Makefile checks the D-Bus and Xvfb tools on `PATH` and looks for the GTK 4 and PangoCairo shared libraries in the system linker cache. A missing prerequisite gets a one-line skip notice; a failed `make e2e` fails the gate. With exactly `GITHUB_ACTIONS=true`, the local invocation is skipped with a notice instead: `ci.yml` and `nightly-compliance.yml` invoke `make e2e` separately.
+- **E2E**: `make e2e` builds the two binaries and runs the smoke suite uncached. It executes the application's `--help` path (which must list `--first-run`), boots the dry-run window under a private D-Bus/Xvfb session (with no GPU there, GTK draws with its Cairo renderer on the CPU) with `CHAIRLIFT_PROBLEMS_FIXTURES` set to the fixtures of `test/e2e/testdata/problems/`, polls all four readiness markers (`Running in dry-run mode`, `ChairLift activated`, `app: window presented`, and `problems: page built system=16 apps=7 source=ok`) for at most 30 seconds, requires one second of post-readiness stability, then terminates its private process group, and stages the real `make install` layout under a temporary `DESTDIR` (which must hold an executable `usr/bin/chairlift-first-run` and its applications-directory desktop entry, no autostart path and none of the former updex helper). For the first run it also checks `chairlift-first-run --help`, runs `--mark-done` and the gate against temporary homes (as `nobody` when the test runs as root), and boots `chairlift --first-run --dry-run` until it logs `first-run: window presented`, then checks that no marker exists. Before it stops either mode, it checks that the same viewable X11 window has the Snow Manager title and the mode's app ID as its `WM_CLASS` instance (`xwininfo -root -tree` and per-window `xwininfo -id … -stats` on the display chosen by xvfb-run). A hidden client leader cannot satisfy the check; the wrong instance would give GNOME a generic icon. All window launches go through `underXvfb`, which forces `GDK_BACKEND=x11` so an inherited Wayland display cannot take the test off Xvfb. Its Go test package lives at `test/e2e`, imports no UI package, and is enforced by that explicit target rather than the `./internal/...` unit-test filter. The readiness markers are a log-line contract — decision record [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md).
 - **Dev build**: `make dev` builds with `CGO_ENABLED=1` and `-race` flag for race detection
 - **Version**: Set via ldflags by goreleaser (`buildVersion`, `buildCommit`, `buildDate`, `buildBy`)
 - **Semantic versioning**: Uses [svu](https://github.com/caarlos0/svu) via `make bump`

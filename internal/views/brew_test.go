@@ -22,8 +22,7 @@ import (
 	"github.com/frostyard/chairlift/internal/views/trustmsg"
 )
 
-// fakeBrew stands in for Homebrew: no test runs brew. Its functions run on
-// the workers, so it locks.
+// fakeBrew stands in for Homebrew. Its functions run on the workers, so it locks.
 type fakeBrew struct {
 	mu        sync.Mutex
 	installed bool
@@ -1114,6 +1113,35 @@ func TestBrewTrustBannerFlow(t *testing.T) {
 	h.idle()
 	if f.count("outdated") != 0 || len(h.b.updates.taps) != 0 {
 		t.Errorf("calls = %v taps = %v", f.calls, h.b.updates.taps)
+	}
+}
+
+func TestBrewTrustSuccessSupersedesPendingTapCheck(t *testing.T) {
+	h := startBrew(t, newFakeBrew(), groupBrewTrust)
+	old := slices.Clone(h.b.updates.taps)
+	release := make(chan struct{})
+	defer close(release)
+	h.b.be.untrusted = func() ([]homebrew.UntrustedTap, error) {
+		<-release
+		return old, nil
+	}
+	h.b.Source().Refresh()
+	beforeTrust := h.b.updates.tapsLoading
+	if beforeTrust == 0 {
+		t.Fatal("tap check did not start")
+	}
+	// Any later check sees the trust change. The worker above captured its
+	// backend when it started, so it still returns the pre-trust result.
+	h.b.be.untrusted = func() ([]homebrew.UntrustedTap, error) { return nil, nil }
+	h.b.AskTrust(old[0].Name)
+	h.confirm("Trust")
+	h.jobsDone()
+	if h.b.updates.tapsRefresh.IsCurrent(beforeTrust) {
+		t.Fatal("pre-trust tap check can still publish after trust succeeded")
+	}
+	h.idle()
+	if got := h.b.Source().Status().BrewUntrustedTaps; len(got) != 0 {
+		t.Errorf("trust warning remains: %v", got)
 	}
 }
 

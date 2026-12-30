@@ -16,6 +16,7 @@ import (
 	"github.com/frostyard/chairlift/internal/activity"
 	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/featurecatalog"
+	"github.com/frostyard/chairlift/internal/updateattempt"
 	"github.com/frostyard/chairlift/internal/updex"
 	"github.com/frostyard/frostui"
 	"github.com/frostyard/frostui/frostuitest"
@@ -1321,6 +1322,59 @@ func TestFeaturesCheckGenerationGate(t *testing.T) {
 	}
 	if got := h.f.subtitle("docker"); got != "docker — v28.5.2" {
 		t.Errorf("a failed check replaced the rows: %q", got)
+	}
+}
+
+func TestFeaturesEmptyCheckNeedsACompletedAnswer(t *testing.T) {
+	feat := updex.Feature{
+		Name: "incus", Enabled: true,
+		Transfers: []string{"incus"}, TransferStatus: []updex.TransferStatus{{Component: "incus"}},
+	}
+	empty := []updex.FeatureCheck{{Feature: feat.Name}}
+	for _, tc := range []struct {
+		name   string
+		checks []updex.FeatureCheck
+		err    error
+	}{
+		{name: "feature omitted"},
+		{name: "offline", checks: empty, err: errors.New("offline")},
+		{name: "component failed", checks: []updex.FeatureCheck{{Feature: feat.Name, HasComponentError: true}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: []updex.Feature{feat}, checks: empty})
+			h.start(t)
+			if got := h.f.Summary().On; got != 0 {
+				t.Fatalf("on count after empty check = %d, want 0", got)
+			}
+			if st := h.f.Source().Status(); st.Note != "0 of 1 on" || st.Err != "" || len(st.Unanswered) != 0 {
+				t.Errorf("successful empty check was not reported as an answer: %+v", st)
+			}
+			release := make(chan struct{})
+			finish := sync.OnceFunc(func() { close(release) })
+			t.Cleanup(finish)
+			h.f.check = func(ctx context.Context) ([]updex.FeatureCheck, error) {
+				select {
+				case <-release:
+					return tc.checks, tc.err
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			h.f.recheckFeatureUpdates(updateattempt.Receipt{})
+			assertUnknown := func() {
+				t.Helper()
+				if got := h.f.Summary().On; got != 1 {
+					t.Errorf("on count with an unknown result = %d, want 1", got)
+				}
+				if got := h.f.subtitle(feat.Name); got != "incus — could not check" {
+					t.Errorf("subtitle = %q, want the unknown result wording", got)
+				}
+			}
+			assertUnknown() // Running, despite the previous empty answer.
+			finish()
+			h.ui.RunUntil(t, func() bool { return !h.f.checking })
+			assertUnknown()
+		})
 	}
 }
 

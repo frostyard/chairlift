@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "E2E window launcher",
+  "correction": "An Xvfb DISPLAY was assumed to confine GTK to Xvfb. GTK can choose an inherited Wayland display instead, so the shared launcher must force the X11 backend for every test window.",
+  "evidence": "Blocking review of 97c5212; TestApplicationStartsInDryRun with a Wayland-only backend and a nonexistent socket exited with mygo: cannot open display before the override, then found its viewable Xvfb window with the override.",
+  "promoted_to": "test/e2e/e2e_test.go; docs/design/mygo-parity-baseline.md"
+}

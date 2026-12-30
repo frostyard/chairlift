@@ -382,6 +382,7 @@ func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
 					ui.Column().Key("brew-notice").Style(s.Padding(6, 12), s.Align(s.Stretch)).Children(func() { brewNotice(br.Notice) })
 				}
 				p.loadState(entries, fp, br)
+				p.brewTrustHint(br)
 				switch {
 				case len(entries) == 0 && (appsLoading(fp, br) || fp.Err != "" || br.Err != ""):
 					// The status lines explain why the inventory is not known empty.
@@ -412,6 +413,19 @@ func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
 				p.inspector(chosen)
 			})
 		})
+	})
+}
+
+// brewTrustHint points to the same warnings as the Overview's review action.
+func (p *appsPage) brewTrustHint(br AppsStatus) {
+	brew := p.s.Brew
+	// Keep a slot so the table's focus path is stable as the hint comes and goes.
+	ui.Show(br.Available && brew.canReviewTaps(), func() {
+		ui.RichText(func() {
+			ui.Text("Homebrew skips some installed packages until you trust them. See the ")
+			ui.Link("Homebrew warning on Updates", "").OnClick(brew.reviewTaps).Style(s.Underline(true))
+			ui.Text(".")
+		}).Style(s.FontSize(textSize(12.5)), s.TextColor(s.Palette.TextMuted), s.Wrap(true), s.Padding(frostui.SpaceXS, frostui.SpaceS))
 	})
 }
 

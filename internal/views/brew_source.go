@@ -47,7 +47,7 @@ type brewUpdates struct {
 	// dismissed are the taps whose banner the user closed, until the next
 	// check.
 	dismissed map[string]bool
-	// revealTaps is a one-shot section jump from the Overview.
+	// revealTaps is a one-shot section jump to the trust banners.
 	revealTaps bool
 }
 
@@ -404,8 +404,14 @@ func (b *Brew) runTrust(tap homebrew.UntrustedTap, packages string, a *brewActio
 		delete(b.updates.trusts, tap.Name)
 		b.env.ToastSuccess(decision.Toast)
 		b.env.Record(brewJobSource, "Trusted "+tap.Name, packages)
-		// Newly trusted packages may now show as outdated.
+		// A check that started before trust succeeded could bring the old
+		// warning back. Replace it if one is still in flight.
+		if b.updates.tapsLoading != 0 {
+			b.loadTaps()
+		}
+		// Newly trusted packages may now appear in Updates and Apps.
 		b.loadOutdated(nil)
+		b.RefreshApps()
 	})
 }
 
@@ -540,10 +546,16 @@ func (s *brewSource) Update(key string) {
 	}
 }
 
+// canReviewTaps reports whether Updates has warnings to review, including
+// dismissed warnings that the review link can reopen.
+func (b *Brew) canReviewTaps() bool {
+	return !b.unusable() && b.enabled(brewUpdatesPage, groupBrewTrust) && len(b.updates.taps) > 0
+}
+
 // reviewTaps reopens any dismissed banners and takes the user to them, without
 // changing trust or starting another check.
 func (b *Brew) reviewTaps() {
-	if b.unusable() || !b.enabled(brewUpdatesPage, groupBrewTrust) || len(b.updates.taps) == 0 {
+	if !b.canReviewTaps() {
 		return
 	}
 	clear(b.updates.dismissed)

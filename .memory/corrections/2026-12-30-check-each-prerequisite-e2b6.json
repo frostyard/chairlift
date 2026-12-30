@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "make ci E2E prerequisite checks",
+  "correction": "A test for missing xwininfo was taken to cover the runtime prerequisite list, but removing Xvfb from the recipe still passed. Check the skip with each runtime prerequisite independently missing.",
+  "evidence": "Blocking review of 97c5212; TestMakeCIGatesWindowTests/missing_Xvfb failed on a scratch mutation that removed Xvfb from the prerequisite loop.",
+  "promoted_to": "internal/installcheck/makefile_test.go"
+}

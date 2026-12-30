@@ -104,6 +104,11 @@ guide in the browser from either page, unless `help_resources_group` is off.
 
 - `app_id` — Flatpak application ID to launch (default: `io.github.kolunmi.Bazaar`)
 
+With `brew_group` and Updates' `brew_trust_group` enabled, the Installed tab
+links to the Homebrew warning on Updates when the trust check finds skipped
+installed packages. The link only opens the warning. After a successful
+confirmed Trust on Updates, Apps reloads the Homebrew list on its own.
+
 A Flatpak row's **Update** or **Uninstall** action targets that row's branch
 and installation. If you have both `stable` and `beta` installed, updating or
 removing `beta` leaves `stable` alone. The Updates row, Installed inspector,
@@ -161,8 +166,11 @@ Each action has:
 |-------|-----|-------------|
 | Features | `features_group` | Toggle and update system features managed by updex; also the Updates page's features source |
 
-**On now** shows the features that are on. Select a chip to open and focus
-its row below. You can also select the name in **All features** (Enter or
+**On now** shows the features included in the on count. If a completed check
+finds no version for this Snow and the feature is not installed or running,
+its row says **No version for this Snow was found.** It is not counted as on,
+but its switch still shows your setting and you can turn it off. Select a chip
+to open and focus its row below. You can also select the name in **All features** (Enter or
 Space on the keyboard) to show or hide the description, feature ID, and
 available links. Neither action changes the switch. The name and short line
 on Snow come from the running image's catalogue, when present, and are

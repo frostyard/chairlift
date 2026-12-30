@@ -94,7 +94,8 @@ are listed in [org-adrs.md](org-adrs.md).
   — core's repository baseline: the template gate, `make verify`/`check`/`ci`
   with `mise.toml` pins, `ci.yml`, risk paths, core skills in
   `.agents/skills/`, the mill lessons folded into one design doc, and the
-  framework trees deleted (amends ADR-0010's historical-docs list)
+  framework trees deleted (amends ADR-0010's historical-docs list; the local
+  `make ci` sequence is amended by ADR-0029)
 - [adr/0017-mygo-command-center-window.md](adr/0017-mygo-command-center-window.md)
   — the window is a MyGo command center (Overview, Updates, Apps, Features,
   Problems, Maintenance, a palette, a console and a status bar), amended for
@@ -141,6 +142,9 @@ are listed in [org-adrs.md](org-adrs.md).
 
 - [adr/0028-remember-unanswered-update-requests.md](adr/0028-remember-unanswered-update-requests.md)
   — keep at most one unanswered request per update kind and verify what is still needed before drawing a note
+- [adr/0029-run-isolated-window-tests-in-local-ci.md](adr/0029-run-isolated-window-tests-in-local-ci.md)
+  — run E2E as part of local `make ci` when available; confine test windows
+  to Xvfb even from Wayland sessions (amends ADR-0016 in part)
 - [adr/0030-go-back-to-snow-through-its-system-image-service.md](adr/0030-go-back-to-snow-through-its-system-image-service.md)
   — select the previous Snow through its authenticated, digest-checked service;
   keep the guide when no target is usable
