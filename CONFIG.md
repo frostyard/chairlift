@@ -69,7 +69,7 @@ dialog (F1), not a page: it is always reachable, and with
   `/etc/os-release`, with named links and technical metadata under **More**.
 - `bootc_status_group`: The system image hero and Maintenance’s Deployments card:
   running and staged versions, the date of the other Snow when known, and a
-  Go back action on supported images
+  Go back action when a strictly older build is identified on supported images
 - `health_group`: The live processor and memory chart and the button that
   opens the system monitor
   - `app_id`: A desktop application ID or an ordered list. The default tries

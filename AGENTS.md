@@ -301,15 +301,18 @@ An agent must not break these:
   previous version” only when readable bootc status reports an empty rollback
   slot. The `/run/snosi` fallback does not establish live absence. Its
   deployment snapshot is a candidate for the Go back action only; check
-  running-image identity and withdraw contradictory evidence. Keep deployment
-  read and refresh errors visible.
+  running-image identity, require a strictly older build with known dates, and
+  withdraw contradictory evidence. A busy stager does not invalidate the
+  selection for the rest of the session. Keep deployment read and refresh
+  errors visible.
 - **OS staging execution has one owner.** `internal/bootc` owns the fixed
   system image request, dry run and guarded legacy fallback. It shares the
   Varlink transport with updex. Status reads never call the service or take
   the stager lock: `internal/sysupdate` reads the local runtime state. The
-  read-only observer checks at startup and on window focus, without polling
-  for new runs. Queuing an image request cancels the current observation;
-  refocusing leaves pending requests and their errors alone.
+  read-only observer checks at startup, on window focus, and after a busy
+  Go back attempt, without polling for new runs. Queuing a stage or rollback
+  request cancels the current observation; refocusing skips pending requests
+  and leaves their errors alone, except for reconciling an unanswered update.
   `internal/stageexec` owns merged output and
   process handling only for the legacy path; its result tags stay in the
   raw progress events, not in display text.
@@ -317,7 +320,8 @@ An agent must not break these:
   feature update or enable request can leave one user-local receipt per
   kind ([ADR-0028](docs/adr/0028-remember-unanswered-update-requests.md)).
   Only workers touch receipts; rehearsal does not read or write them.
-  Reconcile them with fresh status. A confirmed save of an off setting
+  Reconcile them with fresh status, not a stale stage discarded by rollback.
+  A confirmed save of an off setting
   retires only that feature's older enable receipt. A receipt cannot add or
   hide an offer, establish a failure or start a request.
 - **System-integration split.** The

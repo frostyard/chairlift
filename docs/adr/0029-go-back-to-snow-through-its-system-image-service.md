@@ -14,11 +14,13 @@ which can be stale after a manual boot-order change.
 ## Decision
 
 Offer one action in Maintenance when Snow's deployment record identifies a
-previous image and the service socket is present. Name the selection by its
-recorded date and short digest. Check the running image's `IMAGE_VERSION`,
+strictly older image and the service socket is present. Both build times must
+be known: after going back and restarting, the previous slot can contain the
+newer Snow. Name the selection by its recorded date and short digest. Check the running image's `IMAGE_VERSION`,
 any readable live bootc status and newer stager evidence; withdraw the
 selection when the data do not agree. Recheck what was shown before opening
-the confirmation and again when the confirmed job starts.
+the confirmation and again when the confirmed job starts. A running update
+blocks the attempt, but does not permanently reject the selection.
 
 Warn about restarting and about losing a waiting download before asking for
 administrator authentication. Call `org.frostyard.SystemImage.RollBack` once,

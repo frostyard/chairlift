@@ -1,6 +1,10 @@
 package pageview
 
-import "time"
+import (
+	"time"
+
+	"github.com/frostyard/chairlift/internal/sysupdate"
+)
 
 // These instructions describe actions outside Snow Manager. The rollback
 // guide is useful even when the app cannot tell if an older image exists.
@@ -21,7 +25,7 @@ func PreviousSnow(booted, other time.Time, confirmedEmpty bool) string {
 		return "Snow Manager can't tell yet which earlier Snow is kept."
 	}
 	snow := "Snow of " + other.Format("January 2")
-	if !booted.IsZero() && other.Before(booted) {
+	if sysupdate.OlderBuild(booted, other) {
 		return "You can go back to " + snow
 	}
 	return snow + " is also installed"

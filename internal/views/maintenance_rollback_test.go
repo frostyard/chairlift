@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/sysupdate"
+	"github.com/frostyard/chairlift/internal/updateattempt"
 	"github.com/frostyard/chairlift/internal/views/pageview"
 	"github.com/frostyard/frostui"
 )
@@ -95,6 +97,23 @@ func TestMaintenanceGoBackRequiresEachSourceAndKeepsTheGuide(t *testing.T) {
 		{name: "snapshot from another running image", change: func(_ *System, file *atomic.Value) {
 			file.Store(strings.Replace(snowRollbackFile(false), "booted_version=20261229070000", "booted_version=20261228070000", 1))
 		}},
+		{name: "slot holds a newer Snow after going back", change: func(_ *System, file *atomic.Value) {
+			file.Store(strings.Replace(snowRollbackFile(false), "previous_version=20261228070000", "previous_version=20261230070000", 1))
+		}},
+		{name: "same build date with a different digest", change: func(_ *System, file *atomic.Value) {
+			file.Store(strings.Replace(snowRollbackFile(false), "previous_version=20261228070000", "previous_version=20261229070000", 1))
+		}},
+		{name: "running build date is invalid", change: func(s *System, file *atomic.Value) {
+			const invalid = "20261329070000"
+			file.Store(strings.Replace(snowRollbackFile(false), "booted_version=20261229070000", "booted_version="+invalid, 1))
+			read := s.readFile
+			s.readFile = func(path string) ([]byte, error) {
+				if path == "/usr/lib/os-release" {
+					return []byte("IMAGE_VERSION=" + invalid + "\n"), nil
+				}
+				return read(path)
+			}
+		}},
 		{name: "bad target digest", change: func(_ *System, file *atomic.Value) {
 			file.Store(strings.Replace(snowRollbackFile(false), previousSnowDigest, "bad", 1))
 		}},
@@ -132,15 +151,49 @@ func TestMaintenanceGoBackRequiresEachSourceAndKeepsTheGuide(t *testing.T) {
 			sys.applyDeployments(sys.readDeployments(context.Background()))
 			tt := f.tester()
 			defer tt.Close()
-			if tt.HasText(backButton) || !tt.HasText(pageview.RollbackGuideLabel) {
+			hasOffer := slices.ContainsFunc(tt.Texts(), func(text string) bool { return strings.HasPrefix(text, "Go back to ") })
+			if hasOffer || !tt.HasText(pageview.RollbackGuideLabel) {
 				t.Fatalf("should show the guide but not a button: %q", tt.Texts())
 			}
 		})
 	}
 }
 
+func TestMaintenanceGoBackReturnsWhenTheUpdaterFinishes(t *testing.T) {
+	f, sys, _ := rollbackFixture(t, false, false)
+	sys.windowCtx = t.Context()
+	var running atomic.Bool
+	sys.stagerRunning = func() (bool, error) { return running.Load(), nil }
+	tt := f.tester()
+	defer tt.Close()
+
+	running.Store(true) // The lock was taken after the button was drawn.
+	f.click(tt, backButton)
+	f.loop.RunUntil(t, func() bool { return !f.m.rollback.pending })
+	if toasts := f.env.TakeToasts(); len(toasts) != 1 || !strings.Contains(toasts[0].Title, "update") {
+		t.Fatalf("expected a message about the running update, got %+v", toasts)
+	}
+	if f.env.Dialogs.Showing() || f.env.Jobs.Busy() {
+		t.Fatal("showed a confirmation or queued a rollback during the update")
+	}
+	f.loop.RunUntil(t, func() bool { return sys.imageRunning })
+	tt.Frame()
+	if tt.HasText(backButton) {
+		t.Fatal("offered rollback during the observed update")
+	}
+	running.Store(false)
+	f.loop.RunUntil(t, func() bool { return !sys.imageRunning })
+	f.click(tt, backButton)
+	f.loop.RunUntil(t, f.env.Dialogs.Showing)
+	f.click(tt, "Cancel")
+}
+
 func TestMaintenanceGoBackWarnsThenSendsOneCallAndHidesOldStage(t *testing.T) {
 	f, sys, _ := rollbackFixture(t, true, false)
+	root := t.TempDir()
+	f.env.UpdateAttempts = attemptStore(root)
+	finish := f.env.UpdateAttempts.Begin(updateattempt.Image, updateattempt.Receipt{Booted: "20261229070000"})
+	finish(true, false) // The previous update request lost its reply.
 	tt := f.tester()
 	defer tt.Close()
 	called := make(chan [2]string, 2)
@@ -186,6 +239,7 @@ func TestMaintenanceGoBackWarnsThenSendsOneCallAndHidesOldStage(t *testing.T) {
 	if sys.Source().Status().Restart || sys.Info().Staged.Present || sys.deps.outcome == string(sysupdate.OutcomeStaged) {
 		t.Fatalf("old stage survived a confirmed discard and readback: %+v", sys.deps)
 	}
+	assertReceipt(t, root, updateattempt.Image, true)
 }
 
 func TestMaintenanceGoBackPreviewDenialAndUnknown(t *testing.T) {

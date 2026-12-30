@@ -24,6 +24,12 @@ type DeploymentSnapshot struct {
 	RollbackQueued           bool
 }
 
+// OlderBuild compares known build times. The previous slot can hold a newer
+// image after a rollback, so an occupied slot alone is not a reason to go back.
+func OlderBuild(booted, other time.Time) bool {
+	return !booted.IsZero() && !other.IsZero() && other.Before(booted)
+}
+
 var imageDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // ValidImageDigest checks the wire grammar of a Snow manifest digest.

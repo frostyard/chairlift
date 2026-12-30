@@ -2029,8 +2029,10 @@ The integration package does **not** ship the service or the legacy
 ### Going back to the previous Snow
 
 With `system_page.bootc_status_group` enabled, the Deployments card offers
-one **Go back to** button when the System observer has a usable previous
-identity and Snow’s rollback socket. The existing guide stays even without a
+one **Go back to** button when the System deployment read finds a usable
+previous identity and Snow’s rollback socket. The candidate must have a
+strictly older build time than the running Snow; the same rule informs the
+deployment note on both pages. The existing guide stays even without a
 working button. The date and short digest are the selection, not a claim
 that the snapshot captures live boot order. `maintenance_rollback.go`
 checks the same selection before asking and before it sends the queued
@@ -2041,6 +2043,9 @@ new configuration key is added.
 The request is an Unstoppable software-change job, so the window stays open
 while the call runs and GNOME can warn about logging out or restarting. A
 second activation does not open another confirmation or queue another call.
+A busy response reports the running change without permanently rejecting
+the selection. The observer can follow the run and refresh the offer when
+it ends; nothing retries by itself.
 A confirmed result leaves the restart message on this card; an unconfirmed
 result leaves a neutral notice and no retry action. The latter ends the
 queue’s wait for an answer, not the service’s work. See

@@ -59,11 +59,23 @@ func (m *Maintenance) askRollback(shown snowRollbackOffer) {
 	}
 	m.rollback.pending = true
 	probe := m.store.System.probeSnowRollback
-	Go(m.env, func() snowRollbackOffer {
-		fresh, _ := probe(context.Background())
-		return fresh
-	}, func(fresh snowRollbackOffer) {
-		if fresh != shown || shown != m.currentRollback() {
+	type checkedOffer struct {
+		offer snowRollbackOffer
+		err   error
+	}
+	Go(m.env, func() checkedOffer {
+		fresh, _, err := probe(context.Background())
+		return checkedOffer{offer: fresh, err: err}
+	}, func(fresh checkedOffer) {
+		if fresh.err != nil {
+			m.finishRollback(shown, sysupdate.Status{}, bootc.RollbackResult{}, fresh.err)
+			return
+		}
+		if m.store.System.imageRunning || m.env.Jobs.Pending(string(SourceImage), imageItemKey) {
+			m.finishRollback(shown, sysupdate.Status{}, bootc.RollbackResult{}, bootc.ErrRollbackBusy)
+			return
+		}
+		if fresh.offer != shown || shown != m.currentRollback() {
 			m.finishRollback(shown, sysupdate.Status{}, bootc.RollbackResult{}, bootc.ErrRollbackStateChange)
 			return
 		}
@@ -90,8 +102,11 @@ func (m *Maintenance) rollbackJob(shown snowRollbackOffer) *frostui.Job {
 	return &frostui.Job{
 		Source: maintSource, Key: snowRollbackKey, Title: snowRollbackJobTitle, Unstoppable: !dryRun,
 		Run: func(ctx context.Context, _ *frostui.Progress) error {
-			fresh, record := probe(ctx)
-			if fresh != shown || fresh.target == "" {
+			fresh, record, err := probe(ctx)
+			if err != nil {
+				return err
+			}
+			if fresh != shown {
 				return bootc.ErrRollbackStateChange
 			}
 			if dryRun {
@@ -129,6 +144,9 @@ func (m *Maintenance) finishRollback(shown snowRollbackOffer, before sysupdate.S
 		m.rollback.ended, m.rollback.notice = true, snowRollbackUnknown
 		m.env.Toast(snowRollbackUnknown)
 		sys.refreshAfterRollback(sysupdate.Status{}, false)
+	case errors.Is(err, bootc.ErrRollbackBusy):
+		m.env.Toast("A system update or another image change is running. Try again when it finishes.")
+		sys.RefreshImageOnFocus() // Follow this run, without rejecting the deployment.
 	case err != nil:
 		if errors.Is(err, bootc.ErrRollbackStateChange) || errors.Is(err, bootc.ErrRollbackUnavailable) {
 			m.rollback.rejected = shown

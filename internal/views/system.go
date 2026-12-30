@@ -362,11 +362,12 @@ func (s *System) loadDeployments() {
 		return
 	}
 	gen := s.refreshGate.Begin()
+	discardedStage := s.discardedStage
 	s.checking = true
 	Go(s.env, func() deployments {
 		ctx, cancel := context.WithTimeout(context.Background(), bootc.DefaultTimeout)
 		defer cancel()
-		return s.readImage(ctx)
+		return s.readImage(ctx, discardedStage)
 	}, func(d deployments) {
 		if !s.refreshGate.IsCurrent(gen) {
 			return
@@ -690,6 +691,7 @@ func (s *System) stageJob() *frostui.Job {
 	}
 	stage, dryRun := s.bootcStage, s.bootcDryRun
 	attempts := s.env.updateAttempts()
+	discardedStage := s.discardedStage
 	res := &stageResult{}
 	// Disconnecting cannot stop the privileged stager, so the job is
 	// Unstoppable and has no deadline.
@@ -735,7 +737,7 @@ func (s *System) stageJob() *frostui.Job {
 		// what is really staged rather than a guess from the output.
 		readCtx, readCancel := context.WithTimeout(context.Background(), bootc.DefaultTimeout)
 		defer readCancel()
-		res.deps = s.readImage(readCtx)
+		res.deps = s.readImage(readCtx, discardedStage)
 		res.ran = true
 		return err
 	}

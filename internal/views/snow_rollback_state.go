@@ -22,24 +22,38 @@ func (o snowRollbackOffer) label() string {
 
 // probeSnowRollback rechecks the evidence after an activation and again when
 // the confirmed job reaches the front of the queue. Never prompt to read it.
-func (b systemBackends) probeSnowRollback(ctx context.Context) (snowRollbackOffer, sysupdate.Status) {
+func (b systemBackends) probeSnowRollback(ctx context.Context) (snowRollbackOffer, sysupdate.Status, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if b.stagerRunning == nil || b.bootcStatus == nil || b.sysupdateStatus == nil {
-		return snowRollbackOffer{}, sysupdate.Status{}
+		return snowRollbackOffer{}, sysupdate.Status{}, bootc.ErrRollbackStateChange
 	}
-	if busy, err := b.stagerRunning(); err != nil || busy {
-		return snowRollbackOffer{}, sysupdate.Status{}
+	if err := b.rollbackLockError(); err != nil {
+		return snowRollbackOffer{}, sysupdate.Status{}, err
 	}
 	status, _ := b.bootcStatus(ctx) // bootc status needs root on Snow
 	// Read the local record again: an update might have completed while
 	// bootc was reading, or a live result might contradict that record.
 	record := b.sysupdateStatus()
 	offer := b.snowRollback(status, record)
-	if busy, err := b.stagerRunning(); err != nil || busy || ctx.Err() != nil {
-		return snowRollbackOffer{}, record
+	if err := b.rollbackLockError(); err != nil {
+		return snowRollbackOffer{}, record, err
 	}
-	return offer, record
+	if offer.target == "" || ctx.Err() != nil {
+		return snowRollbackOffer{}, record, bootc.ErrRollbackStateChange
+	}
+	return offer, record, nil
+}
+
+func (b systemBackends) rollbackLockError() error {
+	busy, err := b.stagerRunning()
+	if err != nil {
+		return bootc.ErrRollbackStateChange
+	}
+	if busy {
+		return bootc.ErrRollbackBusy
+	}
+	return nil
 }
 
 func (b systemBackends) snowRollback(live *bootc.Status, record sysupdate.Status) snowRollbackOffer {
@@ -54,8 +68,10 @@ func (b systemBackends) snowRollback(live *bootc.Status, record sysupdate.Status
 	if !ok || !snap.Previous.Present || snap.RollbackQueued ||
 		!sysupdate.ValidImageDigest(snap.Booted.Digest) || !sysupdate.ValidImageDigest(snap.Previous.Digest) ||
 		snap.Booted.Digest == snap.Previous.Digest ||
-		sysupdate.VersionTime(snap.Previous.Version).IsZero() ||
 		(snap.Staged.Present && !sysupdate.ValidImageDigest(snap.Staged.Digest)) {
+		return snowRollbackOffer{}
+	}
+	if !sysupdate.OlderBuild(sysupdate.VersionTime(snap.Booted.Version), sysupdate.VersionTime(snap.Previous.Version)) {
 		return snowRollbackOffer{}
 	}
 	data, err = b.readFile("/usr/lib/os-release") // image-owned IMAGE_VERSION, not an /etc override
