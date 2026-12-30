@@ -340,6 +340,8 @@ An agent must not break these:
   group: its buttons expose their visible text as their accessible name
   and describe the action and any progress. Keep explicit job result
   announcements separate from the footer.
+  The Overview card wraps the running job's progress message at its
+  existing width, in both the side-by-side and stacked layouts.
   Only the status bar holds its free-space text while a job runs; it shows
   the latest sample when the job ends, including on failure or cancellation
   and when another job starts at once. The sampler and low-space indicators
