@@ -1,14 +1,18 @@
 package pageview
 
-import (
-	"strings"
-	"time"
-)
+import "time"
 
-// GoBackLabel names the previous Snow by build date and short manifest digest.
-func GoBackLabel(day time.Time, digest string) string {
-	digest = strings.TrimPrefix(digest, "sha256:")
-	return "Go back to " + day.Format("2 Jan 2006") + " · " + digest[:min(len(digest), 12)]
+// GoBackLabel names the previous Snow by its UTC build date, adding the
+// build time when the running Snow was built that day too.
+func GoBackLabel(booted, previous time.Time) string {
+	layout := "January 2"
+	if by, bm, bd := booted.Date(); previous.Year() == by && previous.Month() == bm && previous.Day() == bd {
+		layout += " at 15:04"
+		if booted.Truncate(time.Minute).Equal(previous.Truncate(time.Minute)) {
+			layout += ":05"
+		}
+	}
+	return "Go back to Snow of " + previous.Format(layout)
 }
 
 // GoBackConfirmation describes the effect before any authentication is asked.

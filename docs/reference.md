@@ -249,12 +249,14 @@ The dialog omits project links with empty URLs. Set `chat` to show the Community
 Discussions link. The [rollback guide](https://frostyard.org/docs/images/install-update/#roll-back)
 is always linked in Help, even without configured resources. The Deployments
 card also links to it. Neither link implies a previous image is available.
-On supported images, **Go back to** on that card names an installed build
-older than the running Snow by its build date and digest. Snow Manager warns that a restart is needed and
-that any waiting system update it would discard will be lost, then asks for
-an administrator password. It does not restart the computer. If Snow
-confirms the return, reopening Snow Manager as the same user before
-restarting still shows the return instead of a waiting update it discarded.
+On supported images, **Go back to Snow of…** names an older installed build
+by date, with the build time if the running Snow was built the same day. The
+question shows the short digest below the restart and discard warning text.
+Snow Manager then asks for an administrator password. It does not restart
+the computer. Once the return is set, Maintenance replaces the Go back
+option and availability sentence with the next-restart notice and keeps the
+guide. Reopening Snow Manager as the same user before restarting still
+shows the return instead of a waiting update it discarded.
 
 ### First-Run Page (`first_run_page`)
 

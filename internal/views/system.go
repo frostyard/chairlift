@@ -137,6 +137,9 @@ type deployments struct {
 	rollbackQueued   bool
 }
 
+// returnPending reports a queued return that has not been superseded by a stage.
+func (d deployments) returnPending() bool { return d.rollbackQueued && !d.staged.Present }
+
 // held reports a known held-rollback outcome: the stager found the
 // published digest equal to the rollback deployment and staged nothing.
 // Staged evidence wins over it (the staged deployment is never hidden).
@@ -398,7 +401,7 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 		live = status
 		d.fromBootc(status)
 		record := s.sysupdateStatus()
-		if d.rollbackQueued && !d.staged.Present {
+		if d.returnPending() {
 			// A queued return and empty stage slot are live evidence that
 			// an old stager result is not a waiting update.
 			if record.Check != nil && record.Check.Outcome == sysupdate.OutcomeStaged {
@@ -650,7 +653,7 @@ func (s *System) imageNote() string {
 	if d.staged.Present {
 		return pageview.StagedNote(d.staged.Version)
 	}
-	if d.rollbackQueued {
+	if d.returnPending() {
 		return snowRollbackDone
 	}
 	if d.held() {
@@ -831,7 +834,7 @@ func (src *imageSource) Status() SourceStatus {
 		// Until the first load knows better, the image counts as being checked.
 		Available: s.sourceAvailable() || s.DeploymentsLoading(),
 		Checking:  s.checking, Note: s.imageNote(),
-		Restart: s.deps.staged.Present,
+		Restart: s.deps.staged.Present, RollbackQueued: s.deps.returnPending(),
 	}
 	// Only the stager's record says how its last check ended, and when.
 	switch {

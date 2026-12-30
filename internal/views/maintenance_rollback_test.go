@@ -12,15 +12,17 @@ import (
 	"sync/atomic"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/chairlift/internal/bootc"
+	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/chairlift/internal/updateattempt"
 	"github.com/frostyard/chairlift/internal/views/pageview"
 	"github.com/frostyard/frostui"
 )
 
-const backButton = "Go back to 28 Dec 2026 · bbbbbbbbbbbb"
+const backButton = "Go back to Snow of December 28"
 
 var (
 	runningSnowDigest  = "sha256:" + strings.Repeat("a", 64)
@@ -46,7 +48,9 @@ staged_locked=false
 
 func rollbackFixture(t *testing.T, waiting, dryRun bool) (*maintFixture, *System, *atomic.Value) {
 	t.Helper()
-	f := newMaintFixture(t, maintConfig(), dryRun)
+	cfg := maintConfig()
+	cfg.UpdatesPage = config.PageConfig{"bootc_updates_group": {Enabled: true}}
+	f := newMaintFixture(t, cfg, dryRun)
 	sys := NewSystem(f.env)
 	if !dryRun {
 		sys.rollbackStore = sysupdate.NewRollbackStore(func(string) string { return "" }, nil)
@@ -83,6 +87,7 @@ func rollbackFixture(t *testing.T, waiting, dryRun bool) (*maintFixture, *System
 			return nil, os.ErrNotExist
 		},
 	}
+	sys.applyFacts(hostFacts{osRelease: []pageview.OSReleaseEntry{{Key: "IMAGE_VERSION", Title: "Image Version", Value: "20261229070000"}}})
 	sys.applyDeployments(sys.readDeployments(context.Background()))
 	return f, sys, file
 }
@@ -93,7 +98,62 @@ func TestMaintenanceGoBackNamesThePreviousSnowBeforeUpdateCheck(t *testing.T) {
 	defer tt.Close()
 
 	ovHas(t, tt, "Deployments", backButton, pageview.RollbackGuideLabel)
+	ovHasNot(t, tt, "bbbbbbbbbbbb")
 	ovHasNot(t, tt, "Snow Manager can't tell yet which earlier Snow is kept.", "No previous version")
+}
+
+func TestMaintenanceGoBackFitsTheDeploymentsCard(t *testing.T) {
+	for _, tc := range []struct {
+		name, previous, label string
+		scale                 float32
+	}{
+		{name: "usual text", previous: "20261223070000", label: "Go back to Snow of December 23", scale: 1},
+		{name: "large text", previous: "20261223070000", label: "Go back to Snow of December 23", scale: 1.5},
+		{name: "large text, two builds that day", previous: "20261229064500", label: "Go back to Snow of December 29 at 06:45", scale: 1.5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, sys, file := rollbackFixture(t, false, false)
+			file.Store(strings.Replace(snowRollbackFile(false), "20261228070000", tc.previous, 1))
+			sys.applyDeployments(sys.readDeployments(t.Context()))
+
+			shell := frostui.Shell{Dialogs: f.env.Dialogs}
+			var naturalWidth, lineHeight float32
+			tt := ui.NewTesterWith(func() {
+				frostui.Adapt()
+				shell.View(frostui.Frame{Content: func() {
+					line := ui.ShapeText(tc.label, s.FontSize(frostui.TextSize(13.5)), 0)
+					naturalWidth, lineHeight = line.Width, line.Height
+					ui.Dynamic(func() { f.env.Version(); f.page.View(nil) })
+				}})
+			}, 1280, 800, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
+			defer tt.Close()
+			button, ok := tt.AccessByRole(ui.RoleButton, tc.label)
+			heading, found := tt.Find("Deployments")
+			bounds := button.Bounds
+			if !ok || !found || button.Offscreen || bounds.W < button.UnclippedBounds.W-0.5 ||
+				bounds.H < button.UnclippedBounds.H-0.5 || bounds.X != heading.X || bounds.W > heading.W+0.5 {
+				t.Fatalf("button does not fit in the Deployments card: %+v, heading at %v", button, heading)
+			}
+			// If even the overall button is narrower than the unwrapped text,
+			// its label must have height for a second line, not an ellipsis.
+			if button.Bounds.W < naturalWidth && button.Bounds.H < 2*lineHeight {
+				t.Fatalf("button clips its label: %v for text %.1f wide and %.1f high", button.Bounds, naturalWidth, lineHeight)
+			}
+			ovHasNot(t, tt, "bbbbbbbbbbbb")
+			snapshot(t, tt, fmt.Sprintf("go-back-button-%s", tc.name))
+
+			f.click(tt, tc.label)
+			f.loop.RunUntil(t, f.env.Dialogs.Showing)
+			tt.Frame()
+			body, bodyOK := tt.Find("You’ll need to restart to start the previous Snow.")
+			digest, digestOK := tt.Find("sha256:bbbbbbbbbbbb...")
+			if !tt.HasExactText(tc.label+"?") || !bodyOK || !digestOK || digest.Y < body.Y+body.H {
+				t.Fatalf("expected the matching question with a digest below its explanation: %q", tt.Texts())
+			}
+			snapshot(t, tt, fmt.Sprintf("go-back-question-%s", tc.name))
+			f.click(tt, "Cancel")
+		})
+	}
 }
 
 func TestMaintenanceGoBackRequiresEachSourceAndKeepsTheGuide(t *testing.T) {
@@ -261,6 +321,7 @@ func TestMaintenanceGoBackWarnsThenSendsOneCallAndHidesOldStage(t *testing.T) {
 			return bootc.RollbackResult{}, ctx.Err()
 		}
 	}
+	ovHas(t, tt, "You can go back to Snow of December 28")
 	if !sys.Source().Status().Restart {
 		t.Fatal("fixture did not start with a waiting update")
 	}
@@ -268,7 +329,8 @@ func TestMaintenanceGoBackWarnsThenSendsOneCallAndHidesOldStage(t *testing.T) {
 	f.m.askRollback(f.m.currentRollback()) // Same activation before the first probe returns.
 	f.loop.RunUntil(t, f.env.Dialogs.Showing)
 	tt.Frame()
-	if !tt.HasText(backButton+"?") || !tt.HasText("An administrator password is needed.") ||
+	if !tt.HasExactText(backButton+"?") || !tt.HasExactText("An administrator password is needed.") ||
+		!tt.HasExactText("sha256:bbbbbbbbbbbb...") ||
 		!tt.HasText("You’ll need to restart to start the previous Snow. The system update waiting to install will be lost.") || len(called) != 0 {
 		t.Fatalf("wrong confirmation or service called before consent: %q", tt.Texts())
 	}
@@ -288,6 +350,8 @@ func TestMaintenanceGoBackWarnsThenSendsOneCallAndHidesOldStage(t *testing.T) {
 	if len(called) != 0 || f.env.Dialogs.Showing() || tt.HasText(backButton) || !tt.HasText(snowRollbackDone) {
 		t.Fatalf("rollback offered again or missing result: %q", tt.Texts())
 	}
+	ovHas(t, tt, pageview.RollbackGuideLabel)
+	ovHasNot(t, tt, "You can go back to")
 	if sys.Source().Status().Restart || sys.Info().Staged.Present || sys.deps.outcome == string(sysupdate.OutcomeStaged) {
 		t.Fatalf("old stage survived a confirmed discard and readback: %+v", sys.deps)
 	}
@@ -339,19 +403,29 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			reopened.loop.RunUntil(t, func() bool { return !next.checking })
 			maint := reopened.tester()
 			defer maint.Close()
-			ovHas(t, maint, snowRollbackDone)
-			ovHasNot(t, maint, backButton, "20261230070000")
-			updates := newUpdatesPage(reopened.env, func() []UpdateSource { return []UpdateSource{next.Source()} })
+			ovHas(t, maint, snowRollbackDone, pageview.RollbackGuideLabel)
+			ovHasNot(t, maint, backButton, "You can go back to", "20261230070000")
+			features := &ovSource{id: SourceFeatures, title: "Features", st: SourceStatus{Available: true, Err: "features check failed"}}
+			updates := newUpdatesPage(reopened.env, func() []UpdateSource { return []UpdateSource{next.Source(), features} })
 			updatesUI := ui.NewTester(pageView(reopened.env, updates), 1360, 900)
 			defer updatesUI.Close()
-			ovHas(t, updatesUI, snowRollbackDone)
-			ovHasNot(t, updatesUI, pageview.StagedNote("20261230070000"))
+			ovHas(t, updatesUI, snowRollbackDone, "Restart to finish · could not check Features")
+			ovHasNot(t, updatesUI, pageview.StagedNote("20261230070000"), "could not check System image", "not checked yet: System image")
 			if next.Source().Status().Restart || next.Info().Staged.Present {
 				t.Fatal("a reopened app reported an update waiting to apply")
 			}
 			if tc.waiting {
 				assertReceipt(t, root, updateattempt.Image, true)
 			}
+
+			// An explicit check failure still shows even when the return is queued.
+			record := next.sysupdateStatus
+			next.sysupdateStatus = func() sysupdate.Status { return *sysRecord(sysRecFailed) }
+			next.loadDeployments()
+			reopened.loop.RunUntil(t, func() bool { return !next.checking })
+			updatesUI.Frame()
+			ovHas(t, updatesUI, "could not check System image, Features", "The last update check failed")
+			next.sysupdateStatus = record
 
 			// A different kernel boot ID makes the same local file irrelevant.
 			next.rollbackStore = rollbackStoreAt(root, "23579bdf-0246-acea-1357-02468ace9bdf")

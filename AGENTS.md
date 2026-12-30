@@ -317,8 +317,13 @@ An agent must not break these:
   deployment read and refresh errors visible. Only a confirmed live Go back
   reply records a boot-scoped, per-user display hint. Reopening on the same
   boot with that hint does not offer another Go back or show the unchanged
-  discarded stage. The hint is never authority for a service request, and
-  neither it nor a failed state write can override newer stage evidence.
+  discarded stage. While the return is queued, Maintenance shows the
+  next-restart notice and guide, not another offer or availability sentence.
+  Updates does not count the queued return as a check failure, but still
+  reports actual check errors. The button and question name the build date
+  (and time for same-day builds); only the question shows the short digest.
+  The hint is never authority for a service request, and neither it nor a
+  failed state write can override newer stage evidence.
 - **OS staging execution has one owner.** `internal/bootc` owns the fixed
   system image request, dry run and guarded legacy fallback. It shares the
   Varlink transport with updex. Status reads never call the service or take

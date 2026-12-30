@@ -155,11 +155,14 @@ func maintDeploymentsCard(m *Maintenance, info SystemInfo) {
 			maintDeploymentRow("Staged · next boot", "nothing yet", "folder-download", info.Staged, false)
 			maintDeploymentRow("Booted · running now", "", "object-select", info.Booted, true)
 			offer := m.currentRollback()
-			previousSnowNote(info, offer.target != "")
+			queued := m.rollbackQueued()
+			if !queued {
+				previousSnowNote(info, offer.target != "")
+			}
 			if info.Staged.Present {
 				restartGuidance()
 			}
-			m.rollbackControl(offer)
+			m.rollbackControl(offer, queued)
 			m.env.ExternalLink(pageview.RollbackGuideLabel, pageview.RollbackGuideURL)
 		})
 	})

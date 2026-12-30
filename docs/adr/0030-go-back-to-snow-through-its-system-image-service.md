@@ -16,10 +16,12 @@ which can be stale after a manual boot-order change.
 Offer one action in Maintenance when Snow's deployment record identifies a
 strictly older image and the service socket is present. Both build times must
 be known: after going back and restarting, the previous slot can contain the
-newer Snow. Name the selection by its recorded date and short digest. Check the running image's `IMAGE_VERSION`,
-any readable live bootc status and newer stager evidence; withdraw the
-selection when the data do not agree. Recheck what was shown before opening
-the confirmation and again when the confirmed job starts. A running update
+newer Snow. Name the selection by its recorded build date on the button and
+in the question, adding the time if both builds are from the same day. Show
+the short digest below the question’s warning text, not on the button. Check
+the running image's `IMAGE_VERSION`, any readable live bootc status and
+newer stager evidence; withdraw the selection when the data do not agree.
+Recheck what was shown before opening the confirmation and again when the confirmed job starts. A running update
 blocks the attempt, but does not permanently reject the selection.
 
 Warn about restarting and about losing a waiting download before asking for
@@ -33,9 +35,12 @@ root, and installs no policy or helper for this action.
 A confirmed selection does not reboot. A changed selection leaves no staged
 update. Remember the confirmed selection for this user and kernel boot so
 reopening the window does not offer it again or advertise unchanged discarded
-stage records. New stage evidence still wins. A lost or unconfirmed answer
-is neither a success nor a failure: save no hint and do not offer a second
-call in that window. The serial job cannot be stopped by closing its client.
+stage records. While the return is queued, Maintenance shows the next-restart
+notice instead of the availability sentence and keeps the guide. The Updates
+header does not report a check failure just because a return is queued. New
+stage evidence still wins. A lost or unconfirmed answer is neither a success
+nor a failure: save no hint and do not offer a second call in that window.
+The serial job cannot be stopped by closing its client.
 
 ## Consequences
 

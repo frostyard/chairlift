@@ -440,7 +440,7 @@ func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, 
 	case status.Running, status.Checking:
 	case status.Err != "":
 		st.Empty = "Check failed"
-	case updatesUnchecked(status) && !status.Restart:
+	case updatesUnchecked(status) && !status.Restart && !status.RollbackQueued:
 		st.Empty = "Not checked yet"
 	case src.ID() == SourceFirmware && facts.current() && status.Note != "":
 		// The single-line stage chip has less room than the source card.

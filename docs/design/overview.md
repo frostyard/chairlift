@@ -1671,9 +1671,10 @@ The update counts have one owner per source: each `UpdateSource` owns its
 items, and nothing keeps a separate counter. `Store.UpdateCount` sums the items
 of every available source, held ones included, and counts the sources that have
 any. The system image's item only looks for an update, so it adds nothing,
-unless the image is held: that one counts. A staged one shows as "Restart to
-finish" in the header instead. A firmware device that fwupd will not flash now
-is a held item, so it counts.
+unless the image is held: that one counts. A staged image or queued return
+shows as "Restart to finish" in the header instead. A queued return does not
+supply a check result, and the header still reports any actual check error.
+A firmware device that fwupd will not flash now is a held item, so it counts.
 
 Each domain keeps its items known: a live success removes its item before any
 reload (Homebrew's `finishUpgrade`, Flatpak's `finishUpdate`, Features'
@@ -2040,16 +2041,18 @@ The integration package does **not** ship the service or the legacy
 ### Going back to the previous Snow
 
 With `system_page.bootc_status_group` enabled, the Deployments card offers
-one **Go back to** button when the System deployment read finds a usable
-previous identity and Snow’s rollback socket. The candidate must have a
+one **Go back to Snow of…** button when the System deployment read finds a
+usable previous identity and Snow’s rollback socket. The candidate must have a
 strictly older build time than the running Snow; the same rule informs the
 deployment note on both pages. If only the deployment snapshot names the
 previous Snow, Maintenance shows the button without the unknown-version
-note. The existing guide stays even without a working button. The date and
-short digest are the selection, not a claim that the snapshot captures live
-boot order. `maintenance_rollback.go` checks the same selection before
-asking and before it sends the queued request. The service validates the live selection and staged digest after
-its own administrator check. No pkexec fallback, command, restart action or
+note. The existing guide stays even without a working button. The button
+wraps and names the candidate by date, adding the time for same-day builds.
+The confirmation uses the same name and shows the short digest below the
+warning text. The display names a candidate, not the live boot order.
+`maintenance_rollback.go` checks the same selection before asking and before
+sending the queued request. The service validates the live selection and
+staged digest after its own administrator check. No pkexec fallback, command, restart action or
 new configuration key is added.
 
 The request is an Unstoppable software-change job, so the window stays open
@@ -2064,9 +2067,10 @@ refresh the offer when it ends; nothing retries by itself.
 A confirmed result leaves the next-restart message on Deployments and on the
 System image card. On root-only bootc, reopening can recover that message
 from the same user's boot-scoped hint even if the stager's records have not
-caught up. It hides the Go back button and unchanged discarded stage, not a
-newer stage. A different boot or unreadable hint is ignored; a failed write
-only loses the reminder on reopen. An unconfirmed result leaves a neutral
+caught up. It hides the Go back button, Maintenance’s previous-Snow
+availability sentence and any unchanged discarded stage, not a newer stage.
+A different boot or unreadable hint is ignored; a failed write only loses
+the reminder on reopen. An unconfirmed result leaves a neutral
 notice and no retry action in this window but saves nothing. It ends the
 queue’s wait for an answer, not the service’s work. See
 [ADR-0030](../adr/0030-go-back-to-snow-through-its-system-image-service.md)

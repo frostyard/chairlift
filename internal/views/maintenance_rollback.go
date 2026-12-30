@@ -45,20 +45,25 @@ func (m *Maintenance) currentRollback() snowRollbackOffer {
 	return offer
 }
 
-func (m *Maintenance) rollbackControl(offer snowRollbackOffer) {
+func (m *Maintenance) rollbackQueued() bool {
+	return m.store != nil && m.store.System != nil && m.store.System.deps.returnPending()
+}
+
+func (m *Maintenance) rollbackControl(offer snowRollbackOffer, queued bool) {
 	text := m.rollback.notice
-	if text == "" && m.store != nil {
-		if sys := m.store.System; sys != nil && sys.deps.rollbackQueued && !sys.deps.staged.Present {
-			text = snowRollbackDone
-		}
+	if queued {
+		text = snowRollbackDone
 	}
 	if text != "" {
 		frostui.Muted(text).Style(s.Wrap(true))
 	}
 	if offer.target != "" {
-		button := frostui.LabeledButton("edit-undo", offer.label(), false).
-			Key("maintenance-go-back").Tooltip("Snow image: " + offer.target).
-			OnClick(func() { m.askRollback(offer) })
+		label := offer.label()
+		button := ui.Button("").Key("maintenance-go-back").Label(label).
+			Children(func() {
+				frostui.Icon("edit-undo").Style(s.NoShrink(true))
+				frostui.Body(label).Style(s.MinWidth(0), s.Wrap(true))
+			}).OnClick(func() { m.askRollback(offer) })
 		if m.rollback.focusTarget == offer.target {
 			button.AutoFocus(ui.FocusOptions{PreventScroll: true})
 		}
@@ -94,7 +99,8 @@ func (m *Maintenance) askRollback(shown snowRollbackOffer) {
 		body, note := pageview.GoBackConfirmation(shown.staged != "", m.env.DryRun)
 		m.env.Dialogs.Ask(frostui.Confirm{
 			Title: shown.label() + "?", Body: body, Note: note,
-			Action: "Go back", Destructive: shown.staged != "",
+			Details: []frostui.KeyValue{{Key: "Snow image", Value: pageview.ShortDigest(shown.target), Mono: true}},
+			Action:  "Go back", Destructive: shown.staged != "",
 			OnCancel: func() {
 				m.rollback.pending = false
 				m.rollback.focusTarget = shown.target

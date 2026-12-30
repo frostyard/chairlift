@@ -13,11 +13,11 @@ import (
 // snowRollbackOffer is an exact selection, including the one waiting update
 // the user can agree to discard. It never uses the running digest as target.
 type snowRollbackOffer struct {
-	booted, target, version, staged string
+	booted, bootedVersion, target, version, staged string
 }
 
 func (o snowRollbackOffer) label() string {
-	return pageview.GoBackLabel(sysupdate.VersionTime(o.version), o.target)
+	return pageview.GoBackLabel(sysupdate.VersionTime(o.bootedVersion), sysupdate.VersionTime(o.version))
 }
 
 // probeSnowRollback rechecks the evidence after an activation and again when
@@ -110,7 +110,8 @@ func wantPreviousSnow(snap sysupdate.DeploymentSnapshot, live *bootc.Status, rec
 		}
 	}
 	return snowRollbackOffer{
-		booted: snap.Booted.Digest, target: snap.Previous.Digest, version: snap.Previous.Version, staged: snap.Staged.Digest,
+		booted: snap.Booted.Digest, bootedVersion: snap.Booted.Version,
+		target: snap.Previous.Digest, version: snap.Previous.Version, staged: snap.Staged.Digest,
 	}
 }
 

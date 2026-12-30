@@ -405,7 +405,8 @@ Its exported outcomes are:
 - `PreviousSnow` names the other build by date: an earlier Snow to go back
   to, another Snow also installed, a confirmed empty slot, or an unknown
   version. Overview and Maintenance share the sentence; Maintenance omits
-  the unknown-version case when the Go back button names a Snow.
+  the unknown-version case when the Go back button names a Snow and the
+  whole sentence while the return is queued.
 - `BootcUpdateSubtitle` distinguishes not staged, staged without a version,
   and staged with a version. `BootcStageResultSubtitle` returns that staged
   text after a staged action, otherwise preserves the stage script's final
@@ -1266,8 +1267,9 @@ kept, unless live bootc status confirmed the slot was empty. A first failed
 bootc status read replaces Overview’s deployment chain with the error; a
 failed refresh shows the error alongside the last known chain. Maintenance’s
 separate Go back action uses the snapshot described below, not this display
-text or the guide link. When it names a Snow on its button, the card omits
-only the unknown-version sentence.
+text or the guide link. When its button names a Snow, the card omits the
+unknown-version sentence. A queued return replaces the previous-Snow
+sentence with a next-restart notice.
 
 When bootc status needs administrator rights, the shared display reads the
 stager’s world-readable `rollback_version` from `/run/snosi/update-check`
@@ -1299,9 +1301,12 @@ with all three booleans and `rollbackQueued: true` as a confirmed selection.
 A loss after sending, `Failed`, or an unreadable result does not establish
 success or failure. A canceled/refused password does not start the rollback.
 
-`pageview.GoBackLabel` formats the candidate by date and short digest;
-`pageview.GoBackConfirmation` gives the restart warning, adds the discard
-warning only for a waiting update, and chooses the password or dry-run note.
+`pageview.GoBackLabel` formats the button and question by UTC build date,
+adding the time when the running Snow shares the date. The confirmation
+shows a `pageview.ShortDigest` detail below the warnings; the exact digest
+still goes to the service. `pageview.GoBackConfirmation` gives the restart
+warning, adds the discard warning only for a waiting update, and chooses the
+password or dry-run note.
 `snow_rollback_state.go` derives the candidate from `ParseDeployments` of
 `/run/snosi/deployments`. An explicit empty slot differs from a missing or
 malformed record, but neither authorizes a call. The previous digest must
@@ -1329,10 +1334,11 @@ another Go back offer. The same staged records cannot advertise a waiting
 update or settle an unanswered image request. Normal deployment reads still
 run: readable bootc decides whether the return is queued, and a newly staged
 update still shows. With root-only bootc and no newer staged evidence, the
-hint supplies the next-restart message. It is not a live boot-order read and
-cannot see an unrecorded change made outside Snow Manager. The service still
-checks exact digests and authorizes every request; the hint supplies no
-parameters or authorization.
+hint supplies the next-restart message. The update header treats a queued
+return as pending restart, not a failed check; a real check error still
+shows. The hint is not a live boot-order read and cannot see an unrecorded
+change made outside Snow Manager. The service still checks exact digests
+and authorizes every request; the hint supplies no parameters or authorization.
 See [ADR-0030](../adr/0030-go-back-to-snow-through-its-system-image-service.md).
 
 ## Bootc stager records (`internal/sysupdate/`)
