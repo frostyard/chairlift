@@ -1117,6 +1117,35 @@ func TestBrewTrustBannerFlow(t *testing.T) {
 	}
 }
 
+func TestBrewTrustSuccessSupersedesPendingTapCheck(t *testing.T) {
+	h := startBrew(t, newFakeBrew(), groupBrewTrust)
+	old := slices.Clone(h.b.updates.taps)
+	release := make(chan struct{})
+	defer close(release)
+	h.b.be.untrusted = func() ([]homebrew.UntrustedTap, error) {
+		<-release
+		return old, nil
+	}
+	h.b.Source().Refresh()
+	beforeTrust := h.b.updates.tapsLoading
+	if beforeTrust == 0 {
+		t.Fatal("tap check did not start")
+	}
+	// Any later check sees the trust change. The worker above captured its
+	// backend when it started, so it still returns the pre-trust result.
+	h.b.be.untrusted = func() ([]homebrew.UntrustedTap, error) { return nil, nil }
+	h.b.AskTrust(old[0].Name)
+	h.confirm("Trust")
+	h.jobsDone()
+	if h.b.updates.tapsRefresh.IsCurrent(beforeTrust) {
+		t.Fatal("pre-trust tap check can still publish after trust succeeded")
+	}
+	h.idle()
+	if got := h.b.Source().Status().BrewUntrustedTaps; len(got) != 0 {
+		t.Errorf("trust warning remains: %v", got)
+	}
+}
+
 func TestBrewTrustBannerCloses(t *testing.T) {
 	h := startBrew(t, newFakeBrew(), allBrewGroups...)
 	tt := ui.NewTester(h.view(h.b.Source().Extra), 1000, 400)

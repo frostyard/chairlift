@@ -104,6 +104,11 @@ guide in the browser from either page, unless `help_resources_group` is off.
 
 - `app_id` — Flatpak application ID to launch (default: `io.github.kolunmi.Bazaar`)
 
+With `brew_group` and Updates' `brew_trust_group` enabled, the Installed tab
+links to the Homebrew warning on Updates when the trust check finds skipped
+installed packages. The link only opens the warning. After a successful
+confirmed Trust on Updates, Apps reloads the Homebrew list on its own.
+
 A Flatpak row's **Update** or **Uninstall** action targets that row's branch
 and installation. If you have both `stable` and `beta` installed, updating or
 removing `beta` leaves `stable` alone. The Updates row, Installed inspector,

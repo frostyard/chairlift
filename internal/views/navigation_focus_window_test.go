@@ -24,7 +24,7 @@ func TestPageLinksMoveFocusToTheDestination(t *testing.T) {
 		name, from, to, scenario string
 		role                     ui.AccessRole
 		section, sectionTab      string
-		description              string
+		description, tabFrom     string
 	}{
 		{name: "Updates: 1", role: button, from: overview, to: updates},
 		{name: "Problems: 0", role: button, from: overview, to: problems},
@@ -36,8 +36,9 @@ func TestPageLinksMoveFocusToTheDestination(t *testing.T) {
 		{name: "Review firmware", role: button, from: overview, to: updates, section: "Firmware", sectionTab: "Install Demo device"},
 		{name: "Review firmware", role: button, from: overview, to: updates, scenario: "no stage", section: "Firmware", sectionTab: "Install Demo device"},
 		{name: "Review Homebrew taps", role: button, from: overview, to: updates, scenario: "taps", section: "Homebrew tap: example/tap", sectionTab: "Trust demo"},
+		{name: "Homebrew warning on Updates", role: link, from: navigation.Apps, to: updates, scenario: "taps", tabFrom: "Filter apps", section: "Homebrew tap: example/tap", sectionTab: "Trust demo"},
 		{name: "9 changes come with the restart", role: link, from: updates, to: navigation.WhatsNew},
-		{name: "Features", role: link, from: navigation.Apps, to: features},
+		{name: "Features", role: link, from: navigation.Apps, to: features, tabFrom: "Open Bazaar"},
 		{name: "1 update", description: "Open Updates", role: button, from: overview, to: updates},
 		{name: "0 problems", description: "Open Problems", role: button, from: overview, to: problems},
 		{name: "0123456789ab staged", description: "Open Overview for restart instructions", role: button, from: updates, to: overview},
@@ -80,10 +81,10 @@ func TestPageLinksMoveFocusToTheDestination(t *testing.T) {
 					t.Fatalf("source control %q describes %q, want %q", tc.name, a.Description, tc.description)
 				}
 				if keyboard {
-					if tc.from == navigation.Apps {
-						// Features also names a rail item. Tab from the
-						// preceding control to reach the inline link.
-						if err := tt.Focus("Open Bazaar"); err != nil {
+					if tc.tabFrom != "" {
+						// The Tester focuses inline links by tabbing from
+						// the preceding control, not by their text.
+						if err := tt.Focus(tc.tabFrom); err != nil {
 							t.Fatal(err)
 						}
 						tt.Key(0, ui.KeyTab)
