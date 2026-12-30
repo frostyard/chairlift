@@ -189,7 +189,7 @@ func (f *Flow) CanClose() bool {
 	return f.current != StepProgress || f.progressDone
 }
 
-// CanNext reports whether Next is possible: never from Done, not from
+// CanNext reports whether the flow can advance: never from Done, not from
 // Connectivity while the check runs (the result decides whether Apps shows),
 // and not from Progress until its actions finished.
 func (f *Flow) CanNext() bool {

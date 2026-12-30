@@ -82,7 +82,7 @@ draws what it decides.
 | 2 | Connectivity | always | Next waits for the check result; Back yes |
 | 3 | Style | always | Back yes; the scheme writer is serial, latest choice wins |
 | 4 | Reporting | `problems_reporting_group` enabled, the system problem file exists as a regular file (`firstrun.ReportingAvailable`), **and** the per-user consent path resolves (`reportingStepAvailable`) | Back/Next yes |
-| 5 | Apps | the app list loaded, `first_run_apps_group` enabled, **and** the connectivity check said online | Back/Next yes; offline omits the step |
+| 5 | Apps | the app list loaded, `first_run_apps_group` enabled, **and** the connectivity check said online | Back yes; Install when apps are selected, Next otherwise; offline omits the step |
 | 6 | Progress | always | Back is refused before and after completion; Next only after every action, the scheme drain and the marker decision ended |
 | 7 | Done | always | Next no, Back no; Exit quits |
 
@@ -95,8 +95,10 @@ GNOME Settings available, Accessibility on Welcome; offline Check Again
 Wi-Fi Settings; two scheme tiles on Style; a consent switch and the
 privacy link on Reporting; category and app switches on Apps; the action rows
 on Progress; Exit and a collapsible error log, focus on Exit, on Done. Outside
-Welcome and Done the footer always draws Next, disabled until `Flow.CanNext`
-allows it, with Back beside it only while `Flow.CanBack` allows it; no Cancel.
+Welcome and Done the footer draws Next (Install on Apps when any are selected),
+disabled until `Flow.CanNext` allows it, with Back beside it only while
+`Flow.CanBack` allows it; no Cancel. The Apps footer counts only the apps that
+will be installed and updates as category and app switches change.
 
 Progress fixes its order on one worker goroutine (ADR-0014 decision 4). Only
 the Flatpak actions depend on the selection: `PlanActions` plans the Flathub

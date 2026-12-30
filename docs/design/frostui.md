@@ -94,7 +94,7 @@ those values.
   grounds.
 - **The main action.** A view's main action is on the brand gradient with
   the kit's on-gradient text: `frostui.PrimaryButton` for a text label (a
-  bundle's Install, the first run's Start, Next and Exit), and
+  bundle's Install, the first run's Start, Install, Next and Exit), and
   `frostui.LabeledButton` with `primary` for an icon and a label (Homebrew
   Search, Update everything). The kit draws the action of a
   non-destructive `frostui.Confirm` and of `frostui.CodeDialog` (the
