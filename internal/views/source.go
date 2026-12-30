@@ -244,6 +244,10 @@ type AppsStatus struct {
 	Available bool
 	Loading   bool
 	Err       string
+	// ErrorMessage is the established text to draw instead of Err's diagnostic.
+	// Retry reports whether the error row offers another inventory load.
+	ErrorMessage string
+	Retry        bool
 	// Notice says why this account cannot use a tool that is installed;
 	// Available is false then.
 	Notice string

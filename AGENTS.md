@@ -218,9 +218,10 @@ An agent must not break these:
   with no helper, policy or fallback of our own. Never repeat a mutation
   after a lost connection.
   Only Enable sends `now: true`, so the same authorization covers saving,
-  installing and refreshing the named feature. Disable saves the setting
-  only. Read the effective setting and extension state back; a saved drop-in
-  proves neither ([ADR-0023](docs/adr/0023-install-a-feature-when-turning-it-on.md)).
+  installing and refreshing the named feature. Disable omits `now`; updex
+  2.8.0 and later still remove the feature's own sysext links. Read the
+  effective setting and extension state back; a saved drop-in proves neither
+  ([ADR-0023](docs/adr/0023-install-a-feature-when-turning-it-on.md)).
   ChairLift ships no passwordless PolicyKit rules; normal
   administrator authentication applies. Homebrew tap trust (`brew trust`) is
   deliberately per-user and does **not** use pkexec. Firmware installs are the
@@ -489,6 +490,9 @@ An agent must not break these:
   A feature toggle's saved-setting reply is not proof of success. Use the
   fresh listing for its on/off result, and only that feature's fresh status
   for a restart hint. On means enabled and not masked, not running or visible.
+  An off feature whose extension is still merged says on its row that it keeps
+  running; name the restart only when no component is linked for the next boot
+  and every state was read.
   Return from a feature confirmation to its list switch; use that switch
   if a focused chip or update button disappears. Keep a row's disclosure
   state and focus across refreshes without scrolling. Return from Apps Install, Uninstall, Pin, Unpin and Brewfile
@@ -543,7 +547,9 @@ An agent must not break these:
   older check (begun before the uninstall) cannot list the app again.
 - **Homebrew application actions are typed and refresh-safe.** Search queries
   both formula and cask namespaces and carries the result kind into
-  `brew install [--cask]`. Search and installed-package refreshes use separate
+  `brew install [--cask]`. A failed search logs its full diagnostic and shows
+  `appsBrewSearchErrorMessage`; trust refusals keep their established text.
+  Search and installed-package refreshes use separate
   `actionstate.RefreshGate` generations; stale workers must not replace newer
   rows. Confirmed installs use an `actionstate.Gate`, restore controls on
   failure/dry-run, and refresh installed rows only after a live success.
@@ -552,7 +558,12 @@ An agent must not break these:
   actions cannot overlap. A live success completes the old controls and starts
   a generation-guarded inventory refresh; failure or dry-run restores them.
   A refresh whose list of that kind failed keeps the completed controls
-  (`brewKeepRows`); only a list that loaded resets them.
+  (`brewKeepRows`); only a list that loaded resets them. An inventory failure
+  keeps its full diagnostic in `AppsStatus.Err` and the log, while Apps shows
+  `appsBrewErrorMessage` and a busy-safe **Try again** button that reloads only
+  Homebrew. While that error row is present, its loading line stays hidden.
+  Trust refusals keep their established text, and `brewOtherAccountText` is
+  unchanged.
 - **Update counts have one owner per source.** Each update source
   (`views.UpdateSource`: system image, features, Flatpak, Homebrew, firmware)
   owns its items, held items included. A live success removes its item before

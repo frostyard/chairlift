@@ -393,42 +393,57 @@ func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
 func (p *appsPage) loadState(entries []AppEntry, fp, br AppsStatus) {
 	type line struct {
 		key, loading, problem string
+		retry                 bool
 	}
-	var lines []line
+	flatpak, brew := line{key: "flatpak"}, line{key: "brew"}
 	has := func(flatpak bool) bool {
 		return slices.ContainsFunc(entries, func(e AppEntry) bool { return appsIsFlatpak(e.Kind) == flatpak })
 	}
 	if fp.Available {
-		l := line{key: "flatpak"}
 		if fp.Loading && !has(true) {
-			l.loading = "Loading Flatpak apps…"
+			flatpak.loading = "Loading Flatpak apps…"
 		}
 		if fp.Err != "" {
-			l.problem = "Flatpak: " + fp.Err
+			flatpak.problem = "Flatpak: " + fp.Err
 		}
-		lines = append(lines, l)
 	}
 	if br.Available {
-		l := line{key: "brew"}
-		if br.Loading && !has(false) {
-			l.loading = "Loading Homebrew packages…"
+		if br.Loading && !has(false) && br.Err == "" {
+			brew.loading = "Loading Homebrew packages…"
 		}
 		if br.Err != "" {
-			l.problem = "Homebrew: " + br.Err
+			// Never draw Homebrew's raw diagnostic here. Domain statuses with
+			// established text, such as trust refusals, supply ErrorMessage.
+			brew.problem = appsBrewErrorMessage
+			brew.retry = true
+			if br.ErrorMessage != "" {
+				brew.problem = br.ErrorMessage
+				brew.retry = br.Retry
+			}
 		}
-		lines = append(lines, l)
 	}
-	for _, l := range lines {
-		if l.loading == "" && l.problem == "" {
-			continue
-		}
-		ui.Column().Key(l.key).Style(s.Gap(frostui.SpaceXS), s.Padding(6, 12), s.Align(s.Stretch)).Children(func() {
-			if l.loading != "" {
-				frostui.Loading(l.loading)
-			}
-			if l.problem != "" {
-				frostui.Problem(l.problem)
-			}
+	for _, l := range []line{flatpak, brew} {
+		// MyGo restores focus by position on redraw. Keep a group for
+		// each source even when its line is hidden.
+		ui.Show(l.loading != "" || l.problem != "", func() {
+			ui.Column().Key(l.key).Style(s.Gap(frostui.SpaceXS), s.Padding(6, 12), s.Align(s.Stretch)).Children(func() {
+				if l.loading != "" {
+					frostui.Loading(l.loading)
+				}
+				if l.problem != "" {
+					frostui.Problem(l.problem)
+					if l.retry {
+						ui.Row().Style(s.Align(s.Start)).Children(func() {
+							BusyButton(ui.Button("Try again"), func() bool {
+								return p.brewStatus().Loading
+							}, func() {
+								p.refreshBrew()
+								p.changed()
+							})
+						})
+					}
+				}
+			})
 		})
 	}
 }
@@ -591,6 +606,10 @@ func (p *appsPage) refresh() {
 	if p.flatpakStatus().Available || configuredAppsCenter(p.s.Env) != "" {
 		p.s.Flatpak.RefreshApps()
 	}
+	p.refreshBrew()
+}
+
+func (p *appsPage) refreshBrew() {
 	if p.brewStatus().Available {
 		p.s.Brew.RefreshApps()
 	}

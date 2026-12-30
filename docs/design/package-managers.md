@@ -176,7 +176,10 @@ propagation, blank-query behavior, and header filtering.
 more tab of the Apps page, `brew_search_group`) give each query a generation
 from the search's own `actionstate.RefreshGate`, so an older slow query cannot
 replace newer results; a search and an inventory reload never retire each
-other. Results keep their `Formula` or `Cask` kind; each result row shows the
+other. An ordinary failed search logs its full diagnostic and draws
+`appsBrewSearchErrorMessage` instead of the raw output. An `UntrustedTapError`
+keeps its established trust text, and another account's Homebrew keeps its
+notice. Results keep their `Formula` or `Cask` kind; each result row shows the
 exact command an install runs (`pageview.BrewInstallCommand`), and
 `pageview.BrewSearchStatus` says what the field searched for and found.
 `askInstall` takes the result's `brewAction` gate (an `actionstate.Gate`) and
@@ -190,13 +193,21 @@ the `actionmsg.Install` preview toast, and a live success completes it as
 `Brew.RefreshApps` (`brew_apps.go`) takes a generation from the inventory's own
 `RefreshGate`, lists formulae and then casks on one worker, does nothing while
 `brew_group` is off, and publishes only while its generation is the newest; a
-list that fails keeps the rows it had and records its error.
+list that fails keeps the rows it had, records its full error in
+`AppsStatus.Err`, and writes that diagnostic to the log for a report.
 
 ### Installed Homebrew actions
 
 The Apps page shows every installed formula and cask, with the Flatpak
-apps, in one sortable table with an inspector (`internal/views/apps.go`);
-`Brew.Apps` gives the Homebrew rows and `Brew.Act` runs their actions. A
+apps, in one sortable table with an inspector (`internal/views/apps.go`).
+An ordinary inventory-list failure shows `appsBrewErrorMessage` and **Try
+again** instead of Homebrew's raw output; the button stays focusable while
+busy and reloads only Homebrew. While the error row is present, the loading
+line stays hidden so it cannot move **Try again** and drop keyboard focus
+(`TestAppsHomebrewRetryKeepsKeyboardFocusWithoutRows`). An `UntrustedTapError`
+keeps its established trust text without gaining that generic row, and another
+account's Homebrew keeps `brewOtherAccountText`. `Brew.Apps` gives the Homebrew rows and
+`Brew.Act` runs their actions. A
 formula offers Pin or Unpin and Uninstall, a cask Uninstall, and an outdated
 package Update, which queues the same upgrade job as the Updates page. A
 formula's pinned state shows in the table and the inspector. Each installed
@@ -286,12 +297,12 @@ Failures classify into exactly five distinct outcomes, checked in this order —
 
 **Non-zero-exit diagnostics (`internal/homebrew/diagnostic.go`).** What a non-zero exit carries depends on `changesState(args)`:
 
-- **Read-only command** (`info`, `search`, `outdated`, `tap-info`, ...): the diagnostic text is the whole stderr, and the message is `Brew command failed: <stderr>` verbatim. Stdout is ignored and nothing is logged. `searchKind` matches `"No formulae or casks found"` on this full text, and a namespace with no matches is an ordinary empty result, not a failure worth a log line.
+- **Read-only command** (`info`, `search`, `outdated`, `tap-info`, ...): the diagnostic text is the whole stderr, and the message is `Brew command failed: <stderr>` verbatim. Stdout is ignored and the runner adds no log line; `Brew.RefreshApps` and `Brew.runSearch` log inventory and search failures as described above. `searchKind` matches `"No formulae or casks found"` on this full text, and a namespace with no matches is an ordinary empty result, not a failure worth a log line.
 - **State-changing command** (`install`, `upgrade`, `bundle`, `trust`, ...): the diagnostic text is `joinCommandStreams(stdout, stderr)` — both streams, stdout first, a blank stream omitted. `brew bundle` runs each entry's real installer (flatpak, mas, ...) with its stderr merged into stdout, buffers it, and replays it on stdout when the entry fails, while brew's own restatements ("Installing <name> has failed!", "`brew bundle` failed! N Brewfile dependencies failed to install") go to stderr. Reading stderr alone therefore discarded the only line naming the cause, and the bundle toast showed a progress line instead. The full joined text is logged as `Command '<exe> <args>' failed:` followed by the output, which is the evidence a bug report needs. The message is `Brew command failed: <summary>`, where `summarizeDiagnostic` picks one line: the first explicit error line (`isErrorLine`: a case-insensitive `Error:`/`error:` or `fatal:` prefix, or `Failure while executing`), else the first line reporting a failure (`isFailureLine`: contains `failed` or `failure`), else the last non-blank line. `diagnosticLines` keeps only the final state of carriage-return progress rewrites but treats a trailing CR as a CRLF line ending. `elideMiddle` cuts a line longer than 240 runes in the middle (keeping the last 60 runes, joined by ` … `), on rune boundaries, so both what failed and what it failed on survive. If both streams are blank, the message falls back to the exit status (`Brew command failed: exit status N`).
 
 `isUntrustedTapMessage` is checked against the same diagnostic text, so for a state-changing command an untrusted-tap complaint on either stream still yields `*UntrustedTapError`. `diagnostic_test.go` calls `joinCommandStreams`, `summarizeDiagnostic`, `diagnosticLines`, `isErrorLine`, `isFailureLine` and `elideMiddle` directly; `runner_test.go` drives fake scripts through the bundle split-stream case, the one-line summary, the silent-exit fallback, untrusted-tap detection on stdout, and a read-only failure that keeps its full stderr.
 
-A deadline and a cancellation never produce the same message, and neither surfaces as `signal: killed` — the process is killed by ChairLift's own `Cancel` func, so the raw wait error is replaced by the classified one. `Error` carries an `Err error` field and an `Unwrap() error` method, so `errors.Is(err, context.DeadlineExceeded)` works for callers while `Error` keeps satisfying `error` and keeps its human-readable `Message`; nothing in the views switches on its concrete type. `internal/homebrew/runner_test.go` covers each outcome against a fake script, asserts the deadline and cancellation messages differ and contain no `signal: killed`, and `TestRunBrewCommandAtKillsProcessGroup` proves the process-group kill by having the fake script spawn a background `sleep`, recording its PID, and polling `syscall.Kill(pid, 0)` until it returns `ESRCH` — proving the helper is gone, not merely that the parent returned.
+A deadline and a cancellation never produce the same message, and neither surfaces as `signal: killed` — the process is killed by ChairLift's own `Cancel` func, so the raw wait error is replaced by the classified one. `Error` carries an `Err error` field and an `Unwrap() error` method, so `errors.Is(err, context.DeadlineExceeded)` works for callers while `Error` keeps satisfying `error` and keeps its human-readable `Message`; views use `errors.As` only where a trust refusal needs its established text. `internal/homebrew/runner_test.go` covers each outcome against a fake script, asserts the deadline and cancellation messages differ and contain no `signal: killed`, and `TestRunBrewCommandAtKillsProcessGroup` proves the process-group kill by having the fake script spawn a background `sleep`, recording its PID, and polling `syscall.Kill(pid, 0)` until it returns `ESRCH` — proving the helper is gone, not merely that the parent returned.
 
 ### Tap trust (Homebrew 6) (`internal/homebrew/trust.go`)
 
@@ -312,7 +323,7 @@ The result lists taps with remaining candidates (`UntrustedTap{Name, Formulae, C
 
 Because `brew trust --formula/--cask ...` has `args[0] == "trust"`, and `trust` is one of homebrew's ten `stateChangingCommands`, `TrustPackages` runs under the 30-minute mutation timeout rather than the 30-second read budget — granting trust can trigger substantial work — and, by the same map membership, no-ops under dry-run at the exec layer (see "Cross-cutting: dry-run" below). A nil error from a dry run therefore does not mean anything was trusted. The Updates page shows each tap flagged by the trust check as a warning banner in the Homebrew source's card (`brewSource.Extra`, text from `pageview.BrewTrustBanner`); the banner's close hides it until the next check, and the source's note counts the untrusted taps. The banner's action ("Trust <package>" or "Trust N packages") and the palette's "Trust <tap>" command call `Brew.AskTrust`, which takes the tap's gate and asks through `Env.Dialogs`, listing the packages (`pageview.UntrustedTap`). On confirm `runTrust` queues `homebrew.TrustPackages` as a job. On success it computes `decision := actionmsg.TapTrust(b.dryRun(), tap.Name)` once and gates every UI change on `decision.MutateUI` (exactly `!dryRun`): when true, the tap leaves the untrusted list (so its banner goes and its packages are no longer held), its gate completes, an activity entry is recorded, and `loadOutdated` reloads the outdated packages, since newly trusted packages may now show; when false, the tap and its banner stay, the gate is restored, and the outdated list is not re-queried. `decision.Toast` — a preview string under dry-run, "Trusted %s. Its packages can update again." otherwise — is shown in both states. A failure restores the gate with an error toast. This mirrors the `actionmsg.MaintenanceScript`/`ScriptDecision` pattern: the UI-mutation gate itself, not just the toast wording, is what `actionmsg_test.go` asserts.
 
-**`UntrustedTapError`** — `runBrewCommandAt` (`internal/homebrew/homebrew.go`) inspects failed commands' diagnostic text (stderr for a read-only command; stdout and stderr joined for a state-changing one, see "Non-zero-exit diagnostics" above) for `"untrusted tap"` or `"taps are not trusted"` (`isUntrustedTapMessage`) and returns `*UntrustedTapError` instead of the generic `Error` — only on the non-zero-exit path, and only after the deadline and cancellation branches have been ruled out, so a timed-out or cancelled command is never misreported as a trust problem. The type is unchanged and unwrapped by the classification, so the one type-based dependency in the whole UI — `errors.As(err, &trustErr)` in `Brew.finishUpgrade` (`internal/views/brew_source.go`) — keeps working and turns the failure into a trust message rather than raw brew output.
+**`UntrustedTapError`** — `runBrewCommandAt` (`internal/homebrew/homebrew.go`) inspects failed commands' diagnostic text (stderr for a read-only command; stdout and stderr joined for a state-changing one, see "Non-zero-exit diagnostics" above) for `"untrusted tap"` or `"taps are not trusted"` (`isUntrustedTapMessage`) and returns `*UntrustedTapError` instead of the generic `Error` — only on the non-zero-exit path, and only after the deadline and cancellation branches have been ruled out, so a timed-out or cancelled command is never misreported as a trust problem. The type is unchanged and unwrapped by the classification. The UI's three type-based dependencies all use `errors.As(err, &trustErr)`: `Brew.finishUpgrade` (`internal/views/brew_source.go`) turns the failure into a trust message, `Brew.AppsStatus` (`internal/views/brew_apps.go`) preserves the established inventory row, and `Brew.runSearch` (`internal/views/brew_search.go`) preserves the established search text. Ordinary inventory and search failures get their plain messages.
 
 The upgrade-failure toast text adapts to whether the trust banner can show. `Brew.finishUpgrade` calls `trustmsg.UpgradeMessage(name, b.enabled(brewUpdatesPage, groupBrewTrust))` (`updates_page`/`brew_trust_group`) (`internal/views/trustmsg`, see "View-layer toast and decision helpers" below) and reloads the untrusted taps, so the banner can appear if the check confirms there are packages still to trust. With `brew_trust_group` on, the message points to the banner ("trust the tap in the Homebrew card of Updates"); with it off, the message is self-contained — it states the package can't be upgraded until its tap is trusted, with no reference to a part of the page that does not exist.
 
@@ -628,13 +639,14 @@ The practical consequence is that a total failure — no installation returned a
 
 ### View-layer feature update status (`internal/views/featurestatus`)
 
-`internal/views/featurestatus` is one of the seven pure leaf packages under `internal/views/`. It owns every string and every decision the Features page's updex update check needs: a feature's update-status line, whether that feature has an update, and whether the check covered all of it. The list's description is `updateHeader`'s (`internal/views/update_header.go`). Unlike the others it imports one non-standard-library package, `internal/updex`, for the `CheckResult` type; `internal/updex` imports no UI package, so `go list -deps ./internal/views/featurestatus` names no MyGo or frostui package.
+`internal/views/featurestatus` is one of the seven pure leaf packages under `internal/views/`. It owns every string and every decision the Features page's updex update check and listing need: a feature's update-status line, whether that feature has an update, whether the check covered all of it, and whether an off feature is still running. The list's description is `updateHeader`'s (`internal/views/update_header.go`). Unlike the others it imports one non-standard-library package, `internal/updex`, for the `CheckResult` and `TransferStatus` types; `internal/updex` imports no UI package, so `go list -deps ./internal/views/featurestatus` names no MyGo or frostui package.
 
 Exported surface:
 
 - `Status{Subtitle string; HasUpdate bool; WaitingForImage bool; PendingReboot bool}` — the row state for one feature. `WaitingForImage` is true when a component of the feature needs a newer OS image; the callers count that feature separately from the updatable ones and never as an update, which is why `HasUpdate` is false in the same `Status`. `PendingReboot` is true when the feature has no update and no wait but a component whose new version is linked and becomes active at the next boot; such a feature is counted as neither an update nor a wait.
 - `Feature(name string, results []updex.CheckResult) (Status, bool)` — derives that state from *all* of the feature's components. Both halves come from a single call so the wording and the update decision cannot drift apart, the same reason `flatpakstatus.Subtitle` returns a `Result`. The second return value is `false` when `len(results) == 0`, telling the caller not to derive a status from it and not to count the feature (`Summarize` leaves it out of `Rows`); putting that skip decision in the package is what makes the zero-components case table-testable at all.
-- `Summary{Rows map[string]Status}` and `Summarize(names []string, checks []updex.FeatureCheck) Summary` — the whole check at once: one `Status` per feature the page lists and the check answered for. A check entry whose feature is not in `names` is ignored, and a feature whose check reported no components is absent from `Rows`. When several entries name one feature, the last one wins. `Features.load` stores each row's `baseSubtitle` in `f.baseSubtitles` when it lists the features (empty, as the switch says on or off and the version has its own column, or "This computer's settings keep this feature off").
+- `Summary{Rows map[string]Status}` and `Summarize(names []string, checks []updex.FeatureCheck) Summary` — the whole check at once: one `Status` per feature the page lists and the check answered for. A check entry whose feature is not in `names` is ignored, and a feature whose check reported no components is absent from `Rows`. When several entries name one feature, the last one wins. `Features.load` stores each row's `baseSubtitle` in `f.baseSubtitles` when it lists the features (empty, as the switch says on or off and the version has its own column; "This computer's settings keep this feature off"; or, for an off feature still merged, `OffButRunning`'s fact).
+- `OffButRunning(transfers []updex.TransferStatus) string` — the short fact for an off feature whose extension is still merged: `It keeps running until the restart.` when every component's state was read and no component is linked for the next boot, otherwise `It keeps running.`, and empty when no readable component is running. The row line (`Features.load`'s base subtitle) and `actionmsg.FeatureToggleResult` both use it, so the restart is promised only when the listing shows no link for the next boot.
 - `Held(results []updex.CheckResult) bool` — whether a feature rollback record holds a component, also when the row says something else first, as a pending reboot.
 - `Answered(transfers []string, results []updex.CheckResult, inactive []updex.InactiveTransfer) bool` — whether the check spoke for every transfer of a feature, with a result or by calling it inactive.
 
@@ -1273,7 +1285,7 @@ Type aliases to `github.com/frostyard/updex/v2/updex`:
 | `ListFeatures()` | Go library: `client.Features()` | Direct | 5min | Returns `[]Feature` |
 | `CheckFeatures()` | Go library: `client.CheckFeatures()` | Direct | 5min | Preserves successful components when v2 reports structured partial failures, logs failed-component metadata, and returns `[]FeatureCheck`; true request failures still return an error |
 | `EnableFeature(ctx, name)` | `org.frostyard.Updex.EnableFeature` on the same socket | Varlink call | caller's ctx; the job gives it no deadline | Saves the setting and asks updex to install and activate the feature (see "Change results") |
-| `DisableFeature(ctx, name)` | `org.frostyard.Updex.DisableFeature` on the same socket | Varlink call | caller's ctx; the job gives it no deadline | Saves the setting only (see "Change results") |
+| `DisableFeature(ctx, name)` | `org.frostyard.Updex.DisableFeature` on the same socket | Varlink call | caller's ctx; the job gives it no deadline | Saves the setting; without `now`, updex 2.8.0 and later also remove the feature's own sysext links (see "Change results") |
 | `UpdateFeatures(ctx)` | `org.frostyard.Updex.UpdateFeatures` on `/run/frostyard/org.frostyard.Updex` | Varlink call | caller's ctx; the job gives it no deadline | Updates enabled features; returns `([]FeatureUpdate, error)` (see "Update results") |
 
 ### Change results
@@ -1333,12 +1345,17 @@ Since updex v2.3.1, the vacuum after an install also removes old staged images
 of other suites (for a transfer whose target pattern holds `%w`), and a
 `ProtectVersion=` with an empty specifier stops the vacuum of that transfer
 with a warning. ChairLift requests neither `now` on disable nor a
-suite-switch-only run. Disable removes no file, and the suite-switch run of
-updex's boot unit is not part of ChairLift. Disable writes
-the feature's setting in updex's own drop-in, which an administrator's drop-in
-can override. The “Turn off” confirmation describes the request, the
+suite-switch-only run. Disable removes no extension image, and the
+suite-switch run of updex's boot unit is not part of ChairLift. Updex 2.8.0
+and later also remove a feature's own sysext links on disable without `now`,
+so the next boot does not merge them; older versions leave the links. Disable
+writes the feature's setting in updex's own drop-in, which an administrator's
+drop-in can override. The “Turn off” confirmation describes the request, the
 activity title records it, and the result toast reports only what the fresh
-listing confirmed. An off setting does not prove that software stopped. A dry run's
+listing confirmed. An off setting does not prove that software stopped: an
+off feature still merged says on its row that it keeps running, and names the
+restart only when no component is linked for the next boot and every state
+was read. A dry run's
 `RemovedOtherSuiteImages` is a new `UpdateResult` field; ChairLift's dry run
 calls nothing, so ChairLift does not read it.
 

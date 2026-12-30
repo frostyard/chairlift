@@ -478,6 +478,10 @@ func TestFeaturesToggleUsesTheListNameAndVerifiedState(t *testing.T) {
 			want: "This computer's settings keep Bitwarden off."},
 		{name: "still off", turnOn: true, want: "Bitwarden is still off. Another setting may be keeping it off."},
 		{name: "still on", enabled: true, want: "Bitwarden is still on. Another setting may be keeping it on. No files were removed."},
+		{name: "turned off, still running, no link", status: updexapi.TransferStatus{Component: "bitwarden", RunningVersion: "1.0"},
+			want: "Bitwarden is off. No files were removed. It keeps running until the restart."},
+		{name: "turned off, still running, still linked", status: updexapi.TransferStatus{Component: "bitwarden", RunningVersion: "1.0", LinkedVersion: "1.0"},
+			want: "Bitwarden is off. No files were removed. It keeps running."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := bitwarden
@@ -513,6 +517,51 @@ func TestFeaturesToggleUsesTheListNameAndVerifiedState(t *testing.T) {
 			}
 			if h.fake.count(call) != 1 || h.fake.count("list") != 2 || h.fake.count("check") != 2 {
 				t.Errorf("calls = %v, want %s once and a fresh list and check", h.fake.Calls(), call)
+			}
+		})
+	}
+}
+
+// A feature that is turned off while its extension is still merged says so
+// on its row. It names the restart only when no component is linked for the
+// next boot: older updex left the link, and the next boot merges it again.
+func TestFeaturesTurnedOffStillRunning(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status updexapi.TransferStatus
+		want   string
+	}{
+		{
+			name:   "still running with no link",
+			status: updexapi.TransferStatus{Component: "dev", RunningVersion: "2026.10"},
+			want:   "It keeps running until the restart.",
+		},
+		{
+			name:   "still running with a link",
+			status: updexapi.TransferStatus{Component: "dev", RunningVersion: "2026.10", LinkedVersion: "2026.10"},
+			want:   "It keeps running.",
+		},
+		{
+			name:   "not running",
+			status: updexapi.TransferStatus{Component: "dev"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			features := snowFeatures()
+			features[1].Enabled = false
+			features[1].Transfers = []string{"dev"}
+			features[1].TransferStatus = []updexapi.TransferStatus{tc.status}
+			h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: features, checks: snowChecks()[:1]})
+			h.start(t)
+			if got := h.f.subtitle("dev"); got != tc.want {
+				t.Errorf("dev subtitle = %q, want %q", got, tc.want)
+			}
+			tt := ui.NewTester(h.view, 1360, 2000)
+			if tc.want != "" && !tt.HasText(tc.want) {
+				t.Errorf("page lacks %q; it shows %q", tc.want, tt.Texts())
+			}
+			if tc.want == "" && strings.Contains(strings.Join(tt.Texts(), " "), "keeps running") {
+				t.Errorf("page claims the off feature keeps running: %q", tt.Texts())
 			}
 		})
 	}
@@ -563,7 +612,7 @@ func TestFeaturesTogglesWaitForTheCurrentListing(t *testing.T) {
 	h.ui.settle(t)
 	want := []string{
 		"info: Incus is on. If it adds an app and the app doesn't appear in search, sign out and back in.",
-		"info: Development Tools is off. No files were removed.",
+		"info: Development Tools is off. No files were removed. It keeps running.",
 	}
 	if got := h.toasts(); !slices.Equal(got, want) {
 		t.Errorf("toasts = %q, want both results from the latest listing", got)
@@ -662,7 +711,7 @@ func TestFeaturesTurnOffRunsDisable(t *testing.T) {
 		t.Fatalf("no confirmation: %q", tt.Texts())
 	}
 	// Another setting can keep the feature on, and updex's disable without
-	// --now removes no file, so the text promises neither.
+	// --now removes no extension file, so the text promises neither.
 	const body = "Snow will try to turn off Development Tools. This won't remove any files."
 	if !tt.HasText(body) {
 		t.Errorf("confirmation texts = %q, want %q", tt.Texts(), body)
@@ -675,7 +724,7 @@ func TestFeaturesTurnOffRunsDisable(t *testing.T) {
 	if got := h.fake.Calls(); !slices.Contains(got, "disable dev") || slices.Contains(got, "enable dev") {
 		t.Errorf("calls = %v, want disable dev", got)
 	}
-	if got := h.toasts(); len(got) != 1 || got[0] != "info: Development Tools is off. No files were removed." {
+	if got := h.toasts(); len(got) != 1 || got[0] != "info: Development Tools is off. No files were removed. It keeps running." {
 		t.Errorf("toasts = %q", got)
 	}
 	if row, _ := h.f.row("dev"); row.On {

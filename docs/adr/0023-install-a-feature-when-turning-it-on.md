@@ -16,7 +16,9 @@ Send `now: true` only on `EnableFeature`. updex's existing
 `org.frostyard.Updex.change-features` action authorizes the setting change,
 installation of the named feature's applicable extensions, and refresh in one
 call. The client passes no source or execution path and makes no separate
-`UpdateFeatures` call. `DisableFeature` still saves the setting only.
+`UpdateFeatures` call. `DisableFeature` still sends no `now`: it saves the
+setting, and updex 2.8.0 and later also remove the feature's own sysext links
+without it.
 
 The switch follows the effective setting from the listing. A new check shows
 the extension status. Neither a saved setting nor a successful refresh proves

@@ -165,9 +165,11 @@ func EnableFeature(ctx context.Context, name string) error {
 	return callService(ctx, varlink.DialSocket(serviceSocket), enableMethod, parameters, parseChangeReply)
 }
 
-// DisableFeature only saves the off setting. It does not request an unmerge
-// or remove any files. The authorization, errors and dry-run behavior are as
-// for EnableFeature.
+// DisableFeature saves the off setting without requesting an unmerge or
+// removing extension images. Without now, updex 2.8.0 and later also remove
+// the feature's own sysext links so the next boot does not merge them; older
+// versions leave the links. The authorization, errors and dry-run behavior
+// are as for EnableFeature.
 func DisableFeature(ctx context.Context, name string) error {
 	return callService(ctx, varlink.DialSocket(serviceSocket), disableMethod, map[string]any{"feature": name}, parseChangeReply)
 }

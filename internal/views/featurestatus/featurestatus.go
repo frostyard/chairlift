@@ -44,6 +44,9 @@
 // feature the page has and ignores a check entry for any other feature. A name
 // it has no result for is deliberately absent from what it returns.
 //
+// OffButRunning is the short fact for a feature whose setting is off while a
+// component is still merged: from the listing's TransferStatus, not the check.
+//
 // The package is separate from internal/views so the decisions are plain,
 // table-tested functions, like internal/views/actionmsg, internal/views/trustmsg
 // and internal/views/flatpakstatus. See
@@ -162,6 +165,31 @@ func Feature(name string, results []updex.CheckResult) (Status, bool) {
 func Held(results []updex.CheckResult) bool {
 	_, held := heldStatus("", results)
 	return held
+}
+
+// OffButRunning is the short fact for a feature whose setting is off while a
+// component is still merged, as the listing reports it. It names the restart
+// only when every component's state was read and no component is linked for
+// the next boot: updex 2.8.0 removes a feature's own links on disable, while
+// older versions leave them and the next boot merges them again. Empty when no
+// readable component is running.
+func OffButRunning(transfers []updex.TransferStatus) string {
+	running, stopsAtRestart := false, len(transfers) > 0
+	for _, status := range transfers {
+		if status.RunningVersion != "" {
+			running = true
+		}
+		if status.Error != "" || status.LinkedVersion != "" {
+			stopsAtRestart = false
+		}
+	}
+	if !running {
+		return ""
+	}
+	if stopsAtRestart {
+		return "It keeps running until the restart."
+	}
+	return "It keeps running."
 }
 
 // Answered reports whether a check spoke for every one of a feature's
