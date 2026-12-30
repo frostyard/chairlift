@@ -29,6 +29,8 @@ func TestUpdexDependencyUsesCorrectedV2Module(t *testing.T) {
 	imports := activeUpdexImports(t)
 	wantImports := map[string]string{
 		filepath.Join("internal", "updex", "updex.go"): updexSDKPath,
+		// The read adapter's tests feed it raw SDK replies, including errors.
+		filepath.Join("internal", "updex", "updex_test.go"): updexSDKPath,
 		// The read-only check client's bootc runner wraps imagecompat's own
 		// BootcRunner so an unprivileged "bootc status" failure falls back to
 		// the booted os-release image version (docs/adr/0011).

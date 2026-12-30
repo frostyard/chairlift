@@ -209,7 +209,7 @@ func (p *featuresView) View(entry EntryFocus) {
 	if row, ok := f.row(focus.name); ok {
 		switch focus.part {
 		case featureChip:
-			if !row.On {
+			if !f.countedOn(row) {
 				focus.part = featureSwitch
 			}
 		case featureDocLink, featureProjectLink, featureLicenseLink:
@@ -372,17 +372,21 @@ func (p *featuresView) offersUpdate() bool {
 	return ok && p.f.rowOffersUpdate(row)
 }
 
-// onNow shows what the last listing reports as on. Chips only navigate.
+// onNow shows the features included in the "on" count. Chips only navigate.
 func (p *featuresView) onNow(focus featureControl) {
 	ui.Column().Style(s.Gap(frostui.SpaceXS), s.Align(s.Stretch)).Children(func() {
 		frostui.Strong("On now").Role(ui.RoleHeading)
 		if p.f.onCount() == 0 {
-			frostui.Muted("No features are on. Turn one on in the list below.").Style(s.Wrap(true))
+			message := "No features are on."
+			if !slices.ContainsFunc(p.f.features, func(row featureRow) bool { return row.On }) {
+				message += " Turn one on in the list below."
+			}
+			frostui.Muted(message).Style(s.Wrap(true))
 			return
 		}
 		ui.Row().Style(s.Gap(frostui.SpaceXS), s.Wrap(true), s.Align(s.Center)).Children(func() {
 			for _, row := range p.f.features {
-				if row.On {
+				if p.f.countedOn(row) {
 					p.chip(row, focus)
 				}
 			}

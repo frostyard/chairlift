@@ -213,6 +213,24 @@ func Answered(transfers []string, results []updex.CheckResult, inactive []updex.
 	return true
 }
 
+// NoVersionFound reports whether a successful check for this feature
+// found no version for any active transfer, and the listing shows no
+// component linked or running. An empty result can also come from a source
+// that did not serve its manifest (for example, a login page).
+func NoVersionFound(transfers []string, statuses []updex.TransferStatus, check updex.FeatureCheck) bool {
+	if check.HasComponentError || len(check.Results) != 0 ||
+		len(transfers) <= len(check.Inactive) || len(transfers) != len(statuses) {
+		return false
+	}
+	for i, status := range statuses {
+		if status.Component != transfers[i] || status.Error != "" ||
+			status.LinkedVersion != "" || status.RunningVersion != "" || status.NeedsImage != "" {
+			return false
+		}
+	}
+	return true
+}
+
 // heldStatus reports the hold of a feature whose components a feature
 // rollback record keeps at their version. RollbackHeldBy wins over
 // RollbackRejected on one component, as it does in updex's own output. A

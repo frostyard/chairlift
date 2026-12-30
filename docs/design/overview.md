@@ -152,9 +152,12 @@ The shell frame supplies:
 - the top bar: the palette field, the Check app, feature and firmware updates button
   (`Store.CheckAll`, dimmed and still focusable while busy, with repeat
   activation blocked) and the main menu
-  (Command palette, Keyboard shortcuts, Help, About Snow Manager, Quit);
+  (Command palette, Keyboard shortcuts, Help, About Snow Manager, Quit).
+  FrostUI sizes the palette field for the current text scale and shows a
+  compact search button when there is not enough room;
 - the rail footer: `frostui.JobCard` of the running job and the host card
-  (host name, hardware model or OS);
+  (host name, hardware model or OS). The job's progress text wraps within
+  the rail;
 - the selected page's `View`, the palette's `Main.Commands`, the status bar
   (`statusStart`, `statusEnd`) and the console.
 
@@ -528,8 +531,9 @@ falls back to the ID; a single unsplit phrase keeps the ID beneath it. Its
 open row gives the ID if needed and the usable listing link if supplied;
 the Frostyard home page says “Frostyard website”.
 
-The strip shows only features reported on. A chip opens the row's disclosure
-and takes the keyboard there. Tab moves between the disclosure, the separate
+The **On now** strip and the on counts use the same rule. A chip opens the
+row's disclosure and takes the keyboard there. If a focused chip disappears
+because a check found no version, focus returns to that row's switch. Tab moves between the disclosure, the separate
 update and switch controls, and any revealed link. The disclosure uses MyGo's
 expanded state, not a checked or switch role. Its accessible description
 carries the same catalog subline and update status as the visible row,
@@ -542,9 +546,14 @@ if it is out of sight.
 Turn on and Turn off confirmations use the visible row title. After a live
 change the page lists and checks the features again. A saved setting gets a
 result toast only when the current listing returns; a failed read or a missing
-row says the setting could not be checked. On means enabled and not masked,
-not that every component is running. Pending restart and image waits come
-from the named feature's fresh transfer status. An off feature whose
+row says the setting could not be checked. The switch means enabled and not
+masked, not that every component is running. If the current successful check
+reports no version for a switched-on feature and its listing has no linked
+or merged component, the row says `No version for this Snow was found.` The
+feature stays in **All features** and the switch can still be turned off.
+It is excluded from the on counts and **On now** strip. A check in progress,
+a missing feature reply, or a failure is not evidence of absence. Pending
+restart and image waits come from the named feature's fresh transfer status. An off feature whose
 component is still merged says so on its row (and in the turn-off result):
 `It keeps running until the restart.` only when every component's state was
 read and none is linked for the next boot; with a link still present (older
@@ -1865,7 +1874,7 @@ button may make a screen reader announce that button again.
 `Main.View`, including an unrelated `Env.Changed` and keyboard activation
 of the updates button afterward.
 
-Since frostui v0.13.0, the footer is a non-live group named
+The footer is a non-live group named
 “Status bar”. Screen readers can read its text and reach its buttons during
 ordinary navigation. Buttons are named by their visible text, such as
 “1 update” or the staged image version, and describe their action, such as
@@ -2247,7 +2256,11 @@ readable results, Overview does not show an all-clear and the status bar
 omits a zero count. `Problems.WatchSystemResults` compares a worker's
 periodic metadata sample with the stamp taken before the last load. A
 change starts a quiet reload when no load is in flight; it does not start a
-report send. Closing the window stops the poll.
+report send. Closing the window stops the poll. Presentation leaves out a
+`tpm_unlock` record only when `outcome=ok_after_retry`, `tpm_rc=PCR_CHANGED`
+and `retries` is a valid JSON integer below 10 (and nonnegative). The record
+stays in the loaded and reporting inventories and in the readiness marker's
+source count, but not in the page, Summary count or attention count.
 
 ### Sources (`internal/problems`)
 
@@ -2321,9 +2334,10 @@ and each known code; an unknown code gets its class's hint), "Recorded
 values", and "On this computer" (details.json values, units, messages, the
 program path, and an app record's `MESSAGE`, `_COMM` and unit), then when it
 was first seen and its actions. Text is drawn as plain text (MyGo parses no
-markup). The rail badge is the undismissed count before filtering, in the
-warning tone. The search field above the lists filters their cards by name,
-kind and details without changing reporting or the badge.
+markup). The rail badge is the undismissed count after the routine disk unlock
+presentation filter and before the text filter, in the warning tone. The
+search field above the lists filters their cards by name, kind and details
+without changing reporting or the badge.
 
 - **Copy details** (`Problems.copyDetails`) puts `problems.DetailsText(item)`
   on the clipboard through the window (`c.WriteClipboard`). It is local text:

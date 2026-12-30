@@ -163,6 +163,57 @@ func TestFeatureChipDisappearingDuringRefreshKeepsFocusOnItsFeature(t *testing.T
 	}
 }
 
+func TestFeatureWithoutVersionKeepsItsSwitch(t *testing.T) {
+	feature := updex.Feature{
+		Name: "incus", Enabled: true,
+		Transfers: []string{"incus"}, TransferStatus: []updex.TransferStatus{{Component: "incus"}},
+	}
+	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: []updex.Feature{feature}})
+	h.start(t)
+	tt := ui.NewTester(h.view, 1000, 750)
+	t.Cleanup(tt.Close)
+	const chip = "Show incus details"
+	if err := tt.Focus(chip); err != nil {
+		t.Fatal(err)
+	}
+	// The first check omitted the feature. This one explicitly returned an
+	// empty version check for it, so the chip goes away but not the switch.
+	h.fake.set(func(u *fakeUpdex) { u.checks = []updex.FeatureCheck{{Feature: "incus"}} })
+	h.f.Refresh()
+	h.ui.settle(t)
+	tt.Frame()
+	if got := h.f.Summary(); got != (FeatureSummary{Known: true, On: 0, Total: 1}) {
+		t.Errorf("summary = %+v, want 0 of 1 on", got)
+	}
+	const message = "No version for this Snow was found."
+	if row := featureAccess(t, tt, ui.RoleDisclosure, "incus details"); row.Description != message || !tt.HasText(message) {
+		t.Errorf("want %q visible and spoken, got description %q, texts %v", message, row.Description, tt.Texts())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, chip); ok {
+		t.Error("the feature still has an On now chip")
+	}
+	if sw := featureAccess(t, tt, ui.RoleSwitch, "incus"); !sw.Checked || !sw.Focused {
+		t.Fatalf("the setting should still be on and the switch focused: %+v", sw)
+	}
+	if got := h.fake.Calls(); !slices.Equal(got, []string{"list", "check", "list", "check"}) {
+		t.Fatalf("unexpected automatic action: %v", got)
+	}
+	tt.Key(0, ui.KeySpace)
+	if !tt.HasText("Turn off incus?") {
+		t.Fatalf("the switch did not ask to turn off incus: %v", tt.Texts())
+	}
+	feature.Enabled = false
+	h.fake.set(func(u *fakeUpdex) { u.features = []updex.Feature{feature} })
+	if err := tt.Click("Turn off"); err != nil {
+		t.Fatal(err)
+	}
+	h.ui.settle(t)
+	tt.Frame()
+	if sw := featureAccess(t, tt, ui.RoleSwitch, "incus"); sw.Checked || h.fake.count("disable incus") != 1 || tt.HasText(message) {
+		t.Errorf("turn-off did not clear the setting and status: %+v; calls %v", sw, h.fake.Calls())
+	}
+}
+
 func TestFeaturesShowWhatTheCatalogActuallySays(t *testing.T) {
 	h := newFeaturesHarness(t, enabledFeatures(), false, &fakeUpdex{features: []updex.Feature{
 		fakeFeature("docker", "Docker Containers", false, ""),

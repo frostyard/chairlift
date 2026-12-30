@@ -11,6 +11,9 @@ scales the scroll deltas and adds coasting after the fingers lift
 
 The kit's parts, rules, tests and API changes are documented in the module:
 [its design document](https://github.com/frostyard/frostui/blob/main/docs/design/frostui.md).
+FrostUI v0.13.1 draws disclosure headers' keyboard focus rings inside the
+card's clipped edge. It also sizes the top-bar palette field for larger text
+and wraps the running job's progress in the rail.
 
 ## What ChairLift adds
 
