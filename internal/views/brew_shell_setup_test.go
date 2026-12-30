@@ -156,8 +156,8 @@ func TestSnapshotSnowShellSetup(t *testing.T) {
 			if err := os.WriteFile(rc.Path, []byte(original), 0600); err != nil {
 				t.Fatal(err)
 			}
-			// Opening a fresh Bundles view also rereads the file. The real
-			// GTK window focus path is exercised by the native harness.
+			// Opening a fresh Bundles view also rereads the file. No test here
+			// covers the GTK window focus path.
 			clickShellControl(t, tt, ui.RoleTab, "Installed")
 			clickShellControl(t, tt, ui.RoleTab, "Bundles")
 			waitForShellSetup(t, fx, tt)
