@@ -393,6 +393,7 @@ func (p *appsPage) installed(entries []AppEntry, fp, br AppsStatus) {
 func (p *appsPage) loadState(entries []AppEntry, fp, br AppsStatus) {
 	type line struct {
 		key, loading, problem string
+		retry                 bool
 	}
 	var lines []line
 	has := func(flatpak bool) bool {
@@ -414,7 +415,14 @@ func (p *appsPage) loadState(entries []AppEntry, fp, br AppsStatus) {
 			l.loading = "Loading Homebrew packages…"
 		}
 		if br.Err != "" {
-			l.problem = "Homebrew: " + br.Err
+			// Never draw Homebrew's raw diagnostic here. Domain statuses with
+			// established text, such as trust refusals, supply ErrorMessage.
+			l.problem = appsBrewErrorMessage
+			l.retry = true
+			if br.ErrorMessage != "" {
+				l.problem = br.ErrorMessage
+				l.retry = br.Retry
+			}
 		}
 		lines = append(lines, l)
 	}
@@ -428,6 +436,16 @@ func (p *appsPage) loadState(entries []AppEntry, fp, br AppsStatus) {
 			}
 			if l.problem != "" {
 				frostui.Problem(l.problem)
+				if l.retry {
+					ui.Row().Style(s.Align(s.Start)).Children(func() {
+						BusyButton(ui.Button("Try again"), func() bool {
+							return p.brewStatus().Loading
+						}, func() {
+							p.refreshBrew()
+							p.changed()
+						})
+					})
+				}
 			}
 		})
 	}
@@ -591,6 +609,10 @@ func (p *appsPage) refresh() {
 	if p.flatpakStatus().Available || configuredAppsCenter(p.s.Env) != "" {
 		p.s.Flatpak.RefreshApps()
 	}
+	p.refreshBrew()
+}
+
+func (p *appsPage) refreshBrew() {
 	if p.brewStatus().Available {
 		p.s.Brew.RefreshApps()
 	}

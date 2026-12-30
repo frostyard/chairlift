@@ -2099,7 +2099,10 @@ and again after the MyGo port.
   mutation timeout, which kills the command's process group; a long but
   healthy brew or flatpak change keeps the window open that long.
 - **Homebrew inventory:** `Brew.RefreshApps` lists formulae and then casks,
-  one after the other, under one generation.
+  one after the other, under one generation. A failed list keeps the last
+  known rows and logs its full diagnostic; Apps offers a plain error and
+  **Try again**, while trust refusals and another account's Homebrew keep
+  their established text.
 - **Large inventories:** no limit caps the size of an inventory, and every
   frame of the Apps page builds the merged, filtered and sorted row list
   (`appsSort(appsFilter(...))`) and the rows of every visible kind

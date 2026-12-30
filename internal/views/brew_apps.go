@@ -1,7 +1,9 @@
 package views
 
 import (
+	"errors"
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/frostyard/chairlift/internal/homebrew"
@@ -13,9 +15,9 @@ import (
 // brewInventory is the installed formulae and casks (brew_group).
 type brewInventory struct {
 	formulae, casks []homebrew.Package
-	// formulaeErr and casksErr are the last failed list's error, "" after
+	// formulaeErr and casksErr are the last failed list's error, nil after
 	// a list that worked. A failed list keeps the rows it had.
-	formulaeErr, casksErr string
+	formulaeErr, casksErr error
 	// loaded is true once a load ended, even one that failed.
 	loaded bool
 
@@ -78,6 +80,10 @@ func (b *Brew) upgradeInUse(name string) bool {
 	return (a != nil && a.inUse()) || b.pending(name)
 }
 
+// appsBrewErrorMessage keeps Homebrew's diagnostic out of the Apps page.
+// The full error remains in AppsStatus.Err and the log for a report.
+const appsBrewErrorMessage = "Snow Manager could not load the Homebrew packages."
+
 // AppsStatus is the state of the installed-packages load.
 func (b *Brew) AppsStatus() AppsStatus {
 	if !b.enabled(brewAppsPage, groupBrew) {
@@ -87,14 +93,33 @@ func (b *Brew) AppsStatus() AppsStatus {
 		return AppsStatus{Notice: b.notice()}
 	}
 	st := AppsStatus{Available: true, Loading: !b.inv.loaded || b.inv.loading != 0}
-	var errs []string
-	if b.inv.formulaeErr != "" {
-		errs = append(errs, "Could not list formulae: "+b.inv.formulaeErr)
+	var errs, messages []string
+	plain := false
+	add := func(kind string, err error) {
+		if err == nil {
+			return
+		}
+		detail := fmt.Sprintf("Could not list %s: %v", kind, err)
+		errs = append(errs, detail)
+		var trustErr *homebrew.UntrustedTapError
+		if errors.As(err, &trustErr) {
+			// Trust refusals already have their own explanation and actions.
+			messages = append(messages, "Homebrew: "+detail)
+			return
+		}
+		plain = true
+		st.Retry = true
 	}
-	if b.inv.casksErr != "" {
-		errs = append(errs, "Could not list casks: "+b.inv.casksErr)
-	}
+	add("formulae", b.inv.formulaeErr)
+	add("casks", b.inv.casksErr)
 	st.Err = strings.Join(errs, "; ")
+	if plain {
+		messages = append([]string{appsBrewErrorMessage}, messages...)
+		st.ErrorMessage = strings.Join(messages, " ")
+	} else if st.Err != "" {
+		// With only trust refusals, keep the row byte-for-byte as it was.
+		st.ErrorMessage = "Homebrew: " + st.Err
+	}
 	return st
 }
 
@@ -210,14 +235,16 @@ func (b *Brew) RefreshApps() {
 		}
 		b.have = brewInstalled
 		if r.formulaeErr != nil {
-			b.inv.formulaeErr = r.formulaeErr.Error()
+			log.Printf("Could not list Homebrew formulae: %v", r.formulaeErr)
+			b.inv.formulaeErr = r.formulaeErr
 		} else {
-			b.inv.formulae, b.inv.formulaeErr = r.formulae, ""
+			b.inv.formulae, b.inv.formulaeErr = r.formulae, nil
 		}
 		if r.casksErrs != nil {
-			b.inv.casksErr = r.casksErrs.Error()
+			log.Printf("Could not list Homebrew casks: %v", r.casksErrs)
+			b.inv.casksErr = r.casksErrs
 		} else {
-			b.inv.casks, b.inv.casksErr = r.casks, ""
+			b.inv.casks, b.inv.casksErr = r.casks, nil
 		}
 		b.inv.loaded = true
 		b.inv.rows = brewKeepRows(b.inv.rows, r.formulaeErr == nil, r.casksErrs == nil)

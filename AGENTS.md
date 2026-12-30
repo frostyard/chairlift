@@ -544,7 +544,11 @@ An agent must not break these:
   actions cannot overlap. A live success completes the old controls and starts
   a generation-guarded inventory refresh; failure or dry-run restores them.
   A refresh whose list of that kind failed keeps the completed controls
-  (`brewKeepRows`); only a list that loaded resets them.
+  (`brewKeepRows`); only a list that loaded resets them. An inventory failure
+  keeps its full diagnostic in `AppsStatus.Err` and the log, while Apps shows
+  `appsBrewErrorMessage` and a busy-safe **Try again** button that reloads only
+  Homebrew. Trust refusals keep their established text, and
+  `brewOtherAccountText` is unchanged.
 - **Update counts have one owner per source.** Each update source
   (`views.UpdateSource`: system image, features, Flatpak, Homebrew, firmware)
   owns its items, held items included. A live success removes its item before
