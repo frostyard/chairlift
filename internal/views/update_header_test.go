@@ -174,10 +174,10 @@ func TestBrewTapStatusIsSeparateFromCheckFailures(t *testing.T) {
 	}{
 		{"untrusted only", untrusted, "1 untrusted tap", "0", "1 untrusted tap", frostui.Neutral, nil, false},
 		{"held package", "1 held · " + untrusted, "1 held", "1", "1 untrusted tap", frostui.Neutral, func(f *fakeBrew) {
-			f.outdated = []homebrew.Package{{Kind: homebrew.Cask, Tap: "frostyard/tap", Name: "chairlift", Version: "1"}}
+			f.outdated = []homebrew.Package{{Name: "chairlift", Version: "1"}}
 		}, false},
 		{"ready package", "1 ready · " + untrusted, "1 ready", "1", "1 untrusted tap", frostui.Neutral, func(f *fakeBrew) {
-			f.outdated = []homebrew.Package{{Kind: homebrew.Formula, Name: "gh", Version: "1"}}
+			f.outdated = []homebrew.Package{{Name: "gh", Version: "1"}}
 		}, false},
 		{"failure only", "Could not check Homebrew (taps)", "could not check", "0", "could not check", frostui.Warning, func(f *fakeBrew) {
 			f.taps, f.tapsErr = nil, boom

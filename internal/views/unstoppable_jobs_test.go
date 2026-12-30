@@ -39,20 +39,20 @@ func stopWhileHeld(t *testing.T, env *Env, title string, run func(cond func() bo
 func TestBrewUpgradeHoldsTheWindowAndKeepsItsResult(t *testing.T) {
 	f := newFakeBrew()
 	release := make(chan struct{})
-	f.holds = map[string]chan struct{}{"upgrade --formula homebrew/core/gh": release}
+	f.holds = map[string]chan struct{}{"upgrade gh": release}
 	h := startBrew(t, f, allBrewGroups...)
 	_ = h.toasts()
 	// brew outdated no longer lists what was upgraded.
 	f.set(func(f *fakeBrew) { f.outdated = f.outdated[1:] })
 
-	h.b.Source().Update("upgrade:formula:homebrew/core/gh")
-	h.loop.until(t, "the upgrade to start", func() bool { return f.count("upgrade --formula homebrew/core/gh") == 1 })
+	h.b.Source().Update("gh")
+	h.loop.until(t, "the upgrade to start", func() bool { return f.count("upgrade gh") == 1 })
 	h.b.UpdateMetadata()
 	stopWhileHeld(t, h.env, "Upgrading gh", func(cond func() bool) { h.loop.until(t, "the stop", cond) })
 	close(release)
 	h.jobsDone()
 
-	if slices.Contains(itemKeys(h.b.Source().Items()), "upgrade:formula:homebrew/core/gh") {
+	if slices.Contains(itemKeys(h.b.Source().Items()), "gh") {
 		t.Error("a successful upgrade kept its row after Stop")
 	}
 	if got := h.toasts(); !slices.Contains(got, "success: gh upgraded") {
@@ -69,13 +69,13 @@ func TestBrewUpgradeHoldsTheWindowAndKeepsItsResult(t *testing.T) {
 func TestBrewUninstallHoldsTheWindowAndKeepsItsResult(t *testing.T) {
 	f := newFakeBrew()
 	release := make(chan struct{})
-	f.holds = map[string]chan struct{}{"uninstall homebrew/core/gh": release}
+	f.holds = map[string]chan struct{}{"uninstall gh": release}
 	h := startBrew(t, f, allBrewGroups...)
 	_ = h.toasts()
 
-	h.b.Act("formula:homebrew/core/gh", ActUninstall)
+	h.b.Act("formula:gh", ActUninstall)
 	h.confirm("Uninstall")
-	h.loop.until(t, "the uninstall to start", func() bool { return f.count("uninstall homebrew/core/gh") == 1 })
+	h.loop.until(t, "the uninstall to start", func() bool { return f.count("uninstall gh") == 1 })
 	h.b.UpdateMetadata()
 	stopWhileHeld(t, h.env, "Uninstalling gh", func(cond func() bool) { h.loop.until(t, "the stop", cond) })
 	f.set(func(f *fakeBrew) { f.formulae = f.formulae[:1] })
@@ -91,7 +91,7 @@ func TestBrewUninstallHoldsTheWindowAndKeepsItsResult(t *testing.T) {
 	// A live success reloads the inventory, which no longer lists gh.
 	h.idle()
 	for _, e := range h.b.Apps() {
-		if e.Key == "formula:homebrew/core/gh" {
+		if e.Key == "formula:gh" {
 			t.Errorf("gh is still listed after a live uninstall and Stop: %+v", e)
 		}
 	}

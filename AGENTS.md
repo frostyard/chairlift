@@ -553,10 +553,13 @@ An agent must not break these:
   Failure, cancellation and dry-run previews do not reload it.
 - **Homebrew update actions preserve known state.** Per-package upgrades and
   the top-level metadata update use `internal/views/actionstate` gates before
-  spawning work. Match Apps badges and upgrade actions by kind, tap and short
-  package name, never by the short name alone. An unknown tap on either side
-  means no Apps badge or update action. Tap identity is distinct from the
-  address used for custom-remote trust. Failures and dry-run previews restore
+  spawning work. Match Apps update offers by kind, known tap and short name.
+  An unknown tap on either side means no Apps badge or Update button. This
+  identity is for the offer and its removal, never for qualifying a command
+  or changing a job key. Pass through the name from `brew outdated` for
+  upgrade and the name from the installed list for uninstall, pin and unpin.
+  Keep name-based gates. Tap identity is distinct from the address used for
+  custom-remote trust. Failures and dry-run previews restore
   controls without changing rows or counts. A live success removes only its
   update row and matching badge before refreshing; a failed refresh preserves
   the remaining rows and count instead of inventing an empty result.

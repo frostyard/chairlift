@@ -55,7 +55,7 @@ type brewBackend struct {
 
 	install   func(name string, cask bool) error
 	uninstall func(name string, cask bool) error
-	upgrade   func(homebrew.Package) error
+	upgrade   func(name string) error
 	update    func() error
 	pin       func(name string) error
 	unpin     func(name string) error
@@ -333,24 +333,10 @@ func (b *Brew) pending(key string) bool {
 	return b.env.Jobs != nil && b.env.Jobs.Pending(brewJobSource, key)
 }
 
-// brewKey includes the kind as well as the supplied Homebrew reference.
+// brewKey is an installed package's key in the Apps table, and the key of
+// its jobs: "formula:gh", "cask:firefox".
 func brewKey(kind homebrew.PackageKind, name string) string {
 	return string(kind) + ":" + name
-}
-
-func brewPackageKey(p homebrew.Package) string { return brewKey(p.Kind, p.QualifiedName()) }
-
-const brewUpgradePrefix = "upgrade:"
-
-func brewUpgradeKey(p homebrew.Package) string { return brewUpgradePrefix + brewPackageKey(p) }
-
-// brewDisplayName keeps the usual short names for the official taps, but
-// distinguishes two packages of the same name from different sources.
-func brewDisplayName(p homebrew.Package) string {
-	if p.Tap == homebrew.CoreTap || p.Tap == homebrew.CoreCaskTap {
-		return p.Name
-	}
-	return p.QualifiedName()
 }
 
 // parseBrewKey splits a brewKey.

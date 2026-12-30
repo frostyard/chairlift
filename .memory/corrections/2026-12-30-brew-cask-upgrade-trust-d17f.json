@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Homebrew cask upgrades",
+  "correction": "A tap-qualified upgrade argument was treated as a more precise spelling of a bare cask token. The blocking review found that it can also grant package trust at the tap's current address. The badge's tap identity must not qualify the name reported by brew outdated.",
+  "evidence": "Blocking review of dc88814 (Homebrew behavior reported); TestBrewUpgradeRetiresOnlyTheMatchingBadgeAndRow checks the bare tapped cask name and unchanged job key.",
+  "promoted_to": "AGENTS.md"
+}

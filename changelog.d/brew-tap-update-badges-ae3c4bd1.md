@@ -1,2 +1,2 @@
 ### Fixed
-- Apps now shows update badges for Homebrew packages from taps, including taps added with a custom address, without marking same-named packages from another source.
+- Apps shows Homebrew update badges only on packages that match the update's kind, tap and name. Homebrew commands are unchanged.

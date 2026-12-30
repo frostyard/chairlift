@@ -210,10 +210,14 @@ func TestTapFormulaInventoryAndUpdatesKeepTheSameShortName(t *testing.T) {
 	if len(installed) != 1 || len(outdated) != 1 {
 		t.Fatalf("want one row from each listing, got %+v and %+v", installed, outdated)
 	}
-	for _, p := range []Package{installed[0], outdated[0]} {
-		if p.Kind != Formula || p.Tap != "frostyard/tap" || p.Name != "nsl" || p.QualifiedName() != "frostyard/tap/nsl" {
-			t.Errorf("incorrect identity: %+v", p)
-		}
+	if p := installed[0]; p.Kind != Formula || p.Tap != "frostyard/tap" || p.Name != "nsl" {
+		t.Errorf("incorrect installed identity or command name: %+v", p)
+	}
+	if p := outdated[0]; p.Kind != Formula || p.Tap != "frostyard/tap" || p.Name != "frostyard/tap/nsl" {
+		t.Errorf("incorrect outdated identity or command name: %+v", p)
+	}
+	if shortPackageName(outdated[0].Name) != installed[0].Name {
+		t.Errorf("different short names: installed %q, outdated %q", installed[0].Name, outdated[0].Name)
 	}
 }
 
@@ -224,7 +228,7 @@ func TestListOutdatedIdentifiesBareCaskTokensOnlyFromEvidence(t *testing.T) {
 		name, info, tap string
 	}{
 		{"tap cask", cask + `,"tap":"team/tap","full_token":"team/tap/tool"}`, "team/tap"},
-		{"official cask", cask + `,"tap":"homebrew/cask","full_token":"tool"}`, CoreCaskTap},
+		{"official cask", cask + `,"tap":"homebrew/cask","full_token":"tool"}`, "homebrew/cask"},
 		{"unknown source", cask + `,"full_token":"tool"}`, ""},
 		{"conflicting source fields", cask + `,"tap":"team/tap","full_token":"elsewhere/tap/tool"}`, ""},
 		{"ambiguous source", cask + `,"tap":"team/tap"},` + cask + `,"tap":"elsewhere/tap"}`, ""},
@@ -280,8 +284,8 @@ func TestListOutdatedKeepsCustomRemoteTapName(t *testing.T) {
 	if err != nil || len(installed) != 1 {
 		t.Fatalf("installed = %+v, error %v", installed, err)
 	}
-	for _, p := range []Package{updates[0], installed[0]} {
-		if p.Kind != Formula || p.Tap != tap || p.Name != "tool" {
+	for wantName, p := range map[string]Package{"example/own-tools/tool": updates[0], "tool": installed[0]} {
+		if p.Kind != Formula || p.Tap != tap || p.Name != wantName {
 			t.Errorf("custom-remote package identity lost: %+v", p)
 		}
 	}
@@ -303,20 +307,7 @@ func TestListOutdatedDoesNotGuessTheSourceOfABareFormula(t *testing.T) {
 	if err != nil || len(got) != 3 {
 		t.Fatalf("got %+v, error %v", got, err)
 	}
-	if got[0].Tap != CoreTap || got[1].Tap != "" || got[2].Tap != "" {
+	if got[0].Tap != coreTap || got[1].Tap != "" || got[2].Tap != "" {
 		t.Errorf("assigned sources without evidence: %+v", got)
-	}
-}
-
-func TestUpgradePassesKindAndQualifiedName(t *testing.T) {
-	for _, kind := range []PackageKind{Formula, Cask} {
-		t.Run(string(kind), func(t *testing.T) {
-			var got []string
-			run := func(args ...string) (string, error) { got = args; return "", nil }
-			err := upgradeWith(run, Package{Kind: kind, Tap: "team/tap", Name: "tool"})
-			if want := []string{"upgrade", "--" + string(kind), "team/tap/tool"}; err != nil || !slices.Equal(got, want) {
-				t.Errorf("upgrade command = %v, error %v, want %v", got, err, want)
-			}
-		})
 	}
 }

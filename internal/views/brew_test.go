@@ -42,7 +42,7 @@ type fakeBrew struct {
 	formulaeHook func() ([]homebrew.Package, error)
 	searchHook   func(query string) ([]homebrew.SearchResult, error)
 
-	// errs fails a mutation by its call text, as "upgrade --formula homebrew/core/gh".
+	// errs fails a mutation by its call text, as "upgrade gh".
 	errs  map[string]error
 	calls []string
 	// holds keeps a call, by its text, running until its channel closes.
@@ -54,13 +54,13 @@ func newFakeBrew() *fakeBrew {
 		installed: true,
 		formulae: []homebrew.Package{
 			{Kind: homebrew.Formula, Tap: "valkyrie00/bbrew", Name: "bbrew", Version: "0.4.1"},
-			{Kind: homebrew.Formula, Tap: homebrew.CoreTap, Name: "gh", Version: "2.82.0"},
-			{Kind: homebrew.Formula, Tap: homebrew.CoreTap, Name: "go", Version: "1.25.3", Pinned: true},
+			{Kind: homebrew.Formula, Tap: "homebrew/core", Name: "gh", Version: "2.82.0"},
+			{Kind: homebrew.Formula, Tap: "homebrew/core", Name: "go", Version: "1.25.3", Pinned: true},
 		},
-		casks: []homebrew.Package{{Kind: homebrew.Cask, Tap: homebrew.CoreCaskTap, Name: "font-inter", Version: "4.1"}},
+		casks: []homebrew.Package{{Kind: homebrew.Cask, Tap: "homebrew/cask", Name: "font-inter", Version: "4.1"}},
 		outdated: []homebrew.Package{
-			{Kind: homebrew.Formula, Tap: homebrew.CoreTap, Name: "gh", Version: "2.82.0", Outdated: true},
-			{Kind: homebrew.Formula, Tap: homebrew.CoreTap, Name: "go", Version: "1.25.3", Outdated: true, Pinned: true},
+			{Kind: homebrew.Formula, Tap: "homebrew/core", Name: "gh", Version: "2.82.0", Outdated: true},
+			{Kind: homebrew.Formula, Tap: "homebrew/core", Name: "go", Version: "1.25.3", Outdated: true, Pinned: true},
 			{Kind: homebrew.Formula, Tap: "valkyrie00/bbrew", Name: "bbrew", Version: "0.4.1", Outdated: true},
 		},
 		taps:   []homebrew.UntrustedTap{{Name: "valkyrie00/bbrew", Formulae: []string{"valkyrie00/bbrew/bbrew"}}},
@@ -157,7 +157,7 @@ func (f *fakeBrew) backend() brewBackend {
 			}
 			return f.call("uninstall " + name)
 		},
-		upgrade: func(p homebrew.Package) error { return f.call("upgrade --" + string(p.Kind) + " " + p.QualifiedName()) },
+		upgrade: func(name string) error { return f.call("upgrade " + name) },
 		update:  func() error { return f.call("update") },
 		pin:     func(name string) error { return f.call("pin " + name) },
 		unpin:   func(name string) error { return f.call("unpin " + name) },
@@ -356,12 +356,12 @@ func itemKeys(items []UpdateItem) []string {
 	return keys
 }
 
-func brewUpgradeKeys(packages []homebrew.Package) []string {
-	var keys []string
+func brewPackageNames(packages []homebrew.Package) []string {
+	names := make([]string, 0, len(packages))
 	for _, p := range packages {
-		keys = append(keys, brewUpgradeKey(p))
+		names = append(names, p.Name)
 	}
-	return keys
+	return names
 }
 
 func TestBrewLoadsPackagesUpdatesAndTaps(t *testing.T) {
@@ -373,23 +373,23 @@ func TestBrewLoadsPackagesUpdatesAndTaps(t *testing.T) {
 	for _, e := range apps {
 		keys = append(keys, e.Key)
 	}
-	if want := []string{"formula:valkyrie00/bbrew/bbrew", "formula:homebrew/core/gh", "formula:homebrew/core/go", "cask:homebrew/cask/font-inter"}; !reflect.DeepEqual(keys, want) {
+	if want := []string{"formula:bbrew", "formula:gh", "formula:go", "cask:font-inter"}; !reflect.DeepEqual(keys, want) {
 		t.Fatalf("Apps keys = %v, want %v", keys, want)
 	}
-	gh := h.entry("formula:homebrew/core/gh")
+	gh := h.entry("formula:gh")
 	if gh.Kind != AppFormula || gh.Version != "2.82.0" || gh.Update == "" || gh.Busy ||
 		!reflect.DeepEqual(gh.Actions, []AppAction{ActUpdate, ActPin, ActUninstall}) {
 		t.Errorf("gh = %+v", gh)
 	}
-	goEntry := h.entry("formula:homebrew/core/go")
+	goEntry := h.entry("formula:go")
 	if !goEntry.Pinned || !reflect.DeepEqual(goEntry.Actions, []AppAction{ActUnpin, ActUninstall}) {
 		t.Errorf("a pinned formula offers no update: %+v", goEntry)
 	}
-	bbrew := h.entry("formula:valkyrie00/bbrew/bbrew")
+	bbrew := h.entry("formula:bbrew")
 	if bbrew.Origin != "valkyrie00/bbrew" || !reflect.DeepEqual(bbrew.Actions, []AppAction{ActPin, ActUninstall}) {
 		t.Errorf("a package of an untrusted tap is held: %+v", bbrew)
 	}
-	inter := h.entry("cask:homebrew/cask/font-inter")
+	inter := h.entry("cask:font-inter")
 	if inter.Kind != AppCask || !reflect.DeepEqual(inter.Actions, []AppAction{ActUninstall}) {
 		t.Errorf("a cask offers no pin: %+v", inter)
 	}
@@ -399,7 +399,7 @@ func TestBrewLoadsPackagesUpdatesAndTaps(t *testing.T) {
 
 	src := b.Source()
 	items := src.Items()
-	if got := itemKeys(items); !reflect.DeepEqual(got, []string{"upgrade:formula:homebrew/core/gh", "upgrade:formula:homebrew/core/go", "upgrade:formula:valkyrie00/bbrew/bbrew"}) {
+	if got := itemKeys(items); !reflect.DeepEqual(got, []string{"gh", "go", "bbrew"}) {
 		t.Fatalf("items = %v", got)
 	}
 	if items[0].Held || items[0].From != "2.82.0" || items[0].Detail != "formula" {
@@ -415,7 +415,7 @@ func TestBrewLoadsPackagesUpdatesAndTaps(t *testing.T) {
 	if !st.Available || st.Checking || st.Err != "" || st.Note != "3 outdated · 2 held · 1 untrusted tap" {
 		t.Errorf("Status = %+v", st)
 	}
-	if got := brewUpgradeKeys(b.src.upgradable(nil)); !reflect.DeepEqual(got, []string{"upgrade:formula:homebrew/core/gh"}) {
+	if got := brewPackageNames(b.src.upgradable(nil)); !reflect.DeepEqual(got, []string{"gh"}) {
 		t.Errorf("Update everything would upgrade %v, want only gh", got)
 	}
 }
@@ -474,7 +474,7 @@ func TestBrewUpgradeOutcomes(t *testing.T) {
 			f := newFakeBrew()
 			f.dry = tt.dry
 			if tt.err != nil {
-				f.errs["upgrade --formula homebrew/core/gh"] = tt.err
+				f.errs["upgrade gh"] = tt.err
 			}
 			h := startBrew(t, f, allBrewGroups...)
 			_ = h.toasts()
@@ -483,19 +483,19 @@ func TestBrewUpgradeOutcomes(t *testing.T) {
 				f.set(func(f *fakeBrew) { f.outdated = f.outdated[1:] })
 			}
 			before := f.count("outdated")
-			h.b.Source().Update("upgrade:formula:homebrew/core/gh")
-			if !h.entry("formula:homebrew/core/gh").Busy || h.b.StateLabel("upgrade:formula:homebrew/core/gh") != "Upgrading…" {
-				t.Errorf("gh is not busy while it upgrades: %+v", h.entry("formula:homebrew/core/gh"))
+			h.b.Source().Update("gh")
+			if !h.entry("formula:gh").Busy || h.b.StateLabel("gh") != "Upgrading…" {
+				t.Errorf("gh is not busy while it upgrades: %+v", h.entry("formula:gh"))
 			}
-			h.b.Source().Update("upgrade:formula:homebrew/core/gh")
+			h.b.Source().Update("gh")
 			h.loop.until(t, "the upgrade", func() bool { return !h.env.Jobs.Busy() })
-			if f.count("upgrade --formula homebrew/core/gh") != 1 {
+			if f.count("upgrade gh") != 1 {
 				t.Fatalf("upgrade calls = %v, want one: a second click while it runs does nothing", f.calls)
 			}
 			if got := h.toasts(); !slices.Contains(got, tt.wantToast) {
 				t.Errorf("toasts = %q, want %q", got, tt.wantToast)
 			}
-			removed := !slices.Contains(itemKeys(h.b.Source().Items()), "upgrade:formula:homebrew/core/gh")
+			removed := !slices.Contains(itemKeys(h.b.Source().Items()), "gh")
 			if removed != tt.wantRemoved {
 				t.Errorf("gh removed = %v, want %v", removed, tt.wantRemoved)
 			}
@@ -503,7 +503,7 @@ func TestBrewUpgradeOutcomes(t *testing.T) {
 			if refreshed := f.count("outdated") > before; refreshed != tt.wantRefresh {
 				t.Errorf("reloaded = %v, want %v", refreshed, tt.wantRefresh)
 			}
-			reopened := slices.Contains(brewUpgradeKeys(h.b.src.upgradable(nil)), "upgrade:formula:homebrew/core/gh")
+			reopened := slices.Contains(brewPackageNames(h.b.src.upgradable(nil)), "gh")
 			if reopened != tt.wantReopened {
 				t.Errorf("upgrade control open again = %v, want %v", reopened, tt.wantReopened)
 			}
@@ -513,11 +513,11 @@ func TestBrewUpgradeOutcomes(t *testing.T) {
 
 func TestBrewUpgradeAllSkipsHeldPackages(t *testing.T) {
 	f := newFakeBrew()
-	f.outdated = append(f.outdated, homebrew.Package{Kind: homebrew.Cask, Tap: homebrew.CoreCaskTap, Name: "font-inter", Version: "4.1"})
+	f.outdated = append(f.outdated, homebrew.Package{Name: "font-inter", Version: "4.1"})
 	h := startBrew(t, f, allBrewGroups...)
 	h.b.UpgradeAll()
 	h.jobsDone()
-	if f.count("upgrade --formula homebrew/core/gh") != 1 || f.count("upgrade --cask homebrew/cask/font-inter") != 1 || f.count("upgrade --formula homebrew/core/go") != 0 || f.count("upgrade --formula valkyrie00/bbrew/bbrew") != 0 {
+	if f.count("upgrade gh") != 1 || f.count("upgrade font-inter") != 1 || f.count("upgrade go") != 0 || f.count("upgrade bbrew") != 0 {
 		t.Errorf("calls = %v, want gh and font-inter upgraded, go (pinned) and bbrew (untrusted tap) held", f.calls)
 	}
 }
@@ -564,17 +564,17 @@ func TestBrewFailedRefreshKeepsCompletedControls(t *testing.T) {
 		act                    AppAction
 		apply                  func(f *fakeBrew) // what the action changed in Homebrew
 	}{
-		{"uninstall", "formula:homebrew/core/gh", "Uninstall", "Uninstalled", ActUninstall, func(f *fakeBrew) {
+		{"uninstall", "formula:gh", "Uninstall", "Uninstalled", ActUninstall, func(f *fakeBrew) {
 			f.formulae = slices.DeleteFunc(f.formulae, func(p homebrew.Package) bool { return p.Name == "gh" })
 		}},
-		{"pin", "formula:homebrew/core/gh", "Pin", "Pinned", ActPin, func(f *fakeBrew) {
+		{"pin", "formula:gh", "Pin", "Pinned", ActPin, func(f *fakeBrew) {
 			for i := range f.formulae {
 				if f.formulae[i].Name == "gh" {
 					f.formulae[i].Pinned = true
 				}
 			}
 		}},
-		{"cask uninstall", "cask:homebrew/cask/font-inter", "Uninstall", "Uninstalled", ActUninstall, func(f *fakeBrew) {
+		{"cask uninstall", "cask:font-inter", "Uninstall", "Uninstalled", ActUninstall, func(f *fakeBrew) {
 			f.casks = nil
 		}},
 	} {
@@ -651,7 +651,7 @@ func TestBrewFailedRefreshKeepsCompletedControls(t *testing.T) {
 	// loads, even while the casks list fails.
 	f := newFakeBrew()
 	h := startBrew(t, f, allBrewGroups...)
-	h.b.Act("formula:homebrew/core/gh", ActUninstall)
+	h.b.Act("formula:gh", ActUninstall)
 	h.confirm("Uninstall")
 	f.set(func(f *fakeBrew) {
 		f.formulae = f.formulae[:1]
@@ -659,11 +659,11 @@ func TestBrewFailedRefreshKeepsCompletedControls(t *testing.T) {
 	})
 	h.jobsDone()
 	h.idle()
-	if h.b.inv.rows["formula:homebrew/core/gh"] != nil {
+	if h.b.inv.rows["formula:gh"] != nil {
 		t.Error("a formulae list that loaded kept the completed control because the casks failed")
 	}
 	for _, e := range h.b.Apps() {
-		if e.Key == "formula:homebrew/core/gh" {
+		if e.Key == "formula:gh" {
 			t.Errorf("gh is still listed: %+v", e)
 		}
 	}
@@ -685,16 +685,16 @@ func TestBrewStaleGenerationsAreIgnored(t *testing.T) {
 			if slow {
 				return <-release, nil
 			}
-			return []homebrew.Package{{Kind: homebrew.Formula, Name: "fresh", Version: "1"}}, nil
+			return []homebrew.Package{{Name: "fresh", Version: "1"}}, nil
 		}
 	})
 	h.b.loadOutdated(nil)
 	h.loop.until(t, "the slow check to start", func() bool { return f.count("outdated") >= 2 })
 	h.b.loadOutdated(nil)
 	h.loop.until(t, "the newer check", func() bool { return h.b.updates.loading == 0 })
-	release <- []homebrew.Package{{Kind: homebrew.Formula, Name: "stale", Version: "0"}}
+	release <- []homebrew.Package{{Name: "stale", Version: "0"}}
 	h.loop.settle()
-	if got := itemKeys(h.b.Source().Items()); !reflect.DeepEqual(got, []string{"upgrade:formula:fresh"}) {
+	if got := itemKeys(h.b.Source().Items()); !reflect.DeepEqual(got, []string{"fresh"}) {
 		t.Errorf("items = %v, want the newer check's", got)
 	}
 
@@ -710,7 +710,7 @@ func TestBrewStaleGenerationsAreIgnored(t *testing.T) {
 			if slow {
 				return <-inv, nil
 			}
-			return []homebrew.Package{{Kind: homebrew.Formula, Name: "new", Version: "1"}}, nil
+			return []homebrew.Package{{Name: "new", Version: "1"}}, nil
 		}
 	})
 	n := f.count("formulae")
@@ -718,9 +718,9 @@ func TestBrewStaleGenerationsAreIgnored(t *testing.T) {
 	h.loop.until(t, "the slow list to start", func() bool { return f.count("formulae") > n })
 	h.b.RefreshApps()
 	h.loop.until(t, "the newer list", func() bool { return h.b.inv.loading == 0 })
-	inv <- []homebrew.Package{{Kind: homebrew.Formula, Name: "old", Version: "0"}}
+	inv <- []homebrew.Package{{Name: "old", Version: "0"}}
 	h.loop.settle()
-	if !h.b.installedKey(homebrew.Formula, "new") || len(h.b.inv.formulae) != 1 {
+	if _, ok := h.b.inv.find(homebrew.Formula, "new"); !ok || len(h.b.inv.formulae) != 1 {
 		t.Errorf("formulae = %+v, want the newer list's", h.b.inv.formulae)
 	}
 
@@ -882,12 +882,12 @@ func TestBrewRowActionsConfirmAndShareOneGate(t *testing.T) {
 	h := startBrew(t, f, allBrewGroups...)
 	b := h.b
 
-	b.Act("formula:homebrew/core/gh", ActPin)
+	b.Act("formula:gh", ActPin)
 	if texts := h.dialogTexts(); !slices.Contains(texts, "Pin gh?") {
 		t.Fatalf("pin asks %q", texts)
 	}
-	b.Act("formula:homebrew/core/gh", ActUninstall) // the row's gate is taken by the pin
-	b.Act("formula:homebrew/core/gh", ActUpdate)
+	b.Act("formula:gh", ActUninstall) // the row's gate is taken by the pin
+	b.Act("formula:gh", ActUpdate)
 	h.confirm("Cancel")
 	if h.env.Dialogs.Showing() {
 		t.Fatalf("a second action of the row asked while the first did: %q", h.dialogTexts())
@@ -896,52 +896,48 @@ func TestBrewRowActionsConfirmAndShareOneGate(t *testing.T) {
 		t.Fatal("an update started while the row's pin was asked")
 	}
 
-	b.Act("formula:homebrew/core/gh", ActUninstall)
+	b.Act("formula:gh", ActUninstall)
 	if texts := h.dialogTexts(); !slices.Contains(texts, "Uninstall gh?") ||
 		!slices.Contains(texts, "Homebrew will remove the formula gh and its package-managed files.") {
 		t.Fatalf("uninstall asks %q", texts)
 	}
 	h.confirm("Uninstall")
-	if e := h.entry("formula:homebrew/core/gh"); !e.Busy || b.StateLabel("formula:homebrew/core/gh") != "Uninstalling…" {
+	if e := h.entry("formula:gh"); !e.Busy || b.StateLabel("formula:gh") != "Uninstalling…" {
 		t.Errorf("gh is not busy while it uninstalls: %+v", e)
 	}
-	b.Act("formula:homebrew/core/gh", ActPin)
-	b.Source().Update("upgrade:formula:homebrew/core/gh")
+	b.Act("formula:gh", ActPin)
+	b.Source().Update("gh")
 	if h.env.Dialogs.Showing() {
 		t.Error("the row asked again while its uninstall runs")
 	}
 	f.set(func(f *fakeBrew) { f.formulae = f.formulae[:1] })
 	inv := f.count("formulae")
-	h.loop.until(t, "the uninstall", func() bool { return h.b.inv.rows["formula:homebrew/core/gh"].completed != "" })
-	if e := h.entry("formula:homebrew/core/gh"); len(e.Actions) != 0 || b.StateLabel("formula:homebrew/core/gh") != "Uninstalled" {
+	h.loop.until(t, "the uninstall", func() bool { return h.b.inv.rows["formula:gh"].completed != "" })
+	if e := h.entry("formula:gh"); len(e.Actions) != 0 || b.StateLabel("formula:gh") != "Uninstalled" {
 		t.Errorf("after a live uninstall the row keeps controls: %+v", e)
 	}
 	h.jobsDone()
 	h.idle()
-	if f.count("uninstall homebrew/core/gh") != 1 || f.count("upgrade --formula homebrew/core/gh") != 0 {
+	if f.count("uninstall gh") != 1 || f.count("upgrade gh") != 0 {
 		t.Errorf("calls = %v", f.calls)
 	}
 	if f.count("formulae") <= inv {
 		t.Error("a live uninstall did not reload the inventory")
 	}
 	for _, e := range b.Apps() {
-		if e.Key == "formula:homebrew/core/gh" {
+		if e.Key == "formula:gh" {
 			t.Errorf("gh is still listed after the reload: %+v", e)
 		}
 	}
 
 	// An upgrade in flight closes the row's other controls too.
-	f.set(func(f *fakeBrew) {
-		f.formulae = []homebrew.Package{{Kind: homebrew.Formula, Tap: homebrew.CoreTap, Name: "gh", Version: "2.82.0"}}
-	})
-	f.set(func(f *fakeBrew) {
-		f.outdated = []homebrew.Package{{Kind: homebrew.Formula, Tap: homebrew.CoreTap, Name: "gh", Version: "2.82.0"}}
-	})
+	f.set(func(f *fakeBrew) { f.formulae = []homebrew.Package{{Name: "gh", Version: "2.82.0"}} })
+	f.set(func(f *fakeBrew) { f.outdated = []homebrew.Package{{Name: "gh", Version: "2.82.0"}} })
 	b.RefreshApps()
 	b.Source().Refresh()
 	h.idle()
-	b.Source().Update("upgrade:formula:homebrew/core/gh")
-	b.Act("formula:homebrew/core/gh", ActUninstall)
+	b.Source().Update("gh")
+	b.Act("formula:gh", ActUninstall)
 	if h.env.Dialogs.Showing() {
 		t.Error("uninstall asked while gh upgrades")
 	}
@@ -961,17 +957,17 @@ func TestBrewRowActionDryRunAndFailureReopen(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFakeBrew()
 			f.dry = tc.dry
-			f.errs["pin homebrew/core/gh"] = tc.err
+			f.errs["pin gh"] = tc.err
 			h := startBrew(t, f, allBrewGroups...)
 			_ = h.toasts()
 			inv := f.count("formulae")
-			h.b.Act("formula:homebrew/core/gh", ActPin)
+			h.b.Act("formula:gh", ActPin)
 			h.confirm("Pin")
 			h.jobsDone()
 			if got := h.toasts(); !reflect.DeepEqual(got, tc.toasts) {
 				t.Errorf("toasts = %q, want %q", got, tc.toasts)
 			}
-			if e := h.entry("formula:homebrew/core/gh"); e.Busy || !slices.Contains(e.Actions, ActPin) {
+			if e := h.entry("formula:gh"); e.Busy || !slices.Contains(e.Actions, ActPin) {
 				t.Errorf("the row's controls did not reopen: %+v", e)
 			}
 			h.idle()
@@ -984,15 +980,15 @@ func TestBrewRowActionDryRunAndFailureReopen(t *testing.T) {
 	// A live unpin completes the row until the reload.
 	f := newFakeBrew()
 	h := startBrew(t, f, allBrewGroups...)
-	h.b.Act("formula:homebrew/core/go", ActUnpin)
+	h.b.Act("formula:go", ActUnpin)
 	if texts := h.dialogTexts(); !slices.Contains(texts, "Unpin go?") {
 		t.Fatalf("unpin asks %q", texts)
 	}
 	h.confirm("Unpin")
-	h.loop.until(t, "the unpin", func() bool { return h.b.StateLabel("formula:homebrew/core/go") == "Unpinned" })
+	h.loop.until(t, "the unpin", func() bool { return h.b.StateLabel("formula:go") == "Unpinned" })
 	h.jobsDone()
 	h.idle()
-	if f.count("unpin homebrew/core/go") != 1 {
+	if f.count("unpin go") != 1 {
 		t.Errorf("calls = %v", f.calls)
 	}
 }
@@ -1278,7 +1274,7 @@ func TestBrewCommands(t *testing.T) {
 	cmds[byID["brew.upgrade-all"]].Run()
 	h.jobsDone()
 	h.idle()
-	if h.f.count("upgrade --formula homebrew/core/gh") != 1 {
+	if h.f.count("upgrade gh") != 1 {
 		t.Errorf("upgrade all ran %v", h.f.calls)
 	}
 }
@@ -1345,85 +1341,117 @@ func TestBrewBadgesRequireKindTapAndName(t *testing.T) {
 		{Kind: homebrew.Cask, Tap: "other/tap", Name: "tool"},
 	}
 	f.outdated = []homebrew.Package{
-		{Kind: homebrew.Formula, Tap: "team/tap", Name: "tool", Latest: "2"},
-		{Kind: homebrew.Formula, Tap: "example/own-tools", Name: "helper", Latest: "3"},
+		{Kind: homebrew.Formula, Tap: "team/tap", Name: "team/tap/tool", Latest: "2"},
+		{Kind: homebrew.Formula, Tap: "example/own-tools", Name: "example/own-tools/helper", Latest: "3"},
 		{Kind: homebrew.Cask, Tap: "other/tap", Name: "tool", Latest: "4"},
 		{Kind: homebrew.Formula, Name: "other", Latest: "5"}, // update source unknown
-		{Kind: homebrew.Formula, Name: "tool", Latest: "6"},  // neither source known
+		{Kind: homebrew.Formula, Name: "tool", Latest: "6"},
 	}
 	h := startBrew(t, f, allBrewGroups...)
-	for key, want := range map[string]string{
-		"formula:team/tap/tool":            "2",
-		"formula:other/tap/tool":           "",
-		"formula:tool":                     "",
-		"formula:example/own-tools/helper": "3",
-		"formula:team/tap/other":           "",
-		"cask:team/tap/tool":               "",
-		"cask:other/tap/tool":              "4",
-	} {
-		e := h.entry(key)
-		if e.Update != want || slices.Contains(e.Actions, ActUpdate) != (want != "") {
-			t.Errorf("%s: got %+v, want update %q", key, e, want)
-		}
-		if want == "" {
-			h.b.Act(e.Key, ActUpdate) // Even a stale click cannot route via a short name.
+	entries := h.b.Apps()
+	want := []string{"2", "", "", "3", "", "", "4"}
+	if len(entries) != len(want) {
+		t.Fatalf("Apps = %+v, want %d entries", entries, len(want))
+	}
+	for i, e := range entries {
+		if e.Update != want[i] || slices.Contains(e.Actions, ActUpdate) != (want[i] != "") {
+			t.Errorf("row %d: got %+v, want update %q", i, e, want[i])
 		}
 	}
+	h.b.Act("formula:other", ActUpdate) // A stale click must not fall back to the bare name.
 	if h.env.Jobs.Busy() {
-		t.Error("an Apps row without a badge queued an upgrade")
+		t.Error("an Apps row without a source match queued an upgrade")
 	}
 }
 
 func TestBrewUpgradeRetiresOnlyTheMatchingBadgeAndRow(t *testing.T) {
-	formula := homebrew.Package{Kind: homebrew.Formula, Tap: "team/tap", Name: "tool", Version: "1", Latest: "2"}
-	cask := homebrew.Package{Kind: homebrew.Cask, Tap: "team/tap", Name: "tool", Version: "1", Latest: "3"}
-	other := homebrew.Package{Kind: homebrew.Formula, Tap: "other/tap", Name: "tool", Version: "1", Latest: "4"}
-	for _, tt := range []struct {
-		name   string
-		target homebrew.Package
-		act    func(*Brew)
-		remain []string
-		call   string
+	for _, tc := range []struct {
+		name, formulaTap, formulaArg, key, arg, remaining string
 	}{
-		{"formula from apps", formula, func(b *Brew) { b.Act("formula:team/tap/tool", ActUpdate) },
-			[]string{"upgrade:cask:team/tap/tool", "upgrade:formula:other/tap/tool"}, "upgrade --formula team/tap/tool"},
-		{"cask from updates", cask, func(b *Brew) { b.Source().Update("upgrade:cask:team/tap/tool") },
-			[]string{"upgrade:formula:team/tap/tool", "upgrade:formula:other/tap/tool"}, "upgrade --cask team/tap/tool"},
+		{"qualified formula", "team/tap", "team/tap/tool", "formula:tool", "team/tap/tool", "4"},
+		{"bare tapped cask sharing a name", "homebrew/core", "tool", "cask:tool", "tool", "2"},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
+			formula := homebrew.Package{Kind: homebrew.Formula, Tap: tc.formulaTap, Name: "tool", Version: "1", Latest: "2"}
+			cask := homebrew.Package{Kind: homebrew.Cask, Tap: "team/tap", Name: "tool", Version: "1", Latest: "4"}
+			outdatedFormula := formula
+			outdatedFormula.Name = tc.formulaArg
 			f := newFakeBrew()
 			f.taps = nil
-			f.formulae, f.casks = []homebrew.Package{formula, other}, []homebrew.Package{cask}
-			f.outdated = []homebrew.Package{formula, cask, other}
+			f.formulae, f.casks = []homebrew.Package{formula}, []homebrew.Package{cask}
+			f.outdated = []homebrew.Package{outdatedFormula, cask}
 			h := startBrew(t, f, allBrewGroups...)
 			f.set(func(f *fakeBrew) { f.outdatedErr = errors.New("refresh unavailable") })
-			key := brewPackageKey(tt.target)
-			if got := h.entry(key).Update; got != tt.target.Latest {
-				t.Fatalf("badge version = %q before upgrade", got)
+			if e := h.entry(tc.key); !slices.Contains(e.Actions, ActUpdate) {
+				t.Fatalf("no Update action before upgrade: %+v", e)
 			}
-			tt.act(h.b)
-			if !h.entry(key).Busy || h.entry(brewPackageKey(other)).Busy ||
-				h.entry(brewPackageKey(formula)).Busy != (tt.target.Kind == homebrew.Formula) ||
-				h.entry(brewPackageKey(cask)).Busy != (tt.target.Kind == homebrew.Cask) {
-				t.Errorf("upgrade did not isolate the busy state to %s: %+v", key, h.b.Apps())
+			h.b.Act(tc.key, ActUpdate)
+			if !h.b.pending(tc.arg) {
+				t.Errorf("upgrade did not take the job key %q", tc.arg)
 			}
-			tt.act(h.b) // A second click must not queue the same upgrade.
+			if tc.arg == "tool" {
+				// The cask upgrade still holds the formula's same-name controls.
+				if !h.entry("formula:tool").Busy {
+					t.Error("bare cask upgrade did not lock the same-name formula")
+				}
+				h.b.Act("formula:tool", ActPin)
+				if h.env.Dialogs.Showing() {
+					t.Fatal("pin asked while a same-name upgrade was queued")
+				}
+			}
+			h.b.Source().Update(tc.arg) // Apps and Updates share the same name lock.
 			h.jobsDone()
 			h.idle()
-			if f.count(tt.call) != 1 {
-				t.Errorf("calls = %v, want one %s", f.calls, tt.call)
+			if call := "upgrade " + tc.arg; f.count(call) != 1 {
+				t.Errorf("calls = %v, want one %s", f.calls, call)
 			}
-			if got := itemKeys(h.b.Source().Items()); !slices.Equal(got, tt.remain) {
-				t.Errorf("remaining Updates keys = %v, want %v", got, tt.remain)
+			items := h.b.Source().Items()
+			if len(items) != 1 || items[0].Key != "tool" || items[0].To != tc.remaining {
+				t.Errorf("remaining Updates items = %+v, want tool updating to %s", items, tc.remaining)
 			}
-			for _, p := range []homebrew.Package{formula, cask, other} {
-				want := p.Latest
-				if brewPackageKey(p) == key {
-					want = ""
-				}
-				if got := h.entry(brewPackageKey(p)).Update; got != want {
-					t.Errorf("%s badge after upgrade = %q, want %q", brewPackageKey(p), got, want)
-				}
+			other := "formula:tool"
+			if tc.key == other {
+				other = "cask:tool"
+			}
+			if retired, kept := h.entry(tc.key), h.entry(other); retired.Update != "" || kept.Update != tc.remaining {
+				t.Errorf("wrong badges after success: target %+v, other %+v", retired, kept)
+			}
+		})
+	}
+}
+
+func TestBrewTappedInstalledMutationsKeepBareNames(t *testing.T) {
+	for _, tc := range []struct {
+		name, verb, call string
+		act              AppAction
+		cask, pinned     bool
+	}{
+		{"uninstall formula", "Uninstall", "uninstall tool", ActUninstall, false, false},
+		{"uninstall cask", "Uninstall", "uninstall --cask tool", ActUninstall, true, false},
+		{"pin formula", "Pin", "pin tool", ActPin, false, false},
+		{"unpin formula", "Unpin", "unpin tool", ActUnpin, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeBrew()
+			f.taps = nil
+			pkg := homebrew.Package{Kind: homebrew.Formula, Tap: "old/tap", Name: "tool", Pinned: tc.pinned}
+			if tc.cask {
+				pkg.Kind = homebrew.Cask
+				f.casks = []homebrew.Package{pkg}
+			} else {
+				f.formulae = []homebrew.Package{pkg}
+			}
+			h := startBrew(t, f, allBrewGroups...)
+			key := string(pkg.Kind) + ":tool"
+			h.b.Act(key, tc.act)
+			h.confirm(tc.verb)
+			if !h.b.pending(key) {
+				t.Errorf("mutation did not take the job key %q", key)
+			}
+			h.jobsDone()
+			h.idle()
+			if f.count(tc.call) != 1 {
+				t.Errorf("calls = %v, want one %s", f.calls, tc.call)
 			}
 		})
 	}

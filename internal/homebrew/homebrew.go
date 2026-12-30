@@ -77,7 +77,7 @@ func (e *NotFoundError) Error() string {
 type Package struct {
 	Kind               PackageKind `json:"kind"`
 	Tap                string      `json:"tap,omitempty"` // empty when the source is unknown
-	Name               string      `json:"name"`
+	Name               string      `json:"name"`          // as reported by brew; used unchanged for mutations
 	Version            string      `json:"version"`
 	InstalledOnRequest bool        `json:"installed_on_request"`
 	Pinned             bool        `json:"pinned"`
@@ -86,15 +86,6 @@ type Package struct {
 	// Latest is the version an upgrade brings. For an installed cask,
 	// brew info reports the available version even when no upgrade is due.
 	Latest string `json:"latest,omitempty"`
-}
-
-// QualifiedName is the name Homebrew accepts as an argument. Include the
-// source when known so a same-named package in another tap cannot be selected.
-func (p Package) QualifiedName() string {
-	if p.Tap != "" {
-		return p.Tap + "/" + p.Name
-	}
-	return p.Name
 }
 
 // SearchResult represents a search result
@@ -111,8 +102,7 @@ const (
 	Formula PackageKind = "formula"
 	Cask    PackageKind = "cask"
 
-	CoreTap     = "homebrew/core"
-	CoreCaskTap = "homebrew/cask"
+	coreTap = "homebrew/core"
 )
 
 func (k PackageKind) DisplayName() string {
@@ -335,7 +325,6 @@ func parsePackagesJSON(jsonData string, isFormula bool) ([]Package, error) {
 			Token     string `json:"token"`
 			FullToken string `json:"full_token"`
 			Tap       string `json:"tap"`
-			Pinned    bool   `json:"pinned"`
 			Version   string `json:"version"`
 			Installed string `json:"installed"`
 			Outdated  bool   `json:"outdated"`
@@ -350,7 +339,7 @@ func parsePackagesJSON(jsonData string, isFormula bool) ([]Package, error) {
 
 	if isFormula {
 		for _, f := range data.Formulae {
-			if !validPackagePart(f.Name) || len(f.Installed) == 0 {
+			if len(f.Installed) == 0 {
 				continue
 			}
 			packages = append(packages, Package{
@@ -365,9 +354,6 @@ func parsePackagesJSON(jsonData string, isFormula bool) ([]Package, error) {
 		}
 	} else {
 		for _, c := range data.Casks {
-			if !validPackagePart(c.Token) || c.Installed == "" {
-				continue
-			}
 			packages = append(packages, Package{
 				Kind:     Cask,
 				Tap:      packageTap(c.Token, c.FullToken, c.Tap),
@@ -375,7 +361,6 @@ func parsePackagesJSON(jsonData string, isFormula bool) ([]Package, error) {
 				Version:  c.Installed,
 				Latest:   c.Version,
 				Outdated: c.Outdated,
-				Pinned:   c.Pinned,
 			})
 		}
 	}
@@ -435,11 +420,11 @@ func resolveOutdatedTaps(packages, installed []Package, kind PackageKind) {
 	counts := make(map[string]int)
 	for _, p := range packages {
 		if p.Kind == kind {
-			counts[p.Name]++
+			counts[shortPackageName(p.Name)]++
 		}
 	}
 	for i, p := range packages {
-		if p.Kind != kind || p.Tap != "" || counts[p.Name] != 1 {
+		if p.Kind != kind || p.Tap != "" || p.Name != shortPackageName(p.Name) || counts[p.Name] != 1 {
 			continue
 		}
 		candidate := byName[p.Name]
@@ -449,7 +434,7 @@ func resolveOutdatedTaps(packages, installed []Package, kind PackageKind) {
 		switch kind {
 		case Formula:
 			// A non-core tapped formula is never bare in outdated.
-			if candidate.Tap != CoreTap || !slices.Contains(strings.Split(p.Version, ", "), candidate.Version) {
+			if candidate.Tap != coreTap || !slices.Contains(strings.Split(p.Version, ", "), candidate.Version) {
 				continue
 			}
 		case Cask:
@@ -461,6 +446,8 @@ func resolveOutdatedTaps(packages, installed []Package, kind PackageKind) {
 	}
 }
 
+func shortPackageName(name string) string { return name[strings.LastIndexByte(name, '/')+1:] }
+
 var packagePart = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_+.@-]*$`)
 
 func validPackagePart(part string) bool { return packagePart.MatchString(part) }
@@ -469,6 +456,9 @@ func validPackagePart(part string) bool { return packagePart.MatchString(part) }
 // and the qualified names in brew outdated use owner/repo even for taps
 // cloned from a custom address. A bare name never implies a tap.
 func packageTap(name, fullName, tap string) string {
+	if !validPackagePart(name) {
+		return ""
+	}
 	if tap != "" {
 		owner, repo, ok := strings.Cut(tap, "/")
 		if !ok || !validPackagePart(owner) || !validPackagePart(repo) {
@@ -505,14 +495,11 @@ func parseOutdated(output string) ([]Package, error) {
 	var packages []Package
 	add := func(kind PackageKind, entries []entry) {
 		for _, e := range entries {
-			name := e.Name[strings.LastIndexByte(e.Name, '/')+1:]
-			tap := packageTap(name, e.Name, "")
-			if !validPackagePart(name) || (e.Name != name && tap == "") {
-				continue // not a Homebrew package reference
-			}
+			name := shortPackageName(e.Name)
 			packages = append(packages, Package{
-				Kind: kind, Tap: tap, Name: name, Version: strings.Join(e.InstalledVersions, ", "),
-				Latest: e.CurrentVersion, Outdated: true, Pinned: e.Pinned,
+				Kind: kind, Tap: packageTap(name, e.Name, ""), Name: e.Name,
+				Version: strings.Join(e.InstalledVersions, ", "), Latest: e.CurrentVersion,
+				Outdated: true, Pinned: kind == Formula && e.Pinned,
 			})
 		}
 	}
@@ -594,17 +581,14 @@ func Uninstall(name string, isCask bool) error {
 	return err
 }
 
-// Upgrade upgrades a single formula or cask.
-func Upgrade(p Package) error {
-	return upgradeWith(runBrewCommand, p)
-}
-
-func upgradeWith(run func(...string) (string, error), p Package) error {
-	if (p.Kind != Formula && p.Kind != Cask) || !validPackagePart(p.Name) ||
-		packageTap(p.Name, "", p.Tap) != p.Tap {
-		return &Error{Message: "invalid Homebrew upgrade target"}
+// Upgrade upgrades a package or all packages
+func Upgrade(name string) error {
+	args := []string{"upgrade"}
+	if name != "" {
+		args = append(args, name)
 	}
-	_, err := run("upgrade", "--"+string(p.Kind), p.QualifiedName())
+
+	_, err := runBrewCommand(args...)
 	return err
 }
 
