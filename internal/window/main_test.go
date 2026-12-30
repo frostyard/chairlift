@@ -995,6 +995,23 @@ func TestPersistentErrorsDoNotCoverTheToolbarOrPage(t *testing.T) {
 	}
 }
 
+func TestLongPersistentErrorCanBeClosedWithoutScrolling(t *testing.T) {
+	m, tt := newTestMain(t)
+	t.Cleanup(tt.Close)
+	message := "Could not update packages." + strings.Repeat("\nA package could not be downloaded.", 40)
+	m.Env.ToastError(message)
+	tt.Frame()
+
+	closeButton, ok := tt.AccessByRole(ui.RoleButton, "Close")
+	if !ok || closeButton.Offscreen || closeButton.Bounds.Empty() || closeButton.Bounds != closeButton.UnclippedBounds {
+		t.Fatalf("Close is not fully visible on arrival: bounds %v, unclipped %v", closeButton.Bounds, closeButton.UnclippedBounds)
+	}
+	tt.ClickAt(closeButton.Bounds.Center())
+	if tt.HasExactText(message) {
+		t.Fatal("clicking Close did not dismiss the long error")
+	}
+}
+
 func TestPersistentErrorsShowWhilePageIsScrolled(t *testing.T) {
 	m, post := newTestMainPost(t)
 	tt := ui.NewTester(func() {

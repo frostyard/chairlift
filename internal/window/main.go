@@ -288,7 +288,7 @@ func closeRefusedText(job string) string {
 // persistentNotice stays in the notice strip until closed.
 func persistentNotice(text, closeLabel string, dismiss func()) {
 	c := ui.Current()
-	frostui.Card().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(frostui.SpaceM),
+	frostui.Card().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(frostui.SpaceM),
 		s.Padding(frostui.SpaceS, frostui.SpaceM), s.Width(s.Fill), s.MaxWidth(frostui.ToastWidth), s.NoShrink(true),
 		s.BorderColor(func() s.Color { return frostui.ColorsOf(c.Theme()).LineStrong })).Role(ui.RoleStatus).Label(text).
 		OnKey(func(k ui.KeyEvent) bool {

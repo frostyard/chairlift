@@ -134,7 +134,8 @@ configuration warning (ADR-0003), binds the shortcuts, and calls `Shell.View`
 with a `frostui.Frame`. The configuration warning and persistent action
 errors appear in a bounded, independently scrollable strip below the shell.
 New notices are visible even when the page is scrolled, and they stay until
-dismissed, even when the selected page changes.
+dismissed, even when the selected page changes. The warning icon and close
+button sit at the top of each notice so a long message does not hide them on arrival.
 The configuration warning appears after the main window has been
 visible and active for a short interval, so startup focus and the native
 accessibility tree can settle before MyGo's `Context.Announce` announces it.
