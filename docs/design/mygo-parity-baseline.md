@@ -37,8 +37,9 @@ cmd/chairlift-first-run ────────► internal/firstrun.Gate ─�
 `Options.ID()` based on `--first-run`. `cmd/chairlift/main.go` passes
 `os.Args[1:]` to `app.ParseArgs`, which delegates to `launchmode.ParseArgs`.
 `app.Run` calls `frostui.SetAppID(o.ID(), launchmode.DisplayName)` and
-`mygo.App.SetName(o.ID())` before requesting the single-instance lock or
-opening a window. On Linux, `frostui.SetAppID` sets GLib's program name and
+`mygo.App.SetName(o.ID())` before opening either window. Live runs request
+MyGo's single-instance lock; rehearsals open separately without taking it.
+On Linux, `frostui.SetAppID` sets GLib's program name and
 its separate display name. GTK derives the Wayland app ID and X11 `WM_CLASS`
 from the program name. The Xvfb E2E tests check the title Snow Manager and the
 mode's `WM_CLASS` instance on the same viewable window.

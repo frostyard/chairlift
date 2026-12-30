@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "ChairLift rehearsal launches",
+  "correction": "Redirecting the GUI cache for a rehearsal also redirects the cache of any browser or app spawned with that environment. Keep the GUI cache isolated, and restore the original value or absence of XDG_CACHE_HOME for programs the rehearsal opens.",
+  "evidence": "TestRehearsalLaunchEnvironment drives Help, About, the system monitor and GNOME Settings with recording children.",
+  "promoted_to": "AGENTS.md and docs/design/overview.md#dry-run-mode"
+}

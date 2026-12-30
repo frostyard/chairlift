@@ -77,6 +77,11 @@ ChairLift stages a bootc image through a fixed helper and its own PolicyKit poli
 
 On the Problems page, filter by name, kind, or text, then use **Dismiss N shown** to dismiss the matches in one section. Crashes outside `/usr` from the same program and signal share a card. Open it to see the folders or dismiss the group until the program crashes with that signal again. The page picks up new system check results while ChairLift is open. A missing results file is not an all-clear. ChairLift sends nothing until you turn "Send problem reports" on. Then it asks before each report, or sends automatically within a daily limit: [docs/specs/problem-reporting.md](docs/specs/problem-reporting.md).
 
+Run `chairlift --dry-run` to open a separate Snow Manager window for practice.
+It does not save your reporting choice. It skips Flatpak and Homebrew checks
+because those tools can write even when checking. Apps and links you open
+from the rehearsal still open and can make their own changes.
+
 ## Credits
 
 ChairLift began as an adaptation of [Vanilla OS First Setup](https://github.com/Vanilla-OS/first-setup). It has since been rewritten: none of First Setup's code, sentences or translations remain. The first run's single-word and short labels, such as Back and Next, are common UI words.

@@ -53,7 +53,7 @@ func (p *maintenancePage) View(entry EntryFocus) {
 				maintFreeSpaceCard(disk)
 			}
 			if deployments {
-				maintDeploymentsCard(info)
+				maintDeploymentsCard(m.env, info)
 			}
 		})
 	})
@@ -142,7 +142,7 @@ func maintFreeSpaceCard(d sysinfo.Disk) {
 
 // maintDeploymentsCard draws the deployment chain, read-only: staged, booted,
 // rollback.
-func maintDeploymentsCard(info SystemInfo) {
+func maintDeploymentsCard(env *Env, info SystemInfo) {
 	rollback := "Rollback"
 	if info.Rollback.Present {
 		rollback = "Rollback · in the boot menu"
@@ -156,7 +156,7 @@ func maintDeploymentsCard(info SystemInfo) {
 			if info.Staged.Present {
 				restartGuidance()
 			}
-			ui.Link(pageview.RollbackGuideLabel, pageview.RollbackGuideURL)
+			env.ExternalLink(pageview.RollbackGuideLabel, pageview.RollbackGuideURL)
 		})
 	})
 }

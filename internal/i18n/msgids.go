@@ -93,6 +93,7 @@ const (
 	MsgReportingDesc  = launchmode.DisplayName + " can send problem reports to frostyard so that problems get fixed. " +
 		"Nothing is sent until you turn this on, and you can change it at any time on the Problems page."
 	MsgReportingSwitch     = "Send problem reports"
+	MsgReportingPreview    = "Preview only. Reporting choices are not saved."
 	MsgReportingOff        = "Off: nothing leaves this computer."
 	MsgReportingOn         = "On: each report is shown before it is sent."
 	MsgReportingOnAuto     = "On: reports are sent automatically, and " + launchmode.DisplayName + " lists each one."
@@ -155,7 +156,7 @@ var Messages = []string{
 	MsgFinished, MsgFinishedDesc, MsgExit, MsgSetupFailed, MsgErrorLog, MsgDryRunFinished,
 	MsgCompletionFailed, MsgCompletionFailedDesc, MsgFinishedWithErrors,
 	MsgStarterSkippedOffline, MsgStarterIncomplete, MsgStarterIncompleteNote,
-	MsgReportingTitle, MsgReportingDesc, MsgReportingSwitch, MsgReportingOff,
+	MsgReportingTitle, MsgReportingDesc, MsgReportingSwitch, MsgReportingPreview, MsgReportingOff,
 	MsgReportingOn, MsgReportingOnAuto, MsgReportingWhat, MsgReportingSaveFailed,
 	MsgNotInstalled,
 	MsgDefaultAppsOffer,

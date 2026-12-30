@@ -117,7 +117,7 @@ func NewFlatpak(env *Env) *Flatpak {
 		listUpdates:  flatpak.ListUpdates,
 		update:       flatpak.Update,
 		uninstall:    flatpak.Uninstall,
-		launch:       launchDesktopApp,
+		launch:       env.LaunchDesktopApp,
 		lookupCenter: desktopentry.Lookup,
 		dryRun:       flatpak.IsDryRun,
 		defaults:     newDefaultApps(),

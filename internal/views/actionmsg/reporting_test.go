@@ -79,7 +79,7 @@ func TestReportingConsentDecision(t *testing.T) {
 			mode:    "auto",
 			want: ConsentDecision{
 				Persist: false,
-				Toast:   "[DRY-RUN] Preview: problem reporting on — no changes made",
+				Toast:   "[DRY-RUN] Preview: problem reporting on (choice not saved) — no changes made",
 				Log:     "[DRY-RUN] would save problem reporting enabled=true mode=auto",
 			},
 		},
@@ -90,7 +90,7 @@ func TestReportingConsentDecision(t *testing.T) {
 			mode:    "ask",
 			want: ConsentDecision{
 				Persist: false,
-				Toast:   "[DRY-RUN] Preview: problem reporting off — no changes made",
+				Toast:   "[DRY-RUN] Preview: problem reporting off (choice not saved) — no changes made",
 				Log:     "[DRY-RUN] would save problem reporting enabled=false mode=ask",
 			},
 		},
@@ -101,7 +101,7 @@ func TestReportingConsentDecision(t *testing.T) {
 			mode:    "",
 			want: ConsentDecision{
 				Persist: false,
-				Toast:   "[DRY-RUN] Preview: problem reporting on — no changes made",
+				Toast:   "[DRY-RUN] Preview: problem reporting on (choice not saved) — no changes made",
 				Log:     "[DRY-RUN] would save problem reporting enabled=true mode=ask",
 			},
 		},

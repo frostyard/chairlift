@@ -9,11 +9,16 @@ import (
 
 // UpdateCheckDescription describes the shared manual check. The image
 // source only re-reads local status; its download is a separate action.
-const UpdateCheckDescription = "Checks for app, feature and firmware updates and reads the last system image result. It does not download updates."
+func UpdateCheckDescription(dryRun bool) string {
+	if dryRun {
+		return "Dry run: skips Flatpak and Homebrew checks. It checks for feature and firmware updates and reads the last system image result."
+	}
+	return "Checks for app, feature and firmware updates and reads the last system image result. It does not download updates."
+}
 
-func checkNowButton() ui.Element {
-	return frostui.LabeledButton("view-refresh", "Check now", false).
-		Tooltip(UpdateCheckDescription).Description(UpdateCheckDescription)
+func checkNowButton(dryRun bool) ui.Element {
+	desc := UpdateCheckDescription(dryRun)
+	return frostui.LabeledButton("view-refresh", "Check now", false).Tooltip(desc).Description(desc)
 }
 
 // restartGuidance is text, not a restart action. It takes keyboard focus so

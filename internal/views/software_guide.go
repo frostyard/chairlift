@@ -28,8 +28,8 @@ func softwareGuide(env *Env, system *System) string {
 	return ""
 }
 
-func softwareGuideLink(url string) ui.Element {
-	return ui.Link(softwareGuideText, url).Style(s.Underline(true))
+func softwareGuideLink(env *Env, url string) ui.Element {
+	return env.ExternalLink(softwareGuideText, url).Style(s.Underline(true))
 }
 
 // softwareIntro recommends only sources confirmed usable here. The counts can
@@ -80,7 +80,7 @@ func (p *appsPage) softwareIntro(fp AppsStatus) {
 			if len(sources) > 0 {
 				ui.Text(" ")
 			}
-			softwareGuideLink(guide)
+			softwareGuideLink(st.Env, guide)
 		}
 	}).Style(s.FontSize(textSize(12.5)), s.TextColor(s.Palette.TextMuted), s.Wrap(true))
 }

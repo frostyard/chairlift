@@ -43,9 +43,11 @@ type FirstRun struct {
 	rev *ui.Signal[uint64]
 	// toaster and openURL are the window's AddToast and OpenURLThen, set
 	// by View; toasts holds what arrives before it ran.
-	toaster  func(ui.Toast)
-	openURL  func(string, func(error))
-	announce func(string)
+	toaster func(ui.Toast)
+	openURL func(string, func(error))
+	// externalURI overrides MyGo's opener in rehearsal.
+	externalURI func(string) error
+	announce    func(string)
 
 	cfgErr    *config.LoadError
 	toasts    []ui.Toast
@@ -173,6 +175,13 @@ func NewFirstRun(post func(func())) *FirstRun {
 		now:           time.Now,
 		quit:          mygo.App.Quit,
 	})
+}
+
+// SetExternalLaunchers routes first-run launches through the rehearsal's
+// environment-preserving openers. Call before creating the window.
+func (w *FirstRun) SetExternalLaunchers(uri func(string) error, settings func(firstrun.SettingsPanel) error) {
+	w.externalURI = uri
+	w.launch = settings
 }
 
 // newFirstRun builds the window's state from d.

@@ -80,7 +80,9 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   GTK names it, and the Wayland app ID, after GLib's program name, and GNOME
   matches it with the desktop entry, so a window named after the executable
   gets a generic icon. It
-  requires GTK 4 (4.14 or later; with no GPU under Xvfb, GTK draws with its
+  also starts a release-version dry-run window beside a live one and checks
+  its temporary HOME/XDG directories after exit. It requires GTK 4 (4.14 or
+  later; with no GPU under Xvfb, GTK draws with its
   Cairo renderer on the CPU), Pango, `dbus-run-session`, `xvfb-run`, and `xwininfo` (x11-utils); the hosted E2E job installs those
   runtime dependencies explicitly because ordinary unit-test hosts carry only
   Pango and cairo for the Tester.
@@ -249,7 +251,7 @@ An agent must not break these:
   calls `internal/firstrun.Gate`; it ships in `frostyard-chairlift` only.
   `chairlift --first-run` uses the application ID
   `org.frostyard.ChairLift.FirstRun` (set with `frostui.SetAppID` and its own
-  single-instance lock) and the wizard in `internal/window/firstrun*.go`; the
+  single-instance lock for live runs) and the wizard in `internal/window/firstrun*.go`; the
   main pages and `internal/navigation` do not know it. While Progress runs,
   the app vetoes the window's close (`FirstRun.CanClose`) and shows a toast
   explaining when it can close. `firstrun.MarkDone` is the only writer of
@@ -441,7 +443,15 @@ An agent must not break these:
   ChairLift's own problem records go through `internal/selfreport`: its code
   constants are the only spelling of each code, each code has 1 tested call
   site (`TestCodesAreRecordedAtTheirPaths`), and `main` defers
-  `RecoverPanic` after `selfreport.Init(version.Version)`.
+  `RecoverPanic` after `selfreport.Init(version.Version)` outside dry run.
+- **Rehearsal is separate from live.** `--dry-run` keeps either window's
+  desktop identity but skips MyGo's instance lock and self-report recording.
+  GUI caches that honor `XDG_CACHE_HOME` use a temporary directory removed
+  on normal exit. Keep that override out of launches for the person: use
+  the rehearsal launchers for desktop entries, external links and Settings.
+  Do not run package queries that can write during rehearsal, or treat a
+  skipped check as an empty inventory. See the
+  [write paths](docs/design/overview.md#dry-run-mode).
 - **`internal/reporting` is the only sender.** Nothing is sent until the
   per-user consent (off by default, `reporting.Consent`) allows it for the
   current schema data generation, and in Ask mode only the Report dialog

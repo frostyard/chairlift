@@ -40,6 +40,7 @@ and **Maintenance → Deployments** link to the [rollback guide](https://frostya
 **Check now** looks for app, feature and firmware updates without downloading
 any updates. It only reads the last system image result. To check the system
 image itself, use **Check and download** in the System image card on Updates.
+A dry run skips Flatpak and Homebrew checks.
 When an update needs a restart, use the system menu at the top right of your
 screen: open the power menu and choose **Restart**.
 
@@ -65,7 +66,7 @@ configured. **About Snow Manager** and **Keyboard shortcuts** are dialogs too.
 
 | Flag | Description |
 |------|-------------|
-| `--dry-run`, `-d` | Run without making any changes to the system. Propagated to all package manager wrappers; the console shows each command that would run. |
+| `--dry-run`, `-d` | Open a separate preview window without saving changes. Flatpak and Homebrew checks are skipped; the console shows previewed actions. |
 | `--first-run` | Open the first-run setup window (application ID `org.frostyard.ChairLift.FirstRun`) instead of the main window. `chairlift-first-run` starts it once per user; ChairLift ships no autostart entry ([ADR-0014](adr/0014-first-run-mode.md)). |
 | `--send-pending-reports` | Send the problem reports that your consent allows, then exit; no window. |
 

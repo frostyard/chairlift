@@ -246,13 +246,13 @@ func (p *updatesPage) subtitle(srcs []UpdateSource) string {
 }
 
 func (p *updatesPage) actions(entry EntryFocus, srcs []UpdateSource) {
-	check := BusyButton(checkNowButton(), func() bool {
+	check := BusyButton(checkNowButton(p.env.DryRun), func() bool {
 		p.env.Version()
 		return updatesChecking(p.sources())
 	}, p.checkNow)
 	entry.Offer(check)
 	if updatesChecking(srcs) {
-		check.Tooltip("A check is running. " + UpdateCheckDescription)
+		check.Tooltip("A check is running. " + UpdateCheckDescription(p.env.DryRun))
 	}
 	reason := p.everythingReason(srcs)
 	all := frostui.LabeledButton("software-update-available", "Update everything", true).Disabled(reason != "").OnClick(p.updateEverything)
