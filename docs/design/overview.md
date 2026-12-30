@@ -129,9 +129,16 @@ the enabled groups and the running notes capability), sets
 `Env.Navigate` to `Main.Navigate`, and reads the Help links. `Main.View` runs
 once, as MyGo 1.0 runs every view: it hands toasts to the window
 (`Env.SetToaster`, which first shows the toasts queued before the window
-existed), shows the configuration error once as a toast that stays
-(`ID: "config-error"`, `Timeout: -1`, `LoadError.ToastMessage`; ADR-0003),
-binds the shortcuts, and calls `Shell.View` with a `frostui.Frame`:
+existed), shows `LoadError.ToastMessage` in a persistent, dismissible
+configuration warning (ADR-0003), binds the shortcuts, and calls `Shell.View`
+with a `frostui.Frame`. The warning appears after the main window has been
+visible and active for a short interval, so startup focus and the native
+accessibility tree can settle before MyGo's `Context.Announce` announces it.
+The same message names the persistent status for screen readers that attach
+later; the dismiss button identifies the warning and uses its text as the
+accessible description. The warning does not take focus.
+
+The shell frame supplies:
 
 - the rail: each visible page's title, icon, Alt+number hint and
   `Page.Badge()` (Features: features with an update; Problems: problems
@@ -1403,11 +1410,7 @@ On an authoritative failure, `LoadError.LogMessage` prefixes the full
 path-and-cause diagnostic with `CONFIGURATION ERROR`, states that all groups
 were disabled, and instructs the user to restart after fixing the file.
 `config.Load` logs that line itself. `openMain` (`internal/app/app.go`)
-keeps the same `LoadError` in `Env.ConfigErr`, and `Main.View` shows
-`LoadError.ToastMessage` once, in the window's first frame, as an error toast
-with `ID: "config-error"` and `Timeout: -1`, so the startup error stays on
-screen until the user closes it instead of expiring; the first-run window
-does the same (`newFirstRun`). MyGo toasts are plain text and parse no
+keeps the same `LoadError` in `Env.ConfigErr`. MyGo toasts are plain text and parse no
 markup, so a path or tool error containing `<`, `>` or `&` shows as it is.
 Every toast is built and shown on the UI thread: the views make them with
 `Env.Toast`, `Env.ToastSuccess` and `Env.ToastError`, which show them through
@@ -2429,7 +2432,7 @@ Toasts sit at the top of the window, over the step indicator, each with a
 close button (`topToasts`): MyGo's own toasts sit at the bottom, where they
 would cover Back and Next, and have no close button. When `config.Load`
 returns an error, `newFirstRun` queues `LoadError.ToastMessage()` as an
-error toast with `Timeout: -1`, as the main window does, so it stays until
+error toast with `Timeout: -1`, so it stays until
 closed; the toast is plain text. The Apps step is hidden and the user can
 still finish.
 

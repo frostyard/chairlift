@@ -69,8 +69,7 @@ rail never lists it.
 
 A configuration error is fail-closed (ADR-0003): `disabledConfig()` turns every
 group of every page off, so only Overview and, if supported by the image,
-What's new remain. A persistent `Configuration error` toast stays until the
-file is fixed and ChairLift restarts.
+What's new remain.
 
 ### The first-run wizard: ordered steps and branches
 
