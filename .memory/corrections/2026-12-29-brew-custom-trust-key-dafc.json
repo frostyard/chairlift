@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "internal/homebrew package trust for custom remotes",
+  "correction": "Matching only the qualified package name misses trust that Homebrew writes for packages from custom remotes. Their entries carry the address and package name. A qualified name on its own does not prove trust for the current custom address, even when Homebrew accepts an older name-based entry.",
+  "evidence": "Homebrew 6.0.22 Library/Homebrew/trust.rb (item_trust_name, trusted?), Library/Homebrew/tap.rb (reference, same_remote?); TestPackageTrustFollowsCurrentCustomRemote keeps the old trust listing through an address change.",
+  "promoted_to": "docs/design/package-managers.md"
+}

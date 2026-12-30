@@ -167,8 +167,8 @@ func runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, 
 		// tap-info's JSON also reports each tap's "private" flag, which brew
 		// asks the GitHub API for. On Linux its credential probe pipes into
 		// a nonexistent `git credential-osxkeychain`, and brew intermittently
-		// dies with "Error: Broken pipe". ChairLift reads only the local
-		// "trusted" key, so every tap-info runs with the API lookup off.
+		// dies with "Error: Broken pipe". ChairLift needs only local tap
+		// identity and trust fields, so every tap-info runs with the API lookup off.
 		cmd.Env = append(os.Environ(), "HOMEBREW_NO_GITHUB_API=1")
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

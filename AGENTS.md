@@ -500,9 +500,11 @@ An agent must not break these:
   first frame; unrelated redraws must not repeat later introductions.
   Announce console opens and closes from the shell's shared open state,
   without moving focus or reading lines.
-- **Homebrew tap and package trust are separate.** For taps on their
-  default GitHub remote, checks exclude individually trusted packages. Trust
-  actions grant trust to the listed packages, not to the whole tap. The banner
+- **Homebrew tap and package trust are separate.** Checks exclude individually
+  trusted packages only when their trust matches the tap’s current address. A
+  name-based entry does not cover a custom remote, except for a tap with no
+  Git remote (an explicit null `remote`), whose entry is its name. Trust actions grant trust
+  to the listed packages, not to the whole tap. The banner
   button names one package or counts several. A failed or unreadable package
   trust listing leaves trust unknown and withdraws the tap warnings and actions.
 - **Homebrew update actions preserve known state.** Per-package upgrades and
