@@ -306,6 +306,12 @@ An agent must not break these:
   `internal/stageexec` owns merged output and
   process handling only for the legacy path; its result tags stay in the
   raw progress events, not in display text.
+- **Unanswered update notices are not update state.** A live image check,
+  feature update or enable request can leave one user-local receipt per
+  kind ([ADR-0028](docs/adr/0028-remember-unanswered-update-requests.md)).
+  Only workers touch receipts; rehearsal does not read or write them.
+  Reconcile them with fresh status. A receipt cannot add or hide an offer,
+  establish a failure or start a request.
 - **System-integration split.** The
   `frostyard-chairlift-system-integration` nFPM package contains the legacy
   bootc PolicyKit policy and package-maintainer config, but no binary: not

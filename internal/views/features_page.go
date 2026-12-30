@@ -232,6 +232,9 @@ func (p *featuresView) View(entry EntryFocus) {
 	}
 	ui.Column().Style(s.Gap(frostui.SpaceXS), s.Align(s.Stretch)).Children(func() {
 		frostui.PageHeader("Features", subtitle, func() { p.actions(entry, retryFinished) })
+		ui.Show(f.showUpdateNotice(), func() {
+			frostui.Muted(featureReceiptNote).Style(s.Wrap(true), s.AlignSelf(s.End))
+		})
 		if guide := softwareGuide(f.env, p.system); guide != "" {
 			softwareGuideLink(p.f.env, guide).Style(s.FontSize(textSize(12.5)), s.AlignSelf(s.Start))
 		}
@@ -537,6 +540,9 @@ func (p *featuresView) listRow(row featureRow, focus featureControl) ui.Element 
 				})
 			})
 		})
+		ui.Show(f.notice.switchFor == row.Name && !busy, func() {
+			frostui.Muted(featureReceiptNote).Style(s.Wrap(true), s.AlignSelf(s.End))
+		})
 		disclosure.Panel(func(panel ui.Element) {
 			panel.Style(s.Padding(0, frostui.SpaceS, frostui.SpaceM, frostui.SpaceL), s.Gap(frostui.SpaceXS))
 			links := featureRowLinks(row)
@@ -662,6 +668,7 @@ func (src *featureSource) Extra() {
 	if !f.available() {
 		return
 	}
+	ui.Show(f.showUpdateNotice(), func() { frostui.Muted(featureReceiptNote).Style(s.Wrap(true)) })
 	if len(f.updatable()) > 0 {
 		frostui.Muted("One update covers all features that are on. Changes can take effect right away.").Style(s.Wrap(true))
 	}

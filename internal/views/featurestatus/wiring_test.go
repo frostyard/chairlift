@@ -24,7 +24,7 @@ func TestFeaturesPageUsesSummarizeAndRechecks(t *testing.T) {
 		`featurestatus.Summarize(`,
 		`f.baseSubtitles[`,
 		`if decision.Recheck`,
-		`f.recheckFeatureUpdates()`,
+		`f.recheckFeatureUpdates(r.receipt)`,
 		`updateHeader([]UpdateSource{f.source}, `,
 	} {
 		if !strings.Contains(text, required) {
@@ -83,7 +83,7 @@ func TestFeaturesPageUsesSummarizeAndRechecks(t *testing.T) {
 	// load stores the base subtitle of every row it builds and then checks.
 	load := functionBody(t, text, "func (f *Features) load(")
 	base := indexOrFail(t, load, `f.baseSubtitles[feat.Name] = baseSubtitle(row)`)
-	if check := strings.LastIndex(load, `f.recheckFeatureUpdates()`); check < base {
+	if check := strings.LastIndex(load, `f.recheckFeatureUpdates(r.receipt)`); check < base {
 		t.Error("load checks before it stores the base subtitles")
 	}
 }

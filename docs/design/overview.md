@@ -563,6 +563,7 @@ The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun
 | Reporting consent (`reporting.SaveConsent`, Problems and first-run Reporting) | `actionmsg.ReportingConsent` keeps the choice in memory. Both surfaces say it is not saved. |
 | Seen/dismissed problems (`problems.Seen.Dismiss` and `DismissMany`) | Individual, group and bulk dismissals stop before the write and do not hide the affected cards. |
 | Sent report history, send budget/pause and `reports.lock` (`reporting.Run`, `SendReport`, `SendPending`) | Manual and automatic previews skip the send, state writes and send lock. |
+| Unanswered image and feature requests (`internal/updateattempt`) | Rehearsal does not read, save, or clear these receipts. |
 | Recent activity (`activity.Log.Add`) | `Env.Record` skips the entry; a dry `activity.Open` cannot persist one either. |
 | First-run completion markers and legacy autostart removal (`firstrun.MarkDone`), and the GNOME style preference (`firstrun.ApplyColorScheme`) | Completion does not call the marker writer, including in `--mark-done --dry-run`; style changes only in the window. |
 | Terminal loader line and enabled links (`shellsetup`) | `Brew.changeShellSetup` returns before queuing the edit. |
@@ -1730,6 +1731,30 @@ refreshes do not register announcements.
 while the update runs. If ChairLift is not the active window it may not be
 spoken, and it can come before a late password dialog (`updateStart`,
 `internal/views/update_start.go`).
+
+#### Unanswered update requests
+
+[ADR-0028](../adr/0028-remember-unanswered-update-requests.md) keeps at most
+one unanswered request each for the system image and for features. The
+normal window stores `unanswered-image.json` and `unanswered-features.json`
+under `$XDG_STATE_HOME/chairlift` (default `~/.local/state/chairlift`), in
+private files replaced atomically by `internal/updateattempt`. The job
+worker records the request just before invocation, never on submission.
+A known result or refusal removes the new receipt; a lost or unreadable
+reply can leave it behind. A refused retry does not erase an older receipt.
+Turning a feature off does not create a receipt.
+
+Image readback can retire the note when an image is staged, a newer Snow
+has booted, or a newer dated check says current or held. Otherwise the note
+sits next to **Check and download** when the observer and queue are idle.
+Features use a fresh listing and check, not the previous rows kept after a
+check failure. An unfinished enable belongs by the switch if still off, or
+by **Update features** if on and a component still needs installing. An
+unanswered feature update keeps track of the offered component versions
+when known, so linking them can retire the note even if there are new offers.
+A normal recheck or returning focus can pick up work completed elsewhere.
+The note never changes the counts or controls, and starting either operation
+still requires the existing user action.
 
 ### The console (`internal/cmdlog`)
 

@@ -154,21 +154,21 @@ func TestStageDoesNotFallBackOrRetryAfterARequest(t *testing.T) {
 	const progress = `{"continues":true,"parameters":{"step":"preparing","message":"Checking."}}` + "\x00"
 	for _, tc := range []struct {
 		name, frames, want string
-		canceled           bool
+		canceled, unknown  bool
 	}{
-		{"busy", `{"error":"org.frostyard.SystemImage.Busy"}` + "\x00", "Another run has the system image updater in use", false},
-		{"failed", progress + `{"error":"org.frostyard.SystemImage.Failed","parameters":{"message":"See the system journal."}}` + "\x00", "See the system journal.", false},
-		{"denied", `{"error":"org.varlink.service.PermissionDenied"}` + "\x00", "Administrator permission was not given", true},
-		{"no agent", `{"error":"io.systemd.InteractiveAuthenticationRequired"}` + "\x00", "No administrator password window could open", false},
-		{"unknown method", `{"error":"org.varlink.service.MethodNotFound"}` + "\x00", "did not confirm completion", false},
-		{"disconnect before first reply", "", "may still be running", false},
-		{"lost after progress", progress, "may still be running", false},
-		{"truncated", progress + `{"parameters":`, "may still be running", false},
-		{"empty outcomes", `{"parameters":{"outcomes":[],"message":"Done."}}` + "\x00", "unreadable reply", false},
-		{"unknown terminal outcome", `{"parameters":{"outcomes":["new","unexpected"],"message":"Done."}}` + "\x00", "unreadable reply", false},
-		{"duplicate field", `{"parameters":{"outcomes":["unlocked"],"message":"Done.","message":"Again."}}` + "\x00", "unreadable reply", false},
-		{"continued error", `{"continues":true,"error":"org.frostyard.SystemImage.Busy"}` + "\x00", "unreadable reply", false},
-		{"oversized frame", strings.Repeat(" ", 64<<10) + "\x00", "unreadable reply", false},
+		{"busy", `{"error":"org.frostyard.SystemImage.Busy"}` + "\x00", "Another run has the system image updater in use", false, false},
+		{"failed", progress + `{"error":"org.frostyard.SystemImage.Failed","parameters":{"message":"See the system journal."}}` + "\x00", "See the system journal.", false, false},
+		{"denied", `{"error":"org.varlink.service.PermissionDenied"}` + "\x00", "Administrator permission was not given", true, false},
+		{"no agent", `{"error":"io.systemd.InteractiveAuthenticationRequired"}` + "\x00", "No administrator password window could open", false, false},
+		{"unknown method", `{"error":"org.varlink.service.MethodNotFound"}` + "\x00", "did not confirm completion", false, false},
+		{"disconnect before first reply", "", "may still be running", false, true},
+		{"lost after progress", progress, "may still be running", false, true},
+		{"truncated", progress + `{"parameters":`, "may still be running", false, true},
+		{"empty outcomes", `{"parameters":{"outcomes":[],"message":"Done."}}` + "\x00", "unreadable reply", false, true},
+		{"unknown terminal outcome", `{"parameters":{"outcomes":["new","unexpected"],"message":"Done."}}` + "\x00", "unreadable reply", false, true},
+		{"duplicate field", `{"parameters":{"outcomes":["unlocked"],"message":"Done.","message":"Again."}}` + "\x00", "unreadable reply", false, true},
+		{"continued error", `{"continues":true,"error":"org.frostyard.SystemImage.Busy"}` + "\x00", "unreadable reply", false, true},
+		{"oversized frame", strings.Repeat(" ", 64<<10) + "\x00", "unreadable reply", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dials := 0
@@ -189,6 +189,10 @@ func TestStageDoesNotFallBackOrRetryAfterARequest(t *testing.T) {
 				t.Fatal("considered legacy after connecting")
 				return true
 			}, func() error { t.Fatal("ran legacy after connecting"); return nil })
+			var service *StageServiceError
+			if unknown := errors.As(err, &service) && service.Unconfirmed; unknown != tc.unknown {
+				t.Errorf("unconfirmed reply = %v, want %v", unknown, tc.unknown)
+			}
 			if err == nil || !strings.Contains(err.Error(), tc.want) || errors.Is(err, context.Canceled) != tc.canceled ||
 				len(result.Outcomes) != 0 || dials != 1 {
 				t.Errorf("stage = %+v, %v, dials %d, want one call and %q", result, err, dials, tc.want)
