@@ -2,8 +2,10 @@ package installcheck
 
 import (
 	"bytes"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -127,4 +129,96 @@ func TestMakefileInstallUsesUsrPrefix(t *testing.T) {
 		out := runMakeInstallDryRun(t, destDir, "PREFIX=/usr")
 		assertInstallsPackageLayout(t, out, destDir)
 	})
+}
+
+func TestMakeCIGatesWindowTests(t *testing.T) {
+	makePath, err := exec.LookPath("make")
+	if err != nil {
+		t.Skip("GNU make not installed; skipping CI window-gate check")
+	}
+
+	const gtk = "\tlibgtk-4.so.1 (libc6) => /lib/libgtk-4.so.1\n"
+	const pango = "\tlibpangocairo-1.0.so.0 (libc6) => /lib/libpangocairo-1.0.so.0\n"
+	for _, tc := range []struct {
+		name      string
+		inActions string
+		missing   string
+		libs      string
+		failE2E   bool
+		wantSkip  string
+	}{
+		{name: "local run", libs: gtk + pango},
+		{name: "false is not actions", inActions: "false", libs: gtk + pango},
+		{
+			name: "missing command", missing: "xwininfo", libs: gtk + pango,
+			wantSkip: "missing xwininfo (required by make e2e)",
+		},
+		{
+			name: "missing gtk runtime", libs: pango,
+			wantSkip: "missing libgtk-4.so.1 (required by make e2e)",
+		},
+		{
+			name: "workflow runs e2e", inActions: "true", libs: gtk + pango,
+			wantSkip: "the GitHub Actions workflow runs make e2e separately",
+		},
+		{name: "e2e failure", libs: gtk + pango, failE2E: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := t.TempDir()
+			writeTool := func(name, script string) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+					t.Fatalf("write %s stub: %v", name, err)
+				}
+			}
+			for _, name := range []string{"dbus-run-session", "dbus-daemon", "xvfb-run", "Xvfb", "xauth", "xwininfo", "sed", "cut"} {
+				if name != tc.missing {
+					writeTool(name, "exit 0")
+				}
+			}
+			writeTool("ldconfig", "printf '%s' '"+tc.libs+"'")
+			result := "exit 0"
+			if tc.failE2E {
+				result = "exit 1"
+			}
+			writeTool("submake", "case \"$*\" in *' e2e') echo 'called make e2e'; "+result+";; esac")
+
+			// Use the real ci recipe, replacing unrelated gates and the E2E
+			// suite itself so ordinary test hosts need no display runtime.
+			cmd := exec.Command(makePath,
+				"--no-print-directory",
+				"-o", "verify",
+				"ci",
+				"GOCMD=:",
+				"MAKE="+filepath.Join(bin, "submake"),
+			)
+			cmd.Dir = RepoRoot()
+			cmd.Env = append(os.Environ(), "PATH="+bin, "GITHUB_ACTIONS="+tc.inActions,
+				"MAKEFLAGS=", "MFLAGS=", "GNUMAKEFLAGS=", "MAKEFILES=")
+			out, err := cmd.CombinedOutput()
+			if (err != nil) != tc.failE2E {
+				t.Fatalf("make ci: %v\n%s", err, out)
+			}
+			output := string(out)
+			if called := strings.Contains(output, "\ncalled make e2e\n"); called != (tc.wantSkip == "") {
+				t.Errorf("make e2e called = %t, want %t\n%s", called, tc.wantSkip == "", output)
+			}
+			var skips []string
+			for line := range strings.SplitSeq(output, "\n") {
+				if reason, ok := strings.CutPrefix(line, "==> E2E skipped: "); ok {
+					skips = append(skips, reason)
+				}
+			}
+			var wantSkips []string
+			if tc.wantSkip != "" {
+				wantSkips = []string{tc.wantSkip}
+			}
+			if !slices.Equal(skips, wantSkips) {
+				t.Errorf("skip reasons = %q, want %q\n%s", skips, wantSkips, output)
+			}
+			if passed := strings.Contains(output, "==> CI mirror passed\n"); passed == tc.failE2E {
+				t.Errorf("unexpected final CI status\n%s", output)
+			}
+		})
+	}
 }

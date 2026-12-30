@@ -98,11 +98,13 @@ ChairLift began as an adaptation of [Vanilla OS First Setup](https://github.com/
 
 ```sh
 mise install   # the pinned tools
-make ci        # what CI runs
+make ci        # run the local CI checks
 make run       # build and start the window in dry-run mode
 ```
 
-Views are tested headless with MyGo's `ui.NewTester`, which needs Pango and cairo but no display. `CHAIRLIFT_SNAPSHOT_DIR=/tmp/shots go test ./internal/views -run Snapshot` writes PNGs of the pages; `make build-automation` builds a window that `mygo-automation` can drive and capture. `make e2e` starts the real window under Xvfb. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
+`make ci` runs the Xvfb window tests when their runtime is installed and
+prints a skip notice otherwise. See [CONTRIBUTING.md](CONTRIBUTING.md#testing-constraints)
+for prerequisites, snapshots, and automation.
 
 ## Where to go next
 
