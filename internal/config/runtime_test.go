@@ -369,8 +369,8 @@ func TestLoadAllCandidatesAbsentReturnsDefaultsWithoutError(t *testing.T) {
 
 // TestWindowConfigFailureWiringIsPersistent checks the source wiring of
 // ADR-0003's persistent diagnostic: the app hands the load error to the
-// window, which shows it in a toast that never times out.
-// internal/window's tests check the toast itself.
+// window, which shows it in a warning that never times out.
+// internal/window's tests check the warning itself.
 func TestWindowConfigFailureWiringIsPersistent(t *testing.T) {
 	for file, required := range map[string][]string{
 		filepath.Join("internal", "app", "app.go"): {
@@ -378,7 +378,7 @@ func TestWindowConfigFailureWiringIsPersistent(t *testing.T) {
 			"env.ConfigErr = cfgErr",
 		},
 		filepath.Join("internal", "window", "main.go"): {
-			"configWarning(c, configToastText(m.Env.ConfigErr))",
+			"configWarning(c, configToastText(m.Env.ConfigErr), addNotice)",
 		},
 	} {
 		source, err := os.ReadFile(filepath.Join(repoRoot(), file))

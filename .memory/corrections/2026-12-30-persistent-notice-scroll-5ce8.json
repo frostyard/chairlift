@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Main window persistent notices",
+  "correction": "Placing notices at the top of the page scroller avoided overlap but did not keep new errors visible after scrolling. Use a bounded notice strip outside the page scroller so new errors appear without moving the page to the top.",
+  "evidence": "TestPersistentErrorsShowWhilePageIsScrolled failed with the new error offscreen on 1ed8873 and passes with the independent strip.",
+  "promoted_to": "internal/window/main_test.go; docs/design/overview.md"
+}

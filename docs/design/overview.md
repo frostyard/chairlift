@@ -132,8 +132,9 @@ once, as MyGo 1.0 runs every view: it hands toasts to the window
 existed), shows `LoadError.ToastMessage` in a persistent, dismissible
 configuration warning (ADR-0003), binds the shortcuts, and calls `Shell.View`
 with a `frostui.Frame`. The configuration warning and persistent action
-errors sit above the page in its scroll area, not over the top bar or page
-controls. They stay until dismissed, even when the selected page changes.
+errors appear in a bounded, independently scrollable strip below the shell.
+New notices are visible even when the page is scrolled, and they stay until
+dismissed, even when the selected page changes.
 The configuration warning appears after the main window has been
 visible and active for a short interval, so startup focus and the native
 accessibility tree can settle before MyGo's `Context.Announce` announces it.
@@ -2771,7 +2772,7 @@ Decision records: [ADR-0003](../adr/0003-two-tier-config-with-fail-closed-semant
 Only a missing candidate advances the search; a dangling symlink is present,
 not missing. The first existing candidate is
 authoritative; a read, parse, type, or schema error disables every feature
-group and produces both a high-signal log entry and a persistent toast. If no
+group and produces both a high-signal log entry and a persistent warning. If no
 file is found, all features default to enabled except
 `maintenance_cleanup_group`, which defaults to disabled. See
 [CONFIG.md](../../CONFIG.md) for the full reference.

@@ -110,8 +110,18 @@ func (m *Main) CanClose() bool {
 // commands and the status bar follow the Env's Version.
 func (m *Main) View() {
 	c := ui.Current()
+	type notice struct{ text, closeLabel string }
+	notices := ui.NewSignalFunc[[]*notice](nil, nil).OwnedWrite()
+	var noticeArea ui.Element
+	addNotice := func(text, closeLabel string) {
+		notices.Set(append([]*notice{{text, closeLabel}}, notices.Peek()...))
+		// Reveal the new notice even if the person was reading older ones.
+		if noticeArea != (ui.Element{}) {
+			noticeArea.ScrollTo(0, 0)
+		}
+		c.Announce(text)
+	}
 	// SetToaster may deliver errors held before the first frame.
-	errors := ui.NewSignalFunc[[]*ui.Toast](nil, nil).OwnedWrite()
 	m.Env.SetToaster(func(t ui.Toast) {
 		// Only the plain errors from Env.ToastError move inline. Leave timed
 		// toasts and any toast with MyGo identity or actions to MyGo.
@@ -119,9 +129,11 @@ func (m *Main) View() {
 			c.AddToast(t)
 			return
 		}
-		errors.Set(append([]*ui.Toast{&t}, errors.Peek()...))
-		c.Announce(t.Title)
+		addNotice(t.Title, "Close")
 	})
+	if m.Env.ConfigErr != nil {
+		configWarning(c, configToastText(m.Env.ConfigErr), addNotice)
+	}
 	m.Env.SetAnnouncer(c.Announce)
 	ui.Watch(c.WindowActive().Get, func(on, _ bool) { m.Env.WindowActive(on) })
 	// The shell owns the shortcut and its buttons. Watch their shared
@@ -182,7 +194,7 @@ func (m *Main) View() {
 	// focus leaves the heading at the top; section jumps may scroll.
 	initial := true
 	entryFocus := ui.FocusOptions{PreventScroll: true}
-	m.Shell.View(frostui.Frame{
+	frame := frostui.Frame{
 		Nav:     m.nav,
 		Actions: m.actions,
 		Menu:    m.menu,
@@ -198,16 +210,6 @@ func (m *Main) View() {
 			// its top edge, above the shell's SpaceXL page padding, so
 			// aligning here restores the padding as well as the heading.
 			top := ui.Box().Style(s.Position(s.Absolute), s.Top(-frostui.SpaceXL), s.Width(0), s.Height(0))
-			// The notices share the page scroller, above the page and below
-			// the toolbar. The selected page does not own their lifetimes.
-			if m.Env.ConfigErr != nil {
-				configWarning(c, configToastText(m.Env.ConfigErr))
-			}
-			ui.For(errors.Get, func(t *ui.Toast) *ui.Toast { return t }, func(t *ui.Toast) {
-				persistentNotice(t.Title, "Close", func() {
-					errors.Set(slices.DeleteFunc(slices.Clone(errors.Peek()), func(o *ui.Toast) bool { return o == t }))
-				})
-			})
 			ui.DynamicOn(m.Shell.Selected, func(id string) {
 				pending := m.focusPage == id
 				m.focusPage = ""
@@ -257,6 +259,24 @@ func (m *Main) View() {
 		Status:      start.Get,
 		StatusEnd:   end.Get,
 		ConsoleData: m.Env.Console,
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() { m.Shell.View(frame) })
+		// The shell owns the page scroller; reserve a separate strip below
+		// the shell so the notices neither scroll with nor cover the page.
+		ui.Show(func() bool { return len(notices.Get()) > 0 }, func() {
+			const noticeMaxHeight = 180 // less than a third of the minimum window height
+			noticeArea = ui.ScrollView().Style(s.MaxHeight(noticeMaxHeight), s.Padding(frostui.SpaceS, frostui.SpaceXL),
+				s.Gap(frostui.SpaceS), s.Align(s.Center), s.Background(s.Palette.Background)).Label("Persistent notices")
+			noticeArea.Children(func() {
+				ui.For(notices.Get, func(n *notice) *notice { return n }, func(n *notice) {
+					persistentNotice(n.text, n.closeLabel, func() {
+						notices.Set(slices.DeleteFunc(slices.Clone(notices.Peek()), func(o *notice) bool { return o == n }))
+					})
+				})
+			})
+			ui.OnCleanup(func() { noticeArea = ui.Element{} })
+		})
 	})
 }
 
@@ -265,12 +285,11 @@ func closeRefusedText(job string) string {
 	return launchmode.DisplayName + " cannot close yet: " + job + " must finish first."
 }
 
-// persistentNotice stays in the page flow until closed, keeping the top bar
-// and the page's own controls available even when several errors arrive.
+// persistentNotice stays in the notice strip until closed.
 func persistentNotice(text, closeLabel string, dismiss func()) {
 	c := ui.Current()
 	frostui.Card().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(frostui.SpaceM),
-		s.Padding(frostui.SpaceS, frostui.SpaceM), s.MaxWidth(frostui.ToastWidth),
+		s.Padding(frostui.SpaceS, frostui.SpaceM), s.Width(s.Fill), s.MaxWidth(frostui.ToastWidth), s.NoShrink(true),
 		s.BorderColor(func() s.Color { return frostui.ColorsOf(c.Theme()).LineStrong })).Role(ui.RoleStatus).Label(text).
 		OnKey(func(k ui.KeyEvent) bool {
 			if k.Key != ui.KeyEscape || k.Mods != 0 {
@@ -287,11 +306,7 @@ func persistentNotice(text, closeLabel string, dismiss func()) {
 
 // configWarning waits to announce the persistent startup notice until the
 // screen reader has entered the window.
-func configWarning(c *ui.Context, text string) {
-	open := ui.NewSignal(false)
-	ui.Show(open.Get, func() {
-		persistentNotice(text, "Dismiss configuration warning", func() { open.Set(false) })
-	})
+func configWarning(c *ui.Context, text string, show func(text, closeLabel string)) {
 	active, hidden := c.WindowActive(), c.WindowHidden()
 	shown := false
 	ui.Watch(func() bool { return active.Get() && !hidden.Get() }, func(ready, _ bool) {
@@ -300,8 +315,7 @@ func configWarning(c *ui.Context, text string) {
 			// Otherwise some screen readers also read it on entering the window.
 			ui.OnCleanup(c.After(500*time.Millisecond, func() {
 				shown = true
-				open.Set(true)
-				c.Announce(text)
+				show(text, "Dismiss configuration warning")
 			}))
 		}
 	})

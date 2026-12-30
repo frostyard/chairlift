@@ -375,7 +375,7 @@ func TestEveryAdvertisedShortcutWorks(t *testing.T) {
 	}
 }
 
-func TestConfigurationErrorToastPersistsAndAnnouncesOnce(t *testing.T) {
+func TestConfigurationWarningPersistsAndAnnouncesOnce(t *testing.T) {
 	// The app loads the configuration before it opens the window.
 	m, post := newTestMainPost(t)
 	m.Env.ConfigErr = &config.LoadError{
@@ -408,7 +408,7 @@ func TestConfigurationErrorToastPersistsAndAnnouncesOnce(t *testing.T) {
 	tt.SetWindowActive(true)
 	tt.Advance(time.Minute)
 	wantAnnouncements(t, tt)
-	// Require the text itself, not just an accessible label on the toast.
+	// Require the text itself, not just an accessible label on the warning.
 	if text, ok := tt.AccessByRole(ui.RoleText, want); !ok || text.Offscreen || text.Bounds != text.UnclippedBounds {
 		t.Errorf("the full configuration error is missing or clipped after a minute: %+v", text)
 	}
@@ -963,10 +963,14 @@ func TestPersistentErrorsDoNotCoverTheToolbarOrPage(t *testing.T) {
 	if !foundSearch || !foundApps || search.Offscreen || apps.Offscreen {
 		t.Fatalf("search or page heading not visible: search=%+v heading=%+v", search, apps)
 	}
+	page, ok := tt.AccessByRole(ui.RoleGroup, "Apps content")
+	if !ok || page.Bounds.Empty() {
+		t.Fatalf("Apps page not visible: %+v", page)
+	}
 	for _, message := range []string{first, second, third} {
 		a, ok := tt.AccessByRole(ui.RoleStatus, message)
-		if !ok || a.Offscreen || a.Bounds.Y < search.Bounds.Y+search.Bounds.H || a.Bounds.Y+a.Bounds.H > apps.Bounds.Y {
-			t.Errorf("%q is missing or not in the space between the toolbar and page: %+v", message, a)
+		if !ok || a.Offscreen || a.Bounds != a.UnclippedBounds || a.Bounds.Y < page.Bounds.Y+page.Bounds.H {
+			t.Errorf("%q is missing or not below the page: %+v", message, a)
 		}
 	}
 	if err := tt.Click("Search or run a command"); err != nil || !m.Shell.Palette.Showing() {
@@ -989,4 +993,57 @@ func TestPersistentErrorsDoNotCoverTheToolbarOrPage(t *testing.T) {
 	if got := tt.OwnedWrites(); len(got) != 0 {
 		t.Errorf("unexpected writes while drawing: %v", got)
 	}
+}
+
+func TestPersistentErrorsShowWhilePageIsScrolled(t *testing.T) {
+	m, post := newTestMainPost(t)
+	tt := ui.NewTester(func() {
+		post.bind(ui.Current())
+		m.View()
+	}, 1040, 640)
+	t.Cleanup(tt.Close)
+	page := ui.Point{X: 600, Y: 300}
+	wantPageScrolled := func() {
+		t.Helper()
+		if a, ok := tt.AccessByRole(ui.RoleHeading, "Overview"); !ok || !a.Offscreen {
+			t.Fatalf("Overview heading is not scrolled off screen: %+v", a)
+		}
+	}
+	wantVisibleError := func(message string) ui.Rect {
+		t.Helper()
+		a, ok := tt.AccessByRole(ui.RoleStatus, message)
+		if !ok || a.Offscreen || a.Bounds.Empty() || a.Bounds != a.UnclippedBounds {
+			t.Fatalf("%q is not fully visible: bounds %v, unclipped %v", message, a.Bounds, a.UnclippedBounds)
+		}
+		return a.Bounds
+	}
+
+	tt.Scroll(page, 0, 2000)
+	wantPageScrolled()
+	const first = "Could not refresh installed apps."
+	m.Env.ToastError(first)
+	tt.Frame()
+	wantVisibleError(first)
+	wantPageScrolled()
+
+	const latest = "Could not check Homebrew taps."
+	for i := range 20 {
+		m.Env.ToastError(fmt.Sprintf("Could not refresh package %d.", i+1))
+	}
+	m.Env.ToastError(latest)
+	tt.Frame()
+	notice := wantVisibleError(latest)
+	wantPageScrolled()
+	if a, ok := tt.AccessByRole(ui.RoleGroup, "Overview content"); !ok || a.Bounds.H < 300 || a.Bounds.Y+a.Bounds.H > notice.Y {
+		t.Fatalf("errors crowded out or covered the page: page %v, notice %v", a.Bounds, notice)
+	}
+
+	tt.Scroll(notice.Center(), 0, 2000)
+	wantVisibleError(first)
+	wantPageScrolled()
+	const next = "Could not install the package."
+	m.Env.ToastError(next)
+	tt.Frame()
+	wantVisibleError(next)
+	wantPageScrolled()
 }
