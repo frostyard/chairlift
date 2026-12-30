@@ -127,9 +127,9 @@ func (m *Main) View() {
 	})
 	frostui.TopToasts("Close")
 	if m.Env.ConfigErr != nil {
-		// The configuration error stays until the file is fixed and
-		// ChairLift restarts (ADR-0003).
-		m.Env.AddToast(ui.Toast{ID: "config-error", Title: "Configuration error", Description: configToastText(m.Env.ConfigErr), Type: "error", Timeout: -1})
+		// Keep the error on screen without a timeout (ADR-0003).
+		// TopToasts draws only Title, which also names the accessible status.
+		m.Env.AddToast(ui.Toast{ID: "config-error", Title: configToastText(m.Env.ConfigErr), Type: "error", Timeout: -1})
 	}
 	m.bindShortcuts()
 	// The rail, the palette and the pages' links select a page; only a

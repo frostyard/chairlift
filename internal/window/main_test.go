@@ -2,7 +2,6 @@ package window
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"image/png"
 	"os"
@@ -380,14 +379,24 @@ func TestConfigurationErrorToastPersists(t *testing.T) {
 	// The window reads the error once, as it first runs: the app loads
 	// the configuration before it opens the window.
 	m, post := newTestMainPost(t)
-	m.Env.ConfigErr = errors.New("config parse/type error: /etc/chairlift/config.yml: yaml: line 1")
+	m.Env.ConfigErr = &config.LoadError{
+		Kind:   config.KindSchema,
+		Path:   "/etc/chairlift/config.yml",
+		Detail: `unknown name "updates_typo" (line 2)`,
+	}
+	const want = `Configuration error: config schema error: /etc/chairlift/config.yml: unknown name "updates_typo" (line 2). ` +
+		"All feature groups are disabled. Fix the configuration file and restart Snow Manager."
 	tt := ui.NewTester(func() {
 		post.bind(ui.Current())
 		m.View()
 	}, 1360, 880)
 	tt.Advance(time.Minute)
-	if !tt.HasText("Configuration error") {
-		t.Fatalf("no configuration error toast after a minute: %q", tt.Texts())
+	// Require the text itself, not just an accessible label on the toast.
+	if text, ok := tt.AccessByRole(ui.RoleText, want); !ok || text.Offscreen {
+		t.Errorf("no full configuration error text on screen after a minute: %q", tt.Texts())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, want); !ok {
+		t.Error("the persistent status does not expose the full configuration error")
 	}
 }
 
