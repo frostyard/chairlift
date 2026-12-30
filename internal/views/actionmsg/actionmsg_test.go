@@ -604,6 +604,74 @@ func TestFeatureToggle(t *testing.T) {
 	}
 }
 
+// FeatureToggleResult reports an off feature that is still merged, and
+// promises the restart stops it only when no component has a link for the
+// next boot.
+func TestFeatureToggleResultOffButStillRunning(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		on      bool
+		feature updex.Feature
+		want    string
+	}{
+		{
+			name: "off, still running, no link",
+			feature: updex.Feature{Name: "docker", Transfers: []string{"docker"}, TransferStatus: []updex.TransferStatus{
+				{Component: "docker", RunningVersion: "28.5.1"},
+			}},
+			want: "Docker is off. No files were removed. It keeps running until the restart.",
+		},
+		{
+			name: "off, still running, still linked",
+			feature: updex.Feature{Name: "docker", Transfers: []string{"docker"}, TransferStatus: []updex.TransferStatus{
+				{Component: "docker", RunningVersion: "28.5.1", LinkedVersion: "28.5.1"},
+			}},
+			want: "Docker is off. No files were removed. It keeps running.",
+		},
+		{
+			name: "off, still running, link unreadable",
+			feature: updex.Feature{Name: "docker", Transfers: []string{"docker"}, TransferStatus: []updex.TransferStatus{
+				{Component: "docker", RunningVersion: "28.5.1", Error: "failed to inspect sysext link: denied"},
+			}},
+			want: "Docker is off. No files were removed. It keeps running.",
+		},
+		{
+			name:    "off, not running",
+			feature: updex.Feature{Name: "docker", Transfers: []string{"docker"}},
+			want:    "Docker is off. No files were removed.",
+		},
+		{
+			name: "masked, still running, no link",
+			feature: updex.Feature{Name: "docker", Masked: true, Transfers: []string{"docker"}, TransferStatus: []updex.TransferStatus{
+				{Component: "docker", RunningVersion: "28.5.1"},
+			}},
+			want: "This computer's settings keep Docker off. It keeps running until the restart.",
+		},
+		{
+			name: "still off, still running, no link",
+			on:   true,
+			feature: updex.Feature{Name: "docker", Transfers: []string{"docker"}, TransferStatus: []updex.TransferStatus{
+				{Component: "docker", RunningVersion: "28.5.1"},
+			}},
+			want: "Docker is still off. Another setting may be keeping it off. It keeps running until the restart.",
+		},
+		{
+			name: "on",
+			on:   true,
+			feature: updex.Feature{Name: "docker", Enabled: true, Transfers: []string{"docker"}, TransferStatus: []updex.TransferStatus{
+				{Component: "docker", RunningVersion: "28.5.1", LinkedVersion: "28.5.1"},
+			}},
+			want: "Docker is on. If it adds an app and the app doesn't appear in search, sign out and back in.",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := FeatureToggleResult(tt.on, "Docker", &tt.feature); got != tt.want {
+				t.Errorf("FeatureToggleResult = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestFeatureUpdate is the decision table of FeatureUpdate: one row per rule,
 // with exact strings.
 func TestFeatureUpdate(t *testing.T) {

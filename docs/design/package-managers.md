@@ -628,13 +628,14 @@ The practical consequence is that a total failure — no installation returned a
 
 ### View-layer feature update status (`internal/views/featurestatus`)
 
-`internal/views/featurestatus` is one of the seven pure leaf packages under `internal/views/`. It owns every string and every decision the Features page's updex update check needs: a feature's update-status line, whether that feature has an update, and whether the check covered all of it. The list's description is `updateHeader`'s (`internal/views/update_header.go`). Unlike the others it imports one non-standard-library package, `internal/updex`, for the `CheckResult` type; `internal/updex` imports no UI package, so `go list -deps ./internal/views/featurestatus` names no MyGo or frostui package.
+`internal/views/featurestatus` is one of the seven pure leaf packages under `internal/views/`. It owns every string and every decision the Features page's updex update check and listing need: a feature's update-status line, whether that feature has an update, whether the check covered all of it, and whether an off feature is still running. The list's description is `updateHeader`'s (`internal/views/update_header.go`). Unlike the others it imports one non-standard-library package, `internal/updex`, for the `CheckResult` and `TransferStatus` types; `internal/updex` imports no UI package, so `go list -deps ./internal/views/featurestatus` names no MyGo or frostui package.
 
 Exported surface:
 
 - `Status{Subtitle string; HasUpdate bool; WaitingForImage bool; PendingReboot bool}` — the row state for one feature. `WaitingForImage` is true when a component of the feature needs a newer OS image; the callers count that feature separately from the updatable ones and never as an update, which is why `HasUpdate` is false in the same `Status`. `PendingReboot` is true when the feature has no update and no wait but a component whose new version is linked and becomes active at the next boot; such a feature is counted as neither an update nor a wait.
 - `Feature(name string, results []updex.CheckResult) (Status, bool)` — derives that state from *all* of the feature's components. Both halves come from a single call so the wording and the update decision cannot drift apart, the same reason `flatpakstatus.Subtitle` returns a `Result`. The second return value is `false` when `len(results) == 0`, telling the caller not to derive a status from it and not to count the feature (`Summarize` leaves it out of `Rows`); putting that skip decision in the package is what makes the zero-components case table-testable at all.
-- `Summary{Rows map[string]Status}` and `Summarize(names []string, checks []updex.FeatureCheck) Summary` — the whole check at once: one `Status` per feature the page lists and the check answered for. A check entry whose feature is not in `names` is ignored, and a feature whose check reported no components is absent from `Rows`. When several entries name one feature, the last one wins. `Features.load` stores each row's `baseSubtitle` in `f.baseSubtitles` when it lists the features (empty, as the switch says on or off and the version has its own column, or "This computer's settings keep this feature off").
+- `Summary{Rows map[string]Status}` and `Summarize(names []string, checks []updex.FeatureCheck) Summary` — the whole check at once: one `Status` per feature the page lists and the check answered for. A check entry whose feature is not in `names` is ignored, and a feature whose check reported no components is absent from `Rows`. When several entries name one feature, the last one wins. `Features.load` stores each row's `baseSubtitle` in `f.baseSubtitles` when it lists the features (empty, as the switch says on or off and the version has its own column; "This computer's settings keep this feature off"; or, for an off feature still merged, `OffButRunning`'s fact).
+- `OffButRunning(transfers []updex.TransferStatus) string` — the short fact for an off feature whose extension is still merged: `It keeps running until the restart.` when every component's state was read and no component is linked for the next boot, otherwise `It keeps running.`, and empty when no readable component is running. The row line (`Features.load`'s base subtitle) and `actionmsg.FeatureToggleResult` both use it, so the restart is promised only when the listing shows no link for the next boot.
 - `Held(results []updex.CheckResult) bool` — whether a feature rollback record holds a component, also when the row says something else first, as a pending reboot.
 - `Answered(transfers []string, results []updex.CheckResult, inactive []updex.InactiveTransfer) bool` — whether the check spoke for every transfer of a feature, with a result or by calling it inactive.
 
@@ -1273,7 +1274,7 @@ Type aliases to `github.com/frostyard/updex/v2/updex`:
 | `ListFeatures()` | Go library: `client.Features()` | Direct | 5min | Returns `[]Feature` |
 | `CheckFeatures()` | Go library: `client.CheckFeatures()` | Direct | 5min | Preserves successful components when v2 reports structured partial failures, logs failed-component metadata, and returns `[]FeatureCheck`; true request failures still return an error |
 | `EnableFeature(ctx, name)` | `org.frostyard.Updex.EnableFeature` on the same socket | Varlink call | caller's ctx; the job gives it no deadline | Saves the setting and asks updex to install and activate the feature (see "Change results") |
-| `DisableFeature(ctx, name)` | `org.frostyard.Updex.DisableFeature` on the same socket | Varlink call | caller's ctx; the job gives it no deadline | Saves the setting only (see "Change results") |
+| `DisableFeature(ctx, name)` | `org.frostyard.Updex.DisableFeature` on the same socket | Varlink call | caller's ctx; the job gives it no deadline | Saves the setting; without `now`, updex 2.8.0 and later also remove the feature's own sysext links (see "Change results") |
 | `UpdateFeatures(ctx)` | `org.frostyard.Updex.UpdateFeatures` on `/run/frostyard/org.frostyard.Updex` | Varlink call | caller's ctx; the job gives it no deadline | Updates enabled features; returns `([]FeatureUpdate, error)` (see "Update results") |
 
 ### Change results
@@ -1333,12 +1334,17 @@ Since updex v2.3.1, the vacuum after an install also removes old staged images
 of other suites (for a transfer whose target pattern holds `%w`), and a
 `ProtectVersion=` with an empty specifier stops the vacuum of that transfer
 with a warning. ChairLift requests neither `now` on disable nor a
-suite-switch-only run. Disable removes no file, and the suite-switch run of
-updex's boot unit is not part of ChairLift. Disable writes
-the feature's setting in updex's own drop-in, which an administrator's drop-in
-can override. The “Turn off” confirmation describes the request, the
+suite-switch-only run. Disable removes no extension image, and the
+suite-switch run of updex's boot unit is not part of ChairLift. Updex 2.8.0
+and later also remove a feature's own sysext links on disable without `now`,
+so the next boot does not merge them; older versions leave the links. Disable
+writes the feature's setting in updex's own drop-in, which an administrator's
+drop-in can override. The “Turn off” confirmation describes the request, the
 activity title records it, and the result toast reports only what the fresh
-listing confirmed. An off setting does not prove that software stopped. A dry run's
+listing confirmed. An off setting does not prove that software stopped: an
+off feature still merged says on its row that it keeps running, and names the
+restart only when no component is linked for the next boot and every state
+was read. A dry run's
 `RemovedOtherSuiteImages` is a new `UpdateResult` field; ChairLift's dry run
 calls nothing, so ChairLift does not read it.
 

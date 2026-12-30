@@ -218,9 +218,10 @@ An agent must not break these:
   with no helper, policy or fallback of our own. Never repeat a mutation
   after a lost connection.
   Only Enable sends `now: true`, so the same authorization covers saving,
-  installing and refreshing the named feature. Disable saves the setting
-  only. Read the effective setting and extension state back; a saved drop-in
-  proves neither ([ADR-0023](docs/adr/0023-install-a-feature-when-turning-it-on.md)).
+  installing and refreshing the named feature. Disable omits `now`; updex
+  2.8.0 and later still remove the feature's own sysext links. Read the
+  effective setting and extension state back; a saved drop-in proves neither
+  ([ADR-0023](docs/adr/0023-install-a-feature-when-turning-it-on.md)).
   ChairLift ships no passwordless PolicyKit rules; normal
   administrator authentication applies. Homebrew tap trust (`brew trust`) is
   deliberately per-user and does **not** use pkexec. Firmware installs are the
@@ -489,6 +490,9 @@ An agent must not break these:
   A feature toggle's saved-setting reply is not proof of success. Use the
   fresh listing for its on/off result, and only that feature's fresh status
   for a restart hint. On means enabled and not masked, not running or visible.
+  An off feature whose extension is still merged says on its row that it keeps
+  running; name the restart only when no component is linked for the next boot
+  and every state was read.
   Return from a feature confirmation to its list switch; use that switch
   if a focused chip or update button disappears. Keep a row's disclosure
   state and focus across refreshes without scrolling. Return from Apps Install, Uninstall, Pin, Unpin and Brewfile
