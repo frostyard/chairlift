@@ -59,7 +59,6 @@ type (
 	Feature        = updexapi.FeatureInfo
 	TransferStatus = updexapi.TransferStatus
 	CheckResult    = updexapi.CheckResult
-	FeatureCheck   = updexapi.CheckFeaturesResult
 	// InactiveTransfer is a transfer a check left out because it is not active.
 	InactiveTransfer = updexapi.InactiveTransfer
 	// FeatureUpdate is one feature's result of the update command.
@@ -67,6 +66,16 @@ type (
 	// TransferUpdate is one transfer's result inside a FeatureUpdate.
 	TransferUpdate = updexapi.UpdateResult
 )
+
+// FeatureCheck is a read-only check result for one feature. Failed components
+// are logged and omitted from Results, but still distinguish a failed check
+// from one that found no version.
+type FeatureCheck struct {
+	Feature           string
+	Results           []CheckResult
+	Inactive          []InactiveTransfer
+	HasComponentError bool
+}
 
 // FeatureOriginImage marks a definition shipped in the image, not a third-party catalogue or local override.
 const FeatureOriginImage = updexapi.FeatureOriginImage
@@ -134,7 +143,7 @@ func ListFeatures(ctx context.Context) ([]Feature, error) {
 // CheckFeatures checks enabled features for available updates
 func CheckFeatures(ctx context.Context) ([]FeatureCheck, error) {
 	checks, err := getClient().CheckFeatures(ctx, updexapi.CheckFeaturesOptions{})
-	checks, componentErrors, err := partitionFeatureChecks(checks, err)
+	filtered, componentErrors, err := partitionFeatureChecks(checks, err)
 	for _, componentErr := range componentErrors {
 		log.Printf(
 			"Feature update component check failed: feature=%q component=%q: %s",
@@ -146,7 +155,7 @@ func CheckFeatures(ctx context.Context) ([]FeatureCheck, error) {
 	if err != nil {
 		return nil, &Error{Message: fmt.Sprintf("failed to check features: %v", err)}
 	}
-	return checks, nil
+	return filtered, nil
 }
 
 type componentCheckError struct {
@@ -158,25 +167,28 @@ type componentCheckError struct {
 // partitionFeatureChecks preserves Updex v1's partial-failure behavior while
 // retaining v2's structured component errors for diagnostics. A request-level
 // error is returned only when no component result explains it.
-func partitionFeatureChecks(checks []FeatureCheck, err error) ([]FeatureCheck, []componentCheckError, error) {
+func partitionFeatureChecks(checks []updexapi.CheckFeaturesResult, err error) ([]FeatureCheck, []componentCheckError, error) {
 	filtered := make([]FeatureCheck, 0, len(checks))
 	var componentErrors []componentCheckError
 
 	for _, check := range checks {
-		results := make([]CheckResult, 0, len(check.Results))
+		out := FeatureCheck{
+			Feature: check.Feature, Inactive: check.Inactive,
+			Results: make([]CheckResult, 0, len(check.Results)),
+		}
 		for _, result := range check.Results {
 			if result.Error == "" {
-				results = append(results, result)
+				out.Results = append(out.Results, result)
 				continue
 			}
+			out.HasComponentError = true
 			componentErrors = append(componentErrors, componentCheckError{
 				Feature:   check.Feature,
 				Component: result.Component,
 				Message:   result.Error,
 			})
 		}
-		check.Results = results
-		filtered = append(filtered, check)
+		filtered = append(filtered, out)
 	}
 
 	if len(componentErrors) == 0 {

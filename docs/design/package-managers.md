@@ -661,6 +661,7 @@ Exported surface:
 - `OffButRunning(transfers []updex.TransferStatus) string` — the short fact for an off feature whose extension is still merged: `It keeps running until the restart.` when every component's state was read and no component is linked for the next boot, otherwise `It keeps running.`, and empty when no readable component is running. The row line (`Features.load`'s base subtitle) and `actionmsg.FeatureToggleResult` both use it, so the restart is promised only when the listing shows no link for the next boot.
 - `Held(results []updex.CheckResult) bool` — whether a feature rollback record holds a component, also when the row says something else first, as a pending reboot.
 - `Answered(transfers []string, results []updex.CheckResult, inactive []updex.InactiveTransfer) bool` — whether the check spoke for every transfer of a feature, with a result or by calling it inactive.
+- `NoVersionFound(transfers []string, statuses []updex.TransferStatus, check updex.FeatureCheck) bool` — for a feature explicitly returned by a successful check, whether it has an active transfer, no results or component errors, and no listed linked or merged version. Missing or unreadable local state, and evidence of a staged version waiting for an image, rule out this outcome.
 
 **The ANY-component rule:** a feature has an update when **any** of its components reports one — not the first, not all. `Status.HasUpdate` is an OR across every element of `results` (unless the waiting rule below applies), and `featurestatus_test.go` asserts it by iterating every element of each case's slice rather than special-casing index 0, with cases placing the update first, last, in the middle, and in several components at once.
 
@@ -687,7 +688,21 @@ No branch emits a bare `v` with nothing after it, and no branch presents one com
 
 The package is pure and holds no state, so it is safe to call from a worker goroutine.
 
-`Features.Refresh` lists the features again before each check (`Features.load`), because they are also turned on and off outside ChairLift. `updex.CheckFeatures` runs on a worker goroutine started by `recheckFeatureUpdates` through `views.Go`, and `checkFeatureUpdates` runs on the UI thread; its first statement drops the result when its generation is stale: `recheckFeatureUpdates` calls `f.featureCheck.Begin()` (an `actionstate.RefreshGate`) and passes the generation along, so a check that a newer one has already replaced — the startup check finishing after an update's re-check, for example — publishes nothing, neither a status nor the description. When the check failed, `log.Printf("Feature update check failed: %v", err)` runs, the rows keep what the last check said, and the features source reports the error, so the header names Features as not checked. When the check succeeded, the domain builds the names from `f.features`, adds the earlier results of each component that the check did not answer for (`keepUnanswered`; not for a feature updated since, and not a wait that would hide a new update), calls `featurestatus.Summarize(names, checks)` once, and replaces the last summary whole. So only an answer, a finished update, or a listing without the component or with the feature off takes an update back. A feature that is on and that the check did not fully answer for is named in the header, also when its earlier update is still offered. The counts are feature counts taken from `summary.Rows`, so a waiting feature is never counted as an update and a pending-reboot feature is counted as neither. The features update source (`featureSource`) lists the features with an update as its items (all updated by one call to updex's service) and adds the waiting count to its note. A disabled `features_group` loads nothing (`Features.Start` and `load` return first), and `recheckFeatureUpdates` returns at once when the group is off or nothing is listed.
+`Features.Refresh` lists the features again before each check (`Features.load`), because they are also turned on and off outside ChairLift. `updex.CheckFeatures` runs on a worker goroutine started by `recheckFeatureUpdates` through `views.Go`, and `checkFeatureUpdates` runs on the UI thread; its first statement drops the result when its generation is stale: `recheckFeatureUpdates` calls `f.featureCheck.Begin()` (an `actionstate.RefreshGate`) and passes the generation along, so a check that a newer one has already replaced — the startup check finishing after an update's re-check, for example — publishes nothing, neither a status nor the description. When the check failed, `log.Printf("Feature update check failed: %v", err)` runs, earlier update facts stay (but not the no-version status), and the features source reports the error, so the header names Features as not checked. When the check succeeded, the domain builds the names from `f.features`, adds the earlier results of each component that the check did not answer for (`keepUnanswered`; not for a feature updated since, and not a wait that would hide a new update), calls `featurestatus.Summarize(names, checks)` once, and replaces the last summary whole. So only an answer, a finished update, or a listing without the component or with the feature off takes an update back. A feature that is on and that the check did not fully answer for is named in the header, also when its earlier update is still offered. The counts are feature counts taken from `summary.Rows`, so a waiting feature is never counted as an update and a pending-reboot feature is counted as neither. The features update source (`featureSource`) lists the features with an update as its items (all updated by one call to updex's service) and adds the waiting count to its note. A disabled `features_group` loads nothing (`Features.Start` and `load` return first), and `recheckFeatureUpdates` returns at once when the group is off or nothing is listed.
+
+**A check finds no version.** The SDK's `Client.CheckFeatures` returns the
+feature with empty `Results` when the active transfers find no matching version;
+a component that failed produces an error entry instead. A feature omitted
+from the check and a feature with only inactive transfers do not establish this
+outcome. `Features.checkFeatureUpdates` applies `NoVersionFound` to the current
+check and a successful listing before retaining earlier results. An empty
+answer that qualifies takes back an earlier offer, sets the row line
+`No version for this Snow was found.`, and leaves the feature out of the on
+counts and **On now** chips. A login page can produce the same empty answer,
+so the line reports what was found, not whether a version exists. The switch,
+confirmation, and receipt rules still follow the same settings and status
+as before. A check in progress or one that failed cannot carry the no-version
+status forward.
 
 **The re-check after an update.** Before starting the re-check, a successful
 live run marks each `updex.ClassUpdated` feature in `Features.completed`.
@@ -1282,9 +1297,9 @@ Manages system features (add-on software/configuration modules). Unlike other wr
 
 ### Key types
 
-Type aliases to `github.com/frostyard/updex/v2/updex`:
+Types based on `github.com/frostyard/updex/v2/updex`:
 - **`Feature`** (`FeatureInfo`) — ID, origin, description, enabled flag and documentation URL. The Features page uses the listing's ID and origin to join optional image copy; its description and URL are the fallback (see [Features page](overview.md#features-page)).
-- **`FeatureCheck`** (`CheckFeaturesResult`) — feature name plus `Results []CheckResult`, one entry per component, each carrying its own update-available flag and versions. There is no feature-level update flag: a feature has an update when *any* of its components does (see [`internal/views/featurestatus`](#view-layer-feature-update-status-internalviewsfeaturestatus))
+- **`FeatureCheck`** — ChairLift's projection of `CheckFeaturesResult`: feature name, successful component `Results`, `Inactive` transfers, and `HasComponentError`. There is no feature-level update flag: a feature has an update when *any* of its components does (see [`internal/views/featurestatus`](#view-layer-feature-update-status-internalviewsfeaturestatus))
 - **`CheckResult`** — component name, current/available versions, and a structured per-component error when that component could not be checked; `NeedsImage` is `"needs image >= <version>"` when the component's newest staged image is not linked and `features update` would not link it, which is a wait for a newer OS image and not an error (updex ADR-0016; see [`internal/views/featurestatus`](#view-layer-feature-update-status-internalviewsfeaturestatus))
 - **`FeatureUpdate`** (`UpdateFeaturesResult`) — feature name plus `Results []TransferUpdate`, the per-feature result of the update command; `RefreshSkipped` is host-wide
 - **`TransferUpdate`** (`UpdateResult`) — one component's update result: `Downloaded`, `Linked`, `Installed`, `Held`, `NeedsImage`, `NotLinked`, `Error`, `NextActionMessage`
@@ -1450,14 +1465,16 @@ into that OS clears it. Decision record:
 Updex v2 returns populated results plus an aggregate error when any component
 check fails. `partitionFeatureChecks` removes only the error-bearing component
 entries, returns their feature/component/error metadata for logging, and
-suppresses that aggregate error. An error with no structured component failure
-means that the whole check failed: the rows keep what the last check said, and
-the header names Features as not checked. Otherwise the components that
-answered, also as inactive, still count, and a feature with a component that
-did not (`featurestatus.Answered`) is named in the header. What an earlier
-check said of that component stays, so a known update keeps its button; the row
-says "could not check" only when no update, wait, hold or pending reboot shows
-there.
+suppresses that aggregate error. It keeps `HasComponentError` on each affected
+feature so an all-failed check never looks like a successful empty one.
+An error with no structured component failure means that the whole check
+failed: previous update offers stay, any no-version status stops applying,
+and the header names Features as not checked. Otherwise the components that
+answered, also as inactive, still count. A feature with an unanswered
+component (`featurestatus.Answered`) is named in the header unless its check
+qualified for the no-version status. For unanswered components, earlier
+update facts stay, so a known update keeps its button; the row says
+"could not check" when none of those update facts shows there.
 
 `service_test.go` tests `EnableFeature`, `DisableFeature` and the client behind
 `UpdateFeatures` with a fake service;

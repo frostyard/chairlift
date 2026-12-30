@@ -40,7 +40,7 @@ type featureRow struct {
 	Description   string
 	Documentation string
 	Copy          featurecatalog.Entry
-	On            bool
+	On            bool // Effective setting, independent of version availability.
 	// Masked features cannot be turned on or off: updex refuses them.
 	Masked bool
 	// Version is the version merged now, or else the one linked for the
@@ -105,6 +105,9 @@ type Features struct {
 	// unanswered names the features that are on and that the last completed
 	// check did not answer for, at least in part.
 	unanswered []string
+	// noVersion records successful empty checks with no installed or merged
+	// component. Unlike update offers, this evidence is not carried forward.
+	noVersion map[string]bool
 	// completed holds features updated live since the last successful check.
 	// A failed recheck must not offer their completed update again.
 	completed map[string]bool
@@ -230,6 +233,7 @@ func (f *Features) load() {
 		f.features = make([]featureRow, 0, len(r.features))
 		f.baseSubtitles = make(map[string]string, len(r.features))
 		f.unanswered = nil
+		f.noVersion = nil
 		// An earlier result outlives the listing only for a component that
 		// it still has, of a feature that is on.
 		names, kept := make([]string, 0, len(r.features)), make([]updex.FeatureCheck, 0, len(r.features))
@@ -371,8 +375,8 @@ func (f *Features) checkFeatureUpdates(generation uint64, checks []updex.Feature
 	}
 	f.checking = false
 	if err != nil {
-		// The rows keep what the last check said; only the description
-		// says that this one failed.
+		// Keep earlier update facts, but do not treat this check as
+		// evidence that a feature has no version.
 		log.Printf("Feature update check failed: %v", err)
 		f.checkFailed = true
 		f.checkErr = err.Error()
@@ -384,18 +388,23 @@ func (f *Features) checkFeatureUpdates(generation uint64, checks []updex.Feature
 	}
 	earlier := f.checks
 	f.checks = make(map[string][]updex.CheckResult, len(checks))
-	inactive := make(map[string][]updex.InactiveTransfer, len(checks))
+	byName := make(map[string]updex.FeatureCheck, len(checks))
 	for _, c := range checks {
-		f.checks[c.Feature], inactive[c.Feature] = c.Results, c.Inactive
+		f.checks[c.Feature], byName[c.Feature] = c.Results, c
 	}
 	f.unanswered = nil
+	f.noVersion = make(map[string]bool)
 	for _, row := range f.features {
+		check, present := byName[row.Name]
+		if row.On && present && f.listErr == "" && featurestatus.NoVersionFound(row.Transfers, row.TransferStatus, check) {
+			f.noVersion[row.Name] = true
+			continue
+		}
 		// The check decides which features are on: the listing can be older.
-		if _, on := f.checks[row.Name]; (on || row.On) &&
-			!featurestatus.Answered(row.Transfers, f.checks[row.Name], inactive[row.Name]) {
+		if (present || row.On) && !featurestatus.Answered(row.Transfers, check.Results, check.Inactive) {
 			f.unanswered = append(f.unanswered, row.Name)
 			if !f.completed[row.Name] {
-				f.checks[row.Name] = keepUnanswered(earlier[row.Name], f.checks[row.Name], inactive[row.Name])
+				f.checks[row.Name] = keepUnanswered(earlier[row.Name], check.Results, check.Inactive)
 				// Summarize takes a feature's last entry.
 				checks = append(checks, updex.FeatureCheck{Feature: row.Name, Results: f.checks[row.Name]})
 			}
@@ -430,7 +439,11 @@ func keepUnanswered(earlier, results []updex.CheckResult, inactive []updex.Inact
 // that the check did not answer for it, or its base subtitle.
 func (f *Features) subtitle(name string) string {
 	status, ok := f.summary.Rows[name]
-	if slices.Contains(f.unanswered, name) && !status.HasUpdate && !status.WaitingForImage && !status.PendingReboot && !status.Held {
+	if f.versionNotFound(name) {
+		return "No version for this Snow was found."
+	}
+	if (f.noVersion[name] || slices.Contains(f.unanswered, name)) &&
+		!status.HasUpdate && !status.WaitingForImage && !status.PendingReboot && !status.Held {
 		return name + " — could not check"
 	}
 	if ok {
@@ -480,11 +493,22 @@ func (f *Features) rowOffersUpdate(row featureRow) bool {
 	return checked && status.HasUpdate && row.On
 }
 
-// onCount is how many listed features are on.
+// versionNotFound is evidence from the current check only, not a setting.
+func (f *Features) versionNotFound(name string) bool {
+	return !f.loading && !f.checking && !f.checkFailed && f.noVersion[name]
+}
+
+// countedOn is shared by the "on" counts and the On now strip. The list
+// switch still reflects the setting even when a check found no version.
+func (f *Features) countedOn(row featureRow) bool {
+	return row.On && !f.versionNotFound(row.Name)
+}
+
+// onCount counts the listed features that appear as on.
 func (f *Features) onCount() int {
 	n := 0
 	for _, row := range f.features {
-		if row.On {
+		if f.countedOn(row) {
 			n++
 		}
 	}
@@ -527,8 +551,8 @@ func (f *Features) Refresh() {
 }
 
 // AskToggle asks whether to turn a feature on (on true) or off, and queues
-// the change when the user agrees. The switch and On now strip follow the listing,
-// not the requested setting.
+// the change when the user agrees. The switch follows the listing, not the
+// requested setting.
 func (f *Features) AskToggle(name string, on bool) {
 	f.askToggle(name, on, nil)
 }

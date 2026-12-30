@@ -514,7 +514,11 @@ An agent must not break these:
   See [ADR-0027](docs/adr/0027-read-written-feature-copy-from-the-image.md).
   A feature toggle's saved-setting reply is not proof of success. Use the
   fresh listing for its on/off result, and only that feature's fresh status
-  for a restart hint. On means enabled and not masked, not running or visible.
+  for a restart hint. The switch means enabled and not masked, not running or
+  visible. The on count and **On now** strip exclude a switched-on feature
+  only when the current successful check for it finds no version and a
+  readable listing shows no component linked or merged. Do not turn it off
+  or treat a missing or failed check as that answer.
   An off feature whose extension is still merged says on its row that it keeps
   running; name the restart only when no component is linked for the next boot
   and every state was read.

@@ -529,8 +529,9 @@ falls back to the ID; a single unsplit phrase keeps the ID beneath it. Its
 open row gives the ID if needed and the usable listing link if supplied;
 the Frostyard home page says “Frostyard website”.
 
-The strip shows only features reported on. A chip opens the row's disclosure
-and takes the keyboard there. Tab moves between the disclosure, the separate
+The **On now** strip and the on counts use the same rule. A chip opens the
+row's disclosure and takes the keyboard there. If a focused chip disappears
+because a check found no version, focus returns to that row's switch. Tab moves between the disclosure, the separate
 update and switch controls, and any revealed link. The disclosure uses MyGo's
 expanded state, not a checked or switch role. Its accessible description
 carries the same catalog subline and update status as the visible row,
@@ -543,9 +544,14 @@ if it is out of sight.
 Turn on and Turn off confirmations use the visible row title. After a live
 change the page lists and checks the features again. A saved setting gets a
 result toast only when the current listing returns; a failed read or a missing
-row says the setting could not be checked. On means enabled and not masked,
-not that every component is running. Pending restart and image waits come
-from the named feature's fresh transfer status. An off feature whose
+row says the setting could not be checked. The switch means enabled and not
+masked, not that every component is running. If the current successful check
+reports no version for a switched-on feature and its listing has no linked
+or merged component, the row says `No version for this Snow was found.` The
+feature stays in **All features** and the switch can still be turned off.
+It is excluded from the on counts and **On now** strip. A check in progress,
+a missing feature reply, or a failure is not evidence of absence. Pending
+restart and image waits come from the named feature's fresh transfer status. An off feature whose
 component is still merged says so on its row (and in the turn-off result):
 `It keeps running until the restart.` only when every component's state was
 read and none is linked for the next boot; with a link still present (older
