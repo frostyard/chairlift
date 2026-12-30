@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "internal/window/firstrun_view.go: first-run footer focus",
+  "correction": "Keeping the primary button keyed as next was not enough to preserve keyboard focus. MyGo restores focus by position, so inserting the app count before the button dropped focus when entering Apps. Keep an empty count slot in the footer on the other steps.",
+  "evidence": "TestFirstRunAppsEntryKeepsPrimaryFocus failed with no accessible focus after Enter from both Style and Reporting on ab11a38, and passed with the stable count slot.",
+  "promoted_to": "internal/window/firstrun_test.go"
+}

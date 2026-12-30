@@ -146,7 +146,7 @@ func (s *Store) UpdateEverything() {
 	s.Env.enqueueSoftwareChange(jobs...)
 }
 
-// CheckAll starts a check of every source.
+// CheckAll refreshes every source without queuing downloads.
 func (s *Store) CheckAll() { s.Env.checkUpdates(s.Sources) }
 
 // Checking reports whether any source checks now.

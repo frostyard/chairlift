@@ -336,8 +336,7 @@ An agent must not break these:
   the latest sample when the job ends, including on failure or cancellation
   and when another job starts at once. The sampler and low-space indicators
   keep using live readings.
-  A focused status button such as Open Updates or Restart to use it may
-  then be announced again.
+  A focused status button may then be announced again.
 - **Changes run in the serial job queue.** In the command center, every
   mutation a page starts (install, update, stage, enable, clean, trust, flash)
   is a `frostui.Job` on `Env.Jobs`: one runs at a time, `Run` on a goroutine,
@@ -487,6 +486,9 @@ An agent must not break these:
   updex; a missing file or entry leaves the updex copy in place. The
   catalogue never controls availability, status or the ID sent to a job.
   See [ADR-0027](docs/adr/0027-read-written-feature-copy-from-the-image.md).
+  A feature toggle's saved-setting reply is not proof of success. Use the
+  fresh listing for its on/off result, and only that feature's fresh status
+  for a restart hint. On means enabled and not masked, not running or visible.
   Return from a feature confirmation to its list switch; use that switch
   if a focused chip or update button disappears. Keep a row's disclosure
   state and focus across refreshes without scrolling. Return from Apps Install, Uninstall, Pin, Unpin and Brewfile
@@ -498,6 +500,9 @@ An agent must not break these:
   Connectivity starts a fresh worker check on every entry, not on Welcome.
   Back remains usable during a check and an abandoned check must not publish
   into a later visit. Offline users can retry or continue without starter apps.
+  The Apps step counts the apps that Progress will install. It offers **Install**
+  when the selection is nonempty and **Next** otherwise. Progress labels an
+  app **Installing** only while its action runs.
   Welcome uses the focused Start button's accessible
   description so it is available when a screen reader attaches after the
   first frame; unrelated redraws must not repeat later introductions.
@@ -562,7 +567,12 @@ An agent must not break these:
   counter. The announcement for a user-requested check uses the finished
   Updates header or the Features result, even if the user has moved to
   another page. All manual update-check entry points share this tracker;
-  automatic refreshes do not register announcements.
+  automatic refreshes do not register announcements. **Check now** does not
+  queue a download: it re-reads local image status and checks the other update
+  sources. When the image has not been checked, the Overview links to the
+  System image card, where **Check and download** can start staging. Restart
+  instructions are text only, and the rollback guide is not evidence that a
+  previous image exists.
 - **What's new is read-only and offline.** `internal/whatsnew` reads Snosi's
   fixed files; no commands, writes or network calls belong in it. The
   running image file sets page visibility before shortcuts bind. Use a

@@ -45,7 +45,7 @@ type LoadError struct {
 //  1. "config <kind> error" when Kind is set, otherwise "config error";
 //  2. ": <Path>" appended when Path is non-empty;
 //  3. ": <Detail>" appended when Detail is non-empty;
-//  4. ": <Err.Error()>" appended when Err is non-nil.
+//  4. ": <Err.Error()>" appended when Err is non-nil and its text differs from Detail.
 func (e *LoadError) Error() string {
 	var b strings.Builder
 	if e.Kind != "" {
@@ -64,8 +64,10 @@ func (e *LoadError) Error() string {
 		b.WriteString(e.Detail)
 	}
 	if e.Err != nil {
-		b.WriteString(": ")
-		b.WriteString(e.Err.Error())
+		if cause := e.Err.Error(); cause != e.Detail {
+			b.WriteString(": ")
+			b.WriteString(cause)
+		}
 	}
 	return b.String()
 }

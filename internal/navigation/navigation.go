@@ -140,10 +140,13 @@ var items = []Item{
 	},
 }
 
+// CheckUpdatesTitle is the window-wide manual check, not the image download.
+const CheckUpdatesTitle = "Check app, feature and firmware updates"
+
 var generalShortcuts = []Shortcut{
 	{Action: ActionPalette, Keys: []string{"Ctrl", "K"}, Title: "Search or run a command", Group: GroupGeneral},
 	{Action: ActionConsole, Keys: []string{"Ctrl", "J"}, Title: "Show or hide the console", Group: GroupGeneral},
-	{Action: ActionCheck, Keys: []string{"Ctrl", "R"}, Title: "Check for updates", Group: GroupGeneral},
+	{Action: ActionCheck, Keys: []string{"Ctrl", "R"}, Title: CheckUpdatesTitle, Group: GroupGeneral},
 	{Action: ActionShortcuts, Keys: []string{"Ctrl", "?"}, Title: "Keyboard shortcuts", Group: GroupGeneral},
 	{Action: ActionHelp, Keys: []string{"F1"}, Title: "Help", Group: GroupGeneral},
 	{Action: ActionQuit, Keys: []string{"Ctrl", "Q"}, Title: "Quit", Group: GroupGeneral},

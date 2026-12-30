@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Features page restart instructions",
+  "correction": "Adding the restart instruction to Overview and Updates did not cover the dedicated Features page. A listed feature with a component pending a reboot needs the same instruction there, even if an update takes precedence in the row subtitle.",
+  "evidence": "Blocking review of 9eb3e9c; TestFeaturesShowRestartGuidanceOnlyWhenNeeded failed with both a pending-reboot row and a mixed update/reboot row before the page rendered the shared instruction.",
+  "promoted_to": "internal/views/features_page_test.go"
+}

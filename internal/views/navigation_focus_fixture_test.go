@@ -13,7 +13,11 @@ import (
 // PageLinkFixture makes each conditional page link show without running a backend.
 func PageLinkFixture(t *testing.T, scenario string) *Store {
 	t.Helper()
-	st := WhatsNewWindowFixture(t, "waiting")
+	mode := "waiting"
+	if scenario == "unchecked image" {
+		mode = "unchecked image"
+	}
+	st := WhatsNewWindowFixture(t, mode)
 	st.Env.Config.SystemPage["bootc_status_group"] = config.GroupConfig{Enabled: true}
 	st.Env.Config.UpdatesPage["firmware_updates_group"] = config.GroupConfig{Enabled: true}
 	st.Env.Config.UpdatesPage[groupBrewTrust] = config.GroupConfig{Enabled: true}

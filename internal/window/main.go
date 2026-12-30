@@ -128,9 +128,7 @@ func (m *Main) View() {
 	})
 	frostui.TopToasts("Close")
 	if m.Env.ConfigErr != nil {
-		// The configuration error stays until the file is fixed and
-		// ChairLift restarts (ADR-0003).
-		m.Env.AddToast(ui.Toast{ID: "config-error", Title: "Configuration error", Description: configToastText(m.Env.ConfigErr), Type: "error", Timeout: -1})
+		configWarning(c, configToastText(m.Env.ConfigErr))
 	}
 	m.bindShortcuts()
 	// The rail, the palette and the pages' links select a page; only a
@@ -244,6 +242,46 @@ func closeRefusedText(job string) string {
 	return launchmode.DisplayName + " cannot close yet: " + job + " must finish first."
 }
 
+// configWarning is a persistent toast with its own dismiss label. Ordinary
+// toasts announce as soon as they are added, before Orca has entered the window.
+func configWarning(c *ui.Context, text string) {
+	open := ui.NewSignal(false)
+	dismiss := func() { open.Set(false) }
+	ui.Show(open.Get, func() {
+		ui.Overlay(func() {
+			ui.Column().Style(s.Position(s.Absolute), s.Top(frostui.SpaceM), s.Left(0), s.Right(0), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Width(frostui.ToastWidth), s.Align(s.Center), s.Gap(frostui.SpaceM), s.Padding(frostui.SpaceS, frostui.SpaceM),
+					s.Radius(frostui.RadiusCard), s.BorderWidth(1), s.BorderColor(func() s.Color { return frostui.ColorsOf(c.Theme()).LineStrong }),
+					s.Background(func() s.Color { return frostui.Panel(c.Theme()) })).Role(ui.RoleStatus).Label(text).
+					OnKey(func(k ui.KeyEvent) bool {
+						if k.Key != ui.KeyEscape || k.Mods != 0 {
+							return false
+						}
+						dismiss()
+						return true
+					}).Children(func() {
+					frostui.Icon("dialog-warning").Style(s.TextColor(s.Palette.Warning))
+					message := ui.Text(text).Style(s.Grow(1), s.Shrink(1))
+					frostui.QuietIconButton("window-close", "Dismiss configuration warning").DescribedBy(message).OnClick(dismiss)
+				})
+			})
+		})
+	})
+	active, hidden := c.WindowActive(), c.WindowHidden()
+	shown := false
+	ui.Watch(func() bool { return active.Get() && !hidden.Get() }, func(ready, _ bool) {
+		if ready && !shown {
+			// Add the warning and announce it only after startup focus settles.
+			// Otherwise some screen readers also read it on entering the window.
+			ui.OnCleanup(c.After(500*time.Millisecond, func() {
+				shown = true
+				open.Set(true)
+				c.Announce(text)
+			}))
+		}
+	})
+}
+
 func configToastText(err error) string {
 	type toaster interface{ ToastMessage() string }
 	if t, ok := err.(toaster); ok {
@@ -266,11 +304,13 @@ func (m *Main) nav() []frostui.NavSection {
 }
 
 func (m *Main) actions() {
-	views.BusyButton(frostui.IconButton("view-refresh", "Check for updates (Ctrl R)"),
+	check := frostui.IconButton("view-refresh", navigation.CheckUpdatesTitle+" (Ctrl R)").
+		Tooltip("Ctrl R: " + views.UpdateCheckDescription).Description(views.UpdateCheckDescription)
+	views.BusyButton(check,
 		func() bool { m.Env.Version(); return m.Store.Checking() }, m.checkAll)
 }
 
-// checkAll starts a check of every source and shows that they check.
+// checkAll refreshes update status without starting a download.
 func (m *Main) checkAll() {
 	m.Store.CheckAll()
 	m.Env.Changed()
@@ -377,7 +417,7 @@ func (m *Main) Commands() []frostui.Command {
 		})
 	}
 	cmds = append(cmds,
-		frostui.Command{ID: "check", Title: "Check for updates", Group: launchmode.DisplayName, Icon: "view-refresh", Keys: []string{"Ctrl", "R"},
+		frostui.Command{ID: "check", Title: navigation.CheckUpdatesTitle, Group: launchmode.DisplayName, Icon: "view-refresh", Keys: []string{"Ctrl", "R"},
 			Disabled: m.Store.Checking(), Reason: "checking", Run: m.Store.CheckAll},
 		frostui.Command{ID: "stop-jobs", Title: "Stop the running jobs", Group: launchmode.DisplayName, Icon: "process-stop",
 			Hint: "cancel queue", Disabled: !m.Env.Jobs.Busy(), Reason: "nothing runs", Run: m.Env.Jobs.CancelAll},
@@ -427,10 +467,10 @@ func (m *Main) showHelp() {
 	m.Shell.Info.Show("Help", func() {
 		frostui.Muted(launchmode.DisplayName + " keeps Snow Linux up to date and tidy. " +
 			"Everything it runs shows in the console (Ctrl J).").Style(s.Wrap(true))
-		if len(links) == 0 {
-			frostui.Muted("No help links are configured.")
-			return
-		}
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+			frostui.Icon("web-browser")
+			ui.Link(pageview.RollbackGuideLabel, pageview.RollbackGuideURL)
+		})
 		for _, l := range links {
 			ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
 				frostui.Icon("web-browser")
@@ -489,7 +529,7 @@ func (m *Main) statusStart(uptime string) []frostui.StatusItem {
 	}
 	if info.Staged.Present {
 		items = append(items, frostui.StatusItem{Icon: "system-reboot", Text: info.Staged.Version + " staged", Tone: frostui.Accent,
-			Tooltip: "Restart to use it", Progress: -1, OnClick: func() { m.Navigate(navigation.Overview) }})
+			Tooltip: "Open Overview for restart instructions", Progress: -1, OnClick: func() { m.Navigate(navigation.Overview) }})
 	}
 	if m.Env.DryRun {
 		items = append(items, frostui.StatusItem{Icon: "dialog-information", Text: "Dry run: nothing changes", Tone: frostui.Warning, Progress: -1})

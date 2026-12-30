@@ -158,6 +158,10 @@ func maintDeploymentsCard(info SystemInfo) {
 			maintDeploymentRow("Staged · next boot", "nothing yet", "folder-download", info.Staged, false)
 			maintDeploymentRow("Booted · running now", "", "object-select", info.Booted, true)
 			maintDeploymentRow(rollback, rollbackPlaceholder(info), "document-revert", info.Rollback, false)
+			if info.Staged.Present {
+				restartGuidance()
+			}
+			ui.Link(pageview.RollbackGuideLabel, pageview.RollbackGuideURL)
 		})
 	})
 }
