@@ -375,6 +375,38 @@ func TestAppsHomebrewErrorIsPlainAndRetryable(t *testing.T) {
 	}
 }
 
+func TestAppsHomebrewRetryKeepsKeyboardFocusWithoutRows(t *testing.T) {
+	f := newFakeBrew()
+	f.formulae, f.casks = nil, nil
+	f.formulaeErr = errors.New("list failed")
+	h := startBrew(t, f, "brew_group")
+	for _, group := range []string{"flatpak_user_group", "flatpak_system_group", "applications_installed_group"} {
+		h.env.Config.ApplicationsPage[group] = config.GroupConfig{Enabled: false}
+	}
+	st := NewStore(h.env)
+	st.Brew = h.b
+	tt := appsTester(newAppsPage(st), false)
+
+	hold := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(hold) }) }
+	t.Cleanup(release)
+	f.set(func(f *fakeBrew) { f.holds = map[string]chan struct{}{"formulae": hold} })
+	if err := tt.Focus("Try again"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if tt.HasText("Loading Homebrew packages…") {
+		t.Errorf("the loading line moved the retry button: %q", tt.Texts())
+	}
+	wantBusyButtonFocus(t, tt, "Try again", true)
+	release()
+	h.idle()
+	tt.Frame()
+	wantBusyButtonFocus(t, tt, "Try again", false)
+}
+
 func TestAppsHomebrewTrustErrorKeepsItsText(t *testing.T) {
 	f := newFakeBrew()
 	f.formulaeErr = &homebrew.UntrustedTapError{Message: "Error: formula comes from an untrusted tap"}

@@ -411,7 +411,7 @@ func (p *appsPage) loadState(entries []AppEntry, fp, br AppsStatus) {
 	}
 	if br.Available {
 		l := line{key: "brew"}
-		if br.Loading && !has(false) {
+		if br.Loading && !has(false) && br.Err == "" {
 			l.loading = "Loading Homebrew packages…"
 		}
 		if br.Err != "" {

@@ -535,7 +535,9 @@ An agent must not break these:
   older check (begun before the uninstall) cannot list the app again.
 - **Homebrew application actions are typed and refresh-safe.** Search queries
   both formula and cask namespaces and carries the result kind into
-  `brew install [--cask]`. Search and installed-package refreshes use separate
+  `brew install [--cask]`. A failed search logs its full diagnostic and shows
+  `appsBrewSearchErrorMessage`; trust refusals keep their established text.
+  Search and installed-package refreshes use separate
   `actionstate.RefreshGate` generations; stale workers must not replace newer
   rows. Confirmed installs use an `actionstate.Gate`, restore controls on
   failure/dry-run, and refresh installed rows only after a live success.
@@ -547,8 +549,9 @@ An agent must not break these:
   (`brewKeepRows`); only a list that loaded resets them. An inventory failure
   keeps its full diagnostic in `AppsStatus.Err` and the log, while Apps shows
   `appsBrewErrorMessage` and a busy-safe **Try again** button that reloads only
-  Homebrew. Trust refusals keep their established text, and
-  `brewOtherAccountText` is unchanged.
+  Homebrew. While that error row is present, its loading line stays hidden so
+  keyboard focus remains on **Try again**. Trust refusals keep their
+  established text, and `brewOtherAccountText` is unchanged.
 - **Update counts have one owner per source.** Each update source
   (`views.UpdateSource`: system image, features, Flatpak, Homebrew, firmware)
   owns its items, held items included. A live success removes its item before
