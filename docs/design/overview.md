@@ -1916,8 +1916,9 @@ the connection, and the service asks polkit about the caller with updex's own
 actions, `org.frostyard.Updex.change-features` and
 `org.frostyard.Updex.update-features`, which the updex package
 installs. Enable sends `now: true` so the change authorization also covers
-installing the named feature and refreshing extensions; disable still only
-saves the setting ([ADR-0023](../adr/0023-install-a-feature-when-turning-it-on.md)).
+installing the named feature and refreshing extensions. Disable omits `now`;
+updex saves the setting and, from 2.8.0 on, also removes the feature's own
+sysext links ([ADR-0023](../adr/0023-install-a-feature-when-turning-it-on.md)).
 ChairLift ships no policy, no helper and no fallback for them.
 The contract is updex's
 [Varlink interface spec](https://github.com/frostyard/updex/blob/main/docs/specs/varlink-interface.md);

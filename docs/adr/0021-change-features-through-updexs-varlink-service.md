@@ -18,8 +18,10 @@ The helper had no other command left.
    (`internal/updex/service.go`) call the methods of the same names on
    `org.frostyard.Updex`. updex's service asks polkit about the caller, with
    updex's own action `org.frostyard.Updex.change-features`.
-2. ChairLift leaves out the parameter `now`. A switch saves the setting, as
-   before; "Update features" downloads.
+2. At the time of this decision, ChairLift left out `now` for both enable and
+   disable. "Update features" handled downloads. See
+   [ADR-0023](0023-install-a-feature-when-turning-it-on.md) for the current
+   requests and disable behavior.
 3. The helper `/usr/bin/chairlift-updex-helper`, its parser and ChairLift's
    updex policy are removed. There is no fallback to them.
 4. The debs depend on `frostyard-updex (>= 2.6.1)`, the first updex deb that

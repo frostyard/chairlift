@@ -175,14 +175,15 @@ systemd 262 or later, and updex 2.5.0 or later to update or 2.6.0 or later to
 enable and disable. Without them, ChairLift says that it cannot make the change.
 Turning a feature on also asks updex to download and activate its extensions
 under the same authorization. This can also apply other pending extension
-changes. Turning it off saves the setting without removing files. With updex
-2.8.0 or later it also takes effect after the restart; older updex leaves it
-running after a restart. A feature that is still running after you turn it off
-says so on its row, and says it keeps running until the restart only when
-updex reports no link left for the next boot. Snow Manager reads the feature
-state back after the operation and installs no passwordless authorization
-rule. An on setting does not mean every part is running. If a feature adds an
-app and the app doesn't appear in search, sign out and back in.
+changes. Turning it off saves the setting without deleting the extension
+images. Updex 2.8.0 and later also remove the feature's own links for the next
+boot; older versions leave those links in place. A feature that is still
+running after you turn it off says so on its row, and says it keeps running
+until the restart only when updex reports no link left for the next boot and
+all component states were read. Snow Manager reads the feature state back
+after the operation and installs no passwordless authorization rule. An on
+setting does not mean every part is running. If a feature adds an app and the
+app doesn't appear in search, sign out and back in.
 
 ### Problems Page (`problems_page`): the Problems page
 
