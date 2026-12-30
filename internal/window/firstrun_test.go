@@ -279,6 +279,28 @@ func TestFirstRunStartMovesKeyboardFocusIntoConnectivity(t *testing.T) {
 	wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgNext))
 }
 
+func TestFirstRunAppsEntryKeepsPrimaryFocus(t *testing.T) {
+	for _, step := range []firstrun.Step{firstrun.StepStyle, firstrun.StepReporting} {
+		t.Run(step.String(), func(t *testing.T) {
+			f := newFRFixture(t, frOptions{online: true, apps: true, reporting: step == firstrun.StepReporting})
+			f.toConnectivity()
+			next := i18n.T(i18n.MsgNext)
+			f.click(next)
+			if step == firstrun.StepReporting {
+				f.click(next)
+			}
+			f.wantStep(step)
+			if err := f.tt.Focus(next); err != nil {
+				t.Fatal(err)
+			}
+			wantFocused(t, f.tt, ui.RoleButton, next)
+			f.tt.Key(0, ui.KeyEnter)
+			f.wantStep(firstrun.StepApps)
+			wantFocused(t, f.tt, ui.RoleButton, i18n.T(i18n.MsgInstall))
+		})
+	}
+}
+
 func TestFirstRunAnnouncesEachStepAfterWelcome(t *testing.T) {
 	f := newFRFixture(t, frOptions{online: true, apps: true, reporting: true})
 	f.tt.UseScreenReader()

@@ -200,19 +200,26 @@ func (w *FirstRun) footer(step firstrun.Step, fromStart bool) {
 		})
 		ui.Spacer()
 		label := i18n.MsgNext
+		var selected string
 		if step == firstrun.StepApps {
 			// Count the same apps that startProgress will use, not the
 			// remembered switches in categories that are off.
 			count := len(w.selection.Selected())
-			selected := i18n.T(i18n.MsgOneAppSelected)
+			selected = i18n.T(i18n.MsgOneAppSelected)
 			if count != 1 {
 				selected = i18n.Format(i18n.T(i18n.MsgAppsSelected), strconv.Itoa(count))
 			}
-			frostui.Muted(selected)
 			if count > 0 {
 				label = i18n.MsgInstall
 			}
 		}
+		// Keep the primary button at the same position in the tree so
+		// MyGo restores focus when Next becomes Install.
+		ui.Box().Children(func() {
+			if selected != "" {
+				frostui.Muted(selected)
+			}
+		})
 		frostui.PrimaryButton(i18n.T(label)).Key("next").Disabled(!w.flow.CanNext()).OnClick(w.goNext)
 	})
 }
