@@ -2126,9 +2126,10 @@ and again after the MyGo port.
 - **Homebrew inventory:** `Brew.RefreshApps` lists formulae and then casks,
   one after the other, under one generation. A failed list keeps the last
   known rows and logs its full diagnostic; Apps offers a plain error and
-  **Try again**. The loading line stays hidden while that error row is present
-  so it cannot move the button and drop keyboard focus. Trust refusals and
-  another account's Homebrew keep their established text.
+  **Try again** for ordinary list failures. A failed source is not counted,
+  even if rows remain; an empty table with a failed source does not say
+  **No apps installed**. See [Installed Homebrew actions](package-managers.md#installed-homebrew-actions)
+  for retry focus and the separate trust and account explanations.
 - **Large inventories:** no limit caps the size of an inventory, and every
   frame of the Apps page builds the merged, filtered and sorted row list
   (`appsSort(appsFilter(...))`) and the rows of every visible kind
