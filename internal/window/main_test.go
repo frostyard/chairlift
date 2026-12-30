@@ -298,7 +298,7 @@ func TestMainMovesFocusIntoEveryPageOnShortcut(t *testing.T) {
 		tt.Key(mods, key)
 		wantFocused(t, tt, role, name)
 		// Refreshing or selecting the same page must not take focus away.
-		const topBar = "Check for updates (Ctrl R)"
+		const topBar = "Check app, feature and firmware updates (Ctrl R)"
 		if err := tt.Focus(topBar); err != nil {
 			t.Fatal(err)
 		}
@@ -484,9 +484,9 @@ func TestMainAnnouncesUpdateChecksFromEveryAllSourceEntry(t *testing.T) {
 	}{
 		{"Overview", navigation.Overview, "Check now", nil},
 		{"Updates", navigation.Updates, "Check now", nil},
-		{"header", navigation.Overview, "Check for updates (Ctrl R)", nil},
+		{"header", navigation.Overview, "Check app, feature and firmware updates (Ctrl R)", nil},
 		{"shortcut", navigation.Apps, "", func(_ *testing.T, tt *ui.Tester) { tt.Key(ui.Cmd, ui.KeyR) }},
-		{"palette", navigation.Maintenance, "", func(t *testing.T, tt *ui.Tester) { paletteChoose(t, tt, "Check for updates") }},
+		{"palette", navigation.Maintenance, "", func(t *testing.T, tt *ui.Tester) { paletteChoose(t, tt, "Check app, feature and firmware updates") }},
 	} {
 		t.Run(entry.name, func(t *testing.T) {
 			m, post := newTestMainPost(t)
@@ -504,8 +504,12 @@ func TestMainAnnouncesUpdateChecksFromEveryAllSourceEntry(t *testing.T) {
 					t.Fatal(err)
 				}
 				tt.Key(0, ui.KeyEnter)
-				if got := wantFocused(t, tt, ui.RoleButton, entry.button); !got.Busy {
+				got := wantFocused(t, tt, ui.RoleButton, entry.button)
+				if !got.Busy {
 					t.Errorf("%q is not busy during the check", entry.button)
+				}
+				if !strings.Contains(got.Description, "reads the last system image result") || !strings.Contains(got.Description, "does not download updates") {
+					t.Errorf("%q has an incomplete description: %q", entry.button, got.Description)
 				}
 				tt.Key(0, ui.KeyEnter) // Busy prevents duplicate activation.
 			} else {
@@ -873,5 +877,26 @@ func TestPagesReadSignalsOnlyInBindings(t *testing.T) {
 	}
 	if got := tt.OwnedWrites(); len(got) > 0 {
 		t.Errorf("signals written while drawing at %q", got)
+	}
+}
+
+func TestHelpOffersTheRollbackGuideWithoutConfiguredLinks(t *testing.T) {
+	const label = "How to go back after an update"
+	m, tt := newTestMain(t)
+	t.Cleanup(tt.Close)
+	if len(m.help) != 0 {
+		t.Fatal("test requires no configured links")
+	}
+	tt.Key(0, ui.KeyF1)
+	if _, ok := tt.AccessByRole(ui.RoleLink, label); !ok {
+		t.Fatalf("Help is missing %q", label)
+	}
+	if !tt.Focused(label) {
+		tt.Key(0, ui.KeyTab)
+	}
+	wantFocused(t, tt, ui.RoleLink, label)
+	tt.Key(0, ui.KeyEnter)
+	if got := tt.OpenedURLs(); !slices.Equal(got, []string{"https://frostyard.org/docs/images/install-update/#roll-back"}) {
+		t.Fatalf("Help opened %q, want the rollback guide", got)
 	}
 }

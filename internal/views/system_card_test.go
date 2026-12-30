@@ -346,3 +346,30 @@ func TestSystemCardFollowsAnUpdateStartedOutsideTheWindow(t *testing.T) {
 		t.Fatalf("observing the stager called bootc status %d times, staged %d times, or recorded activity", checks, stages)
 	}
 }
+
+func TestCheckNowReadsSystemImageStatusWithoutStaging(t *testing.T) {
+	for _, page := range []string{navigation.Overview, navigation.Updates} {
+		t.Run(page, func(t *testing.T) {
+			f := newSysFake()
+			sysPaths[0].setup(f, sysRecord(""), false)
+			s, _, q := ovStore(t, sysConfig(sysAllGroups...), false, f)
+			tt := ui.NewTester(pageView(s.Env, s.Page(page)), 1360, 880)
+			t.Cleanup(tt.Close)
+			reads, _ := f.counts()
+			if err := tt.Focus("Check now"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyEnter)
+			if !s.System.checking || s.Env.Jobs.Busy() {
+				t.Fatal("Check now should read status without starting a job")
+			}
+			q.until(t, "status read to finish", func() bool { return !s.System.checking })
+			if n, stages := f.counts(); n != reads+1 || stages != 0 {
+				t.Fatalf("Check now read status %d times and staged %d times", n-reads, stages)
+			}
+			if !s.System.Source().Status().NotChecked {
+				t.Fatal("re-reading status should not make an unchecked image checked")
+			}
+		})
+	}
+}

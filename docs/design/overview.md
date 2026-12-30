@@ -136,7 +136,7 @@ binds the shortcuts, and calls `Shell.View` with a `frostui.Frame`:
 - the rail: each visible page's title, icon, Alt+number hint and
   `Page.Badge()` (Features: features with an update; Problems: problems
   shown);
-- the top bar: the palette field, the Check for updates button
+- the top bar: the palette field, the Check app, feature and firmware updates button
   (`Store.CheckAll`, dimmed and still focusable while busy, with repeat
   activation blocked) and the main menu
   (Command palette, Keyboard shortcuts, Help, About Snow Manager, Quit);
@@ -314,10 +314,11 @@ Features figures appear only while those pages are visible, and Maintenance show
 `system_page`'s `bootc_status_group` on a host that booted an image.
 
 **Help, About and Keyboard shortcuts** are dialogs of the window
-(`frostui.Info`). `Main.showHelp` (F1, the main menu, the palette) lists
+(`frostui.Info`). `Main.showHelp` (F1, the main menu, the palette) always
+links to the same rollback guide as the Maintenance Deployments card, even
+if the configuration has no help links. It also lists
 `pageview.HelpResources(website, issues, chat)` of `help_page`'s
-`help_resources_group` as links, or says that no help links are configured
-when the group is off or names no URL. `Main.showAbout` shows
+`help_resources_group` as links. `Main.showAbout` shows
 `frostui.AboutBody` with the version, the website, the issue tracker, the
 copyright (`LICENSE`'s line) and the license (MIT,
 [ADR-0018](../adr/0018-relicense-mit-and-drop-inherited-translations.md)).
@@ -1461,7 +1462,10 @@ draws the "Check and download" button. When the observer reports a
 held lock, the header and source card say "An update is running" and the
 button cannot start another run. A staged image is the source's note
 (`pageview.StagedNote`) and the Overview's "Restart to finish" state;
-ChairLift never restarts the computer itself.
+the restart instruction is keyboard-reachable text that names the desktop's
+system menu at the top right. The staged status bar button opens Overview;
+it does not restart the computer. The Deployments card and the pending notes
+on What's new also show the instruction when they show a staged update.
 
 `System.stageJob` is a job on the serial queue. It calls `bootc.StageUpdate`
 with no deadline (the job is
@@ -1472,7 +1476,11 @@ generation (the run's read is newer than any load in flight), shows the
 error (a cancel is a plain toast), or the dry-run-aware toast
 (`actionmsg.ImageStage`); after a live run that left a fresh current record and nothing staged
 the source's note begins with "Already up to date", and after a live run that staged a new image it records the activity.
-"Check now" re-reads the status only; it never prompts.
+For the system image, "Check now" re-reads local status only; it does not
+query the registry, prompt for permission or queue downloads. If the image
+has not been checked, the Overview's link opens the System image card and
+focuses its heading. Tab reaches "Check and download"; following the link
+alone does not start the check.
 
 ### Firmware updates (the firmware source)
 
@@ -1648,8 +1656,8 @@ enable Update everything alone (`updatesReady`).
 
 The Updates page (`internal/views/updates.go`) owns no update state. Its
 header is `Env.pageHeader`, with Check now
-(`updatesPage.checkNow`: `Refresh` on every source, and it forgets the last
-run) and Update everything (disabled with a reason while jobs run or no update
+(`updatesPage.checkNow`: `Refresh` on each source, just a local status read
+for the system image, and it forgets the last run) and Update everything (disabled with a reason while jobs run or no update
 is ready). While jobs run, a source has an update, or a still-offered look for a
 system image has a job in the history, the run card draws
 the update run as a `frostui.Pipeline`: one stage per source, one step per
@@ -1767,8 +1775,8 @@ even if the next job has started. Overview and Maintenance still follow live
 disk readings, including the Overview's low-space indicators.
 The pinned frostui `Frame.Status` and `Frame.StatusEnd` accept plain items.
 A change to displayed uptime (about once a minute while sampling) rebuilds
-the whole start group, including the staged image's Restart to use it
-button. A change to displayed free space rebuilds the whole end group,
+the whole start group, including the staged image's Open Overview for
+restart instructions button. A change to displayed free space rebuilds the whole end group,
 including Open Updates. Replacing a focused status button may make a screen
 reader announce it again. A sample never rebuilds either group whose
 shown inputs stay the same. `TestLiveSamplesRefreshOnlyTheChangedStatusGroup`
@@ -1999,7 +2007,7 @@ The shortcuts are:
   Maintenance 7)
 - `Ctrl+K` → the command palette
 - `Ctrl+J` → show or hide the console
-- `Ctrl+R` → check for updates (`Store.CheckAll`)
+- `Ctrl+R` → check apps, features and firmware and re-read the system image result (`Store.CheckAll`)
 - `Ctrl+?` → the keyboard shortcuts dialog
 - `F1` → the Help dialog
 - `Ctrl+Q` → quit

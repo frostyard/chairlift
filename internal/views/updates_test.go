@@ -879,7 +879,8 @@ func TestUpdatesNeverCheckedIsNotUpToDate(t *testing.T) {
 		t.Errorf("subtitle = %q", got)
 	}
 	tt := view()
-	if !tt.HasText("Not checked yet · Check now looks for updates") || tt.HasText("Up to date") {
+	if !tt.HasText("Not checked yet · use Check and download") ||
+		!tt.HasText("Not checked yet · Check now looks for updates") || tt.HasText("Up to date") {
 		t.Errorf("never checked page: %q", tt.Texts())
 	}
 	if st, _, _ := p.stage(image, time.Now()); st.Empty != "Not checked yet" {

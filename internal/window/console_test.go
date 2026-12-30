@@ -13,7 +13,7 @@ import (
 func TestConsoleAnnouncesOpenAndCloseWithoutTakingFocus(t *testing.T) {
 	m, tt := newTestMain(t)
 	tt.UseScreenReader()
-	const check = "Check for updates (Ctrl R)"
+	const check = "Check app, feature and firmware updates (Ctrl R)"
 	if err := tt.Focus(check); err != nil {
 		t.Fatal(err)
 	}
