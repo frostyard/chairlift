@@ -156,8 +156,9 @@ func stageUpdate(ctx context.Context, progressCh chan<- ProgressEvent, dial varl
 // Transport causes are diagnostic only: a canceled connection does not mean
 // the update was canceled.
 type StageServiceError struct {
-	Message string
-	Err     error
+	Message     string
+	Err         error
+	Unconfirmed bool // the service may have received the request without a final result
 }
 
 func (e *StageServiceError) Error() string { return e.Message }
@@ -174,11 +175,11 @@ func stageExchangeError(err error) error {
 			return unreadableStageReply(err)
 		}
 	}
-	return &StageServiceError{Message: "The connection to the system image update service was lost. The update may still be running.", Err: err}
+	return &StageServiceError{Message: "The connection to the system image update service was lost. The update may still be running.", Err: err, Unconfirmed: true}
 }
 
 func unreadableStageReply(err error) error {
-	return &StageServiceError{Message: "The system image update service sent an unreadable reply. The update may still be running.", Err: err}
+	return &StageServiceError{Message: "The system image update service sent an unreadable reply. The update may still be running.", Err: err, Unconfirmed: true}
 }
 
 func stageReply(frame []byte) (StageResult, error) {
@@ -206,7 +207,7 @@ func stageReply(frame []byte) (StageResult, error) {
 	case "io.systemd.InteractiveAuthenticationRequired":
 		return StageResult{}, &StageServiceError{Message: "No administrator password window could open. No system image update was started."}
 	default:
-		return StageResult{}, &StageServiceError{Message: "The system image update service did not confirm completion.", Err: fmt.Errorf("service replied %s", reply.Error)}
+		return StageResult{}, &StageServiceError{Message: "The system image update service did not confirm completion.", Err: fmt.Errorf("service replied %s", reply.Error), Unconfirmed: !strings.HasPrefix(reply.Error, "org.varlink.service.")}
 	}
 }
 

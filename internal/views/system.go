@@ -17,6 +17,7 @@ import (
 	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/sysinfo"
 	"github.com/frostyard/chairlift/internal/sysupdate"
+	"github.com/frostyard/chairlift/internal/updateattempt"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/actionstate"
 	"github.com/frostyard/chairlift/internal/views/pageview"
@@ -121,9 +122,10 @@ type deployments struct {
 	runningVersion                    string
 
 	// check is the stager's update-check record as read (nil when absent),
-	// on every read path that has one. It is evidence only through
-	// UpdateCheck.FreshSince against the record before a run.
-	check *sysupdate.UpdateCheck
+	// on every read path that has one. An unchanged earlier record is
+	// not evidence about a later request.
+	check             *sysupdate.UpdateCheck
+	unansweredRequest bool
 }
 
 // held reports a known held-rollback outcome: the stager found the
@@ -355,7 +357,7 @@ func (s *System) loadDeployments() {
 	Go(s.env, func() deployments {
 		ctx, cancel := context.WithTimeout(context.Background(), bootc.DefaultTimeout)
 		defer cancel()
-		return s.readDeployments(ctx)
+		return s.readImage(ctx)
 	}, func(d deployments) {
 		if !s.refreshGate.IsCurrent(gen) {
 			return
@@ -661,6 +663,7 @@ func (s *System) stageJob() *frostui.Job {
 		name = "the system"
 	}
 	stage, dryRun := s.bootcStage, s.bootcDryRun
+	attempts := s.env.updateAttempts()
 	res := &stageResult{}
 	// Disconnecting cannot stop the privileged stager, so the job is
 	// Unstoppable and has no deadline.
@@ -672,7 +675,23 @@ func (s *System) stageJob() *frostui.Job {
 		errc := make(chan error, 1)
 		go func() {
 			var err error
+			var receipt updateattempt.Receipt
+			store := attempts
+			if dryRun() {
+				store = nil
+			}
+			if store != nil {
+				receipt.Booted = s.imageVersion()
+				if res.before != nil {
+					receipt.LastCheck = res.before.CheckedAt
+				}
+			}
+			finish := store.Begin(updateattempt.Image, receipt)
 			res.reply, err = stage(ctx, events)
+			// A legacy invocation may exit successfully without doing
+			// work (e.g. the stager lock was held). Reconcile the old
+			// receipt against status instead of dropping it on that exit.
+			finish(imageOutcomeUnknown(err), err == nil && len(res.reply.Outcomes) > 0)
 			errc <- err
 		}()
 		for ev := range events {
@@ -690,7 +709,7 @@ func (s *System) stageJob() *frostui.Job {
 		// what is really staged rather than a guess from the output.
 		readCtx, readCancel := context.WithTimeout(context.Background(), bootc.DefaultTimeout)
 		defer readCancel()
-		res.deps = s.readDeployments(readCtx)
+		res.deps = s.readImage(readCtx)
 		res.ran = true
 		return err
 	}
@@ -880,7 +899,12 @@ func (src *imageSource) Extra() {
 		return
 	}
 	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
-		frostui.Muted("Check now only reads the last system image result. Check and download looks for a new image as administrator and downloads it if available.").Style(s.Grow(1), s.Wrap(true))
+		ui.Column().Style(s.Grow(1), s.Gap(frostui.SpaceXS)).Children(func() {
+			frostui.Muted("Check now only reads the last system image result. Check and download looks for a new image as administrator and downloads it if available.").Style(s.Wrap(true))
+			if sys.deps.unansweredRequest && !src.stageBlocked() {
+				frostui.Muted(imageReceiptNote).Style(s.Wrap(true))
+			}
+		})
 		const purpose = "Check for a new system image and download it if available."
 		check := frostui.LabeledButton("view-refresh", imageCheckLabel, false).Tooltip(purpose)
 		BusyButton(check, src.stageBlocked, func() { src.Update(imageItemKey) })

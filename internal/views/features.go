@@ -11,6 +11,7 @@ import (
 
 	"github.com/frostyard/chairlift/internal/featurecatalog"
 	"github.com/frostyard/chairlift/internal/launchmode"
+	"github.com/frostyard/chairlift/internal/updateattempt"
 	"github.com/frostyard/chairlift/internal/updex"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/actionstate"
@@ -117,7 +118,9 @@ type Features struct {
 	// a result from a listing that started after their request finished.
 	savedToggles []savedFeatureToggle
 
-	source *featureSource
+	source               *featureSource
+	notice               featureNotice
+	hasUnansweredRequest bool
 
 	// started speaks the start of an update (see updateStart).
 	started *updateStart
@@ -166,6 +169,7 @@ type featureListing struct {
 	features []updex.Feature
 	catalog  map[string]featurecatalog.Entry
 	err      error
+	receipt  updateattempt.Receipt
 }
 
 // load lists the features and then checks them, on a fresh generation. It
@@ -178,24 +182,32 @@ func (f *Features) load() {
 	generation := f.listGate.Begin()
 	f.featureCheck.Begin()
 	f.loading, f.checking = true, false
+	f.notice = featureNotice{}
+	attempts := f.env.updateAttempts()
 	installed, list, catalog := f.installed, f.list, f.catalog
 	Go(f.env, func() featureListing {
+		receipt := attempts.Read(updateattempt.Features)
 		if !installed() {
-			return featureListing{missing: true}
+			return featureListing{missing: true, receipt: receipt}
 		}
 		ctx, cancel := updex.DefaultContext()
 		defer cancel()
 		features, err := list(ctx)
-		if err != nil || len(features) == 0 {
-			return featureListing{err: err}
+		if err != nil {
+			return featureListing{err: err, receipt: receipt}
 		}
-		return featureListing{features: features, catalog: catalog()}
+		if len(features) == 0 {
+			attempts.Clear(updateattempt.Features, receipt)
+			return featureListing{}
+		}
+		return featureListing{features: features, catalog: catalog(), receipt: receipt}
 	}, func(r featureListing) {
 		if !f.listGate.IsCurrent(generation) {
 			return
 		}
 		f.loading = false
 		f.probed = true
+		f.hasUnansweredRequest = !r.receipt.Started.IsZero()
 		if r.missing {
 			f.missing = true
 			f.finishToggles(nil)
@@ -210,7 +222,7 @@ func (f *Features) load() {
 			f.finishToggles(nil)
 			// The check reads the definitions itself, so it can still find
 			// updates for the rows that stay.
-			f.recheckFeatureUpdates()
+			f.recheckFeatureUpdates(updateattempt.Receipt{})
 			return
 		}
 		f.listErr = ""
@@ -253,7 +265,7 @@ func (f *Features) load() {
 			f.checkFeatureUpdates(f.featureCheck.Begin(), nil, nil)
 			return
 		}
-		f.recheckFeatureUpdates()
+		f.recheckFeatureUpdates(r.receipt)
 	})
 }
 
@@ -313,8 +325,10 @@ func baseSubtitle(row featureRow) string {
 
 // featureCheckResult is what a check goroutine hands back.
 type featureCheckResult struct {
-	checks []updex.FeatureCheck
-	err    error
+	checks  []updex.FeatureCheck
+	err     error
+	notice  featureNotice
+	pending bool
 }
 
 // recheckFeatureUpdates runs the feature update check again on a fresh
@@ -322,19 +336,29 @@ type featureCheckResult struct {
 // after an update: the startup check says that before anything is staged,
 // and only a new check reads the staged, not yet linked image as waiting
 // for a newer OS image. UI thread only.
-func (f *Features) recheckFeatureUpdates() {
+func (f *Features) recheckFeatureUpdates(receipt updateattempt.Receipt) {
 	if !f.enabled() || !f.loaded || len(f.features) == 0 {
 		return
 	}
 	generation := f.featureCheck.Begin()
 	f.checking = true
-	check := f.check
+	check, rows, attempts := f.check, f.features, f.env.updateAttempts()
 	Go(f.env, func() featureCheckResult {
 		ctx, cancel := updex.DefaultContext()
 		defer cancel()
 		checks, err := check(ctx)
-		return featureCheckResult{checks: checks, err: err}
+		notice, resolved := reconcileFeatures(receipt, rows, checks, err)
+		if resolved {
+			attempts.Clear(updateattempt.Features, receipt)
+		}
+		return featureCheckResult{checks: checks, err: err, notice: notice, pending: !receipt.Started.IsZero() && !resolved}
 	}, func(r featureCheckResult) {
+		if f.featureCheck.IsCurrent(generation) {
+			f.notice = r.notice
+			if f.listErr == "" {
+				f.hasUnansweredRequest = r.pending
+			}
+		}
 		f.checkFeatureUpdates(generation, r.checks, r.err)
 	})
 }
@@ -557,6 +581,7 @@ func (f *Features) toggle(name, title string, on bool) {
 		return
 	}
 	run := f.disable
+	attempts := f.env.updateAttempts()
 	jobTitle := "Turning off " + title
 	if on {
 		run = f.enable
@@ -575,9 +600,23 @@ func (f *Features) toggle(name, title string, on bool) {
 	}
 	job.Run = func(ctx context.Context, _ *frostui.Progress) error {
 		ran = true
+		var finishEnable func(keep, success bool)
+		if on {
+			finishEnable = attempts.Begin(updateattempt.Features, updateattempt.Receipt{Enable: name})
+		}
 		err := run(ctx, name)
-		var unknown *updex.OutcomeUnknownError
-		if errors.As(err, &unknown) {
+		unknown := featureOutcomeUnknown(err)
+		if finishEnable != nil {
+			finishEnable(unknown, err == nil)
+		} else if err == nil {
+			// Saving off supersedes this feature's older enable request.
+			// The fresh listing still decides the effective setting.
+			receipt := attempts.Read(updateattempt.Features)
+			if receipt.Enable == name {
+				attempts.Clear(updateattempt.Features, receipt)
+			}
+		}
+		if unknown {
 			// The change may have finished, and the queue has no state for an
 			// unknown result. An error would make the job a failed one, so it
 			// ends without one, as a system image update without a result
@@ -658,6 +697,7 @@ func (f *Features) UpdateAll() {
 // updex's root service (updex.UpdateFeatures).
 func (f *Features) updateJob() *frostui.Job {
 	update := f.update
+	attempts, targets := f.env.updateAttempts(), f.featureTargets()
 	// Run writes these on its goroutine; Done reads them on the UI thread
 	// after the queue posted the job's end.
 	var (
@@ -676,7 +716,10 @@ func (f *Features) updateJob() *frostui.Job {
 			ran = true
 			p.Set(-1, "Updating features")
 			f.env.Post(func() { f.started.setRunning(true) })
+			finish := attempts.Begin(updateattempt.Features, updateattempt.Receipt{Targets: targets})
 			results, updateErr = update(ctx)
+			unknown := featureOutcomeUnknown(updateErr) || (updateErr == nil && results == nil)
+			finish(unknown, updateErr == nil)
 			logFeatureUpdate(results, updateErr, p.Log)
 			return updateErr
 		},

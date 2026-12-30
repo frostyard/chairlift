@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "internal/views feature receipt lifecycle",
+  "correction": "Turning a feature off was assumed not to need any receipt handling because it starts no download. After an interrupted enable saved its setting, a successful disable left that enable receipt behind and the retry note returned at the off switch. A confirmed save of the off setting retires the enable receipt for that feature only.",
+  "evidence": "internal/views.TestFeatureEnableReceiptRetiredByTurningOffTheSameFeature failed on 2578698: features receipt exists: true, want false",
+  "promoted_to": "AGENTS.md"
+}

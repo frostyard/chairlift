@@ -1213,8 +1213,9 @@ card's "Check and download" button (the source's `Extra`, there while the source
 `System.stageJob`. A stage request does nothing while its job waits or runs
 (`Jobs.Pending`), or while the observer shows an already-running
 update. The job calls `bootc.StageUpdate`, sets each `EventMessage` as the job's progress status, and then
-re-reads the deployments (`readDeployments`) with a fresh context, in both
-modes. `System.finishStage` applies the result on the UI thread: it takes a
+re-reads the deployments (`readImage`, which calls `readDeployments`) with a
+fresh context, in both modes. Only the live path reconciles an unanswered
+request with that readback (see [Updates page design](overview.md#unanswered-update-requests)). `System.finishStage` applies the result on the UI thread: it takes a
 new generation from the deployments' `RefreshGate` (so an older status read
 still in flight cannot replace it), publishes the re-read deployments to the
 Overview's deployment chain, the status bar and the source's note, shows the

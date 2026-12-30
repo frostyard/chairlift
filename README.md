@@ -28,6 +28,11 @@
 
 **Check now** looks for app, feature and firmware updates without downloading them. For the system image it only reads the last result. To look for a new system image, go to **Updates → System image → Check and download**. On GNOME, to finish a staged update, open the system menu at the top right of your screen, then open the power menu and choose **Restart**. **Maintenance → Deployments** and **Help** link to [how to go back after an update](https://frostyard.org/docs/images/install-update/#roll-back); the link does not tell you whether an older image is available.
 
+On reopening, Snow Manager can note an unanswered system image check, feature
+update, or feature installation beside the existing action. The note goes away
+when a fresh check shows no work remains or you save the off setting for a
+feature you tried to turn on. It is not a failure message. Nothing retries by itself.
+
 On GNOME, the Log Out and Restart dialogs name Snow Manager when it is installing apps or updating the system image, features, Flatpaks, or Homebrew packages. While that work is running in GNOME, `systemctl reboot` from a terminal is refused. `systemctl reboot -i` ignores the session inhibitor and restarts after authentication.
 
 On Snow, when either bootc group is enabled, Snow Manager checks system image status when you open it or return to its window. It shows an update already in progress and follows it until it finishes. Reading this status does not ask for a password. With both groups off, staged notes can still appear in What's new, but Overview and Updates won't show a restart reminder for the system image.
@@ -71,7 +76,8 @@ ChairLift is written in Go on [MyGo](https://mygo.egoist.dev), which draws its o
 - `internal/homebrew`, `flatpak`, `fwupd`, `bootc`, `updex`: the backends
 - `internal/config`, `navigation`, `problems`, `reporting`, `whatsnew`: configuration, page inventory, problem records, reports, and local image notes
 
-ChairLift stages a bootc image through a fixed helper and its own PolicyKit policy. Changes to updex features go through updex's service. System Flatpak changes use Flatpak’s existing authorization. The configuration is read from `/etc/chairlift/config.yml`, then `/usr/share/chairlift/config.yml`, then `config.yml` beside the executable or in the current working directory (a development fallback). See [docs/design/overview.md](docs/design/overview.md).
+ChairLift asks Snow's SystemImage service to stage the image, with a fixed
+PolicyKit helper only on older images without that service. Changes to updex features go through updex's service. System Flatpak changes use Flatpak’s existing authorization. The configuration is read from `/etc/chairlift/config.yml`, then `/usr/share/chairlift/config.yml`, then `config.yml` beside the executable or in the current working directory (a development fallback). See [docs/design/overview.md](docs/design/overview.md).
 
 ## Privacy
 
