@@ -85,12 +85,12 @@ func TestOtherAccountsHomebrewIsExplainedAndNotOffered(t *testing.T) {
 	if !apps.HasText("Firefox") {
 		t.Errorf("the Flatpak apps are gone: %q", apps.Texts())
 	}
-	if err := apps.Click("Find more"); err != nil {
+	if err := apps.Click("Search Homebrew"); err != nil {
 		t.Fatal(err)
 	}
 	check("Search", apps, "Find formulae and casks")
 	if _, ok := apps.AccessByRole(ui.RoleButton, "Search"); ok {
-		t.Error("the Find more tab offers a search")
+		t.Error("the Search Homebrew tab offers a search")
 	}
 	if err := apps.Click("Bundles"); err != nil {
 		t.Fatal(err)
@@ -238,7 +238,7 @@ func TestOtherAccountsHomebrewIsNeverUpToDate(t *testing.T) {
 }
 
 // TestNoHomebrewSearchBeforeItsAccountIsKnown: while ChairLift still asks
-// whose Homebrew it is, Find more offers no search, whose results could be
+// whose Homebrew it is, Search Homebrew offers no search, whose results could be
 // installed. Then it searches, or says why it cannot.
 func TestNoHomebrewSearchBeforeItsAccountIsKnown(t *testing.T) {
 	updIcons(t)
@@ -253,7 +253,7 @@ func TestNoHomebrewSearchBeforeItsAccountIsKnown(t *testing.T) {
 		h.b = newBrew(h.env, f.backend())
 		h.b.Start()
 
-		tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 600)
+		tt := ui.NewTester(h.view(func() { h.b.DrawSearch(nil) }), 1000, 600)
 		ovHas(t, tt, "Looking for Homebrew…")
 		h.b.Search("lazygit")
 		if n, ok := tt.AccessByRole(ui.RoleButton, "Search"); !ok || !n.Disabled {
@@ -268,7 +268,7 @@ func TestNoHomebrewSearchBeforeItsAccountIsKnown(t *testing.T) {
 		if n := f.count("search lazygit"); n != 0 {
 			t.Errorf("brew searched %d times before the check ended", n)
 		}
-		tt = ui.NewTester(h.view(h.b.DrawSearch), 1000, 600)
+		tt = ui.NewTester(h.view(func() { h.b.DrawSearch(nil) }), 1000, 600)
 		if _, ok := tt.AccessByRole(ui.RoleButton, "Search"); ok == other {
 			t.Errorf("another account's %v: a search is offered: %v", other, ok)
 		}

@@ -25,7 +25,7 @@ func brewPage(env *Env, draw func()) func() {
 	}
 }
 
-// TestSnapshotBrew fills the Find more and Bundles tabs and the Homebrew
+// TestSnapshotBrew fills the Search Homebrew and Bundles tabs and the Homebrew
 // card's extra on the Updates page with realistic data and checks what
 // they say; with CHAIRLIFT_SNAPSHOT_DIR set it saves them, light and dark.
 func TestSnapshotBrew(t *testing.T) {
@@ -58,7 +58,7 @@ func TestSnapshotBrew(t *testing.T) {
 		draw  func()
 		texts []string
 	}{
-		{"brew-search", 1150, 720, b.DrawSearch, []string{"7 results for “git”", "brew install --cask github", "Installing…", "Installed"}},
+		{"brew-search", 1150, 720, func() { b.DrawSearch(nil) }, []string{"7 results for “git”", "brew install --cask github", "Installing…", "Installed"}},
 		{"brew-bundles", 1150, 560, b.DrawBundles, []string{"Install sets of command-line tools and fonts together for your account.", "cli", "Recommended CLI Tools", "21 packages", "10 packages", "+13 more", "Export to ~/Brewfile"}},
 		{"brew-extra", 1150, 300, func() {
 			src := b.Source()

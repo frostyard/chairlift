@@ -20,7 +20,7 @@ import (
 // The full error remains in brewSearch.err and the log for a report.
 const appsBrewSearchErrorMessage = "Snow Manager could not search Homebrew."
 
-// brewSearch is the Find more tab (brew_search_group): a Homebrew search of
+// brewSearch is the Search Homebrew tab (brew_search_group): a Homebrew search of
 // both namespaces and installs from its results.
 type brewSearch struct {
 	// query is the field's text, the field's own state; searched is the
@@ -54,7 +54,7 @@ func (b *Brew) SearchAvailable() bool {
 	return b.enabled(brewAppsPage, groupBrewSearch) && b.have == brewInstalled
 }
 
-// SearchShown reports whether the Apps page shows the Find more tab: also
+// SearchShown reports whether the Apps page shows the Search Homebrew tab: also
 // while Homebrew is being looked for, and when it only says that Homebrew
 // belongs to another account.
 func (b *Brew) SearchShown() bool {
@@ -164,15 +164,28 @@ func brewNotice(text string) {
 	})
 }
 
-// DrawSearch draws the Find more tab of the Apps page: Homebrew search and
-// install. It searches when the user presses Enter or the button, not on
-// every key.
-func (b *Brew) DrawSearch() {
+// DrawSearch draws the Search Homebrew tab of the Apps page: Homebrew search
+// and install. It searches when the user presses Enter or the button, not on
+// every key. When openBazaar is set, the tab points people who want an app
+// with a window to Bazaar.
+func (b *Brew) DrawSearch(openBazaar func()) {
 	if !b.SearchShown() {
 		return
 	}
+	drawBazaarLink := func() {
+		if openBazaar != nil {
+			ui.RichText(func() {
+				ui.Text("Looking for an app with a window? Open ")
+				ui.Link("Bazaar", "").OnClick(openBazaar).Style(s.Underline(true))
+				ui.Text(".")
+			}).Style(s.FontSize(textSize(12.5)), s.TextColor(s.Palette.TextMuted), s.Wrap(true))
+		}
+	}
 	if notice := b.notice(); notice != "" {
-		frostui.Card().Children(func() { brewNotice(notice) })
+		ui.Column().Style(s.Gap(frostui.SpaceM), s.Align(s.Stretch)).Children(func() {
+			frostui.Card().Children(func() { brewNotice(notice) })
+			drawBazaarLink()
+		})
 		return
 	}
 	bs := &b.search
@@ -193,6 +206,7 @@ func (b *Brew) DrawSearch() {
 				Disabled(func() bool { return loading || strings.TrimSpace(bs.query.Get()) == "" }).
 				OnClick(search)
 		})
+		drawBazaarLink()
 		status := pageview.BrewSearchStatus(bs.loading != 0, bs.searched, bs.ran, len(bs.results), bs.err != "")
 		if !b.SearchAvailable() {
 			status = "Looking for Homebrew…"

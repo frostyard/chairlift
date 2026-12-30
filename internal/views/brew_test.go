@@ -744,7 +744,7 @@ func TestBrewSearchShowsBothKindsAndInstallsTyped(t *testing.T) {
 	f := newFakeBrew()
 	f.search["docker"] = []homebrew.SearchResult{{Name: "docker", Kind: homebrew.Formula}, {Name: "docker", Kind: homebrew.Cask}}
 	h := startBrew(t, f, allBrewGroups...)
-	tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 700)
+	tt := ui.NewTester(h.view(func() { h.b.DrawSearch(nil) }), 1000, 700)
 	if err := tt.Click("Search Homebrew"); err != nil {
 		t.Fatal(err)
 	}
@@ -798,7 +798,7 @@ func TestBrewSearchErrorIsPlainAndLogged(t *testing.T) {
 	t.Cleanup(func() { log.SetOutput(previousLog) })
 	h.b.Search("demo")
 	h.idle()
-	tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 700)
+	tt := ui.NewTester(h.view(func() { h.b.DrawSearch(func() {}) }), 1000, 700)
 
 	const plain = "Snow Manager could not search Homebrew."
 	if !tt.HasText(plain) {
@@ -822,7 +822,7 @@ func TestBrewSearchTrustErrorKeepsItsText(t *testing.T) {
 	h := startBrew(t, f, "brew_search_group")
 	h.b.Search("demo")
 	h.idle()
-	tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 700)
+	tt := ui.NewTester(h.view(func() { h.b.DrawSearch(func() {}) }), 1000, 700)
 
 	const trust = "Error: Brew command failed: formula comes from an untrusted tap"
 	if !tt.HasText(trust) {
@@ -1253,7 +1253,7 @@ func TestBrewSearchResultsKeepTheirScroll(t *testing.T) {
 		}
 	}
 	h := startBrew(t, f, allBrewGroups...)
-	tt := ui.NewTester(h.view(h.b.DrawSearch), 1000, 900)
+	tt := ui.NewTester(h.view(func() { h.b.DrawSearch(nil) }), 1000, 900)
 	search := func(q string) {
 		t.Helper()
 		if err := tt.Click("Search Homebrew"); err != nil {

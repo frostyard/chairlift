@@ -218,7 +218,7 @@ type Brew struct {
 	src *brewSource
 
 	// searchRequested is set by the "Search Homebrew…" command until the
-	// Apps page takes it to show its Find more tab.
+	// Apps page takes it to show its Search Homebrew tab.
 	searchRequested bool
 }
 
@@ -349,7 +349,7 @@ func parseBrewKey(key string) (homebrew.PackageKind, string, bool) {
 }
 
 // TakeSearchRequest reports, once, that the "Search Homebrew…" command ran,
-// so the Apps page shows its Find more tab.
+// so the Apps page shows its Search Homebrew tab.
 func (b *Brew) TakeSearchRequest() bool {
 	r := b.searchRequested
 	b.searchRequested = false

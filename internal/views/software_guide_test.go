@@ -43,12 +43,12 @@ func TestAppsSoftwareGuideOnEveryTab(t *testing.T) {
 	p := fx.page
 	p.bundles, p.search, p.defaults = func() bool { return true }, func() bool { return true }, func() bool { return true }
 	p.drawBundles = func() { ui.Text("Bundles content") }
-	p.drawSearch = func() { ui.Text("Find more content") }
+	p.drawSearch = func() { ui.Text("Search Homebrew content") }
 	p.drawDefaults = func() { ui.Text("Not installed content") }
 	var destination string
 	fx.env.SetNavigate(func(page string) { destination = page })
 	tt := appsTester(p, false)
-	for _, name := range []string{"Installed", "Bundles", "Find more", "Not installed"} {
+	for _, name := range []string{"Installed", "Bundles", "Search Homebrew", "Not installed"} {
 		if err := tt.Click(name); err != nil {
 			t.Fatal(err)
 		}
