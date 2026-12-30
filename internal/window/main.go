@@ -42,9 +42,8 @@ type Main struct {
 
 	help []pageview.HelpResource
 
-	// Only shortcut and palette commands request page entry focus.
-	commandNavigation bool
-	focusPage         string
+	// Navigate requests entry focus; the rail selects directly in the shell.
+	focusPage string
 }
 
 // NewMain builds the main window's state from the configuration in env.
@@ -52,7 +51,7 @@ func NewMain(env *views.Env, store *views.Store) *Main {
 	m := &Main{Env: env, Store: store}
 	m.Items = store.VisiblePages()
 	m.Shell.Brand = frostui.Brand{Name: launchmode.DisplayName, Logo: ui.MustParseSVG(logoSVG)}
-	m.Navigate(m.Items[0].Name)
+	m.Shell.Select(m.Items[0].Name)
 	m.Shell.Dialogs = env.Dialogs
 	m.Shell.Console.Subtitle = "Every command " + launchmode.DisplayName + " runs, as it runs"
 	env.SetNavigate(m.Navigate)
@@ -68,7 +67,7 @@ func NewMain(env *views.Env, store *views.Store) *Main {
 // selection directly; shortcuts, palette commands and page links come here.
 func (m *Main) Navigate(page string) {
 	if item, ok := navigation.Resolve(page, m.Items); ok {
-		if m.commandNavigation && m.Shell.Selected() != item.Name {
+		if m.Shell.Selected() != item.Name {
 			m.focusPage = item.Name
 		}
 		m.Shell.Select(item.Name)
@@ -82,13 +81,6 @@ func (m *Main) WindowFocused() {
 	if m.Shell.Selected() == navigation.Apps {
 		m.Store.RefreshAppShellChoices()
 	}
-}
-
-func (m *Main) navigationCommand(run func()) {
-	wasCommand := m.commandNavigation
-	m.commandNavigation = true
-	defer func() { m.commandNavigation = wasCommand }()
-	run()
 }
 
 // CanClose reports whether closing the window now is safe: false while a
@@ -174,8 +166,8 @@ func (m *Main) View() {
 		return shownDisk
 	})
 	// Startup focuses the region without putting an action under Enter.
-	// Later, only command navigation transfers focus into the page.
-	// Neither should scroll the page to reveal its focus target.
+	// Later, Navigate transfers focus into the page. Ordinary entry
+	// focus leaves the heading at the top; section jumps may scroll.
 	initial := true
 	entryFocus := ui.FocusOptions{PreventScroll: true}
 	m.Shell.View(frostui.Frame{
@@ -309,7 +301,7 @@ func (m *Main) bindShortcuts() {
 			continue
 		}
 		action := s.Action
-		ui.Shortcut(mods, key, func() { m.navigationCommand(func() { m.runAction(action) }) })
+		ui.Shortcut(mods, key, func() { m.runAction(action) })
 	}
 }
 
@@ -398,7 +390,7 @@ func (m *Main) Commands() []frostui.Command {
 	for i := range cmds {
 		if run := cmds[i].Run; run != nil {
 			cmds[i].Run = func() {
-				m.navigationCommand(run)
+				run()
 				m.Env.Changed()
 			}
 		}

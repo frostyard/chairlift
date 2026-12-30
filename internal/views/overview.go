@@ -557,8 +557,15 @@ func (p *overviewPage) actionButtons(state heroState, tally updateTally, entry E
 		entry.Offer(check)
 	}
 	review := "Review updates"
+	openReview := func() { env.Navigate(navigation.Updates) }
 	if tally.held == 0 {
 		review = "Review firmware"
+		openReview = func() {
+			if updates, ok := p.s.Page(navigation.Updates).(*updatesPage); ok {
+				updates.revealFirmware = true
+			}
+			env.Navigate(navigation.Updates)
+		}
 	}
 	switch state {
 	case heroUpdate:
@@ -566,10 +573,10 @@ func (p *overviewPage) actionButtons(state heroState, tally updateTally, entry E
 			OnClick(func() { p.s.UpdateEverything(); env.Changed() })
 	case heroRestart:
 		if tally.confirm+tally.held > 0 {
-			frostui.LabeledButton("go-next", review, false).OnClick(func() { env.Navigate(navigation.Updates) })
+			frostui.LabeledButton("go-next", review, false).OnClick(openReview)
 		}
 	case heroReview:
-		frostui.LabeledButton("go-next", review, true).OnClick(func() { env.Navigate(navigation.Updates) })
+		frostui.LabeledButton("go-next", review, true).OnClick(openReview)
 	}
 }
 

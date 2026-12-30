@@ -31,6 +31,9 @@ type updatesPage struct {
 	// does or Homebrew does not apply; nil in tests without Homebrew.
 	brewNotice func() string
 
+	// One-shot jump from the Overview's Review firmware button.
+	revealFirmware bool
+
 	// run is the newest batch of jobs, in queue order, kept after it ends.
 	run []*frostui.Job
 	// shown is what each source's card lists: the source's items, and in
@@ -52,6 +55,8 @@ func newUpdatesPage(env *Env, sources func() []UpdateSource) *updatesPage {
 // View makes the page; the window makes it anew on each Env.Version.
 func (p *updatesPage) View(entry EntryFocus) {
 	srcs := p.sources()
+	revealFirmware := p.revealFirmware
+	p.revealFirmware = false
 	p.track(srcs)
 	frostui.PageHeader("Updates", p.subtitle(srcs), func() { p.actions(entry, srcs) })
 	notice := ""
@@ -69,7 +74,7 @@ func (p *updatesPage) View(entry EntryFocus) {
 	// by position, and starting a stage must not shift the source cards.
 	ui.Show(p.env.Jobs.Busy() || p.anyToShow(srcs), func() { p.runCard(srcs) })
 	for _, src := range srcs {
-		p.sourceCard(src)
+		p.sourceCard(src, revealFirmware && src.ID() == SourceFirmware)
 	}
 	if notice != "" {
 		frostui.Card().Key("brew-notice").Style(s.Gap(frostui.SpaceS)).Children(func() {
@@ -501,14 +506,20 @@ func updatesJobTime(j *frostui.Job, now time.Time) (time.Duration, bool) {
 
 // sourceCard makes one source: its header, what only it shows, its status
 // and a row per item.
-func (p *updatesPage) sourceCard(src UpdateSource) {
+func (p *updatesPage) sourceCard(src UpdateSource, reveal bool) {
 	status := src.Status()
 	items := p.shown[src.ID()]
 	frostui.Card().Key(src.ID()).Style(s.Gap(frostui.SpaceS)).Children(func() {
 		ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center), s.Padding(0, 0, frostui.SpaceXS, 0)).Children(func() {
 			frostui.IconTile(src.Icon(), frostui.Accent, 32)
 			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
-				frostui.Heading(src.Title())
+				heading := frostui.Heading(src.Title())
+				if src.ID() == SourceFirmware {
+					heading.TabStop(false)
+					if reveal {
+						focusSection(heading)
+					}
+				}
 				frostui.Muted(src.Blurb()).Style(s.Wrap(true))
 			})
 			if n := updatesDefault(src); n > 1 {

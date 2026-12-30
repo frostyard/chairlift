@@ -159,11 +159,14 @@ after the command runs. The cost: a remade page can lose an inner scroll
 offset or a hover (MyGo keeps the focus by position), and an update run
 remakes the Updates page about once a second. On startup, `Main.View` focuses
 the named Overview region so Enter cannot trigger an action by default.
-Alt+number and palette commands that change pages focus the first control
-that the new page offers, or its named region, unless a control takes focus
-itself. For example, Search Homebrew takes focus directly to its search
-field. The rail keeps focus during arrow navigation. Focus restored during
-a Features redraw does not scroll. Check, retry and reload buttons dim
+Alt+number, palette commands and page links, tiles and buttons go through
+`Main.Navigate`: changing pages focuses the first control the new page
+offers, or its named region, without scrolling away from the top. An
+explicit target takes precedence: Search Homebrew focuses the search field,
+and Review Homebrew taps and Review firmware reveal and focus the matching
+section. These jumps do not activate the controls in that section. The rail
+keeps focus during selection. Focus restored during a Features redraw does
+not scroll. Check, retry and reload buttons dim
 and expose busy state while staying focusable and rejecting repeat activation. When
 Check and download is offered, it stays focusable while busy. Check installed apps
 again stays present while the app inventory loads, and Check Again stays
@@ -2017,7 +2020,9 @@ page) and `TestViewsGateEveryGroup` (every page's groups are named in
 `internal/views`). `internal/window`'s `TestEveryAdvertisedShortcutWorks`
 presses every shortcut of `navigation.Shortcuts` in a headless Tester and
 checks what it did, and `TestPaletteListsEveryVisiblePage` checks the
-palette's "Go to" commands.
+palette's "Go to" commands. `TestPageLinksMoveFocusToTheDestination` opens
+pages with Enter and a click, compares ordinary entry focus and the next
+Tab with the shortcut, and checks the focus of section jumps.
 
 The window announces the selected page's navigation title when the shell
 selection changes. This covers shortcuts, the rail, links and palette commands
