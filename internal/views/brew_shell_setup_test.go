@@ -223,6 +223,16 @@ func TestShellSetupFirstSwitchNeedsConsent(t *testing.T) {
 	verifyNoShellChoices(t, setup, shellsetup.Bash)
 	verifyStartup(t, rc.Path, original)
 
+	fx.env.DryRun = true
+	ask()
+	clickShellControl(t, tt, ui.RoleButton, "Add line and turn on")
+	if fx.env.Jobs.Busy() {
+		t.Fatal("a dry run queued a shell settings change")
+	}
+	verifyNoShellChoices(t, setup, shellsetup.Bash)
+	verifyStartup(t, rc.Path, original)
+	fx.env.DryRun = false
+
 	ask()
 	const moved = "# Edited during confirmation\n"
 	if err := os.WriteFile(rc.Path, []byte(moved), 0600); err != nil {

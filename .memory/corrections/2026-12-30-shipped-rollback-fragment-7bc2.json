@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "changelog.d/rollback-status-b14d1bf0.md",
+  "correction": "The branch deleted the rollback status fragment on the assumption that it was unreleased. It already shipped in v0.22.0. Restore the shipped fragment unchanged and describe the new wording in the new fragment.",
+  "evidence": "980b8bf0 calls the deleted note unreleased. The fragment at v0.22.0 and origin/main has the same blob, efd5469f255d5b9fec190fdb3226bc083f3a626f.",
+  "promoted_to": ""
+}

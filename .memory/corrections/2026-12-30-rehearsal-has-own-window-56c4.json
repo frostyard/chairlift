@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Snow Manager rehearsal startup and reporting consent",
+  "correction": "A dry-run gate in the consent handler did not protect a rehearsal launch when a live window was open. MyGo forwarded that launch to the live window, where the switch saved consent. A dev build also hid the release crash writer, and toolkit startup and Flatpak inventory could write before any click.",
+  "evidence": "On fd5bba7, a second launch logged that it asked the existing window to show; its switch created reporting.json with enabled true, and a live restart showed On: Ask each time. TestDryRunWritesNothing exercises isolation and checks the release-version startup for leftover files.",
+  "promoted_to": "docs/design/overview.md#dry-run-mode"
+}

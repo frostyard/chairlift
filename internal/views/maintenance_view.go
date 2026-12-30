@@ -53,7 +53,7 @@ func (p *maintenancePage) View(entry EntryFocus) {
 				maintFreeSpaceCard(disk)
 			}
 			if deployments {
-				maintDeploymentsCard(info)
+				maintDeploymentsCard(m.env, info)
 			}
 		})
 	})
@@ -146,7 +146,7 @@ func maintFreeSpaceCard(d sysinfo.Disk) {
 }
 
 // maintDeploymentsCard draws the deployments without offering mutations.
-func maintDeploymentsCard(info SystemInfo) {
+func maintDeploymentsCard(env *Env, info SystemInfo) {
 	frostui.Card().Children(func() {
 		frostui.CardHeader("Deployments", "Running, staged and other versions", nil)
 		ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {
@@ -156,7 +156,7 @@ func maintDeploymentsCard(info SystemInfo) {
 			if info.Staged.Present {
 				restartGuidance()
 			}
-			ui.Link(pageview.RollbackGuideLabel, pageview.RollbackGuideURL)
+			env.ExternalLink(pageview.RollbackGuideLabel, pageview.RollbackGuideURL)
 		})
 	})
 }

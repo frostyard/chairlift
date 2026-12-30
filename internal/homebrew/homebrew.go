@@ -140,11 +140,16 @@ func commandTimeout(args []string) time.Duration {
 
 // runBrewCommand executes a brew command and returns the output
 func runBrewCommand(args ...string) (string, error) {
-	if dryRun && changesState(args) {
-		msg := fmt.Sprintf("[DRY-RUN] Would execute: brew %s", strings.Join(args, " "))
-		log.Println(msg)
-		cmdlog.DryRun("brew", args...)
-		return msg, nil
+	if dryRun {
+		if changesState(args) {
+			msg := fmt.Sprintf("[DRY-RUN] Would execute: brew %s", strings.Join(args, " "))
+			log.Println(msg)
+			cmdlog.DryRun("brew", args...)
+			return msg, nil
+		}
+		// Even an inventory or search can write Homebrew caches or run
+		// setup for the brew command. Do not claim an empty inventory.
+		return "", errors.New("skipped in a dry run to avoid writing package data")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout(args))
@@ -247,8 +252,13 @@ func runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, 
 	return stdout.String(), nil
 }
 
-// IsInstalled checks if Homebrew is installed and accessible
+// IsInstalled checks if Homebrew is installed and accessible. A dry run
+// only looks for the executable; it does not run brew.
 func IsInstalled() bool {
+	if dryRun {
+		_, err := exec.LookPath("brew")
+		return err == nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 

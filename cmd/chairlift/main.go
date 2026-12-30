@@ -25,15 +25,8 @@ var (
 	buildBy      = "unknown"
 )
 
-// The command-line modes that end before the window exists.
-const (
-	// sendPendingFlag runs the automatic problem-report send and exits
-	// (ADR-0015).
-	sendPendingFlag = "--send-pending-reports"
-	// dryRunFlag and dryRunShortFlag change nothing (ADR-0009).
-	dryRunFlag      = "--dry-run"
-	dryRunShortFlag = "-d"
-)
+// sendPendingFlag runs the automatic problem-report send and exits (ADR-0015).
+const sendPendingFlag = "--send-pending-reports"
 
 func main() {
 	processStart := time.Now()
@@ -46,25 +39,27 @@ func main() {
 	version.Date = buildDate
 	version.BuiltBy = buildBy
 
-	// Record ChairLift's own panics and crashes (ADR-0015). Init records the
-	// crash of an earlier run and covers every goroutine's panics and fatal
-	// errors through the crash output file; RecoverPanic must be deferred
-	// directly here. A dev or snapshot version makes the recorder inert.
-	recorder := selfreport.Init(version.Version)
-	defer recorder.RecoverPanic()
+	args := os.Args[1:]
+	opts := app.ParseArgs(args)
+	if !opts.DryRun {
+		// Init writes a crash output file and processes earlier crashes on
+		// release builds (ADR-0015). Rehearsals leave those files alone
+		// and do not submit problem records.
+		recorder := selfreport.Init(version.Version)
+		defer recorder.RecoverPanic()
+	}
 
 	// --send-pending-reports sends what the consent allows and exits, with
 	// no window: MyGo loads GTK only in App.Run (ADR-0015).
-	if hasArgument(os.Args[1:], sendPendingFlag) {
-		os.Exit(sendPendingReports())
+	if hasArgument(args, sendPendingFlag) {
+		os.Exit(sendPendingReports(opts.DryRun))
 	}
 
-	if hasArgument(os.Args[1:], "--help") || hasArgument(os.Args[1:], "-h") {
+	if hasArgument(args, "--help") || hasArgument(args, "-h") {
 		printUsage()
 		return
 	}
 
-	opts := app.ParseArgs(os.Args[1:])
 	log.Printf("main: starting the window after %s", time.Since(processStart))
 	if err := app.Run(opts); err != nil {
 		log.Printf("main: %v", err)
@@ -81,7 +76,7 @@ Help Options:
   -h, --help                 Show help options
 
 Application Options:
-  -d, --dry-run              Don't make any changes to the system.
+  -d, --dry-run              Preview changes without saving them.
   --first-run                Show the first-run setup window (started by chairlift-first-run).
   --send-pending-reports     Send the problem reports that your consent allows, then exit; no window.
 `)
@@ -99,8 +94,7 @@ func hasArgument(args []string, name string) bool {
 
 // sendPendingReports runs the windowless problem-report send and returns the
 // exit code: 1 for a configuration error or a failed send, and 0 otherwise.
-func sendPendingReports() int {
-	dryRun := hasArgument(os.Args[1:], dryRunFlag) || hasArgument(os.Args[1:], dryRunShortFlag)
+func sendPendingReports(dryRun bool) int {
 	cfg, cfgErr := config.Load()
 	var configErr error
 	if cfgErr != nil {

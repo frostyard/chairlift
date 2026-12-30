@@ -53,7 +53,7 @@ type overviewPage struct {
 
 // NewOverviewPage returns the Overview page.
 func NewOverviewPage(s *Store) Page {
-	return &overviewPage{s: s, sources: s.Sources, launch: launchDesktopApp}
+	return &overviewPage{s: s, sources: s.Sources, launch: s.Env.LaunchDesktopApp}
 }
 
 // heroState is what the hero offers now.
@@ -570,7 +570,7 @@ func (p *overviewPage) actionButtons(state heroState, tally updateTally, entry E
 	}
 	env := p.s.Env
 	if p.visible(navigation.Updates) {
-		check := checkNowButton().Ref(&p.checkNow)
+		check := checkNowButton(env.DryRun).Ref(&p.checkNow)
 		BusyButton(check, func() bool { return tally.facts.checking }, func() { p.s.CheckAll(); env.Changed() })
 		entry.Offer(check)
 	}
@@ -901,7 +901,7 @@ func (p *overviewPage) detailsCard(info SystemInfo, wide bool) {
 				if len(details.Links) > 0 {
 					ui.Column().Style(s.Gap(frostui.SpaceS), s.Align(s.Start)).Children(func() {
 						for _, link := range details.Links {
-							ui.Link(link.Title, link.URL).Tooltip(link.URL).
+							p.s.Env.ExternalLink(link.Title, link.URL).Tooltip(link.URL).
 								Style(s.Underline(true), s.FontSize(textSize(detailsStyle().FontSize)))
 						}
 					})
@@ -909,7 +909,7 @@ func (p *overviewPage) detailsCard(info SystemInfo, wide bool) {
 				if len(details.More) > 0 {
 					open := ui.NewSignal(p.osDetailsOpen)
 					ui.Collapsible("More", open, func() {
-						osReleaseRows(details.More)
+						osReleaseRows(p.s.Env, details.More)
 					}).Key("os-release-more").OnChange(func() { p.osDetailsOpen = open.Peek() })
 				}
 				if !ok {
@@ -929,14 +929,14 @@ func detailsStyle() frostui.KeyValuesStyle {
 
 // osReleaseRows draws the technical fields under More as KeyValues does in
 // detailsStyle, keeping any extra URL fields clickable.
-func osReleaseRows(entries []pageview.OSReleaseEntry) {
+func osReleaseRows(env *Env, entries []pageview.OSReleaseEntry) {
 	st := detailsStyle()
 	ui.Column().Style(s.Gap(st.Gap), s.Align(s.Stretch)).Children(func() {
 		for i, e := range entries {
 			ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Start)).Key(i).Children(func() {
 				frostui.Muted(e.Title).Style(s.Width(st.KeyWidth))
 				if e.IsURL {
-					ui.Link(e.Value, e.Value).Style(s.FontSize(textSize(st.FontSize)))
+					env.ExternalLink(e.Value, e.Value).Style(s.FontSize(textSize(st.FontSize)))
 					return
 				}
 				ui.Text(e.Value).Style(s.FontSize(textSize(st.FontSize)), s.Grow(1)).Selectable()
