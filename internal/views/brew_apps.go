@@ -124,8 +124,8 @@ func (b *Brew) AppsStatus() AppsStatus {
 	return st
 }
 
-// brewBadgeKey is only for joining the listings and retiring the matched
-// update. Commands and job gates use brew's original names, not this key.
+// brewBadgeKey joins the installed and outdated listings for Apps only.
+// Job keys and Updates row removal use brew's reported names.
 type brewBadgeKey struct {
 	kind homebrew.PackageKind
 	tap  string
@@ -136,8 +136,8 @@ func brewBadge(p homebrew.Package) brewBadgeKey {
 	if p.Kind == homebrew.Formula && p.Tap != "" {
 		return brewBadgeKey{p.Kind, p.Tap, pageview.BrewShortName(p.Name)}
 	}
-	// Casks match by the exact reported name. A formula with no source
-	// can still retire its Updates item by that name, but gets no badge.
+	// Casks match by the exact reported name. Formulae with no known
+	// tap are not in appUpdates.
 	return brewBadgeKey{kind: p.Kind, name: p.Name}
 }
 
@@ -183,7 +183,7 @@ func (b *Brew) Apps() []AppEntry {
 			out = append(out, e)
 			return
 		}
-		if matched && !p.Pinned && taps[p.Name] == "" && brewHeldWhy(update, taps) == "" && !upgrading {
+		if matched && !p.Pinned && !update.Pinned && taps[p.Name] == "" && taps[update.Name] == "" && !upgrading {
 			e.Actions = append(e.Actions, ActUpdate)
 		}
 		if kind == homebrew.Formula {
@@ -318,11 +318,11 @@ func (b *Brew) Act(key string, act AppAction) {
 	case ActUpdate:
 		update, matched := b.appUpdates()[brewBadge(p)]
 		taps := b.updates.untrustedPackages()
-		if !matched || p.Pinned || taps[name] != "" || brewHeldWhy(update, taps) != "" ||
+		if !matched || p.Pinned || update.Pinned || taps[name] != "" || taps[update.Name] != "" ||
 			b.rowInUse(name) || b.upgradeInUse(name) || b.upgradeInUse(update.Name) {
 			return
 		}
-		if j := b.upgradeJob(update); j != nil {
+		if j := b.upgradeJob(update.Name, update.Version); j != nil {
 			b.env.enqueueSoftwareChange(j)
 		}
 	case ActPin, ActUnpin:

@@ -560,20 +560,19 @@ An agent must not break these:
   known packages to trust; the link does not grant trust. A confirmed
   live success reloads the installed inventory through `Brew.RefreshApps`.
   Failure, cancellation and dry-run previews do not reload it.
+- **Homebrew update badges are Apps-only matches.** Match formulae by
+  kind, known tap and short name; an unknown tap on either side means no
+  Apps badge or Update button. Match casks by kind and exact reported name
+  without requiring cask source or `outdated` evidence from `brew info`.
+  Tap names are distinct from custom-remote trust addresses. Do not use
+  badge keys to qualify mutation arguments, key jobs, or remove Updates
+  rows.
 - **Homebrew update actions preserve known state.** Per-package upgrades and
   the top-level metadata update use `internal/views/actionstate` gates before
-  spawning work. Match Apps formula offers by kind, known tap and short name;
-  an unknown formula tap on either side means no Apps badge or Update button.
-  Match casks by kind and exact reported name, without requiring source or
-  `outdated` evidence from `brew info`. This identity is for the offer and
-  its removal, never for qualifying a command or changing a job key. Pass
-  through the name from `brew outdated` for upgrades and the name from the
-  installed list for uninstall, pin and unpin.
-  Keep name-based gates. Tap identity is distinct from the address used for
-  custom-remote trust. Failures and dry-run previews restore
-  controls without changing rows or counts. A live success removes only its
-  update row and matching badge before refreshing; a failed refresh preserves
-  the remaining rows and count instead of inventing an empty result.
+  spawning work. Failures and dry-run previews restore their controls without
+  changing rows or counts. A live package success removes a row by the
+  reported upgrade name and refreshes; a failed refresh preserves that last
+  known row/count state instead of replacing it with an invented zero.
 - **Flatpak row mutations are scoped.** Update and uninstall take the app
   ID, branch (including `stable`), and user/system installation from the row.
   Never use a bare app ID or infer the branch from the row key.

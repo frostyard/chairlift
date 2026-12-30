@@ -355,14 +355,6 @@ func itemKeys(items []UpdateItem) []string {
 	return keys
 }
 
-func brewPackageNames(packages []homebrew.Package) []string {
-	names := make([]string, 0, len(packages))
-	for _, p := range packages {
-		names = append(names, p.Name)
-	}
-	return names
-}
-
 func TestBrewLoadsPackagesUpdatesAndTaps(t *testing.T) {
 	h := startBrew(t, newFakeBrew(), allBrewGroups...)
 	b := h.b
@@ -414,7 +406,7 @@ func TestBrewLoadsPackagesUpdatesAndTaps(t *testing.T) {
 	if !st.Available || st.Checking || st.Err != "" || st.Note != "3 outdated · 2 held · 1 untrusted tap" {
 		t.Errorf("Status = %+v", st)
 	}
-	if got := brewPackageNames(b.src.upgradable(nil)); !reflect.DeepEqual(got, []string{"gh"}) {
+	if got := itemKeys(b.src.upgradable(nil)); !reflect.DeepEqual(got, []string{"gh"}) {
 		t.Errorf("Update everything would upgrade %v, want only gh", got)
 	}
 }
@@ -502,7 +494,7 @@ func TestBrewUpgradeOutcomes(t *testing.T) {
 			if refreshed := f.count("outdated") > before; refreshed != tt.wantRefresh {
 				t.Errorf("reloaded = %v, want %v", refreshed, tt.wantRefresh)
 			}
-			reopened := slices.Contains(brewPackageNames(h.b.src.upgradable(nil)), "gh")
+			reopened := slices.Contains(itemKeys(h.b.src.upgradable(nil)), "gh")
 			if reopened != tt.wantReopened {
 				t.Errorf("upgrade control open again = %v, want %v", reopened, tt.wantReopened)
 			}
@@ -1378,13 +1370,13 @@ func TestBrewGreedyCaskKeepsItsBadge(t *testing.T) {
 	}
 }
 
-func TestBrewUpgradeRetiresOnlyTheMatchingBadgeAndRow(t *testing.T) {
+func TestBrewAppsUpgradeKeepsReportedNameAndGate(t *testing.T) {
 	for _, tc := range []struct {
-		name, formulaTap, formulaArg, key, arg, remaining string
+		name, formulaTap, formulaArg, key, arg string
 	}{
-		{"qualified formula", "team/tap", "team/tap/tool", "formula:tool", "team/tap/tool", "4"},
-		{"bare formula sharing a name", "homebrew/core", "tool", "formula:tool", "tool", "4"},
-		{"greedy cask sharing a name", "homebrew/core", "tool", "cask:tool", "tool", "2"},
+		{"qualified formula", "team/tap", "team/tap/tool", "formula:tool", "team/tap/tool"},
+		{"bare formula sharing a name", "homebrew/core", "tool", "formula:tool", "tool"},
+		{"greedy cask sharing a name", "homebrew/core", "tool", "cask:tool", "tool"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			formula := homebrew.Package{Kind: homebrew.Formula, Tap: tc.formulaTap, Name: "tool", Version: "1", Latest: "2"}
@@ -1398,7 +1390,6 @@ func TestBrewUpgradeRetiresOnlyTheMatchingBadgeAndRow(t *testing.T) {
 			f.formulae, f.casks = []homebrew.Package{formula}, []homebrew.Package{cask}
 			f.outdated = []homebrew.Package{outdatedFormula, outdatedCask}
 			h := startBrew(t, f, allBrewGroups...)
-			f.set(func(f *fakeBrew) { f.outdatedErr = errors.New("refresh unavailable") })
 			if e := h.entry(tc.key); !slices.Contains(e.Actions, ActUpdate) {
 				t.Fatalf("no Update action before upgrade: %+v", e)
 			}
@@ -1422,18 +1413,25 @@ func TestBrewUpgradeRetiresOnlyTheMatchingBadgeAndRow(t *testing.T) {
 			if call := "upgrade " + tc.arg; f.count(call) != 1 {
 				t.Errorf("calls = %v, want one %s", f.calls, call)
 			}
-			items := h.b.Source().Items()
-			if len(items) != 1 || items[0].Key != "tool" || items[0].To != tc.remaining {
-				t.Errorf("remaining Updates items = %+v, want tool updating to %s", items, tc.remaining)
-			}
-			other := "formula:tool"
-			if tc.key == other {
-				other = "cask:tool"
-			}
-			if retired, kept := h.entry(tc.key), h.entry(other); retired.Update != "" || kept.Update != tc.remaining {
-				t.Errorf("wrong badges after success: target %+v, other %+v", retired, kept)
-			}
 		})
+	}
+}
+
+func TestBrewUpdatesRetiresFirstRowWithReportedName(t *testing.T) {
+	f := newFakeBrew()
+	f.taps = nil
+	// As in brew outdated, formulae are listed before casks.
+	formula := homebrew.Package{Kind: homebrew.Formula, Tap: "homebrew/core", Name: "tool", Latest: "2"}
+	cask := homebrew.Package{Kind: homebrew.Cask, Name: "tool", Latest: "4"}
+	f.outdated = []homebrew.Package{formula, cask}
+	h := startBrew(t, f, allBrewGroups...)
+	// Keep the state immediately after the upgrade, not a fresh listing.
+	f.set(func(f *fakeBrew) { f.outdatedErr = errors.New("refresh unavailable") })
+	h.b.Source().Update("tool")
+	h.jobsDone()
+	h.idle()
+	if got := h.b.updates.outdated; !reflect.DeepEqual(got, []homebrew.Package{cask}) {
+		t.Errorf("remaining outdated packages = %+v, want only %+v", got, cask)
 	}
 }
 

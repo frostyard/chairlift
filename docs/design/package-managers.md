@@ -286,24 +286,18 @@ look up cask sources or require installed cask info to say `outdated`: a
 self-updating cask can appear in `brew outdated` in greedy mode even when
 `brew info` reports `outdated: false`.
 
-Each upgrade is one job (`Brew.upgradeJob`), keyed by the unchanged name
-from `brew outdated`. The badge match does not rewrite that name or add a
-kind flag. Qualifying a bare cask token can grant trust to the package,
-including at a changed custom tap address. Conversely, qualifying a name
-for an installed row's pin, unpin or uninstall can fail after the source
-moves or is removed. A badge identifies the matching offer, not the target
-Homebrew will resolve: if a bare name is ambiguous, Homebrew can act on a
-different package. Badge identity does not change how the tap trust check
-identifies untrusted packages.
+The badge key is only for matching Apps offers. Each upgrade is one job
+(`Brew.upgradeJob`), keyed by the unchanged name from `brew outdated`.
+Badge matching does not qualify the argument, add a kind flag, or affect
+which package Homebrew resolves.
 
 `Brew.finishUpgrade` applies `actionstate.PackageUpgrade`: a failure restores
 the control and leaves the item and the count unchanged (an untrusted-tap
 failure gets the `trustmsg` text, see "Tap trust" below); a dry run shows the
 `actionmsg.Upgrade` preview and restores the control without a refresh,
-because nothing changed; a live success completes the control, removes
-the matched update item and Apps badge (which lowers the count), records an
-activity entry and starts a full `loadOutdated`, then reloads the installed
-inventory once no
+because nothing changed; a live success completes the control, removes the
+first Updates row with the reported upgrade name, records an activity entry
+and starts a full `loadOutdated`, then reloads the installed inventory once no
 other upgrade waits. `Brew.UpdateMetadata` runs `brew update` as a job under
 its own gate and applies `actionstate.MetadataUpdate`: a failure and a dry
 run restore the control (with an error toast or the `actionmsg.SelfUpdate`

@@ -1663,10 +1663,10 @@ unless the image is held: that one counts. A staged one shows as "Restart to
 finish" in the header instead. A firmware device that fwupd will not flash now
 is a held item, so it counts.
 
-Each domain keeps its items known: a live success removes its item before any
-reload (Homebrew's `finishUpgrade`, Flatpak's `finishUpdate`, Features'
-`updated`), a failure or a dry run keeps it, and a failed reload keeps the
-last known items (`actionstate.OutdatedRefresh` for Homebrew and for a Flatpak
+Each domain keeps its items known: a live success removes an item before any
+reload (Homebrew's `finishUpgrade` uses the reported upgrade name; see also
+Flatpak's `finishUpdate` and Features' `updated`), a failure or a dry run keeps
+it, and a failed reload keeps the last known items (`actionstate.OutdatedRefresh` for Homebrew and for a Flatpak
 load in which no installation returned a usable result, `Firmware.applyLoad`
 for firmware, the last successful check minus completed live updates for
 features). `Features.updated` retires only `updex.ClassUpdated` features after
