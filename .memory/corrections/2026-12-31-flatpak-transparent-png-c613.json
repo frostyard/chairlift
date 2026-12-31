@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Installed Flatpak PNG fallback",
+  "correction": "Successful decoding at an acceptable size is not enough to replace the letter tile: a fully transparent PNG draws nothing and must fall through to another source or the tile.",
+  "evidence": "Blocking review of f5fb782 and the transparent PNG cases of TestFlatpakPresentationIconFallback.",
+  "promoted_to": "docs/design/package-managers.md#flatpak-desktop-names-and-icons"
+}

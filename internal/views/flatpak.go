@@ -42,7 +42,7 @@ import (
 type Flatpak struct {
 	env *Env
 
-	// The backend, replaceable in tests. present, the lists, the changes
+	// The backend, replaceable in tests. The probe, lists, presentation, changes
 	// and launch run on goroutines (launch through Env.launchApp: GIO's
 	// lookup may block); dryRun is read on the UI thread.
 	probe           func() (flatpak.ProbeStatus, uint64, error)
@@ -197,13 +197,12 @@ func (f *Flatpak) toolMessage(retry string) string {
 type fpAppsResult struct {
 	// present is a verified flatpak; probeErr is set instead when the probe
 	// could not tell. Neither: flatpak is missing. seq numbers the probe.
-	present                              bool
-	probeErr                             error
-	seq                                  uint64
-	user, system                         []flatpak.Application
-	userErr, systemErr                   error
-	centerMissing                        bool
-	userPresentation, systemPresentation map[string]fpPresentation
+	present            bool
+	probeErr           error
+	seq                uint64
+	user, system       []flatpak.Application
+	userErr, systemErr error
+	centerMissing      bool
 }
 
 // RefreshApps reloads the installed apps.
@@ -248,17 +247,39 @@ func (f *Flatpak) loadApps() {
 				log.Printf("Error loading system flatpak applications: %v", r.systemErr)
 			}
 		}
-		if user && r.userErr == nil {
-			r.userPresentation = presentation(true, r.user)
-		}
-		if system && r.systemErr == nil {
-			r.systemPresentation = presentation(false, r.system)
-		}
 		id := strings.TrimSuffix(center, ".desktop")
 		r.centerMissing = r.centerMissing && (!user || (r.userErr == nil && !hasFlatpak(r.user, id))) &&
 			r.systemErr == nil && !hasFlatpak(r.system, id)
 		return r
-	}, func(r fpAppsResult) { f.applyApps(generation, r) })
+	}, func(r fpAppsResult) {
+		f.applyApps(generation, r)
+		if !f.appsRefresh.IsCurrent(generation) || !r.present || presentation == nil {
+			return
+		}
+		// Rows and Refresh are ready before the optional metadata load starts.
+		if user && r.userErr == nil && len(r.user) != 0 {
+			f.loadAppsPresentation(generation, true, r.user, presentation)
+		}
+		if system && r.systemErr == nil && len(r.system) != 0 {
+			f.loadAppsPresentation(generation, false, r.system, presentation)
+		}
+	})
+}
+
+func (f *Flatpak) loadAppsPresentation(generation uint64, user bool, apps []flatpak.Application,
+	load func(bool, []flatpak.Application) map[string]fpPresentation,
+) {
+	apps = slices.Clone(apps)
+	Go(f.env, func() map[string]fpPresentation { return load(user, apps) }, func(result map[string]fpPresentation) {
+		if !f.appsRefresh.IsCurrent(generation) {
+			return
+		}
+		if user {
+			f.userPresentation = result
+		} else {
+			f.systemPresentation = result
+		}
+	})
 }
 
 // applyApps publishes one load, while its generation is the newest.
@@ -286,10 +307,10 @@ func (f *Flatpak) applyApps(generation uint64, r fpAppsResult) {
 	}
 	f.userKnown, f.systemKnown = r.userErr == nil, r.systemErr == nil
 	if r.userErr == nil {
-		f.userApps, f.userPresentation = r.user, r.userPresentation
+		f.userApps, f.userPresentation = r.user, nil
 	}
 	if r.systemErr == nil {
-		f.systemApps, f.systemPresentation = r.system, r.systemPresentation
+		f.systemApps, f.systemPresentation = r.system, nil
 	}
 	f.userErr, f.systemErr = r.userErr, r.systemErr
 	f.forgetInstalledDefaults()

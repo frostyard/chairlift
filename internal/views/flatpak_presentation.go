@@ -2,6 +2,8 @@ package views
 
 import (
 	"bytes"
+	"encoding/xml"
+	"image"
 	"image/png"
 	"io"
 	"math"
@@ -25,6 +27,7 @@ const (
 	flatpakMinPNGSide   = 64
 	flatpakMaxPNGSide   = 512
 	flatpakSVGSide      = 128
+	flatpakSVGLimit     = 64 << 10
 	flatpakIconTheme    = "exports/share/icons/hicolor"
 )
 
@@ -33,8 +36,8 @@ type fpPresentation struct {
 	icon *ui.Bitmap
 }
 
-// loadFlatpakPresentation reads and decodes only on the Apps inventory
-// worker. Missing metadata is not an inventory error.
+// loadFlatpakPresentation reads and decodes on an Apps worker after the
+// inventory is published. Missing metadata is not an inventory error.
 func loadFlatpakPresentation(user bool, apps []flatpak.Application) map[string]fpPresentation {
 	if len(apps) == 0 {
 		return nil
@@ -207,14 +210,16 @@ func decodeFlatpakPNG(root *os.Root, path string) *ui.Bitmap {
 	if err != nil || min(cfg.Width, cfg.Height) < flatpakMinPNGSide || max(cfg.Width, cfg.Height) > flatpakMaxPNGSide {
 		return nil
 	}
-	src, _ := ui.DecodeImage(data)
-	icon, _ := src.(*ui.Bitmap)
-	return icon
+	pixels, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+	return visibleFlatpakBitmap(pixels)
 }
 
 func decodeFlatpakSVG(root *os.Root, path string) (icon *ui.Bitmap) {
-	data := readFlatpakAsset(root, path, flatpakIconLimit)
-	if len(data) == 0 {
+	data := readFlatpakAsset(root, path, flatpakSVGLimit)
+	if !simpleFlatpakSVG(data) {
 		return nil
 	}
 	// Keep parser or renderer panics from external artwork off the window
@@ -232,10 +237,49 @@ func decodeFlatpakSVG(root *os.Root, path string) (icon *ui.Bitmap) {
 	if w <= 0 || h <= 0 || math.IsNaN(float64(w+h)) || math.IsInf(float64(w+h), 0) {
 		return nil
 	}
-	pixels := svg.Image(flatpakSVGSide, flatpakSVGSide, nil)
-	for i := 3; i < len(pixels.Pix); i += 4 {
-		if pixels.Pix[i] != 0 {
-			return ui.NewBitmap(pixels)
+	return visibleFlatpakBitmap(svg.Image(flatpakSVGSide, flatpakSVGSide, nil))
+}
+
+// Keep SVG a simple fallback. MyGo's compile budget does not bound repeated
+// drawing of shared subtrees (in particular, masks). Check before ParseSVG:
+// use and markers can expand during compilation, and images can embed SVGs
+// that would bypass a check of the outer document alone.
+func simpleFlatpakSVG(data []byte) bool {
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	nodes, depth := 0, 0
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return nodes > 0
+		}
+		if err != nil {
+			return false
+		}
+		switch el := tok.(type) {
+		case xml.StartElement:
+			nodes++
+			depth++
+			if nodes > 512 || depth > 32 {
+				return false
+			}
+			switch el.Name.Local {
+			case "mask", "marker", "use", "pattern", "image", "filter", "style", "text":
+				return false
+			}
+		case xml.EndElement:
+			depth--
+		}
+	}
+}
+
+func visibleFlatpakBitmap(pixels image.Image) *ui.Bitmap {
+	b := pixels.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			_, _, _, a := pixels.At(x, y).RGBA()
+			if a>>8 != 0 { // MyGo stores 8-bit alpha.
+				return ui.NewBitmap(pixels)
+			}
 		}
 	}
 	return nil

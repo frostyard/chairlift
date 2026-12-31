@@ -782,20 +782,26 @@ Wraps the `flatpak` CLI. Parses tabular (tab-delimited, falling back to whitespa
 ### Flatpak desktop names and icons
 
 `internal/views/flatpak_presentation.go` enriches the **Installed** tab only.
-The generation-guarded inventory worker reads the enabled installation's
-exported desktop entry, preferring its localized `Name` when present. It
-looks for a hicolor PNG of at least 64 px on both sides (using the entry's
-icon name or the app ID), then the installed remote and architecture's
-local AppStream `active/icons` cache (128 px, then 64 px, by app ID). If
-neither PNG draws, it tries the exported scalable SVG. It decodes the PNG
-or rasterizes the SVG with MyGo on the worker; both the row and its inspector
-use that bitmap. Reads stay inside the installation root, and are limited to
-64 KiB for desktop entries and 512 KiB per icon. PNG sides are capped at 512
-px before decoding, and SVGs rasterize to 128 px. There are no network
-requests for this metadata. The CLI name (or ID) and the existing letter
-tile remain independent fallbacks. A failed inventory refresh keeps the
-last known metadata with its rows. Homebrew and the first-run and Not
-installed lists are unchanged.
+`Flatpak.loadApps` publishes the inventory and makes Refresh available without
+waiting for presentation. For each enabled installation whose list succeeded,
+`loadAppsPresentation` then starts a worker and checks the same generation
+before applying its result. A failed list keeps its previous rows and metadata.
+
+The worker reads the installation's exported desktop entry, preferring its
+localized `Name` when present. It looks for a hicolor PNG of at least 64 px on
+both sides (using the entry's icon name or the app ID), then the installed
+remote and architecture's local AppStream `active/icons` cache (128 px, then
+64 px, by app ID). If neither PNG draws, it tries the exported scalable SVG.
+Reads stay inside the installation root, and there are no network requests.
+Desktop entries are capped at 64 KiB, PNGs at 512 KiB and 512 px per side,
+and SVGs at 64 KiB, 512 elements and 32 levels before rasterizing to 128 px.
+The SVG precheck declines masks, markers, `use`, patterns, embedded images,
+filters, stylesheets and text rather than asking MyGo to render them. PNGs
+and SVGs with no visible pixels fall through to the next source.
+
+The CLI name (or ID) and letter tile remain independent fallbacks, including
+while presentation loads. Both the row and its inspector use the same bitmap.
+Homebrew and the first-run and Not installed lists are unchanged.
 
 ### Per-row Flatpak mutations
 

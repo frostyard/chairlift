@@ -606,12 +606,15 @@ An agent must not break these:
   changing rows or counts. A live package success removes a row by the
   reported upgrade name and refreshes; a failed refresh preserves that last
   known row/count state instead of replacing it with an invented zero.
-- **Installed Flatpak presentation is local and scoped.** The Apps inventory
-  worker reads names and decodes artwork for the enabled installation, never
-  on the UI thread or over the network. The list and inspector share the same
-  name and bitmap, with the inventory name (or ID) and a letter tile as
-  independent fallbacks. Artwork never changes the row's identity. This
-  does not enrich the first-run or Not installed lists.
+- **Installed Flatpak presentation is local and scoped.** Publish rows and
+  finish the inventory load before reading names or decoding artwork. Load
+  presentation off the UI thread for enabled installations only, with no
+  network requests, and publish it only on the current inventory generation.
+  The list and inspector share the same name and bitmap, with the inventory
+  name (or ID) and a letter tile as independent fallbacks. Reject PNG and SVG
+  icons with no visible pixels, and reject complex SVGs before parsing with
+  MyGo. Artwork never changes the row's identity. This does not enrich the
+  first-run or Not installed lists.
 - **Flatpak row mutations are scoped.** Update and uninstall take the app
   ID, branch (including `stable`), and user/system installation from the row.
   Never use a bare app ID or infer the branch from the row key.

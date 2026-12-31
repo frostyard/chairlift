@@ -100,6 +100,7 @@ func TestFlatpakPresentationIconFallback(t *testing.T) {
 	tooSmall := presentationPNGData(t, 48, presentationColor)
 	tooWide := presentationPNGData(t, flatpakMaxPNGSide+1, presentationColor)
 	goodPNG := presentationPNGData(t, 64, presentationColor)
+	blankPNG := presentationPNGData(t, 128, color.Transparent)
 	for _, tc := range []struct {
 		name                        string
 		exported, largeCache, cache []byte
@@ -110,13 +111,25 @@ func TestFlatpakPresentationIconFallback(t *testing.T) {
 		{name: "small export loses to AppStream", exported: tooSmall, cache: goodPNG, svg: presentationSVG, want: 64},
 		{name: "larger cache preferred", largeCache: presentationPNGData(t, 128, presentationColor), cache: goodPNG, want: 128},
 		{name: "broken large cache falls through", largeCache: []byte("truncated"), cache: goodPNG, want: 64},
+		{name: "transparent export and cache fall through", exported: blankPNG, largeCache: blankPNG, cache: goodPNG, want: 64},
+		{name: "transparent PNG alone leaves the letter", exported: blankPNG},
 		{name: "broken export loses to SVG", exported: []byte("truncated"), svg: presentationSVG, want: 128},
 		{name: "oversized PNG dimensions lose to SVG", exported: tooWide, svg: presentationSVG, want: 128},
 		{name: "oversized PNG file loses to SVG", exported: append(bytes.Clone(goodPNG), make([]byte, flatpakIconLimit)...), svg: presentationSVG, want: 128},
 		{name: "missing assets"},
 		{name: "broken SVG", svg: "not SVG"},
 		{name: "unpainted SVG", svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"/>`},
-		{name: "oversized SVG", svg: presentationSVG + strings.Repeat(" ", flatpakIconLimit)},
+		{name: "oversized SVG", svg: presentationSVG + strings.Repeat(" ", flatpakSVGLimit)},
+		{name: "too many SVG nodes", svg: strings.Replace(presentationSVG, "</svg>", strings.Repeat("<g/>", 512)+"</svg>", 1)},
+		{name: "nested masks", svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+			<defs><mask id="a"><rect width="64" height="64" fill="white"/></mask>
+			<mask id="b"><rect width="64" height="64" fill="white" mask="url(#a)"/></mask></defs>
+			<rect width="64" height="64" fill="red" mask="url(#b)"/></svg>`},
+		{name: "namespaced marker", svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+			<defs><s:marker id="m"><circle r="1"/></s:marker></defs>
+			<path d="M4 4L60 60" stroke="red" marker-end="url(#m)"/></svg>`},
+		{name: "use reference", svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+			<defs><rect id="r" width="64" height="64"/></defs><use href="#r"/></svg>`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

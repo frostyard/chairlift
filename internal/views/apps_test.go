@@ -1179,7 +1179,7 @@ func TestAppsShowsFlatpakPresentationInRowAndInspector(t *testing.T) {
 	})
 	f.appPresentation = loadFlatpakPresentation
 	f.RefreshApps()
-	fx.loop.RunUntil(t, func() bool { return !f.appsLoading })
+	fx.loop.RunUntil(t, func() bool { return f.systemPresentation[fpKey(false, presentationID, "stable")].icon != nil })
 	rows := appsSort(f.Apps(), ui.SortOrder{Column: appsColApp})
 	if len(rows) == 0 || rows[0].ID != presentationID || rows[0].Name != "Aardvark Paint" {
 		t.Fatalf("the desktop name did not sort first: %+v", rows)
@@ -1225,5 +1225,46 @@ func TestAppsShowsFlatpakPresentationInRowAndInspector(t *testing.T) {
 	}
 	if n := strings.Count(strings.Join(tt.Texts(), "\n"), "\nF\nFirefox\n"); n != 2 {
 		t.Errorf("Firefox fallback letters should be in row and inspector, got %d: %q", n, tt.Texts())
+	}
+}
+
+func TestAppsRefreshDoesNotWaitForFlatpakPresentation(t *testing.T) {
+	loop := frostuitest.NewLoop()
+	st := NewStore(NewEnv(fpConfig(false, true, false), false, loop.Post))
+	f := st.Flatpak
+	fake := fpSample()
+	fake.system = []flatpak.Application{fpApp("Paint", presentationID, "1.0", "flathub", false)}
+	fake.wire(f, false)
+	key := fpKey(false, presentationID, "stable")
+	hold := make(chan struct{})
+	release := sync.OnceFunc(func() { close(hold) })
+	t.Cleanup(release)
+	f.appPresentation = func(bool, []flatpak.Application) map[string]fpPresentation {
+		<-hold
+		return map[string]fpPresentation{key: {name: "Stale Paint"}}
+	}
+	f.RefreshApps()
+	loop.RunUntil(t, func() bool { return !f.AppsStatus().Loading })
+	tt := appsTester(newAppsPage(st), false)
+	t.Cleanup(tt.Close)
+	if !appsShows(tt, "Paint") || !strings.Contains(strings.Join(tt.Texts(), "\n"), "\nP\nPaint\n") {
+		t.Fatalf("rows should show their letter tiles while presentation waits: %q", tt.Texts())
+	}
+	const refresh = "Refresh installed apps"
+	if btn, ok := tt.AccessByRole(ui.RoleButton, refresh); !ok || btn.Disabled || btn.Busy {
+		t.Fatalf("refresh should be ready while presentation waits: found=%v, %+v", ok, btn)
+	}
+	f.appPresentation = func(bool, []flatpak.Application) map[string]fpPresentation {
+		return map[string]fpPresentation{key: {name: "New Paint"}}
+	}
+	if err := tt.Click(refresh); err != nil {
+		t.Fatal(err)
+	}
+	loop.RunUntil(t, func() bool { return f.systemPresentation[key].name == "New Paint" })
+	ran := loop.Ran()
+	release()
+	loop.RunUntil(t, func() bool { return loop.Ran() > ran })
+	if name := f.systemPresentation[key].name; name != "New Paint" {
+		t.Fatalf("stale Flatpak presentation replaced the current name with %q", name)
 	}
 }

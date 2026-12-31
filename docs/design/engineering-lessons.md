@@ -118,6 +118,15 @@ literal and check that the name is on it; when it is not, test the helper
 through an entry point that is on the list, or add the entry with its own
 reason in the comment above the list.
 
+### External artwork
+
+A file size or parser node limit does not bound rendering work: the renderer
+can revisit the same referenced content many times. Keep inventory publication
+independent of optional artwork, and reject costly SVG constructs before
+calling the renderer. A decoded image is not necessarily a visible image;
+check its alpha before replacing a fallback tile. See
+[Flatpak desktop names and icons](package-managers.md#flatpak-desktop-names-and-icons).
+
 ### Configuration code
 
 <a id="yaml-key-identity-uses-the-tag"></a>
