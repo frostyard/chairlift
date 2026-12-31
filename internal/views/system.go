@@ -656,10 +656,7 @@ func (s *System) imageNote() string {
 	if d.returnPending() {
 		return snowRollbackDone
 	}
-	if d.held() {
-		return pageview.HeldRollbackSubtitle(d.checkedAt)
-	}
-	if s.unconfirmed {
+	if s.unconfirmed && !d.held() {
 		// Only a valid earlier current record is last-known information.
 		known := d.check != nil && d.check.Outcome == sysupdate.OutcomeCurrent && !recordedAt(d.check.CheckedAt).IsZero()
 		at := ""

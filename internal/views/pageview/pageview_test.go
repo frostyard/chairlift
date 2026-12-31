@@ -245,9 +245,10 @@ func TestSysupdateSubtitlesCoverEveryOutcome(t *testing.T) {
 			deferred: true, want: DeferredUpdateNote,
 		},
 		{
-			name:    "deferred beside a held check",
+			name:    "held rollback wins over the deferral marker",
 			outcome: "held-rollback", checkedAt: checkedAt,
-			deferred: true, want: DeferredUpdateNote,
+			deferred: true,
+			want:     "Held — the published image matches another deployment, so nothing was staged (last known check " + checkedClock + ")",
 		},
 		{
 			name:    "staged wins over the deferral marker",
@@ -609,9 +610,6 @@ func TestHeldAndUnconfirmedSubtitlesAreNeutral(t *testing.T) {
 	}
 	if got := SysupdateUpdateSubtitle("held-rollback", "", "", false, time.Now()); !strings.HasPrefix(got, "Held") {
 		t.Errorf("SysupdateUpdateSubtitle(held-rollback) = %q", got)
-	}
-	if got := SysupdateUpdateSubtitle("held-rollback", "", "", true, time.Now()); got != DeferredUpdateNote {
-		t.Errorf("SysupdateUpdateSubtitle(held-rollback, deferred) = %q", got)
 	}
 	for _, bad := range []string{"you are", "now on", "connection is metered"} {
 		if strings.Contains(DeferredUpdateNote, bad) {

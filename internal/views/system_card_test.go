@@ -94,9 +94,23 @@ func TestSystemCardSaysWhatTheRecordSays(t *testing.T) {
 
 // Snow's timer dispatcher leaves a presence marker when the connection was
 // metered and it put off the last scheduled OS update. The Updates page's
-// system image line says so, while staged restart text still wins and the
-// check control stays.
+// system image line says so unless a more specific result takes precedence.
+// The marker does not change the check control.
 func TestSystemCardSaysWhenScheduledUpdateWasPutOff(t *testing.T) {
+	t.Run("queued Go back wins", func(t *testing.T) {
+		f := newSysFake()
+		sysPaths[0].setup(f, sysRecord(sysRecCurrent1), false)
+		f.status.Status.RollbackQueued = true
+		f.suStatus.Deferred = true
+		s, _, _, tt := sysCard(t, f)
+		defer tt.Close()
+		st := s.System.Source().Status()
+		if !st.RollbackQueued || !st.Deferred || st.Note != snowRollbackDone {
+			t.Fatalf("status = %+v, want the queued Go back note despite the marker", st)
+		}
+		ovHas(t, tt, snowRollbackDone)
+		ovHasNot(t, tt, pageview.DeferredUpdateNote)
+	})
 	for _, path := range sysPaths {
 		t.Run(path.name, func(t *testing.T) {
 			t.Run("no check", func(t *testing.T) {
@@ -196,6 +210,20 @@ func TestSystemCardSaysWhenScheduledUpdateWasPutOff(t *testing.T) {
 				}
 				sysCheckButton(t, tt)
 				sysCounts(t, s, p, tt, 0)
+			})
+			t.Run("unconfirmed run wins", func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(sysRecCurrent1), false)
+				f.suStatus.Deferred = true
+				// The stager leaves the previous check unchanged, as when another job holds the lock.
+				env, q, _, s := sysSetupWithFake(t, f)
+				src := s.Source()
+				sysRunJobs(t, env, q, src.Jobs(imageItemKey))
+				st := src.Status()
+				want := "Not confirmed — the last run left no result; last known up to date (checked " + sysClock(sysRecCurrent1) + ")"
+				if !st.Deferred || st.Note != want {
+					t.Fatalf("note = %q, marker = %t; want %q with marker present", st.Note, st.Deferred, want)
+				}
 			})
 			t.Run("manual check does not clear the marker", func(t *testing.T) {
 				f := newSysFake()

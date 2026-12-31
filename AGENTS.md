@@ -337,10 +337,12 @@ An agent must not break these:
   including Snow's separate timer-deferral presence marker
   `/run/snosi-update-unmetered/bootc-update-stage/deferred` (a present marker
   says the last scheduled update was put off because the connection was
-  metered; an absent or unreadable marker changes nothing, staged restart
-  text, a queued Go back, an unconfirmed manual run and a held-rollback
-  explanation win over it, and the marker never reads as the live connection
-  or changes update controls). The
+  metered; an absent or unreadable marker counts as absent). On the System
+  image card, staged restart text, a queued Go back, an unconfirmed manual
+  run and a held-rollback explanation win over the deferral note. In the
+  Updates header and Overview update summary, a staged image or queued
+  Go back suppresses the deferral part. The marker is not a live connection
+  reading and does not change update controls. The
   read-only observer checks at startup, on window focus, and after a busy
   Go back attempt, without polling for new runs. Queuing a stage or rollback
   request cancels the current observation; refocusing skips pending requests

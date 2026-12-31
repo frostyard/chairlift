@@ -428,13 +428,14 @@ Its exported outcomes are:
 - `SysupdateUpdateSubtitle` words the stager's record as the system image
   source's note. With Snow's timer-deferral presence marker it returns
   `DeferredUpdateNote` ("Last scheduled update was put off because the
-  connection was metered") except when an image is staged, where the restart
-  instruction still wins; the wording names the past scheduled decision, not
-  the live connection. The source's `Deferred` status keeps the shared update
-  header (the Updates page, the Overview headline and the Features card) from
-  saying everything is up to date and adds "scheduled update put off" to its
-  facts, except while the image is staged or a Go back is queued, whose
-  restart part still wins.
+  connection was metered") unless the staged restart instruction or the
+  held-rollback explanation takes precedence. `System.imageNote` also gives
+  priority to a queued Go back or an unconfirmed run (the latter does not
+  replace a known hold). The wording names the past scheduled decision, not
+  the live connection. The Updates header and Overview update summary add
+  "scheduled update put off" when the image source applies and is not running,
+  staged or queued to Go back. The Features card passes only its own source
+  to the formatter and does not show this part.
 - `PreviousSnow` names the other build by date: an earlier Snow to go back
   to, another Snow also installed, a confirmed empty slot, or an unknown
   version. Overview and Maintenance share the sentence; Maintenance omits
@@ -454,8 +455,9 @@ Its exported outcomes are:
   source publishes the recorded check time as its `CheckedAt` (zero when the
   record has none), never the reload time, and an unconfirmed run keeps only a
   valid earlier current record as last known while the item is offered again.
-  A recorded `outcome=failed` (when nothing is staged and `bootc status`
-  works) shows in the source's note and error on both read paths.
+  On both read paths, a recorded `outcome=failed` with no staged image
+  still supplies a source error when the deferral note replaces the ordinary
+  failed-check note.
 - `system_overview.go` holds the system text of the Overview and the status
   bar: `ImageChannel` is the update channel an image reference names (its
   tag, looked for in the last path element only, so a registry port is not
@@ -1422,14 +1424,15 @@ See [ADR-0030](../adr/0030-go-back-to-snow-through-its-system-image-service.md).
 
 `GetStatus()` reads `/run/snosi/update-check`, `/run/snosi/update-staged` and
 Snow's timer-deferral presence marker
-`/run/snosi/update-unmetered/bootc-update-stage/deferred` without privileges.
-A missing state file is treated as absent and read errors are logged; a marker
-that is missing, unreadable or not a regular file counts as absent. The staged
-semaphore takes precedence over the check outcome. Presence of the marker is
-the last scheduled decision only: it is not a live network check and a manual
-check does not clear it, so the system image note states that the last
-scheduled update was put off on a metered connection, never that the computer
-is on one now. The marker does not change update offers, counts or controls.
+`/run/snosi-update-unmetered/bootc-update-stage/deferred` without privileges.
+Missing check and staged files count as absent, and their read errors are
+logged. A marker that is missing, unreadable or not a regular file counts as
+absent without a diagnostic. The staged semaphore takes precedence over the
+check outcome. Presence of the marker records only the last scheduled
+decision: it is not a live network check and a manual check does not clear
+it. The card's note explains why the scheduled run was put off, unless a
+staged restart, queued Go back, unconfirmed run or held-rollback explanation
+has priority. The marker does not change update offers, counts or controls.
 
 `StagerRunning()` compares the device and inode of Snow’s
 `/run/snosi/update-stage.lock` with held exclusive flock entries in

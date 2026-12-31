@@ -1563,11 +1563,12 @@ connection was metered"), even beside an old or failed check record (whose
 failure still shows as the source's error). Another line wins instead when a
 staged image waits for its restart, when a manual run is unconfirmed, when a
 Go back is queued, or when the stager's record is held-rollback, whose fuller
-explanation stays. `SourceStatus.Deferred` also keeps the shared update header
-(the Updates page, the Overview headline and the Features card) from saying
-everything is up to date, naming the deferred scheduled update instead; a
-staged image or a queued Go back keeps the header's restart part and adds no
-deferral part. The check and rollback controls are unchanged.
+explanation stays. `SourceStatus.Deferred` adds “scheduled update put off”
+to the Updates header and the Overview update summary when the image source
+applies and is not running, staged or queued to Go back. This part can appear
+alongside a hold or a check failure. The Features card uses the same formatter
+but passes only the features source, so it never shows system image deferral.
+The marker does not change the check or rollback controls.
 The source's item offers to look for a newer image (`UpdateItem.Look`); it
 does not indicate one exists.
 It runs with Update
@@ -1757,10 +1758,11 @@ Homebrew that belongs to another account (`Env.pageFacts`). It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
 held, waiting for a newer system, what could not be checked, what was not
 checked yet, that tap checks are off, "Homebrew not checked" for another
-account's Homebrew, "scheduled update put off" while the image source carries
-Snow's deferral marker and neither waits for a restart nor has a queued Go
-back, and the oldest
-successful check time (not while a check runs).
+account's Homebrew, "scheduled update put off" while an applicable image
+source carries Snow's deferral marker and is not running, waiting for a
+restart or queued to Go back, and the oldest successful check time (not while
+a check runs). The Overview's Updates figure and the Update run's system image
+chip can also show the short deferral text when it is their leading status.
 For Features that is the last check that answered for every feature. No time
 shows when a source still counts something although its check failed or never
 answered for everything. Beside "Homebrew not checked" the time reads "the

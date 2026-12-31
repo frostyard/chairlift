@@ -109,20 +109,20 @@ func BootcStageResultSubtitle(staged bool, version, lastMessage string) string {
 	return "System is up to date"
 }
 
-// DeferredUpdateNote is the system image source's line while Snow's timer
-// dispatcher has put off the last scheduled update because the connection
-// was metered. It describes that past scheduled decision, never the live
-// connection, because a manual check does not clear the marker.
+// DeferredUpdateNote explains why Snow's timer put off the last scheduled
+// update when no higher-priority system image note applies. It describes a
+// past decision, not the live connection; a manual check does not clear the
+// marker.
 const DeferredUpdateNote = "Last scheduled update was put off because the connection was metered"
 
 // SysupdateUpdateSubtitle returns the system image source's line from the
 // /run/snosi state-file presentation (the outcome grammar is
 // internal/sysupdate.Status.Presentation's):
-// "staged" shows the pending version, "current" the time of the check, "failed"
-// prompts a retry. A present deferral marker shows DeferredUpdateNote except
-// when an update is staged, where the restart instruction still wins. Anything
-// else, as after a restart when the files are gone or a current record without
-// a readable time, is "Not checked yet".
+// "staged" shows the pending version, "held-rollback" explains the hold,
+// "current" shows the time of the check, and "failed" prompts a retry.
+// A present deferral marker shows DeferredUpdateNote unless the staged or
+// held-rollback line takes precedence. Without any of those results, or a
+// readable time for a current record, the line is "Not checked yet".
 func SysupdateUpdateSubtitle(outcome, version, checkedAt string, deferred bool, now time.Time) string {
 	switch {
 	case outcome == "staged":
@@ -130,6 +130,8 @@ func SysupdateUpdateSubtitle(outcome, version, checkedAt string, deferred bool, 
 			return "Update staged — restart to apply"
 		}
 		return fmt.Sprintf("Update %s staged — restart to apply", version)
+	case outcome == "held-rollback":
+		return HeldRollbackSubtitle(checkedAt)
 	case deferred:
 		return DeferredUpdateNote
 	}
@@ -141,8 +143,6 @@ func SysupdateUpdateSubtitle(outcome, version, checkedAt string, deferred bool, 
 		}
 	case "failed":
 		return "Last update check failed — Check and download tries again"
-	case "held-rollback":
-		return HeldRollbackSubtitle(checkedAt)
 	}
 	return "Not checked yet"
 }

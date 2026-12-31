@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "docs/design/package-managers.md",
+  "correction": "The timer-deferral marker was documented under /run/snosi. It lives in Snow’s separate /run/snosi-update-unmetered tree.",
+  "evidence": "Blocking review of 1e91c1a4; internal/sysupdate/status.go defines DeferredPath and GetStatus passes it to getStatusFrom.",
+  "promoted_to": "docs/design/package-managers.md"
+}

@@ -1,2 +1,2 @@
 ### Changed
-- When Snow puts off the last scheduled system update because the connection was metered, the update header (and the Overview headline) says so and the System image card says why, while Check and download stays available.
+- Snow Manager can show when a metered connection put off the last scheduled system update. The System image card still gives priority to staged restart, queued Go back, unconfirmed-run and held-image messages. The notice does not change Check and download.
