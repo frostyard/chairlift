@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestParseUpdateCheckOutcomes(t *testing.T) {
@@ -288,5 +289,78 @@ func TestFreshSince(t *testing.T) {
 		if got := tt.c.FreshSince(tt.before); got != tt.want {
 			t.Errorf("%s: FreshSince = %v, want %v", name, got, tt.want)
 		}
+	}
+}
+
+func TestReadDeferredFromPresenceMarker(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "absent")
+	if readDeferredFrom(missing, nil) {
+		t.Error("missing marker counted as present")
+	}
+	marker := filepath.Join(dir, "deferred")
+	if err := os.WriteFile(marker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !readDeferredFrom(marker, nil) {
+		t.Error("present readable marker counted as absent")
+	}
+	if readDeferredFrom(dir, nil) {
+		t.Error("a directory counted as a presence marker")
+	}
+	unreadable := filepath.Join(dir, "unreadable")
+	if err := os.WriteFile(unreadable, nil, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if os.Geteuid() != 0 && readDeferredFrom(unreadable, nil) {
+		t.Error("unreadable marker counted as present")
+	}
+}
+
+func TestGetStatusFromOrdersMarkerAgainstCheck(t *testing.T) {
+	const stamp = "2026-08-10T20:08:01-06:00"
+	checked := time.Date(2026, 8, 11, 2, 8, 1, 0, time.UTC)
+	for _, tc := range []struct {
+		name, record string
+		modified     time.Time
+		wantDeferred bool
+	}{
+		{"no marker", "outcome=current\nchecked_at=" + stamp, time.Time{}, false},
+		{"no check record", "", checked, true},
+		{"check without time", "outcome=current", checked, true},
+		{"check with invalid time", "outcome=current\nchecked_at=invalid", checked, true},
+		{"current check after marker", "outcome=current\nchecked_at=" + stamp, checked.Add(-time.Minute), false},
+		{"current check at marker time", "outcome=current\nchecked_at=" + stamp, checked, false},
+		{"current check before marker", "outcome=current\nchecked_at=" + stamp, checked.Add(time.Minute), true},
+		{"failed check after marker", "outcome=failed\nchecked_at=" + stamp, checked.Add(-time.Minute), false},
+		{"failed check before marker", "outcome=failed\nchecked_at=" + stamp, checked.Add(time.Minute), true},
+		{"hold after marker", "outcome=held-rollback\nchecked_at=" + stamp, checked.Add(-time.Minute), false},
+		{"stage after marker", "outcome=staged\nchecked_at=" + stamp, checked.Add(-time.Minute), false},
+		{"queued return after marker", "outcome=rollback-queued\nchecked_at=" + stamp, checked.Add(-time.Minute), false},
+		{"unknown outcome after marker", "outcome=future\nchecked_at=" + stamp, checked.Add(-time.Minute), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			checkPath := filepath.Join(dir, "update-check")
+			stagedPath := filepath.Join(dir, "update-staged")
+			marker := filepath.Join(dir, "deferred")
+			if tc.record != "" {
+				if err := os.WriteFile(checkPath, []byte(tc.record+"\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !tc.modified.IsZero() {
+				if err := os.WriteFile(marker, nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chtimes(marker, tc.modified, tc.modified); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := getStatusFrom(checkPath, stagedPath, marker)
+			if got.Deferred != tc.wantDeferred || (got.Check != nil) != (tc.record != "") || got.Staged != nil {
+				t.Errorf("status = %+v, want deferred = %t with check record %q and no stage", got, tc.wantDeferred, tc.record)
+			}
+		})
 	}
 }

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "System image deferral note and update summaries",
+  "correction": "Marker presence alone was treated as enough to report a deferral, hiding Already up to date after a later manual check. Snow touches the marker on each deferred run, so a readable regular marker counts only if it is newer than the recorded checked_at or the check has no usable timestamp.",
+  "evidence": "Snow origin/main at abaf11f8: shared/snow/tree/usr/libexec/snosi-update-unmetered calls touch. ChairLift TestGetStatusFromOrdersMarkerAgainstCheck reproduced the stale notice input on 18833eff and TestSystemCardRunThatFindsNothing covers the manual-check display.",
+  "promoted_to": "docs/design/package-managers.md#bootc-stager-records-internalsysupdate"
+}

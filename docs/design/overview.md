@@ -1550,9 +1550,30 @@ on window close or when an image request is queued, and discards any results
 it has not applied. Focus skips a pending image request or a displayed job
 error; the job reply and ordinary checks retain ownership of those results.
 
-The source requires the bootc updates group and a staging backend. The
-source's item offers to look for a newer image (`UpdateItem.Look`); it does
-not indicate one exists.
+The source requires the bootc updates group and a staging backend. It also
+reads Snow's separate timer-deferral marker,
+`/run/snosi-update-unmetered/bootc-update-stage/deferred`, through
+`internal/sysupdate`. Snow's timer dispatcher touches the marker every time it
+puts off a scheduled OS update because the connection was metered. The marker
+records that decision, not the live connection. A readable regular marker
+counts if its modification time is strictly later than the stager record's
+`checked_at`, or if the record is missing or has no parseable time. A later
+manual check record replaces the notice without deleting the marker; a run
+that leaves the record unchanged does not make the marker stale.
+When the marker counts, the system image source's note is
+`pageview.DeferredUpdateNote` ("Last scheduled update was put off because the
+connection was metered"), even beside an old or failed check record (whose
+failure still shows as the source's error). Another line wins instead when a
+staged image waits for its restart, when a manual run is unconfirmed, when a
+Go back is queued, or when the stager's record is held-rollback, whose fuller
+explanation stays. `SourceStatus.Deferred` adds “scheduled update put off”
+to the Updates header and the Overview update summary when the image source
+applies and reports no running stager, staged restart or queued Go back. This part can appear
+alongside a hold or a check failure. The Features card uses the same formatter
+but passes only the features source, so it never shows system image deferral.
+The marker does not change the check or rollback controls.
+The source's item offers to look for a newer image (`UpdateItem.Look`); it
+does not indicate one exists.
 It runs with Update
 everything, but the Updates page draws no row for it. Only a held image has a row. While the source is available, `imageSource.Extra`
 draws the "Check and download" button. When the observer reports a
@@ -1571,8 +1592,10 @@ re-reads the deployments in both modes under `bootc.DefaultTimeout`, so the
 source and the hero show what is really staged. `System.finishStage` applies the run on the UI thread: it takes a new
 generation (the run's read is newer than any load in flight), shows the
 error (a cancel is a plain toast), or the dry-run-aware toast
-(`actionmsg.ImageStage`); after a live run that left a fresh current record and nothing staged
-the source's note begins with "Already up to date", and after a live run that staged a new image it records the activity.
+(`actionmsg.ImageStage`); after a live run that left a fresh current record and nothing staged,
+the source's note begins with "Already up to date" unless a newer deferral
+or queued return takes precedence. After a live run that staged a new image
+it records the activity.
 For the system image, "Check now" re-reads local status only; it does not
 query the registry, prompt for permission or queue downloads. If the image
 has not been checked, the Overview's link opens the System image card and
@@ -1740,8 +1763,11 @@ Homebrew that belongs to another account (`Env.pageFacts`). It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
 held, waiting for a newer system, what could not be checked, what was not
 checked yet, that tap checks are off, "Homebrew not checked" for another
-account's Homebrew, and the oldest
-successful check time (not while a check runs).
+account's Homebrew, "scheduled update put off" while an applicable image
+source has a deferral marker that counts and is not running, waiting for a
+restart or queued to Go back, and the oldest successful check time (not while
+a check runs). The Overview's Updates figure and the Update run's system image
+chip can also show the short deferral text when it is their leading status.
 For Features that is the last check that answered for every feature. No time
 shows when a source still counts something although its check failed or never
 answered for everything. Beside "Homebrew not checked" the time reads "the

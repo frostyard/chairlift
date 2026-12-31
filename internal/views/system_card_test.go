@@ -11,6 +11,7 @@ import (
 	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysupdate"
+	"github.com/frostyard/chairlift/internal/views/pageview"
 	"github.com/frostyard/frostui"
 )
 
@@ -91,6 +92,172 @@ func TestSystemCardSaysWhatTheRecordSays(t *testing.T) {
 	}
 }
 
+// A deferral newer than the last check is reported unless a more specific
+// result takes precedence. It does not change the check control.
+func TestSystemCardSaysWhenScheduledUpdateWasPutOff(t *testing.T) {
+	t.Run("queued Go back wins", func(t *testing.T) {
+		f := newSysFake()
+		sysPaths[0].setup(f, sysRecord(sysRecCurrent1), false)
+		f.status.Status.RollbackQueued = true
+		f.suStatus.Deferred = true
+		s, _, _, tt := sysCard(t, f)
+		defer tt.Close()
+		st := s.System.Source().Status()
+		if !st.RollbackQueued || !st.Deferred || st.Note != snowRollbackDone {
+			t.Fatalf("status = %+v, want the queued Go back note despite the marker", st)
+		}
+		ovHas(t, tt, snowRollbackDone)
+		ovHasNot(t, tt, pageview.DeferredUpdateNote)
+	})
+	for _, path := range sysPaths {
+		t.Run(path.name, func(t *testing.T) {
+			t.Run("no check", func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(""), false)
+				f.suStatus = sysupdate.Status{Deferred: true}
+				s, p, _, tt := sysCard(t, f)
+				defer tt.Close()
+				if got := s.System.Source().Status().Note; got != pageview.DeferredUpdateNote {
+					t.Errorf("Note = %q, want %q", got, pageview.DeferredUpdateNote)
+				}
+				if !tt.HasExactText(pageview.DeferredUpdateNote) {
+					t.Errorf("deferred note missing from Updates: %q", tt.Texts())
+				}
+				sysCheckButton(t, tt)
+				sysCounts(t, s, p, tt, 0)
+			})
+			t.Run("old current check", func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(sysRecCurrent1), false)
+				f.suStatus.Deferred = true
+				s, p, _, tt := sysCard(t, f)
+				defer tt.Close()
+				got := s.System.Source().Status().Note
+				if got != pageview.DeferredUpdateNote {
+					t.Errorf("Note = %q, want %q", got, pageview.DeferredUpdateNote)
+				}
+				if strings.Contains(got, "Up to date") {
+					t.Errorf("an old current check still claimed up to date: %q", got)
+				}
+				ov := ui.NewTester(ovView(p), 1360, 1500)
+				defer ov.Close()
+				for _, view := range []*ui.Tester{tt, ov} {
+					ovHas(t, view, "Scheduled update put off")
+					ovHasNot(t, view, "Everything is up to date")
+				}
+				if !tt.HasExactText(pageview.DeferredUpdateNote) {
+					t.Errorf("deferred note missing from Updates: %q", tt.Texts())
+				}
+				sysCheckButton(t, tt)
+				sysCounts(t, s, p, tt, 0)
+			})
+			t.Run("failed check", func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(sysRecFailed), false)
+				if path.name == sysPaths[0].name {
+					f.suStatus = *sysRecord(sysRecFailed)
+				}
+				f.suStatus.Deferred = true
+				s, _, _, tt := sysCard(t, f)
+				defer tt.Close()
+				st := s.System.Source().Status()
+				if st.Note != pageview.DeferredUpdateNote {
+					t.Errorf("Note = %q, want %q", st.Note, pageview.DeferredUpdateNote)
+				}
+				if st.Err != "The last update check failed" {
+					t.Errorf("Err = %q, want the failed check still reported", st.Err)
+				}
+				if !tt.HasExactText("The last update check failed") {
+					t.Errorf("failed check not reported on Updates: %q", tt.Texts())
+				}
+				sysCheckButton(t, tt)
+			})
+			t.Run("held rollback explanation wins", func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(sysRecHeld), false)
+				f.suStatus.Deferred = true
+				s, _, _, tt := sysCard(t, f)
+				defer tt.Close()
+				got := s.System.Source().Status().Note
+				if !strings.HasPrefix(got, "Held") || !strings.Contains(got, "matches another deployment") {
+					t.Errorf("Note = %q, want the held-rollback explanation", got)
+				}
+				if strings.Contains(got, "metered") {
+					t.Errorf("Note = %q, the deferral marker replaced the held explanation", got)
+				}
+				if !tt.HasExactText(got) {
+					t.Errorf("held explanation missing from Updates: %q", tt.Texts())
+				}
+				src := s.System.Source()
+				if items := src.Items(); len(items) != 1 || !items[0].Held {
+					t.Errorf("items = %+v, want one held item", items)
+				}
+				if updatesDefault(src) != 0 || tallyUpdates(s.Sources()).runnable != 0 {
+					t.Error("a held image counts for Update everything")
+				}
+			})
+			t.Run("staged update wins", func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(sysRecCurrent1), true)
+				f.suStatus.Deferred = true
+				s, p, _, tt := sysCard(t, f)
+				defer tt.Close()
+				st := s.System.Source().Status()
+				if !st.Restart {
+					t.Error("staged update is not a restart")
+				}
+				if strings.Contains(st.Note, "metered") || !strings.Contains(st.Note, "restart") {
+					t.Errorf("Note = %q, want the staged restart text", st.Note)
+				}
+				sysCheckButton(t, tt)
+				sysCounts(t, s, p, tt, 0)
+			})
+			t.Run("unconfirmed run wins", func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(sysRecCurrent1), false)
+				f.suStatus.Deferred = true
+				// The stager leaves the previous check unchanged, as when another job holds the lock.
+				env, q, _, s := sysSetupWithFake(t, f)
+				src := s.Source()
+				sysRunJobs(t, env, q, src.Jobs(imageItemKey))
+				st := src.Status()
+				want := "Not confirmed — the last run left no result; last known up to date (checked " + sysClock(sysRecCurrent1) + ")"
+				if !st.Deferred || st.Note != want {
+					t.Fatalf("note = %q, marker = %t; want %q with marker present", st.Note, st.Deferred, want)
+				}
+			})
+		})
+	}
+}
+
+// sysSetupWithFake starts a System around an already prepared fake.
+func sysSetupWithFake(t *testing.T, f *sysFake) (*Env, *sysPosts, *sysFake, *System) {
+	t.Helper()
+	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
+	return env, q, f, sysStart(t, env, q, f)
+}
+
+// TestSnapshotUpdatesSystemDeferred draws the Updates page with and without
+// the deferral marker into $CHAIRLIFT_SNAPSHOT_DIR.
+func TestSnapshotUpdatesSystemDeferred(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		deferred bool
+	}{
+		{"updates-system-without-marker", false},
+		{"updates-system-with-marker", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSysFake()
+			sysPaths[1].setup(f, sysRecord(sysRecCurrent1), false)
+			f.suStatus.Deferred = tc.deferred
+			_, _, _, tt := sysCard(t, f)
+			defer tt.Close()
+			snapshot(t, tt, tc.name)
+		})
+	}
+}
+
 func TestSystemCardDownloadedImageWaitsForARestart(t *testing.T) {
 	for _, path := range sysPaths {
 		t.Run(path.name, func(t *testing.T) {
@@ -120,12 +287,19 @@ func TestSystemCardIsNotCountedBesideAnUpdate(t *testing.T) {
 
 func TestSystemCardRunThatFindsNothing(t *testing.T) {
 	for _, path := range sysPaths {
-		for name, before := range map[string]string{"no record": "", "current": sysRecCurrent1, "failed": sysRecFailed, "held": sysRecHeld} {
+		for name, before := range map[string]string{"no record": "", "current": sysRecCurrent1, "failed": sysRecFailed, "held": sysRecHeld, "deferred": sysRecCurrent1} {
 			t.Run(path.name+"/"+name, func(t *testing.T) {
 				f := newSysFake()
 				path.setup(f, sysRecord(before), false)
+				// The marker is newer than the first record, but older than the
+				// result of this manual check (see the sysupdate file tests).
+				f.suStatus.Deferred = name == "deferred"
 				f.suAfter = sysRecord(sysRecCurrent2)
 				s, p, q, tt := sysCard(t, f)
+				defer tt.Close()
+				if name == "deferred" {
+					ovHas(t, tt, pageview.DeferredUpdateNote, "Scheduled update put off")
+				}
 				if err := tt.Click("Check and download"); err != nil {
 					t.Fatal(err)
 				}
@@ -133,6 +307,12 @@ func TestSystemCardRunThatFindsNothing(t *testing.T) {
 				tt.Frame()
 				if want := "Already up to date · checked " + sysClock(sysRecCurrent2); !tt.HasExactText(want) {
 					t.Errorf("no %q in %q", want, tt.Texts())
+				}
+				ov := ui.NewTester(ovView(p), 1360, 1500)
+				defer ov.Close()
+				for _, view := range []*ui.Tester{tt, ov} {
+					ovHas(t, view, "Everything is up to date")
+					ovHasNot(t, view, "update put off")
 				}
 				said := tt.Texts()
 				toasts := sysToasts(s.Env)

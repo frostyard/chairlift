@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Updates, Overview and Features summaries",
+  "correction": "Sharing an update-header formatter does not imply sharing its input sources. The Features card passes only the features source; it cannot report the system image timer marker.",
+  "evidence": "Blocking review of 1e91c1a4; Features.groupDescription in internal/views/features.go and updateFactsOf in internal/views/update_header.go.",
+  "promoted_to": "docs/design/overview.md"
+}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "System image card and release notes",
+  "correction": "The System image card was described as always explaining a deferral when the marker exists. Staged restart, queued Go back, unconfirmed-run and held-rollback notes take priority. The pure subtitle formatter must preserve the held result too.",
+  "evidence": "Blocking review of 1e91c1a4; TestSysupdateSubtitlesCoverEveryOutcome and TestSystemCardSaysWhenScheduledUpdateWasPutOff exercise the precedence with the marker present.",
+  "promoted_to": "internal/views/pageview/pageview_test.go"
+}

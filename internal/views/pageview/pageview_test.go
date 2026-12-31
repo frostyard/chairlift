@@ -198,6 +198,7 @@ func TestSysupdateSubtitlesCoverEveryOutcome(t *testing.T) {
 	tests := []struct {
 		name                        string
 		outcome, version, checkedAt string
+		deferred                    bool
 		want                        string
 	}{
 		{
@@ -229,19 +230,44 @@ func TestSysupdateSubtitlesCoverEveryOutcome(t *testing.T) {
 			name: "idle fresh boot",
 			want: "Not checked yet",
 		},
+		{
+			name:     "deferred with no check",
+			deferred: true, want: DeferredUpdateNote,
+		},
+		{
+			name:    "deferred beside an old current check does not claim up to date",
+			outcome: "current", checkedAt: checkedAt,
+			deferred: true, want: DeferredUpdateNote,
+		},
+		{
+			name:    "deferred beside a failed check says only the scheduled decision",
+			outcome: "failed", checkedAt: checkedAt,
+			deferred: true, want: DeferredUpdateNote,
+		},
+		{
+			name:    "held rollback wins over the deferral marker",
+			outcome: "held-rollback", checkedAt: checkedAt,
+			deferred: true,
+			want:     "Held — the published image matches another deployment, so nothing was staged (last known check " + checkedClock + ")",
+		},
+		{
+			name:    "staged wins over the deferral marker",
+			outcome: "staged", version: "20260810200801",
+			deferred: true, want: "Update 20260810200801 staged — restart to apply",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := SysupdateUpdateSubtitle(tt.outcome, tt.version, tt.checkedAt, now)
+			got := SysupdateUpdateSubtitle(tt.outcome, tt.version, tt.checkedAt, tt.deferred, now)
 			if got != tt.want {
-				t.Fatalf("SysupdateUpdateSubtitle(%q, %q, %q) = %q, want %q",
-					tt.outcome, tt.version, tt.checkedAt, got, tt.want)
+				t.Fatalf("SysupdateUpdateSubtitle(%q, %q, %q, %v) = %q, want %q",
+					tt.outcome, tt.version, tt.checkedAt, tt.deferred, got, tt.want)
 			}
 		})
 	}
 
 	// A record from another day says so.
-	later := SysupdateUpdateSubtitle("current", "", checkedAt, now.Add(24*time.Hour))
+	later := SysupdateUpdateSubtitle("current", "", checkedAt, false, now.Add(24*time.Hour))
 	if want := "Up to date · checked yesterday at " + checkedClock; later != want {
 		t.Errorf("a day later = %q, want %q", later, want)
 	}
@@ -582,8 +608,13 @@ func TestHeldAndUnconfirmedSubtitlesAreNeutral(t *testing.T) {
 	if got := HeldRollbackSubtitle("garbage"); strings.Contains(got, "last known") {
 		t.Errorf("an unparseable time is shown: %q", got)
 	}
-	if got := SysupdateUpdateSubtitle("held-rollback", "", "", time.Now()); !strings.HasPrefix(got, "Held") {
+	if got := SysupdateUpdateSubtitle("held-rollback", "", "", false, time.Now()); !strings.HasPrefix(got, "Held") {
 		t.Errorf("SysupdateUpdateSubtitle(held-rollback) = %q", got)
+	}
+	for _, bad := range []string{"you are", "now on", "connection is metered"} {
+		if strings.Contains(DeferredUpdateNote, bad) {
+			t.Errorf("DeferredUpdateNote %q claims the live connection: %q", DeferredUpdateNote, bad)
+		}
 	}
 	for _, text := range []string{held, UnconfirmedSubtitle(false, ""), UnconfirmedSubtitle(true, "2026-11-10T11:00:57-05:00")} {
 		for _, bad := range []string{"rolled back", "downgrade", "up to date)", " now"} {
