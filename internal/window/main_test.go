@@ -428,6 +428,121 @@ func TestLauncherActionsOpenTheirPages(t *testing.T) {
 	})
 }
 
+// A launcher action that reaches an open window follows what the window's
+// own navigation shortcuts do under an overlay: a dismissible overlay closes
+// the normal way first and then the page opens, and a dialog waiting for a
+// decision is left exactly as it is.
+func TestLauncherActionsRespectOpenOverlays(t *testing.T) {
+	t.Run("the command palette closes first, then the page opens", func(t *testing.T) {
+		m, post := newTestMainPost(t)
+		probe := &checkProbe{status: views.SourceStatus{Available: true}}
+		m.Store.SourcesOverride = func() []views.UpdateSource { return []views.UpdateSource{probe} }
+		tt := ui.NewTester(func() {
+			post.bind(ui.Current())
+			m.View()
+		}, 1360, 880)
+		t.Cleanup(tt.Close)
+		tt.Frame()
+		tt.Key(ui.Cmd, ui.KeyK)
+		tt.Frame()
+		if !m.Shell.Palette.Showing() {
+			t.Fatal("Ctrl+K did not open the command palette")
+		}
+		tt.Type("Sea")
+		tt.Frame()
+		m.ApplyLaunch(launchmode.Options{Features: true})
+		tt.Frame()
+		if m.Shell.Palette.Showing() {
+			t.Error("the command palette is still open")
+		}
+		if m.Shell.Selected() != navigation.Features {
+			t.Errorf("selected page = %q, want %q", m.Shell.Selected(), navigation.Features)
+		}
+		if probe.refreshed != 0 {
+			t.Errorf("Features action started %d update checks, want none", probe.refreshed)
+		}
+		wantFocused(t, tt, ui.RoleGroup, "Features content")
+	})
+
+	for _, overlay := range []struct {
+		name string
+		open func(*Main)
+	}{
+		{"Help", (*Main).showHelp},
+		{"Keyboard shortcuts", (*Main).showShortcuts},
+		{"About", (*Main).showAbout},
+	} {
+		t.Run(overlay.name+" closes first, then Check now runs", func(t *testing.T) {
+			m, post := newTestMainPost(t)
+			probe := &checkProbe{status: views.SourceStatus{Available: true}}
+			m.Store.SourcesOverride = func() []views.UpdateSource { return []views.UpdateSource{probe} }
+			tt := ui.NewTester(func() {
+				post.bind(ui.Current())
+				m.View()
+			}, 1360, 880)
+			t.Cleanup(tt.Close)
+			tt.Frame()
+			overlay.open(m)
+			tt.Frame()
+			if !m.Shell.Info.Showing() {
+				t.Fatalf("%s did not open", overlay.name)
+			}
+			m.ApplyLaunch(launchmode.Options{CheckUpdates: true})
+			tt.Frame()
+			if m.Shell.Info.Showing() {
+				t.Errorf("%s is still open", overlay.name)
+			}
+			if m.Shell.Selected() != navigation.Updates {
+				t.Errorf("selected page = %q, want %q", m.Shell.Selected(), navigation.Updates)
+			}
+			if probe.refreshed != 1 {
+				t.Errorf("checks started = %d, want 1", probe.refreshed)
+			}
+			wantFocused(t, tt, ui.RoleButton, "Check now")
+		})
+	}
+
+	t.Run("a confirmation is left exactly as it is", func(t *testing.T) {
+		m, post := newTestMainPost(t)
+		probe := &checkProbe{status: views.SourceStatus{Available: true}}
+		m.Store.SourcesOverride = func() []views.UpdateSource { return []views.UpdateSource{probe} }
+		tt := ui.NewTester(func() {
+			post.bind(ui.Current())
+			m.View()
+		}, 1360, 880)
+		t.Cleanup(tt.Close)
+		tt.Frame()
+		confirmed, cancelled := false, false
+		m.Env.Dialogs.Ask(frostui.Confirm{
+			Title: "Clean up Homebrew?", Action: "Clean",
+			OnConfirm: func() { confirmed = true },
+			OnCancel:  func() { cancelled = true },
+		})
+		tt.Frame()
+		if !tt.HasText("Clean up Homebrew?") {
+			t.Fatalf("the confirmation is not drawn: %q", tt.Texts())
+		}
+		wantFocused(t, tt, ui.RoleButton, "Clean")
+		for _, o := range []launchmode.Options{{CheckUpdates: true}, {Features: true}} {
+			m.ApplyLaunch(o)
+			tt.Frame()
+			if !tt.HasText("Clean up Homebrew?") {
+				t.Fatalf("%+v: the confirmation closed: %q", o, tt.Texts())
+			}
+			if m.Shell.Selected() != navigation.Overview {
+				t.Errorf("%+v: selected page = %q, want %q", o, m.Shell.Selected(), navigation.Overview)
+			}
+			if probe.refreshed != 0 {
+				t.Errorf("%+v: started %d update checks, want none", o, probe.refreshed)
+			}
+			wantFocused(t, tt, ui.RoleButton, "Clean")
+		}
+		if confirmed || cancelled {
+			t.Errorf("the launcher action answered the confirmation: confirmed=%t cancelled=%t", confirmed, cancelled)
+		}
+	})
+}
+
 func TestEveryAdvertisedShortcutWorks(t *testing.T) {
 	m, tt := newTestMain(t)
 	quit := false

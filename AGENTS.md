@@ -592,7 +592,14 @@ An agent must not break these:
   installs, restarts or changes anything. A page the configuration hides
   leaves a normal launch with no error. MyGo's single-instance lock forwards
   a later launch's command line, so an open window applies the same switches;
-  a dry run keeps its separate window.
+  a dry run keeps its separate window. A second launch follows the window's
+  overlays instead of acting behind them: a dialog waiting for a decision (a
+  confirmation or the Problems page's Report dialog) is left exactly as it
+  is, with no navigation, no check and no focus change, and is never answered
+  or canceled; the dismissible overlays (command palette, Help, Keyboard
+  shortcuts, About) close the normal way first, then the page opens. A switch
+  that arrives before the main window exists is kept and applied when it
+  opens.
 - **Homebrew tap and package trust are separate.** Checks exclude individually
   trusted packages only when their trust matches the tap’s current address. A
   name-based entry does not cover a custom remote, except for a tap with no

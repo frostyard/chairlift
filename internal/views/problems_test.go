@@ -1222,6 +1222,35 @@ func TestSnapshotProblems(t *testing.T) {
 	}
 }
 
+// TestDecisionDialogsAreReportedToLauncherActions: a confirmation and the
+// Problems page's Report dialog are dialogs waiting for a decision, which a
+// launcher action must leave alone.
+func TestDecisionDialogsAreReportedToLauncherActions(t *testing.T) {
+	t.Run("confirmation", func(t *testing.T) {
+		h := newProblemsHarness(t, false, allProblemGroups...)
+		st := NewStore(h.env)
+		if st.DecisionDialogShowing() {
+			t.Fatal("a fresh store reports a dialog waiting for a decision")
+		}
+		h.env.Dialogs.Ask(frostui.Confirm{Title: "Clean up Homebrew?", Action: "Clean"})
+		if !st.DecisionDialogShowing() {
+			t.Error("an open confirmation is not reported as a dialog waiting for a decision")
+		}
+	})
+	t.Run("Report dialog", func(t *testing.T) {
+		h := newProblemsHarness(t, false, allProblemGroups...)
+		st := NewStore(h.env)
+		st.Problems.openReportDialog("A system service failed", reporting.Report{}, nil)
+		if !st.Problems.ReportDialogShowing() || !st.DecisionDialogShowing() {
+			t.Error("the Report dialog is not reported as a dialog waiting for a decision")
+		}
+		st.Problems.cancelReport()
+		if st.Problems.ReportDialogShowing() || st.DecisionDialogShowing() {
+			t.Error("canceling the Report dialog did not clear it")
+		}
+	})
+}
+
 func mustReport(t *testing.T, it problems.Item) reporting.Report {
 	t.Helper()
 	r, err := reporting.ForItem(it, "chairlift/"+fixtureVersion)

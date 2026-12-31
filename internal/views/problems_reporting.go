@@ -425,6 +425,10 @@ func (p *Problems) openReportDialog(title string, report reporting.Report, onSen
 	p.dialog = reportDialog{open: true, title: title, report: report, onSent: onSent}
 }
 
+// ReportDialogShowing reports whether the Report dialog, which waits for the
+// person to send or cancel, is open.
+func (p *Problems) ReportDialogShowing() bool { return p.dialog.open }
+
 // cancelReport closes the Report dialog; nothing is sent.
 func (p *Problems) cancelReport() {
 	p.dialog = reportDialog{}

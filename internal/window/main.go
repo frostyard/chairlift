@@ -80,19 +80,39 @@ func (m *Main) Navigate(page string) {
 // opens Updates and runs its own Check now, and Features opens Features. A
 // page the configuration hides is left alone, so the app opens as usual with
 // no error. Neither action installs, restarts or changes software.
+//
+// A second live launch reaches an open window, so a launcher action follows
+// what the window's own navigation shortcuts do under an overlay. A dialog
+// waiting for a decision (a confirmation, or the Problems page's Report
+// dialog) is left exactly as it is: no navigation, no check and no focus
+// change, and it is never answered or canceled. A dismissible overlay (the
+// command palette, Help, Keyboard shortcuts, About) closes the normal way
+// first, then the page opens.
 func (m *Main) ApplyLaunch(o launchmode.Options) {
+	page := ""
 	switch {
 	case o.CheckUpdates:
-		if _, ok := navigation.Resolve(navigation.Updates, m.Items); !ok {
-			return
-		}
-		m.Navigate(navigation.Updates)
-		m.Store.CheckNow()
+		page = navigation.Updates
 	case o.Features:
-		if _, ok := navigation.Resolve(navigation.Features, m.Items); !ok {
-			return
-		}
-		m.Navigate(navigation.Features)
+		page = navigation.Features
+	default:
+		return
+	}
+	if _, ok := navigation.Resolve(page, m.Items); !ok {
+		return
+	}
+	if m.Store.DecisionDialogShowing() {
+		return
+	}
+	if m.Shell.Palette.Showing() {
+		m.Shell.Palette.Hide()
+	}
+	if m.Shell.Info.Showing() {
+		m.Shell.Info.Close()
+	}
+	m.Navigate(page)
+	if o.CheckUpdates {
+		m.Store.CheckNow()
 	}
 }
 

@@ -157,6 +157,13 @@ func (s *Store) CheckNow() {
 	}
 }
 
+// DecisionDialogShowing reports whether a dialog waits for the person's
+// decision: a confirmation in the shell, or the Problems page's Report
+// dialog. A launcher action leaves such a dialog exactly as it is.
+func (s *Store) DecisionDialogShowing() bool {
+	return s.Env.Dialogs.Showing() || s.Problems.ReportDialogShowing()
+}
+
 // Checking reports whether any source checks now.
 func (s *Store) Checking() bool {
 	for _, src := range s.Sources() {

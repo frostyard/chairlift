@@ -38,6 +38,10 @@ cmd/chairlift-first-run ────────► internal/firstrun.Gate ─�
 `--check-updates` and `--features`, which `Main.ApplyLaunch` applies to the
 main window: Check for updates opens Updates and runs its own Check now, and
 Features opens Features; a hidden page leaves the usual window with no error.
+A dialog waiting for a decision (a confirmation or the Problems page's Report
+dialog) is left as it is, and the command palette, Help, Keyboard shortcuts and
+About close first; a switch that arrives before the window exists waits in
+`app.launchHandoff` until it opens.
 `cmd/chairlift/main.go` passes `os.Args[1:]` to `app.ParseArgs`, which
 delegates to `launchmode.ParseArgs`.
 `app.Run` calls `frostui.SetAppID(o.ID(), launchmode.DisplayName)` and

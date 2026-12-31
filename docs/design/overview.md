@@ -96,8 +96,11 @@ No package may load a UI library at init: MyGo loads GTK only in `App.Run`
 3. For live runs, `mygo.App.SetName` and `mygo.App.RequestSingleInstanceLock`
    keep one process per ID: a second live start forwards its command line to
    the first, which applies its launch switches through `Main.ApplyLaunch`,
-   shows and focuses its window (`OnSecondInstance`), and exits 0. A dry run
-   skips the lock and opens its own window with the same desktop ID.
+   shows and focuses its window (`OnSecondInstance`), and exits 0. A launch
+   that reaches the first instance before its main window exists waits in
+   `app.launchHandoff`, which applies it as the window opens, so the switch
+   is not lost. A dry run skips the lock and opens its own window with the
+   same desktop ID.
 4. `frostui.SetIcons` registers ChairLift's own symbolic logo
    (`window.LogoSVG`) beside the desktop's icon theme.
 5. `mygo.App.WhenReady` opens the main window (`openMain`, logging
@@ -123,9 +126,17 @@ opens Updates and runs that page's own Check now (`Store.CheckNow`, no
 download), and `--features` opens Features. Both ask `navigation.Resolve`
 first; a page hidden by configuration is left alone, so the window opens on
 its usual page with no error. Neither action queues a job, installs or
-restarts anything. `data/org.frostyard.ChairLift.desktop` exposes them as the
-right-click actions **Check for updates** and **Features** through
-`chairlift-wrapper --check-updates` and `chairlift-wrapper --features`.
+restarts anything. A second live launch reaches an open window, so
+`ApplyLaunch` follows the window's overlays rather than acting behind them,
+as `Alt+number` stands aside under a dialog: while a dialog waits for a
+decision (`Store.DecisionDialogShowing`: a confirmation in the shell's
+`Dialogs`, or the Problems page's Report dialog) it returns at once with no
+navigation, no check and no focus change, and it never answers or cancels the
+dialog; a dismissible overlay (the command palette, Help, Keyboard shortcuts,
+About) closes the normal way first, then the page opens.
+`data/org.frostyard.ChairLift.desktop` exposes them as the right-click
+actions **Check for updates** and **Features** through `chairlift-wrapper
+--check-updates` and `chairlift-wrapper --features`.
 
 **The poster.** `app.poster.post` hands functions to the window: it is safe
 from any goroutine and calls MyGo's `Window.Update`, which runs the function
