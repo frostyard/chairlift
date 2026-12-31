@@ -16,10 +16,9 @@ const (
 	// StagedSemaphorePath is the reboot-pending semaphore: present exactly
 	// while a downloaded update awaits the reboot that applies it.
 	StagedSemaphorePath = "/run/snosi/update-staged"
-	// DeferredPath is Snow's separate presence marker for its timer-only
-	// dispatcher's last scheduled decision: present when the last scheduled
-	// OS update run was put off because the connection was metered. It is
-	// not a live network reading, and a manual check does not clear it.
+	// DeferredPath is the marker Snow's timer dispatcher touches whenever
+	// it puts off a scheduled OS update because the connection is metered.
+	// It is not a live network reading, and a manual check does not clear it.
 	DeferredPath = "/run/snosi-update-unmetered/bootc-update-stage/deferred"
 )
 
@@ -204,12 +203,18 @@ func ReadStagedUpdate() (*StagedUpdate, error) {
 	return readStagedUpdateFrom(StagedSemaphorePath)
 }
 
-// readDeferredFrom reports whether the presence marker exists and can be
-// read. A missing, unreadable or non-regular marker counts as absent.
-func readDeferredFrom(path string) bool {
+// readDeferredFrom reports whether a readable regular marker is newer than
+// the last recorded check. Without a usable check timestamp there is nothing
+// to supersede the marker. The check outcome does not affect the comparison.
+func readDeferredFrom(path string, check *UpdateCheck) bool {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return false
+	}
+	if check != nil {
+		if at, err := time.Parse(time.RFC3339, check.CheckedAt); err == nil && !info.ModTime().After(at) {
+			return false
+		}
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -220,8 +225,8 @@ func readDeferredFrom(path string) bool {
 }
 
 // Status is the combined unprivileged update state. Either pointer may be
-// nil when its file is absent. Deferred is the separate presence marker of
-// the last scheduled update decision.
+// nil when its file is absent. Deferred reports an eligible timer marker,
+// one not superseded by an equally recent or newer check timestamp.
 type Status struct {
 	Check    *UpdateCheck
 	Staged   *StagedUpdate
@@ -241,7 +246,7 @@ func getStatusFrom(checkPath, stagedPath, deferredPath string) Status {
 	if err != nil {
 		log.Printf("sysupdate: reading %s: %v", stagedPath, err)
 	}
-	return Status{Check: check, Staged: staged, Deferred: readDeferredFrom(deferredPath)}
+	return Status{Check: check, Staged: staged, Deferred: readDeferredFrom(deferredPath, check)}
 }
 
 // GetStatus reads the stager's state files and Snow's deferral marker.

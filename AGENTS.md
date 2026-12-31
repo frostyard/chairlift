@@ -334,10 +334,11 @@ An agent must not break these:
   system image request, dry run and guarded legacy fallback. It shares the
   Varlink transport with updex. Status reads never call the service or take
   the stager lock: `internal/sysupdate` reads the local runtime state,
-  including Snow's separate timer-deferral presence marker
-  `/run/snosi-update-unmetered/bootc-update-stage/deferred` (a present marker
-  says the last scheduled update was put off because the connection was
-  metered; an absent or unreadable marker counts as absent). On the System
+  including Snow's separate timer-deferral marker
+  `/run/snosi-update-unmetered/bootc-update-stage/deferred`. A readable regular
+  marker counts only if its modification time is newer than the stager's
+  `checked_at`, or there is no usable check timestamp. A later manual check
+  record supersedes the notice without deleting the marker. On the System
   image card, staged restart text, a queued Go back, an unconfirmed manual
   run and a held-rollback explanation win over the deferral note. In the
   Updates header and Overview update summary, a staged image or queued

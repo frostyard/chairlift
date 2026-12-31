@@ -111,8 +111,7 @@ func BootcStageResultSubtitle(staged bool, version, lastMessage string) string {
 
 // DeferredUpdateNote explains why Snow's timer put off the last scheduled
 // update when no higher-priority system image note applies. It describes a
-// past decision, not the live connection; a manual check does not clear the
-// marker.
+// past decision, not the live connection.
 const DeferredUpdateNote = "Last scheduled update was put off because the connection was metered"
 
 // SysupdateUpdateSubtitle returns the system image source's line from the
@@ -120,8 +119,8 @@ const DeferredUpdateNote = "Last scheduled update was put off because the connec
 // internal/sysupdate.Status.Presentation's):
 // "staged" shows the pending version, "held-rollback" explains the hold,
 // "current" shows the time of the check, and "failed" prompts a retry.
-// A present deferral marker shows DeferredUpdateNote unless the staged or
-// held-rollback line takes precedence. Without any of those results, or a
+// A deferral not superseded by a check shows DeferredUpdateNote unless the
+// staged or held-rollback line takes precedence. Without any of those results, or a
 // readable time for a current record, the line is "Not checked yet".
 func SysupdateUpdateSubtitle(outcome, version, checkedAt string, deferred bool, now time.Time) string {
 	switch {

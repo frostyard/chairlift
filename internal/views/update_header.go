@@ -30,9 +30,8 @@ type updateFacts struct {
 	// undated is whether something counted here is from an earlier check than
 	// checkedAt can tell: then the header names no time.
 	undated bool
-	// deferred is Snow's timer-deferral marker on an applicable image
-	// source: the last scheduled update was put off because the connection
-	// was metered.
+	// deferred reports a deferral not superseded by a check on an applicable
+	// image source.
 	deferred bool
 }
 

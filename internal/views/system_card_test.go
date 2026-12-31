@@ -92,10 +92,8 @@ func TestSystemCardSaysWhatTheRecordSays(t *testing.T) {
 	}
 }
 
-// Snow's timer dispatcher leaves a presence marker when the connection was
-// metered and it put off the last scheduled OS update. The Updates page's
-// system image line says so unless a more specific result takes precedence.
-// The marker does not change the check control.
+// A deferral newer than the last check is reported unless a more specific
+// result takes precedence. It does not change the check control.
 func TestSystemCardSaysWhenScheduledUpdateWasPutOff(t *testing.T) {
 	t.Run("queued Go back wins", func(t *testing.T) {
 		f := newSysFake()
@@ -141,8 +139,11 @@ func TestSystemCardSaysWhenScheduledUpdateWasPutOff(t *testing.T) {
 				if strings.Contains(got, "Up to date") {
 					t.Errorf("an old current check still claimed up to date: %q", got)
 				}
-				if tt.HasText("Everything is up to date") {
-					t.Errorf("the page header still claimed everything is up to date: %q", tt.Texts())
+				ov := ui.NewTester(ovView(p), 1360, 1500)
+				defer ov.Close()
+				for _, view := range []*ui.Tester{tt, ov} {
+					ovHas(t, view, "Scheduled update put off")
+					ovHasNot(t, view, "Everything is up to date")
 				}
 				if !tt.HasExactText(pageview.DeferredUpdateNote) {
 					t.Errorf("deferred note missing from Updates: %q", tt.Texts())
@@ -225,22 +226,6 @@ func TestSystemCardSaysWhenScheduledUpdateWasPutOff(t *testing.T) {
 					t.Fatalf("note = %q, marker = %t; want %q with marker present", st.Note, st.Deferred, want)
 				}
 			})
-			t.Run("manual check does not clear the marker", func(t *testing.T) {
-				f := newSysFake()
-				path.setup(f, sysRecord(sysRecCurrent1), false)
-				f.suStatus.Deferred = true
-				f.suAfter = sysRecord(sysRecCurrent2)
-				f.suAfter.Deferred = true
-				env, q, _, s := sysSetupWithFake(t, f)
-				src := s.Source()
-				sysRunJobs(t, env, q, src.Jobs(imageItemKey))
-				if got := src.Status().Note; got != pageview.DeferredUpdateNote {
-					t.Errorf("Note after a manual check = %q, want %q", got, pageview.DeferredUpdateNote)
-				}
-				if len(src.Jobs(imageItemKey)) == 0 {
-					t.Error("manual check is no longer offered")
-				}
-			})
 		})
 	}
 }
@@ -302,12 +287,19 @@ func TestSystemCardIsNotCountedBesideAnUpdate(t *testing.T) {
 
 func TestSystemCardRunThatFindsNothing(t *testing.T) {
 	for _, path := range sysPaths {
-		for name, before := range map[string]string{"no record": "", "current": sysRecCurrent1, "failed": sysRecFailed, "held": sysRecHeld} {
+		for name, before := range map[string]string{"no record": "", "current": sysRecCurrent1, "failed": sysRecFailed, "held": sysRecHeld, "deferred": sysRecCurrent1} {
 			t.Run(path.name+"/"+name, func(t *testing.T) {
 				f := newSysFake()
 				path.setup(f, sysRecord(before), false)
+				// The marker is newer than the first record, but older than the
+				// result of this manual check (see the sysupdate file tests).
+				f.suStatus.Deferred = name == "deferred"
 				f.suAfter = sysRecord(sysRecCurrent2)
 				s, p, q, tt := sysCard(t, f)
+				defer tt.Close()
+				if name == "deferred" {
+					ovHas(t, tt, pageview.DeferredUpdateNote, "Scheduled update put off")
+				}
 				if err := tt.Click("Check and download"); err != nil {
 					t.Fatal(err)
 				}
@@ -315,6 +307,12 @@ func TestSystemCardRunThatFindsNothing(t *testing.T) {
 				tt.Frame()
 				if want := "Already up to date · checked " + sysClock(sysRecCurrent2); !tt.HasExactText(want) {
 					t.Errorf("no %q in %q", want, tt.Texts())
+				}
+				ov := ui.NewTester(ovView(p), 1360, 1500)
+				defer ov.Close()
+				for _, view := range []*ui.Tester{tt, ov} {
+					ovHas(t, view, "Everything is up to date")
+					ovHasNot(t, view, "update put off")
 				}
 				said := tt.Texts()
 				toasts := sysToasts(s.Env)

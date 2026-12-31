@@ -89,9 +89,8 @@ type SourceStatus struct {
 	Unknown bool
 	// NotChecked distinguishes a missing check from an inconclusive one.
 	NotChecked bool
-	// Deferred is Snow's timer-deferral presence marker: the last scheduled
-	// update was put off because the connection was metered. It describes
-	// that past decision, not the live connection.
+	// Deferred reports a scheduled update put off on a metered connection
+	// and not superseded by a check. It is not a live connection reading.
 	Deferred bool
 	// Unanswered names the parts the last check did not answer for, when it
 	// answered for others. Err says that the check as a whole failed.
