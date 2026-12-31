@@ -8,6 +8,7 @@ Type=Application
 Categories=System;GTK;
 StartupNotify=true
 StartupWMClass=org.frostyard.ChairLift
+SingleMainWindow=true
 NoDisplay=false
 Keywords=update;updates;software;firmware;features;chairlift;snow;upgrade;install;problems;cleanup;homebrew;extensions;help;uninstall;remove;delete;rollback;restore;
 Actions=check-for-updates;features;
