@@ -81,13 +81,15 @@ func (m *Main) Navigate(page string) {
 // page the configuration hides is left alone, so the app opens as usual with
 // no error. Neither action installs, restarts or changes software.
 //
-// A second live launch reaches an open window, so a launcher action follows
-// what the window's own navigation shortcuts do under an overlay. A dialog
-// waiting for a decision (a confirmation, or the Problems page's Report
-// dialog) is left exactly as it is: no navigation, no check and no focus
-// change, and it is never answered or canceled. A dismissible overlay (the
-// command palette, Help, Keyboard shortcuts, About) closes the normal way
-// first, then the page opens.
+// A second live launch reaches an open window. When the target page is
+// visible, a launcher action deliberately differs from the window's own
+// navigation shortcuts, which leave an open overlay open and the page
+// unchanged: a dialog waiting for a decision (a confirmation, or the
+// Problems page's Report dialog) is left exactly as it is, with no
+// navigation, no check and no focus change, never answered or canceled; a
+// dismissible overlay (the command palette, Help, Keyboard shortcuts, About)
+// closes the normal way first, then the page opens. A hidden page returns
+// before any of this, so nothing is closed.
 func (m *Main) ApplyLaunch(o launchmode.Options) {
 	page := ""
 	switch {

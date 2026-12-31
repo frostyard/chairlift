@@ -428,10 +428,11 @@ func TestLauncherActionsOpenTheirPages(t *testing.T) {
 	})
 }
 
-// A launcher action that reaches an open window follows what the window's
-// own navigation shortcuts do under an overlay: a dismissible overlay closes
-// the normal way first and then the page opens, and a dialog waiting for a
-// decision is left exactly as it is.
+// A launcher action that reaches an open window deliberately differs from
+// the window's own navigation shortcuts, which leave an open overlay open
+// and the page unchanged: when the target page is visible, a dismissible
+// overlay closes the normal way first and then the page opens, and a dialog
+// waiting for a decision is left exactly as it is.
 func TestLauncherActionsRespectOpenOverlays(t *testing.T) {
 	t.Run("the command palette closes first, then the page opens", func(t *testing.T) {
 		m, post := newTestMainPost(t)

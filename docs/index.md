@@ -75,7 +75,7 @@ Manager** and **Keyboard shortcuts** are dialogs too.
 | `--features` | Open Features. Used by the launcher's **Features** action. |
 | `--send-pending-reports` | Send the problem reports that your consent allows, then exit; no window. |
 
-When you right-click Snow Manager in the app grid or dash, the launcher offers **Check for updates** and **Features**. Either action opens the usual window when the configuration hides its page, with no error. With the window already open, the action closes the command palette, Help, Keyboard shortcuts or About first, and leaves a confirmation or the Report dialog exactly as it is.
+When you right-click Snow Manager in the app grid or dash, the launcher offers **Check for updates** and **Features**. Either action opens the usual window when the configuration hides its page, with no error and with nothing closed. With the window already open and the action's page visible, the action closes the command palette, Help, Keyboard shortcuts or About first, and leaves a confirmation or the Report dialog exactly as it is.
 
 ## Optional Dependencies
 

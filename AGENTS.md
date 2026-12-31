@@ -590,13 +590,15 @@ An agent must not break these:
   `navigation.Resolve`. Check for updates opens Updates and runs that page's
   own Check now (no download); Features opens Features. Neither action
   installs, restarts or changes anything. A page the configuration hides
-  leaves a normal launch with no error. MyGo's single-instance lock forwards
-  a later launch's command line, so an open window applies the same switches;
-  a dry run keeps its separate window. A second launch follows the window's
-  overlays instead of acting behind them: a dialog waiting for a decision (a
-  confirmation or the Problems page's Report dialog) is left exactly as it
-  is, with no navigation, no check and no focus change, and is never answered
-  or canceled; the dismissible overlays (command palette, Help, Keyboard
+  leaves a normal launch with no error, and closes nothing. MyGo's
+  single-instance lock forwards a later launch's command line, so an open
+  window applies the same switches; a dry run keeps its separate window. When
+  the target page is visible, a second launch deliberately differs from the
+  window's navigation shortcuts, which leave an open overlay open and the
+  page unchanged: a dialog waiting for a decision (a confirmation or the
+  Problems page's Report dialog) is left exactly as it is, with no
+  navigation, no check and no focus change, and is never answered or
+  canceled; the dismissible overlays (command palette, Help, Keyboard
   shortcuts, About) close the normal way first, then the page opens. A switch
   that arrives before the main window exists is kept and applied when it
   opens.

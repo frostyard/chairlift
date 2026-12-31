@@ -125,15 +125,17 @@ content, attaches the poster, logs `window: built (pages=…)` and calls
 opens Updates and runs that page's own Check now (`Store.CheckNow`, no
 download), and `--features` opens Features. Both ask `navigation.Resolve`
 first; a page hidden by configuration is left alone, so the window opens on
-its usual page with no error. Neither action queues a job, installs or
-restarts anything. A second live launch reaches an open window, so
-`ApplyLaunch` follows the window's overlays rather than acting behind them,
-as `Alt+number` stands aside under a dialog: while a dialog waits for a
-decision (`Store.DecisionDialogShowing`: a confirmation in the shell's
-`Dialogs`, or the Problems page's Report dialog) it returns at once with no
-navigation, no check and no focus change, and it never answers or cancels the
-dialog; a dismissible overlay (the command palette, Help, Keyboard shortcuts,
-About) closes the normal way first, then the page opens.
+its usual page with no error. Because the page check comes first, a hidden
+page closes nothing either. Neither action queues a job, installs or restarts
+anything. A second live launch reaches an open window. When the target page
+is visible, `ApplyLaunch` deliberately differs from the window's own
+navigation shortcuts, which leave an open overlay open and the page
+unchanged: while a dialog waits for a decision (`Store.DecisionDialogShowing`:
+a confirmation in the shell's `Dialogs`, or the Problems page's Report
+dialog) it returns at once with no navigation, no check and no focus change,
+and it never answers or cancels the dialog; a dismissible overlay (the
+command palette, Help, Keyboard shortcuts, About) closes the normal way
+first, then the page opens.
 `data/org.frostyard.ChairLift.desktop` exposes them as the right-click
 actions **Check for updates** and **Features** through `chairlift-wrapper
 --check-updates` and `chairlift-wrapper --features`.
