@@ -66,6 +66,9 @@ func TestUpdateHeaderSaysEveryTruePartInOrder(t *testing.T) {
 			src("c", nil, held...),
 			src("d", func(s *ovSource) { s.st.Err = "offline" }),
 		}, "Checking… · restart to finish · 3 ready · 2 held · 2 waiting · could not check d"},
+		{"scheduled update put off", []UpdateSource{src("a", func(s *ovSource) { s.st.Deferred = true })}, "Scheduled update put off · checked today at 10:12"},
+		{"restart wins over put off", []UpdateSource{src("a", func(s *ovSource) { s.st.Restart, s.st.Deferred = true, true })}, "Restart to finish · checked today at 10:12"},
+		{"queued return wins over put off", []UpdateSource{src("a", func(s *ovSource) { s.st.RollbackQueued, s.st.Deferred = true, true })}, "Restart to finish"},
 		{"no source applies", []UpdateSource{src("a", func(s *ovSource) { s.st.Available = false })}, "No update source applies to this computer"},
 	} {
 		if got := updateHeader(c.srcs, now); got != c.want {

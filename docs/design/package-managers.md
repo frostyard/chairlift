@@ -430,9 +430,11 @@ Its exported outcomes are:
   `DeferredUpdateNote` ("Last scheduled update was put off because the
   connection was metered") except when an image is staged, where the restart
   instruction still wins; the wording names the past scheduled decision, not
-  the live connection. The source's `Deferred` status keeps the shared Updates
-  header from saying everything is up to date and adds "scheduled update put
-  off" to its facts.
+  the live connection. The source's `Deferred` status keeps the shared update
+  header (the Updates page, the Overview headline and the Features card) from
+  saying everything is up to date and adds "scheduled update put off" to its
+  facts, except while the image is staged or a Go back is queued, whose
+  restart part still wins.
 - `PreviousSnow` names the other build by date: an earlier Snow to go back
   to, another Snow also installed, a confirmed empty slot, or an unknown
   version. Overview and Maintenance share the sentence; Maintenance omits

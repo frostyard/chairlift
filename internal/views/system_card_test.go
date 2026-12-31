@@ -157,6 +157,30 @@ func TestSystemCardSaysWhenScheduledUpdateWasPutOff(t *testing.T) {
 				}
 				sysCheckButton(t, tt)
 			})
+			t.Run("held rollback explanation wins", func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(sysRecHeld), false)
+				f.suStatus.Deferred = true
+				s, _, _, tt := sysCard(t, f)
+				defer tt.Close()
+				got := s.System.Source().Status().Note
+				if !strings.HasPrefix(got, "Held") || !strings.Contains(got, "matches another deployment") {
+					t.Errorf("Note = %q, want the held-rollback explanation", got)
+				}
+				if strings.Contains(got, "metered") {
+					t.Errorf("Note = %q, the deferral marker replaced the held explanation", got)
+				}
+				if !tt.HasExactText(got) {
+					t.Errorf("held explanation missing from Updates: %q", tt.Texts())
+				}
+				src := s.System.Source()
+				if items := src.Items(); len(items) != 1 || !items[0].Held {
+					t.Errorf("items = %+v, want one held item", items)
+				}
+				if updatesDefault(src) != 0 || tallyUpdates(s.Sources()).runnable != 0 {
+					t.Error("a held image counts for Update everything")
+				}
+			})
 			t.Run("staged update wins", func(t *testing.T) {
 				f := newSysFake()
 				path.setup(f, sysRecord(sysRecCurrent1), true)

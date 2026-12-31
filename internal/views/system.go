@@ -656,7 +656,7 @@ func (s *System) imageNote() string {
 	if d.returnPending() {
 		return snowRollbackDone
 	}
-	if d.held() && !d.record.Deferred {
+	if d.held() {
 		return pageview.HeldRollbackSubtitle(d.checkedAt)
 	}
 	if s.unconfirmed {

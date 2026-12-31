@@ -1560,10 +1560,14 @@ An absent or unreadable marker counts as absent, leaving every line as before.
 With a present marker the system image source's note is
 `pageview.DeferredUpdateNote` ("Last scheduled update was put off because the
 connection was metered"), even beside an old or failed check record (whose
-failure still shows as the source's error), except that a staged image's
-restart note still wins. `SourceStatus.Deferred` also keeps the Updates header
-from saying everything is up to date, naming the deferred scheduled update
-instead. The check and rollback controls are unchanged.
+failure still shows as the source's error). Another line wins instead when a
+staged image waits for its restart, when a manual run is unconfirmed, when a
+Go back is queued, or when the stager's record is held-rollback, whose fuller
+explanation stays. `SourceStatus.Deferred` also keeps the shared update header
+(the Updates page, the Overview headline and the Features card) from saying
+everything is up to date, naming the deferred scheduled update instead; a
+staged image or a queued Go back keeps the header's restart part and adds no
+deferral part. The check and rollback controls are unchanged.
 The source's item offers to look for a newer image (`UpdateItem.Look`); it
 does not indicate one exists.
 It runs with Update
@@ -1753,7 +1757,9 @@ Homebrew that belongs to another account (`Env.pageFacts`). It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
 held, waiting for a newer system, what could not be checked, what was not
 checked yet, that tap checks are off, "Homebrew not checked" for another
-account's Homebrew, and the oldest
+account's Homebrew, "scheduled update put off" while the image source carries
+Snow's deferral marker and neither waits for a restart nor has a queued Go
+back, and the oldest
 successful check time (not while a check runs).
 For Features that is the last check that answered for every feature. No time
 shows when a source still counts something although its check failed or never
