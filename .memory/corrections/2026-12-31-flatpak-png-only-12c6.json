@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Installed Flatpak artwork",
+  "correction": "Rejecting complex SVG elements before MyGo parses an icon does not make the remaining SVG input safe to process. Installed Flatpak artwork accepts only local PNGs; an app without a usable PNG keeps its letter tile.",
+  "evidence": "Blocking review of e9e5a52 reported a parser hang despite the SVG precheck; internal/views/flatpak_presentation.go now has only PNG decoding in flatpakAppIcon.",
+  "promoted_to": "docs/design/engineering-lessons.md#external-artwork"
+}

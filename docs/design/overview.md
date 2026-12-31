@@ -2706,9 +2706,10 @@ installation. It does not change the actual Flatpak IDs.
 The Installed tab remains the default and the software center is independent.
 Installed Flatpak rows appear without waiting for artwork. The rows and their
 inspector start with the inventory name or ID and a letter tile, then share an
-exported desktop name and usable local icon when available. Filtering matches
-the displayed name and application ID; the App column sorts on the displayed
-name. See
+exported desktop name and usable local PNG when available. Without a usable
+PNG, including for SVG-only artwork, the letter tile remains. Filtering
+matches the displayed name and application ID; the App column sorts on the
+displayed name. See
 [Flatpak desktop names and icons](package-managers.md#flatpak-desktop-names-and-icons).
 The configured center's button and palette action stay visible while its
 availability is unknown. An installed-apps refresh hides them only when

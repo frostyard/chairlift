@@ -120,11 +120,11 @@ reason in the comment above the list.
 
 ### External artwork
 
-A file size or parser node limit does not bound rendering work: the renderer
-can revisit the same referenced content many times. Keep inventory publication
-independent of optional artwork, and reject costly SVG constructs before
-calling the renderer. A decoded image is not necessarily a visible image;
-check its alpha before replacing a fallback tile. See
+Keep inventory publication independent of optional artwork. File size and
+node caps do not bound MyGo's SVG parsing or rendering work. Do not send
+external Flatpak artwork to that parser; decode only size-limited PNGs. A
+decoded image is not necessarily a visible image: check its alpha before
+replacing a fallback tile. See
 [Flatpak desktop names and icons](package-managers.md#flatpak-desktop-names-and-icons).
 
 ### Configuration code

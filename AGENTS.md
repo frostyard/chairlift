@@ -611,9 +611,10 @@ An agent must not break these:
   presentation off the UI thread for enabled installations only, with no
   network requests, and publish it only on the current inventory generation.
   The list and inspector share the same name and bitmap, with the inventory
-  name (or ID) and a letter tile as independent fallbacks. Reject PNG and SVG
-  icons with no visible pixels, and reject complex SVGs before parsing with
-  MyGo. Artwork never changes the row's identity. This does not enrich the
+  name (or ID) and a letter tile as independent fallbacks. Try only exported
+  PNGs and PNGs from the local Flatpak AppStream cache, in that order. PNGs
+  with no visible pixels fall through; SVG-only artwork leaves the letter
+  tile. Artwork never changes the row's identity. This does not enrich the
   first-run or Not installed lists.
 - **Flatpak row mutations are scoped.** Update and uninstall take the app
   ID, branch (including `stable`), and user/system installation from the row.

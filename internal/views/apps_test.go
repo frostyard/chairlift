@@ -1173,7 +1173,7 @@ func TestAppsShowsFlatpakPresentationInRowAndInspector(t *testing.T) {
 	t.Setenv("LC_ALL", "C")
 	t.Setenv("LANGUAGE", "")
 	putFlatpakAsset(t, root, presentationDir+presentationID+".desktop", []byte("[Desktop Entry]\nName=Aardvark Paint\n"))
-	putFlatpakAsset(t, root, presentationVEC, []byte(presentationSVG))
+	putFlatpakAsset(t, root, presentationPNG, presentationPNGData(t, 128, presentationColor))
 	fx.fake.set(func(fake *fpFake) {
 		fake.system = append(fake.system, fpApp(presentationID, presentationID, "1.0", "flathub", false))
 	})
