@@ -610,11 +610,13 @@ the Homebrew and Flatpak actions of the Apps and Updates pages:
   two outcomes: failure keeps `currentCount` and does not authorize row
   replacement; success authorizes replacement and adopts `discoveredCount`,
   including zero. `Brew.loadOutdated` uses it, and the Flatpak update reload
-  (`Flatpak.applyUpdates`) reuses it with
-  `flatpakstatus.Result.Authoritative` as `succeeded`, so a load in which no
-  installation returned a usable result keeps the last known Flatpak rows and
-  count. An installation is usable when its query succeeds or when it returns
-  one or more updates together with an error.
+  (`Flatpak.applyUpdates`) reuses it with the `Authoritative` result of
+  `flatpakstatus.ReconcileUpdates` and the reconciled row count. Reconciliation
+  derives that result from the actual query errors: a successful query or a
+  partial `RemoteError` answer is usable, even when the healthy remotes returned
+  no updates; a whole-query error without a `RemoteError` learned nothing about
+  that installation. A load usable nowhere keeps all the last known Flatpak
+  rows and count.
 - The Homebrew source's note comes from `pageview.BrewSourceNote`; the GTK
   expander's `OutdatedPresentation` is gone.
 
@@ -624,15 +626,17 @@ refresh requests receive unique generations with exactly one current.
 `wiring_test.go` (`TestViewsUseTheActionStateDecisions`) reads
 `internal/views`' source and requires, per file, the generation guards and
 decisions above: `flatpak.go` (the apps and update `RefreshGate`s,
-`OutdatedRefresh` with `r.status.Authoritative`, `PackageUpgrade`,
-`PackageUninstall`), `brew_apps.go` (the inventory gate, `PackagePin`,
-`PackageUninstall`), `brew_source.go` (the outdated and taps gates,
+`ReconcileUpdates`, `OutdatedRefresh` with `status.Authoritative`,
+`PackageUpgrade`, `PackageUninstall`), `brew_apps.go` (the inventory gate,
+`PackagePin`, `PackageUninstall`), `brew_source.go` (the outdated and taps gates,
 `OutdatedRefresh`, `PackageUpgrade`, `MetadataUpdate`), `brew_search.go`
 (the search gate, `PackageInstall`, and the result kind carried into
 `brew install [--cask]`) and `brew.go` (the shared `actionstate.Gate`). The
 outcomes themselves are behavior-tested in `internal/views`
-(`flatpak_test.go`, for example `TestFlatpakNonAuthoritativeReloadKeepsKnownRows`
-and `TestFlatpakLiveUpdateRemovesRowBeforeTheReload`, and `brew_test.go`, for
+(`flatpak_test.go`, for example `TestFlatpakNonAuthoritativeReloadKeepsKnownRows`,
+`TestFlatpakFailedInstallationKeepsRowsWhileTheOtherRefreshes`,
+`TestFlatpakRemoteFailureRefreshesOnlyHealthyRemotes` and
+`TestFlatpakLiveUpdateRemovesRowBeforeTheReload`, and `brew_test.go`, for
 example `TestBrewFailedRefreshKeepsLastKnownRows` and
 `TestBrewStaleGenerationsAreIgnored`).
 
@@ -664,21 +668,22 @@ one acquisition, then separately covers reset and completion.
 
 ### View-layer Flatpak update status (`internal/views/flatpakstatus`)
 
-`internal/views/flatpakstatus` is one of the seven pure leaf packages under `internal/views/`. It turns the outcome of the two Flatpak update queries — how many updates are known, and which of the user/system installations could not be checked — into the Flatpak update source's status line plus whether the load may replace the known rows. Like `trustmsg` it imports nothing outside the standard library (`fmt`).
+`internal/views/flatpakstatus` is one of the seven pure leaf packages under `internal/views/`. It turns the outcome of the two Flatpak update queries into the source's status line and reconciles partial answers with the last known rows. The status text uses only the standard library (`fmt`); reconciliation additionally imports `internal/flatpak` for `UpdateInfo` and `RemoteError`, not for any command execution. Neither part imports a UI package.
 
 Exported surface:
 
-- `Result{Subtitle string; Expandable bool; Authoritative bool}` — the state of one update load. `Authoritative` is `!userFailed || !systemFailed || count > 0`: true when at least one installation returned a usable result, where a usable result is a successful query or an errored query that returned one or more updates. It is false only when both installation queries failed and found no updates, which tells the caller the load learned nothing and must not replace the known rows or count. `Expandable` is `count > 0`; the command-center source does not use it.
-- `Subtitle(count int, userFailed, systemFailed bool) Result` — derives that state. All three exported fields come from a single call so the wording and the replacement decision cannot drift apart, the same reason `actionmsg` returns `ScriptDecision`/`TapTrustDecision`/`FeatureToggleDecision` structs. Failure is taken as two `bool`s rather than `error` values, which is what keeps the package free of any dependency on `internal/flatpak`.
+- `Result{Subtitle string; Expandable bool; Authoritative bool}` — the state of one update load. `Authoritative` reports whether the load learned anything usable; false tells the caller to keep the known rows and count. `Expandable` is `count > 0`; the command-center source does not use it.
+- `Subtitle(count int, userFailed, systemFailed bool) Result` — derives the text and a boolean-only authoritative estimate, `!userFailed || !systemFailed || count > 0`. `ReconcileUpdates` calls it and then replaces that estimate with the decision from the actual errors, which can identify a usable partial remote answer even when it returned no updates.
+- `ReconcileUpdates(current, discovered []flatpak.UpdateInfo, userErr, systemErr error) ([]flatpak.UpdateInfo, Result)` — merges one check into the known rows and derives the merged inventory's status. A successful installation query replaces that installation's rows. A whole-query error without a `RemoteError` keeps that installation's rows and ignores its discovered slice. A `RemoteError` keeps current rows from each named failed remote and replaces every healthy remote's rows with the returned updates, including an empty answer; an empty origin stays because it cannot be matched to a healthy remote. Joined and wrapped errors are walked so every failed remote is known, while an accompanying origin-list error does not discard healthy answers. User rows precede system rows. The result is authoritative when either installation succeeded or returned a partial remote answer; two whole-query failures are not authoritative and keep all current rows.
 - `Result.CurrentSubtitle(count int) string` — for an authoritative load, describes the remaining known rows using that load's saved query failures. For other results, returns their original text without presenting retained rows as new findings.
 
-A failed query never invents updates. The distinguishable outcomes are: both queries ok with no updates → `All applications are up to date` (the only case that makes the up-to-date claim); both ok with updates → `1 update available` / `%d updates available`; exactly one query failed with no updates → `No updates found in the <ok> installation; the <failed> installation could not be checked`; exactly one failed with updates → the count followed by `; the <failed> installation could not be checked`; both failed with no updates → `Could not check for updates`, which makes no claim about update state; both failed with updates → `<count> update(s) available; the user and system installations could not be fully checked`, which publishes the healthy remotes' updates. `<ok>`/`<failed>` are the literal words `user` and `system`. `flatpakstatus_test.go` has one subtest per row (with both the user-failed and system-failed variants of the one-failed rows and both-failed count 0, 1, and 3 cases), and additionally asserts that all the subtitles are pairwise distinct, that "up to date" appears in the first case and no other, that singular and plural both read correctly, that `Authoritative` is true when at least one result is usable, and that both-failed with no updates is non-authoritative.
+A failed query never invents updates. The distinguishable subtitle outcomes are: both queries ok with no updates → `All applications are up to date` (the only up-to-date claim); both ok with updates → `1 update available` / `%d updates available`; exactly one query failed with no updates → `No updates found in the <ok> installation; the <failed> installation could not be checked`; exactly one failed with updates → the count followed by `; the <failed> installation could not be checked`; both failed with no updates → `Could not check for updates`; both failed with updates → `<count> update(s) available; the user and system installations could not be fully checked`. For a reconciled authoritative load, the count is the merged row count, including retained rows. `<ok>`/`<failed>` are the literal words `user` and `system`. `flatpakstatus_test.go` table-tests every subtitle branch, pairwise-distinct text, singular and plural, the up-to-date claim and the boolean-only authoritative estimate. `reconcile_test.go` separately table-tests full, per-installation and per-remote coverage, empty healthy answers, unknown origins, joined errors and the no-answer case.
 
-The package is pure and holds no state, so it is safe to call from a worker goroutine.
+The package is pure and holds no state, so it is safe to call from a worker goroutine or on the UI thread.
 
-`Flatpak.loadUpdates` (`internal/views/flatpak.go`) is the only caller of `Subtitle`; `Flatpak.sourceStatus` calls `CurrentSubtitle` with the current length of `f.updates`. It runs on the UI thread, takes a generation from `f.flatpakUpdatesRefresh.Begin()` (an `actionstate.RefreshGate`), and starts its worker with `views.Go`; the first load, `fpSource.Refresh` and a completed live per-app update all call it this way, so overlapping reloads take generations in the order they were requested. The worker keeps both `flatpak.ListUpdates` errors as values — each logged as `Error loading {user,system} flatpak updates: …` — appends each installation's returned updates whether or not its error is nil (a `*flatpak.RemoteError` still carries the healthy remotes' updates; an aborted query returns none), and calls `flatpakstatus.Subtitle(len(updates), userErr != nil, systemErr != nil)` once, on the worker goroutine. `Flatpak.applyUpdates` runs on the UI thread through `Env.Post`; its first statement returns when `!f.flatpakUpdatesRefresh.IsCurrent(generation)`, so a slower, older reload can neither re-add a row a newer one retired nor overwrite a newer count. It keeps the `Result` for the source's status (the current subtitle is the note, or the error when a query failed) and replaces `f.updates` only when `actionstate.OutdatedRefresh(r.status.Authoritative, len(f.updates), len(r.updates))` authorizes it. The update count is the length of those rows: `fpSource.Items` lists them, and `Store.UpdateCount` sums every source's items, so the count and the rows cannot drift apart and no separate counter exists. A host without `flatpak` makes the source unavailable (`Flatpak not installed`). A probe that could not tell (`flatpak.Probe` returns `ProbeFailed`: a timeout or a nonzero `flatpak --version`) is not that: `applyUpdates` keeps the known rows, marks the source failed with "Flatpak could not be checked: …. Check now tries again.", holds the rows (no update jobs) and caches nothing, so Check now probes again; each probe outcome carries an order number taken when the underlying probe finished (`flatpak.ProbeOrdered`; callers that joined one probe share its number, however late they resume), and an outcome numbered lower than the one the tool state shows (`toolSeq`) never overrides it. The view holds no status text and makes no decision of its own.
+`Flatpak.loadUpdates` (`internal/views/flatpak.go`) runs on the UI thread, takes a generation from `f.flatpakUpdatesRefresh.Begin()` (an `actionstate.RefreshGate`), and starts its worker with `views.Go`; the first load, `fpSource.Refresh` and a completed live per-app update all call it this way, so overlapping reloads take generations in the order they were requested. The worker keeps both `flatpak.ListUpdates` errors as values — each logged as `Error loading {user,system} flatpak updates: …` — and appends each installation's returned updates whether or not its error is nil (a `*flatpak.RemoteError` still carries the healthy remotes' updates; an aborted query returns none). `Flatpak.applyUpdates` runs on the UI thread through `Env.Post`; its first statement returns when `!f.flatpakUpdatesRefresh.IsCurrent(generation)`, so a slower, older reload can neither re-add a row a newer one retired nor overwrite a newer count. It calls `ReconcileUpdates` with the current rows, discovered rows and both errors, keeps the returned `Result` for the source's status, and replaces `f.updates` only when `actionstate.OutdatedRefresh(status.Authoritative, len(f.updates), len(updates))` authorizes it. The update count is the length of those rows: `fpSource.Items` lists them, and `Store.UpdateCount` sums every source's items, so the count and the rows cannot drift apart and no separate counter exists. A host without `flatpak` makes the source unavailable (`Flatpak not installed`). A probe that could not tell (`flatpak.Probe` returns `ProbeFailed`: a timeout or a nonzero `flatpak --version`) is not that: `applyUpdates` keeps the known rows, marks the source failed with "Flatpak could not be checked: …. Check now tries again.", holds the rows (no update jobs) and caches nothing, so Check now probes again; each probe outcome carries an order number taken when the underlying probe finished (`flatpak.ProbeOrdered`; callers that joined one probe share its number, however late they resume), and an outcome numbered lower than the one the tool state shows (`toolSeq`) never overrides it. The view holds no status text and makes no reconciliation decision of its own.
 
-The practical consequence is that a total failure — no installation returned a usable result — no longer renders as an all-up-to-date message and no longer wipes what was known: with both installations errored and no updates found, the source reads `Could not check for updates`, while the items of the last authoritative load stay (on the very first load that is no items). A partial failure is identified as partial rather than silently under-reported: when both installations return a `RemoteError` together with updates, the load is authoritative and the source names both installations; when only one installation failed, the text names that installation. `actionstate/wiring_test.go` pins the generation guard and the `OutdatedRefresh` routing; `flatpak_test.go` (`TestFlatpakNonAuthoritativeReloadKeepsKnownRows`, `TestFlatpakPartialFailureKeepsHealthyRows`, `TestFlatpakOverlappingReloadsKeepTheNewest`) proves the outcomes; and `flatpakstatus_test.go` pins the issue #263 partial-result rule with `TestBothInstallationsPartialPublishesHealthyUpdates`.
+A total failure renders as `Could not check for updates`, not an all-clear, and keeps every known row. A partial failure still names the installation or installations that could not be checked, but only unanswered rows stay: healthy installations and remotes refresh, including removing rows really gone. A fully good check replaces everything. A live update retires its row before reconciliation and starts a newer generation, so a partial reload cannot bring that installed row back. `actionstate/wiring_test.go` pins the generation guard and decision routing; `flatpak_test.go` proves total failure, per-installation failure, per-remote failure, empty healthy answers, a later good check, overlapping reloads and the just-installed row; `flatpakstatus_test.go` and `reconcile_test.go` pin the pure text and merge outcomes.
 
 ### View-layer feature update status (`internal/views/featurestatus`)
 
@@ -774,6 +779,7 @@ Wraps the `flatpak` CLI. Parses tabular (tab-delimited, falling back to whitespa
 | `InstallApp(remote, appID, user)` | `flatpak install -y [--user\|--system] --app <remote> <appID>` | 30m | State-changing; both the first run and the Not installed tab name `flathub` and match only apps |
 | `Uninstall(appID, branch, user)` | `flatpak uninstall -y [--user\|--system] app/<appID>//<branch>` | 30m | State-changing; one app branch |
 | `Update(appID, branch, user)` | `flatpak update -y [--user\|--system] app/<appID>//<branch>` | 30m | State-changing; one app branch |
+| `UpdateAndVerify(appID, branch, user)` | `flatpak info [--user\|--system] --show-commit app/<appID>//<branch>`, then `Update`, then the same `info` | 30s per info; 30m for update | Reports whether the active commit changed; the update views use this, not the version string or exit status alone |
 | `AddRemote(name, url, user)` | `flatpak remote-add [--user\|--system] --if-not-exists <name> <url>` | 30m | State-changing; the first run's Progress step adds `FlathubRemoteName`/`FlathubRepoURL` to the user installation before it installs applications |
 | `UninstallUnused()` | `flatpak uninstall --unused -y` (no scope flag) | 30m | Maintenance cleanup of every installation; see below |
 | `Probe()` | `flatpak --version` | 5s | Returns `ProbePresent`, `ProbeMissing` or `ProbeFailed` plus a `*ProbeError`; see below |
@@ -789,6 +795,18 @@ and the row's `--user` or `--system` flag. Missing ID or branch fails before
 running Flatpak; there is no bare-ID or whole-installation fallback. **Update
 everything** still queues one job per known update row. The existing Flatpak
 authorization and related-ref handling are unchanged.
+
+`UpdateAndVerify` reads the installed active commit before and after the
+update. A zero exit with an unchanged commit is not success: single Update,
+Update all and Update everything keep the row, write no Recent activity, start
+no reload and say plainly that the app was not updated. If the later commit
+read fails, the row likewise stays and the message says that ChairLift could not
+confirm the outcome, without guessing a cause. Version strings do not decide
+the result: a rebuild with the same version and a new commit is a real update.
+`TestUpdateAndVerifyComparesInstalledCommits`,
+`TestFlatpakNoOpUpdateKeepsRowsForEveryEntryPoint` and
+`TestFlatpakSameVersionNewCommitIsAnUpdate` cover these outcomes with fake
+backends.
 
 Unit tests cover row routing and CLI arguments for both scopes. To validate
 against the real CLI, run this as an unprivileged user with Flatpak installed:
@@ -912,13 +930,16 @@ A per-query timeout (`context.DeadlineExceeded`) is a remote's own failure,
 not an abort. The exported `ListUpdates` passes `context.Background()`; the
 context parameter exists so cancellation is part of the contract and is
 tested. `Flatpak.loadUpdates` (`internal/views/flatpak.go`) keeps the returned
-updates even when the error is non-nil, so the healthy remotes' items are shown
-while the source's status names the failed installation, or both installations when both queries returned an
-error and at least one of them also returned updates (`flatpakstatus`). A
-load is authoritative when at least one installation has a usable result: no
-error, or one or more returned updates together with an error. It keeps the
-last known rows and count only when both installations failed and neither
-returned an update. `flatpak_test.go` covers each row of the table plus the argument builders and parsers directly.
+updates and both errors for `flatpakstatus.ReconcileUpdates`. Healthy remotes'
+items are shown and refreshed while rows from each failed remote stay; the
+status names the failed installation or installations even when the healthy
+answer is empty. A successful installation query is fully authoritative for
+that installation, and partial remote answers are authoritative for remotes not
+named as failed. Only two whole-query failures with no partial remote answer
+learn nothing and keep all the last known rows and count.
+`internal/flatpak/flatpak_test.go` covers each row of the table plus the argument
+builders and parsers directly; the view and reconciliation tests cover how those
+answers merge with earlier rows.
 
 ### OCI remotes list the installed image as an update
 
@@ -1621,9 +1642,12 @@ every domain; each is described with its caller above:
   `finishUninstall` use `actionstate.PackageUpgrade` and `PackageUninstall`
   with `flatpak.IsDryRun`: a dry run keeps the item and the installed app,
   shows the `actionmsg.Update`/`Uninstall` preview and reloads nothing. A live
-  update removes its item before it reloads, because a reload in which both
-  installation queries fail and neither returns updates keeps the old items
-  (`flatpak_test.go`'s `TestFlatpakLiveUpdateRemovesRowBeforeTheReload` and
+  update removes its item before it reloads only when `UpdateAndVerify` found
+  a new active commit, because a reload in which both installation queries
+  fail and neither returns updates keeps the old items. An unchanged commit,
+  failure or dry run keeps the item and records no activity
+  (`flatpak_test.go`'s `TestFlatpakLiveUpdateRemovesRowBeforeTheReload`,
+  `TestFlatpakNoOpUpdateKeepsRowsForEveryEntryPoint` and
   `TestFlatpakFailedOrDryRunUpdateRestores` pin this). A live uninstall drops
   the app's update item and, when an update check is in flight, starts a
   newer check whose generation retires the older one, which began before the

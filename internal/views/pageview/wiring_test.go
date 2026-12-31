@@ -76,7 +76,7 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 				"pageview.SearchResult(",
 				"pageview.UntrustedTap(",
 				"pageview.FlatpakUpdate(",
-				"flatpakstatus.Subtitle(",
+				"flatpakstatus.ReconcileUpdates(",
 				"bundleview.Present(",
 				"trustmsg.UpgradeMessage(",
 				"actionmsg.TapTrust(",

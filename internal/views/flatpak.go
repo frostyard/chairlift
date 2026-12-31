@@ -30,12 +30,14 @@ import (
 // Both loads are generation-guarded with actionstate.RefreshGate: a load
 // takes its generation on the UI thread and only the newest may publish,
 // so a slow reload that a later one overtook cannot bring back a row the
-// later one retired. An update load in which no installation returned a
-// usable result (flatpakstatus.Result.Authoritative false) keeps the last
-// known rows, and with them the count, through actionstate.OutdatedRefresh.
-// A per-app update does not wait for a reload either: a failure or a dry
-// run leaves its row (and the row's button comes back as the job ends), a
-// live success removes the row, which lowers the count, before the reload.
+// later one retired. A partial load replaces only the installations and
+// remotes it answered; rows left unanswered stay, with them the count. A load
+// that learned nothing keeps all the last known rows through
+// actionstate.OutdatedRefresh. A per-app update does not wait for a reload
+// either: a failure, a dry run or a command that leaves the installed commit
+// unchanged keeps its row (and the row's button comes back as the job ends).
+// A verified live success removes the row, which lowers the count, before the
+// reload.
 // A live uninstall removes the app's update row too, and retires an update
 // check in flight with a newer one: the older check began before the
 // uninstall and could list the app again.
@@ -48,7 +50,7 @@ type Flatpak struct {
 	probe        func() (flatpak.ProbeStatus, uint64, error)
 	listApps     func(user bool) ([]flatpak.Application, error)
 	listUpdates  func(user bool) ([]flatpak.UpdateInfo, error)
-	update       func(appID, branch string, user bool) error
+	update       func(appID, branch string, user bool) (bool, error)
 	uninstall    func(appID, branch string, user bool) error
 	launch       func(appID string) error
 	lookupCenter func(appID string) (bool, error)
@@ -115,7 +117,7 @@ func NewFlatpak(env *Env) *Flatpak {
 		probe:        flatpak.ProbeOrdered,
 		listApps:     fpListApps,
 		listUpdates:  flatpak.ListUpdates,
-		update:       flatpak.Update,
+		update:       flatpak.UpdateAndVerify,
 		uninstall:    flatpak.Uninstall,
 		launch:       env.LaunchDesktopApp,
 		lookupCenter: desktopentry.Lookup,
@@ -496,12 +498,12 @@ func (f *Flatpak) finishUninstall(key, appID, name string, err error) {
 // --- Updates ----------------------------------------------------------------
 
 type fpUpdatesResult struct {
-	present  bool
-	probeErr error // the probe could not tell; see fpAppsResult
-	seq      uint64
-	updates  []flatpak.UpdateInfo
-	status   flatpakstatus.Result
-	failed   bool
+	present            bool
+	probeErr           error // the probe could not tell; see fpAppsResult
+	seq                uint64
+	updates            []flatpak.UpdateInfo
+	userErr, systemErr error
+	failed             bool
 }
 
 // loadUpdates starts a generation-guarded refresh of the update
@@ -534,7 +536,7 @@ func (f *Flatpak) loadUpdates() {
 			log.Printf("Error loading system flatpak updates: %v", systemErr)
 		}
 		r.updates = append(append(r.updates, userUpdates...), systemUpdates...)
-		r.status = flatpakstatus.Subtitle(len(r.updates), userErr != nil, systemErr != nil)
+		r.userErr, r.systemErr = userErr, systemErr
 		r.failed = userErr != nil || systemErr != nil
 		return r
 	}, func(r fpUpdatesResult) { f.applyUpdates(generation, r) })
@@ -564,16 +566,22 @@ func (f *Flatpak) applyUpdates(generation uint64, r fpUpdatesResult) {
 		f.updatesStatus = flatpakstatus.Result{Subtitle: "Flatpak not installed"}
 		return
 	}
-	f.updatesStatus, f.updatesFailed = r.status, r.failed
-	// A load in which no installation returned a usable result learned
-	// nothing, so it keeps the last known rows, and with them the count,
-	// instead of publishing an empty inventory. The count is the rows'
+	updates, status := flatpakstatus.ReconcileUpdates(
+		f.updates,
+		r.updates,
+		r.userErr,
+		r.systemErr,
+	)
+	f.updatesStatus, f.updatesFailed = status, r.failed
+	// A load in which neither installation returned a usable answer learned
+	// nothing, so it keeps the last known rows, and with them the count.
+	// Partial answers replace only what they answered. The count is the rows'
 	// length, so the two cannot drift apart.
-	refresh := actionstate.OutdatedRefresh(r.status.Authoritative, len(f.updates), len(r.updates))
+	refresh := actionstate.OutdatedRefresh(status.Authoritative, len(f.updates), len(updates))
 	if !refresh.ReplaceRows {
 		return
 	}
-	f.updates = r.updates
+	f.updates = updates
 }
 
 // removeUpdate retires the update row with key, reporting whether there
@@ -689,10 +697,15 @@ func (f *Flatpak) queueUpdate(key string) {
 	}
 }
 
+type fpNotUpdatedError struct{ appID string }
+
+func (e *fpNotUpdatedError) Error() string { return e.appID + " was not updated" }
+
 func (f *Flatpak) updateJob(key string, u flatpak.UpdateInfo) *frostui.Job {
 	appID, branch, user, to := u.ApplicationID, u.Branch, u.Installation == "user", u.NewVersion
 	name := fpName(u.Name, appID)
-	update := f.update
+	update, dryRun := f.update, f.dryRun()
+	var changed bool
 	// Unstoppable for the same reason as uninstallJob.
 	return &frostui.Job{
 		Source:      string(SourceFlatpak),
@@ -700,21 +713,41 @@ func (f *Flatpak) updateJob(key string, u flatpak.UpdateInfo) *frostui.Job {
 		Title:       "Updating " + name,
 		Unstoppable: true,
 		Run: func(context.Context, *frostui.Progress) error {
-			return update(appID, branch, user)
+			var err error
+			changed, err = update(appID, branch, user)
+			if err != nil {
+				return err
+			}
+			if !dryRun && !changed {
+				// A zero-exit no-op must not become a done job: the Updates
+				// page would label its retained row "Updated".
+				return &fpNotUpdatedError{appID: appID}
+			}
+			return nil
 		},
-		Done: func(err error) { f.finishUpdate(key, appID, name, to, err) },
+		Done: func(err error) { f.finishUpdate(key, appID, name, to, changed, err) },
 	}
 }
 
 // finishUpdate applies one update's result on the UI thread. The row must
 // not depend on the reload: a reload in which no installation returned a
-// usable result keeps the old rows. So a live success retires the row now
-// and then reloads; a failure or a dry run leaves the row, whose button
-// comes back as its job ended, and does not reload.
-func (f *Flatpak) finishUpdate(key, appID, name, to string, err error) {
+// usable result keeps the old rows. So a verified live success retires the
+// row now and then reloads. A failure, a dry run or an unchanged installed
+// commit leaves the row, whose button comes back as its job ended, records
+// no activity and does not reload.
+func (f *Flatpak) finishUpdate(key, appID, name, to string, changed bool, err error) {
 	dryRun := f.dryRun()
-	decision := actionstate.PackageUpgrade(err == nil, dryRun)
-	if err != nil {
+	decision := actionstate.PackageUpgrade(err == nil && changed, dryRun)
+	var notUpdated *fpNotUpdatedError
+	var unknown *flatpak.OutcomeUnknownError
+	switch {
+	case errors.As(err, &notUpdated):
+		f.env.Toast(notUpdated.Error())
+		return
+	case errors.As(err, &unknown):
+		f.env.ToastError(unknown.Error())
+		return
+	case err != nil:
 		if !errors.Is(err, context.Canceled) {
 			f.env.ToastError(fmt.Sprintf("Update failed: %v", err))
 		}
@@ -728,8 +761,10 @@ func (f *Flatpak) finishUpdate(key, appID, name, to string, err error) {
 		}
 		f.env.Record(string(SourceFlatpak), "Updated "+name, detail)
 		f.env.ToastSuccess(actionmsg.Update(dryRun, appID))
-	} else {
+	} else if dryRun {
 		f.env.Toast(actionmsg.Update(dryRun, appID))
+	} else {
+		f.env.Toast(appID + " was not updated")
 	}
 	// Reload on the UI thread, so concurrent completions take
 	// generations in the order they finished. The installed apps reload

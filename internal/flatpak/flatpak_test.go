@@ -167,6 +167,76 @@ esac`
 	}
 }
 
+func TestUpdateAndVerifyComparesInstalledCommits(t *testing.T) {
+	const oldCommit = "1111111111111111111111111111111111111111111111111111111111111111"
+	const newCommit = "2222222222222222222222222222222222222222222222222222222222222222"
+	for _, tc := range []struct {
+		name        string
+		nextCommit  string
+		wantChanged bool
+	}{
+		{name: "zero exit with an unchanged commit", wantChanged: false},
+		{name: "zero exit with a new commit", nextCommit: newCommit, wantChanged: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			SetDryRun(false)
+			t.Cleanup(func() { SetDryRun(false) })
+			capture := installAppendingFlatpak(t, `case "$1" in
+info)
+  IFS= read -r commit < "$CHAIRLIFT_FLATPAK_COMMIT"
+  printf '%s\n' "$commit"
+  ;;
+update)
+  printf 'Nothing to do\n'
+  if [ -n "$CHAIRLIFT_FLATPAK_NEXT_COMMIT" ]; then
+    printf '%s\n' "$CHAIRLIFT_FLATPAK_NEXT_COMMIT" > "$CHAIRLIFT_FLATPAK_COMMIT"
+  fi
+  ;;
+esac`)
+			commitPath := filepath.Join(filepath.Dir(capture), "commit")
+			if err := os.WriteFile(commitPath, []byte(oldCommit+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("CHAIRLIFT_FLATPAK_COMMIT", commitPath)
+			t.Setenv("CHAIRLIFT_FLATPAK_NEXT_COMMIT", tc.nextCommit)
+
+			changed, err := UpdateAndVerify("org.example.App", "stable", true)
+			if err != nil {
+				t.Fatalf("UpdateAndVerify returned error: %v", err)
+			}
+			if changed != tc.wantChanged {
+				t.Errorf("UpdateAndVerify changed = %t, want %t", changed, tc.wantChanged)
+			}
+			data, err := os.ReadFile(capture)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantArgs := []string{
+				"info --user --show-commit app/org.example.App//stable",
+				"update -y --user app/org.example.App//stable",
+				"info --user --show-commit app/org.example.App//stable",
+			}
+			if got := strings.Split(strings.TrimSpace(string(data)), "\n"); !slices.Equal(got, wantArgs) {
+				t.Errorf("flatpak arguments = %q, want %q", got, wantArgs)
+			}
+		})
+	}
+}
+
+func TestUpdateAndVerifyDryRunSkipsCommitReads(t *testing.T) {
+	SetDryRun(true)
+	t.Cleanup(func() { SetDryRun(false) })
+	capture := installCapturingFlatpak(t, "exit 99")
+
+	changed, err := UpdateAndVerify("org.example.App", "stable", true)
+	if err != nil || changed {
+		t.Fatalf("UpdateAndVerify = changed %t, error %v; want an unchanged preview", changed, err)
+	}
+	if _, err := os.Stat(capture); !os.IsNotExist(err) {
+		t.Errorf("a dry run executed flatpak; capture stat error = %v", err)
+	}
+}
+
 // installAppendingFlatpak installs a fake flatpak that appends one line per
 // invocation (its space-joined arguments) to the capture file, so tests can
 // assert on every call of a wrapper that runs flatpak more than once.
