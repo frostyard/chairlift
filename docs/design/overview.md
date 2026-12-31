@@ -1550,9 +1550,22 @@ on window close or when an image request is queued, and discards any results
 it has not applied. Focus skips a pending image request or a displayed job
 error; the job reply and ordinary checks retain ownership of those results.
 
-The source requires the bootc updates group and a staging backend. The
-source's item offers to look for a newer image (`UpdateItem.Look`); it does
-not indicate one exists.
+The source requires the bootc updates group and a staging backend. It also
+reads Snow's separate timer-deferral presence marker,
+`/run/snosi-update-unmetered/bootc-update-stage/deferred`, through
+`internal/sysupdate`. A present marker means the last scheduled OS update run
+was put off because the connection was metered; it is the last scheduled
+decision, not a live network reading, and a manual check does not clear it.
+An absent or unreadable marker counts as absent, leaving every line as before.
+With a present marker the system image source's note is
+`pageview.DeferredUpdateNote` ("Last scheduled update was put off because the
+connection was metered"), even beside an old or failed check record (whose
+failure still shows as the source's error), except that a staged image's
+restart note still wins. `SourceStatus.Deferred` also keeps the Updates header
+from saying everything is up to date, naming the deferred scheduled update
+instead. The check and rollback controls are unchanged.
+The source's item offers to look for a newer image (`UpdateItem.Look`); it
+does not indicate one exists.
 It runs with Update
 everything, but the Updates page draws no row for it. Only a held image has a row. While the source is available, `imageSource.Extra`
 draws the "Check and download" button. When the observer reports a

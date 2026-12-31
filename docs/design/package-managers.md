@@ -426,7 +426,13 @@ Its exported outcomes are:
   `FirmwareBlockedUpdate` returns the same row text for a device fwupd cannot
   flash now, appending the reason after ` · `; that item is held.
 - `SysupdateUpdateSubtitle` words the stager's record as the system image
-  source's note.
+  source's note. With Snow's timer-deferral presence marker it returns
+  `DeferredUpdateNote` ("Last scheduled update was put off because the
+  connection was metered") except when an image is staged, where the restart
+  instruction still wins; the wording names the past scheduled decision, not
+  the live connection. The source's `Deferred` status keeps the shared Updates
+  header from saying everything is up to date and adds "scheduled update put
+  off" to its facts.
 - `PreviousSnow` names the other build by date: an earlier Snow to go back
   to, another Snow also installed, a confirmed empty slot, or an unknown
   version. Overview and Maintenance share the sentence; Maintenance omits
@@ -1412,9 +1418,16 @@ See [ADR-0030](../adr/0030-go-back-to-snow-through-its-system-image-service.md).
 
 ## Bootc stager records (`internal/sysupdate/`)
 
-`GetStatus()` reads `/run/snosi/update-check` and `/run/snosi/update-staged`
-without privileges. A missing file is treated as absent; read errors are
-logged. The staged semaphore takes precedence over the check outcome.
+`GetStatus()` reads `/run/snosi/update-check`, `/run/snosi/update-staged` and
+Snow's timer-deferral presence marker
+`/run/snosi/update-unmetered/bootc-update-stage/deferred` without privileges.
+A missing state file is treated as absent and read errors are logged; a marker
+that is missing, unreadable or not a regular file counts as absent. The staged
+semaphore takes precedence over the check outcome. Presence of the marker is
+the last scheduled decision only: it is not a live network check and a manual
+check does not clear it, so the system image note states that the last
+scheduled update was put off on a metered connection, never that the computer
+is on one now. The marker does not change update offers, counts or controls.
 
 `StagerRunning()` compares the device and inode of Snow’s
 `/run/snosi/update-stage.lock` with held exclusive flock entries in

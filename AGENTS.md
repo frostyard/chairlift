@@ -333,7 +333,13 @@ An agent must not break these:
 - **OS staging execution has one owner.** `internal/bootc` owns the fixed
   system image request, dry run and guarded legacy fallback. It shares the
   Varlink transport with updex. Status reads never call the service or take
-  the stager lock: `internal/sysupdate` reads the local runtime state. The
+  the stager lock: `internal/sysupdate` reads the local runtime state,
+  including Snow's separate timer-deferral presence marker
+  `/run/snosi-update-unmetered/bootc-update-stage/deferred` (a present marker
+  says the last scheduled update was put off because the connection was
+  metered; an absent or unreadable marker changes nothing, staged restart text
+  wins, and the marker never reads as the live connection or changes update
+  controls). The
   read-only observer checks at startup, on window focus, and after a busy
   Go back attempt, without polling for new runs. Queuing a stage or rollback
   request cancels the current observation; refocusing skips pending requests

@@ -11,6 +11,7 @@ import (
 	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysupdate"
+	"github.com/frostyard/chairlift/internal/views/pageview"
 	"github.com/frostyard/frostui"
 )
 
@@ -88,6 +89,135 @@ func TestSystemCardSaysWhatTheRecordSays(t *testing.T) {
 				sysCounts(t, s, p, tt, 0)
 			})
 		}
+	}
+}
+
+// Snow's timer dispatcher leaves a presence marker when the connection was
+// metered and it put off the last scheduled OS update. The Updates page's
+// system image line says so, while staged restart text still wins and the
+// check control stays.
+func TestSystemCardSaysWhenScheduledUpdateWasPutOff(t *testing.T) {
+	for _, path := range sysPaths {
+		t.Run(path.name, func(t *testing.T) {
+			t.Run("no check", func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(""), false)
+				f.suStatus = sysupdate.Status{Deferred: true}
+				s, p, _, tt := sysCard(t, f)
+				defer tt.Close()
+				if got := s.System.Source().Status().Note; got != pageview.DeferredUpdateNote {
+					t.Errorf("Note = %q, want %q", got, pageview.DeferredUpdateNote)
+				}
+				if !tt.HasExactText(pageview.DeferredUpdateNote) {
+					t.Errorf("deferred note missing from Updates: %q", tt.Texts())
+				}
+				sysCheckButton(t, tt)
+				sysCounts(t, s, p, tt, 0)
+			})
+			t.Run("old current check", func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(sysRecCurrent1), false)
+				f.suStatus.Deferred = true
+				s, p, _, tt := sysCard(t, f)
+				defer tt.Close()
+				got := s.System.Source().Status().Note
+				if got != pageview.DeferredUpdateNote {
+					t.Errorf("Note = %q, want %q", got, pageview.DeferredUpdateNote)
+				}
+				if strings.Contains(got, "Up to date") {
+					t.Errorf("an old current check still claimed up to date: %q", got)
+				}
+				if tt.HasText("Everything is up to date") {
+					t.Errorf("the page header still claimed everything is up to date: %q", tt.Texts())
+				}
+				if !tt.HasExactText(pageview.DeferredUpdateNote) {
+					t.Errorf("deferred note missing from Updates: %q", tt.Texts())
+				}
+				sysCheckButton(t, tt)
+				sysCounts(t, s, p, tt, 0)
+			})
+			t.Run("failed check", func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(sysRecFailed), false)
+				if path.name == sysPaths[0].name {
+					f.suStatus = *sysRecord(sysRecFailed)
+				}
+				f.suStatus.Deferred = true
+				s, _, _, tt := sysCard(t, f)
+				defer tt.Close()
+				st := s.System.Source().Status()
+				if st.Note != pageview.DeferredUpdateNote {
+					t.Errorf("Note = %q, want %q", st.Note, pageview.DeferredUpdateNote)
+				}
+				if st.Err != "The last update check failed" {
+					t.Errorf("Err = %q, want the failed check still reported", st.Err)
+				}
+				if !tt.HasExactText("The last update check failed") {
+					t.Errorf("failed check not reported on Updates: %q", tt.Texts())
+				}
+				sysCheckButton(t, tt)
+			})
+			t.Run("staged update wins", func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(sysRecCurrent1), true)
+				f.suStatus.Deferred = true
+				s, p, _, tt := sysCard(t, f)
+				defer tt.Close()
+				st := s.System.Source().Status()
+				if !st.Restart {
+					t.Error("staged update is not a restart")
+				}
+				if strings.Contains(st.Note, "metered") || !strings.Contains(st.Note, "restart") {
+					t.Errorf("Note = %q, want the staged restart text", st.Note)
+				}
+				sysCheckButton(t, tt)
+				sysCounts(t, s, p, tt, 0)
+			})
+			t.Run("manual check does not clear the marker", func(t *testing.T) {
+				f := newSysFake()
+				path.setup(f, sysRecord(sysRecCurrent1), false)
+				f.suStatus.Deferred = true
+				f.suAfter = sysRecord(sysRecCurrent2)
+				f.suAfter.Deferred = true
+				env, q, _, s := sysSetupWithFake(t, f)
+				src := s.Source()
+				sysRunJobs(t, env, q, src.Jobs(imageItemKey))
+				if got := src.Status().Note; got != pageview.DeferredUpdateNote {
+					t.Errorf("Note after a manual check = %q, want %q", got, pageview.DeferredUpdateNote)
+				}
+				if len(src.Jobs(imageItemKey)) == 0 {
+					t.Error("manual check is no longer offered")
+				}
+			})
+		})
+	}
+}
+
+// sysSetupWithFake starts a System around an already prepared fake.
+func sysSetupWithFake(t *testing.T, f *sysFake) (*Env, *sysPosts, *sysFake, *System) {
+	t.Helper()
+	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
+	return env, q, f, sysStart(t, env, q, f)
+}
+
+// TestSnapshotUpdatesSystemDeferred draws the Updates page with and without
+// the deferral marker into $CHAIRLIFT_SNAPSHOT_DIR.
+func TestSnapshotUpdatesSystemDeferred(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		deferred bool
+	}{
+		{"updates-system-without-marker", false},
+		{"updates-system-with-marker", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSysFake()
+			sysPaths[1].setup(f, sysRecord(sysRecCurrent1), false)
+			f.suStatus.Deferred = tc.deferred
+			_, _, _, tt := sysCard(t, f)
+			defer tt.Close()
+			snapshot(t, tt, tc.name)
+		})
 	}
 }
 

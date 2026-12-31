@@ -290,3 +290,50 @@ func TestFreshSince(t *testing.T) {
 		}
 	}
 }
+
+func TestReadDeferredFromPresenceMarker(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "absent")
+	if readDeferredFrom(missing) {
+		t.Error("missing marker counted as present")
+	}
+	marker := filepath.Join(dir, "deferred")
+	if err := os.WriteFile(marker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !readDeferredFrom(marker) {
+		t.Error("present readable marker counted as absent")
+	}
+	if readDeferredFrom(dir) {
+		t.Error("a directory counted as a presence marker")
+	}
+	unreadable := filepath.Join(dir, "unreadable")
+	if err := os.WriteFile(unreadable, nil, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if os.Geteuid() != 0 && readDeferredFrom(unreadable) {
+		t.Error("unreadable marker counted as present")
+	}
+}
+
+func TestGetStatusFromIncludesDeferredMarker(t *testing.T) {
+	dir := t.TempDir()
+	checkPath := filepath.Join(dir, "update-check")
+	stagedPath := filepath.Join(dir, "update-staged")
+	marker := filepath.Join(dir, "deferred")
+	if err := os.WriteFile(checkPath, []byte("outcome=current\nchecked_at=2026-08-10T20:08:01-06:00\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := getStatusFrom(checkPath, stagedPath, marker); got.Check == nil || got.Staged != nil || got.Deferred {
+		t.Errorf("without marker = %+v", got)
+	}
+	if err := os.WriteFile(marker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := getStatusFrom(checkPath, stagedPath, marker); got.Check == nil || !got.Deferred {
+		t.Errorf("with marker = %+v", got)
+	}
+	if got := getStatusFrom(checkPath, stagedPath, dir); got.Deferred {
+		t.Errorf("unreadable marker = %+v", got)
+	}
+}

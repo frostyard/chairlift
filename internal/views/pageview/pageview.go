@@ -109,19 +109,31 @@ func BootcStageResultSubtitle(staged bool, version, lastMessage string) string {
 	return "System is up to date"
 }
 
+// DeferredUpdateNote is the system image source's line while Snow's timer
+// dispatcher has put off the last scheduled update because the connection
+// was metered. It describes that past scheduled decision, never the live
+// connection, because a manual check does not clear the marker.
+const DeferredUpdateNote = "Last scheduled update was put off because the connection was metered"
+
 // SysupdateUpdateSubtitle returns the system image source's line from the
 // /run/snosi state-file presentation (the outcome grammar is
 // internal/sysupdate.Status.Presentation's):
 // "staged" shows the pending version, "current" the time of the check, "failed"
-// prompts a retry. Anything else, as after a restart when the files are gone
-// or a current record without a readable time, is "Not checked yet".
-func SysupdateUpdateSubtitle(outcome, version, checkedAt string, now time.Time) string {
-	switch outcome {
-	case "staged":
+// prompts a retry. A present deferral marker shows DeferredUpdateNote except
+// when an update is staged, where the restart instruction still wins. Anything
+// else, as after a restart when the files are gone or a current record without
+// a readable time, is "Not checked yet".
+func SysupdateUpdateSubtitle(outcome, version, checkedAt string, deferred bool, now time.Time) string {
+	switch {
+	case outcome == "staged":
 		if version == "" {
 			return "Update staged — restart to apply"
 		}
 		return fmt.Sprintf("Update %s staged — restart to apply", version)
+	case deferred:
+		return DeferredUpdateNote
+	}
+	switch outcome {
 	case "current":
 		if at, err := time.Parse(time.RFC3339, checkedAt); err == nil {
 			// The day shows only when it is not today.

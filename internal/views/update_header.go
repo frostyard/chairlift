@@ -30,6 +30,10 @@ type updateFacts struct {
 	// undated is whether something counted here is from an earlier check than
 	// checkedAt can tell: then the header names no time.
 	undated bool
+	// deferred is Snow's timer-deferral marker on an applicable image
+	// source: the last scheduled update was put off because the connection
+	// was metered.
+	deferred bool
 }
 
 func updateFactsOf(srcs []UpdateSource) updateFacts {
@@ -60,6 +64,7 @@ func updateFactsOf(srcs []UpdateSource) updateFacts {
 		}
 		f.brewUntrustedTaps = append(f.brewUntrustedTaps, st.BrewUntrustedTaps...)
 		f.brewTapCheckOff = f.brewTapCheckOff || st.BrewTapCheckOff
+		f.deferred = f.deferred || (st.Deferred && !st.Restart && !st.RollbackQueued)
 		if st.RollbackQueued && st.Err == "" {
 			continue // A queued return is not an unanswered update check.
 		}
@@ -127,6 +132,9 @@ func (f updateFacts) parts() []string {
 	}
 	if f.brewUnchecked {
 		parts = append(parts, "Homebrew not checked")
+	}
+	if f.deferred {
+		parts = append(parts, "scheduled update put off")
 	}
 	return parts
 }
