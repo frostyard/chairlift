@@ -16,7 +16,8 @@ const (
 	thunderbirdCheckTimeout = 5 * time.Second
 )
 
-func isThunderbird(id string) bool {
+// IsThunderbird reports whether id is one of the two Thunderbird Flatpak IDs.
+func IsThunderbird(id string) bool {
 	return id == thunderbirdLegacy || id == thunderbirdESR
 }
 
@@ -25,13 +26,14 @@ func isThunderbird(id string) bool {
 // IDs stay intact and no replacement is requested.
 func DefaultAppInstalled(apps []flatpak.Application, id string) bool {
 	return slices.ContainsFunc(apps, func(a flatpak.Application) bool {
-		return a.ApplicationID == id || (isThunderbird(id) && isThunderbird(a.ApplicationID))
+		return a.ApplicationID == id || (IsThunderbird(id) && IsThunderbird(a.ApplicationID))
 	})
 }
 
 // CheckInstalledApps reads both Flatpak scopes once, within a shared timeout.
-// A successful positive find in either scope is enough. Empty successful
-// reads and unreadable inventories leave the wizard's offers unchanged.
+// Every positive find is reported even when another scope could not be read.
+// The returned error identifies unreadable scopes so the wizard can hide
+// unknown Thunderbird offers while retaining known installed apps.
 func CheckInstalledApps(ctx context.Context, list func(context.Context, bool) ([]flatpak.Application, error)) ([]flatpak.Application, error) {
 	ctx, cancel := context.WithTimeout(ctx, thunderbirdCheckTimeout)
 	defer cancel()
@@ -55,11 +57,8 @@ func CheckInstalledApps(ctx context.Context, list func(context.Context, bool) ([
 			}
 		}
 	}
-	if len(installed) > 0 {
-		return installed, nil
-	}
 	if len(inventoryErrors) > 0 {
-		return nil, errors.Join(inventoryErrors...)
+		return installed, errors.Join(inventoryErrors...)
 	}
-	return nil, nil
+	return installed, nil
 }

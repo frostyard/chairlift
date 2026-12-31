@@ -101,7 +101,9 @@ disabled until `Flow.CanNext` allows it, with Back beside it only while
 `Flow.CanBack` allows it; no Cancel. The Apps footer counts only the apps that
 will be installed and updates as category and app switches change. A suggestion
 found in the user or system Flatpak inventory is marked **Already installed**,
-has no app switch and contributes no install action.
+has no app switch and contributes no install action. If neither Thunderbird
+ID is found and a required inventory is unreadable, Welcome hides that offer;
+successful empty inventories still offer it.
 
 Progress fixes its order on one worker goroutine (ADR-0014 decision 4). Only
 the Flatpak actions depend on the selection: `PlanActions` plans the Flathub

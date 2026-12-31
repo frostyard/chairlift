@@ -49,18 +49,17 @@ type FirstRun struct {
 	externalURI func(string) error
 	announce    func(string)
 
-	cfgErr        *config.LoadError
-	toasts        []ui.Toast
-	flow          *firstrun.Flow
-	scheme        *firstrun.SchemeWriter
-	paths         firstrun.Paths
-	pathsErr      error
-	apps          *firstrun.AppList
-	selection     *firstrun.Selection
-	installedApps []flatpak.Application
-	name          string
-	settings      bool // gnome-control-center is on PATH
-	logo          *ui.SVG
+	cfgErr    *config.LoadError
+	toasts    []ui.Toast
+	flow      *firstrun.Flow
+	scheme    *firstrun.SchemeWriter
+	paths     firstrun.Paths
+	pathsErr  error
+	apps      *firstrun.AppList
+	selection *firstrun.Selection
+	name      string
+	settings  bool // gnome-control-center is on PATH
+	logo      *ui.SVG
 
 	dial          firstrun.DialFunc
 	listApps      func(context.Context, bool) ([]flatpak.Application, error)
@@ -308,12 +307,13 @@ func (w *FirstRun) startConnectivityCheck(retry bool) {
 				log.Printf("first-run: installed app inventory could not be read: %v", err)
 			}
 			if status == firstrun.ConnOnline && prepareApps {
-				w.installedApps = installed
 				if apps != nil {
 					for _, category := range apps.Categories {
 						for _, app := range category.Apps {
 							if firstrun.DefaultAppInstalled(installed, app.ID) {
 								w.selection.MarkInstalled(app.ID)
+							} else if err != nil && firstrun.IsThunderbird(app.ID) {
+								w.selection.MarkHidden(app.ID)
 							}
 						}
 					}

@@ -239,12 +239,13 @@ type Selection struct {
 	categoryOn map[string]bool
 	appOn      map[string]bool
 	installed  map[string]bool
+	hidden     map[string]bool
 }
 
 // NewSelection starts a selection with the list's defaults. A nil list
 // selects nothing.
 func NewSelection(list *AppList) *Selection {
-	s := &Selection{list: list, categoryOn: make(map[string]bool), appOn: make(map[string]bool), installed: make(map[string]bool)}
+	s := &Selection{list: list, categoryOn: make(map[string]bool), appOn: make(map[string]bool), installed: make(map[string]bool), hidden: make(map[string]bool)}
 	if list == nil {
 		return s
 	}
@@ -270,32 +271,52 @@ func (s *Selection) AppOn(id string) bool { return s.appOn[id] }
 
 // SetApp sets the switch of an app.
 func (s *Selection) SetApp(id string, on bool) {
-	if !s.installed[id] {
+	if !s.installed[id] && !s.hidden[id] {
 		s.appOn[id] = on
 	}
 }
 
 // MarkInstalled removes an app from the install selection and preserves the
-// default switches of the apps that are not installed.
+// default switches of the apps that remain available.
 func (s *Selection) MarkInstalled(id string) {
 	s.installed[id] = true
 	s.appOn[id] = false
+	s.recalculateCategory(id, true)
+}
+
+// MarkHidden removes an app from the offer when the inventory cannot verify
+// it and recalculates the category from its remaining active offers.
+func (s *Selection) MarkHidden(id string) {
+	s.hidden[id] = true
+	s.appOn[id] = false
+	s.recalculateCategory(id, false)
+}
+
+// Hidden reports whether an app was omitted because its inventory is unknown.
+func (s *Selection) Hidden(id string) bool { return s.hidden[id] }
+
+func (s *Selection) recalculateCategory(id string, preserveOldOn bool) {
 	if s.list == nil {
 		return
 	}
 	for _, category := range s.list.Categories {
 		for _, app := range category.Apps {
-			if app.ID == id {
-				on := false
-				for _, candidate := range category.Apps {
-					if !s.installed[candidate.ID] && candidate.Active {
-						on = true
-						break
-					}
-				}
-				s.categoryOn[category.Key] = on
-				return
+			if app.ID != id {
+				continue
 			}
+			oldOn := s.categoryOn[category.Key]
+			on := false
+			for _, candidate := range category.Apps {
+				if s.installed[candidate.ID] || s.hidden[candidate.ID] {
+					continue
+				}
+				if (preserveOldOn && oldOn) || candidate.Active {
+					on = true
+					break
+				}
+			}
+			s.categoryOn[category.Key] = on
+			return
 		}
 	}
 }
@@ -315,7 +336,7 @@ func (s *Selection) Selected() []App {
 			continue
 		}
 		for _, app := range category.Apps {
-			if s.appOn[app.ID] && !s.installed[app.ID] {
+			if s.appOn[app.ID] && !s.installed[app.ID] && !s.hidden[app.ID] {
 				apps = append(apps, app)
 			}
 		}

@@ -584,15 +584,15 @@ func TestFirstRunThunderbirdOffer(t *testing.T) {
 	const oldID = "org.mozilla.Thunderbird"
 	const newID = "org.mozilla.thunderbird_esr"
 	for _, tc := range []struct {
-		name, listed, installed string
-		user, listFails, offer  bool
+		name, listed, installed        string
+		user, listFails, offer, hidden bool
 	}{
 		{name: "legacy user install", listed: newID, installed: oldID, user: true},
 		{name: "legacy system install", listed: newID, installed: oldID},
 		{name: "current system install", listed: newID, installed: newID},
 		{name: "current user install with old image list", listed: oldID, installed: newID, user: true},
 		{name: "fresh install", listed: newID, offer: true},
-		{name: "unverified scope", listed: newID, listFails: true, offer: true},
+		{name: "unreadable scope", listed: newID, listFails: true, hidden: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			appsJSON := `{"office":[{"name":"Thunderbird","id":"` + tc.listed + `"},{"name":"LibreOffice","id":"org.libreoffice.LibreOffice"}]}`
@@ -617,15 +617,22 @@ func TestFirstRunThunderbirdOffer(t *testing.T) {
 			f.wantStep(firstrun.StepStyle)
 			f.click(i18n.T(i18n.MsgNext))
 			f.wantStep(firstrun.StepApps)
-			f.wantText("Thunderbird", "LibreOffice")
-			if tc.offer {
-				if info, ok := f.tt.AccessByRole(ui.RoleSwitch, "Thunderbird"); !ok || !info.Checked {
-					t.Errorf("fresh or unverified Thunderbird has no enabled switch: %+v", info)
-				}
-				if _, ok := f.tt.AccessByRole(ui.RoleSwitch, i18n.T(i18n.MsgAlreadyInstalled)); ok {
-					t.Error("fresh or unverified Thunderbird is marked as installed")
+			if tc.hidden {
+				f.wantText("LibreOffice")
+				if f.tt.HasText("Thunderbird") {
+					t.Error("unreadable inventory still offers Thunderbird")
 				}
 			} else {
+				f.wantText("Thunderbird", "LibreOffice")
+			}
+			if tc.offer {
+				if info, ok := f.tt.AccessByRole(ui.RoleSwitch, "Thunderbird"); !ok || !info.Checked {
+					t.Errorf("fresh Thunderbird has no enabled switch: %+v", info)
+				}
+				if _, ok := f.tt.AccessByRole(ui.RoleSwitch, i18n.T(i18n.MsgAlreadyInstalled)); ok {
+					t.Error("fresh Thunderbird is marked as installed")
+				}
+			} else if !tc.hidden {
 				if _, ok := f.tt.AccessByRole(ui.RoleSwitch, "Thunderbird"); ok {
 					t.Error("installed Thunderbird still has a switch")
 				}
@@ -655,6 +662,56 @@ func TestFirstRunThunderbirdOffer(t *testing.T) {
 				t.Errorf("installed IDs = %v, want %v", ids, want)
 			}
 		})
+	}
+}
+
+func TestFirstRunDryRunUnreadableInventoryHidesThunderbird(t *testing.T) {
+	setFirstRunDryRun(t)
+	flatpak.SetDryRun(true)
+	t.Cleanup(func() { flatpak.SetDryRun(false) })
+
+	f := newFRFixture(t, frOptions{
+		online:   true,
+		appsJSON: firstRunThunderbirdApps,
+		listApps: flatpak.ListApplicationsContext,
+	})
+	f.toConnectivity()
+	f.click(i18n.T(i18n.MsgNext))
+	f.click(i18n.T(i18n.MsgNext))
+	f.wantStep(firstrun.StepApps)
+	f.wantText("LibreOffice")
+	if f.tt.HasText("Thunderbird") {
+		t.Error("dry-run unreadable inventory still offers Thunderbird")
+	}
+	if _, ok := f.tt.AccessByRole(ui.RoleSwitch, "Thunderbird"); ok {
+		t.Error("dry-run unreadable inventory has a Thunderbird switch")
+	}
+}
+
+func TestFirstRunInstalledOnlyDefaultKeepsOtherCategoryApps(t *testing.T) {
+	f := newFRFixture(t, frOptions{
+		online: true,
+		appsJSON: `{"browsers":[
+			{"name":"Firefox","id":"org.mozilla.firefox"},
+			{"name":"Chromium","id":"org.chromium.Chromium","active":false}
+		]}`,
+		listApps: func(_ context.Context, user bool) ([]flatpak.Application, error) {
+			if !user {
+				return []flatpak.Application{{ApplicationID: "org.mozilla.firefox"}}, nil
+			}
+			return nil, nil
+		},
+	})
+	f.toConnectivity()
+	f.click(i18n.T(i18n.MsgNext))
+	f.click(i18n.T(i18n.MsgNext))
+	f.wantStep(firstrun.StepApps)
+	f.wantText("Firefox", "Chromium", i18n.T(i18n.MsgAlreadyInstalled))
+	if !f.fr.selection.CategoryOn("browsers") {
+		t.Error("installed default switch turned off the category and hid other apps")
+	}
+	if info, ok := f.tt.AccessByRole(ui.RoleSwitch, "Chromium"); !ok || info.Checked {
+		t.Errorf("non-default Chromium switch = %+v, want visible and off", info)
 	}
 }
 
@@ -1347,8 +1404,6 @@ func TestSnapshotFirstRunSteps(t *testing.T) {
 		f.click(i18n.T(i18n.MsgNext))
 		shot(f, "reporting")
 		f.click(i18n.T(i18n.MsgNext))
-		f.clickRole(ui.RoleSwitch, i18n.T(i18n.MsgBrowsers))
-		f.tt.Frame()
 		f.clickRole(ui.RoleSwitch, "Chromium")
 		shot(f, "apps")
 		// The window's minimum size (internal/app: 640 x 560).

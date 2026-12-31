@@ -97,9 +97,6 @@ func (f *Flow) Connectivity() Connectivity { return f.conn }
 // SetConnectivity records a connectivity status.
 func (f *Flow) SetConnectivity(c Connectivity) { f.conn = c }
 
-// SetAppsAvailable records whether any starter offers remain after filtering.
-func (f *Flow) SetAppsAvailable(available bool) { f.appsAvailable = available }
-
 // FinishProgress records that every Progress action ended.
 func (f *Flow) FinishProgress() { f.progressDone = true }
 

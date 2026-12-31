@@ -2648,9 +2648,11 @@ Done and every transition:
   first online result, the connectivity worker checks local Flatpak inventories
   for every suggested app. A positive find in either user or system Flatpak
   inventory marks that suggestion **Already installed**, with no app switch and
-  no Progress action. Either Thunderbird ID counts as the same app. An unreadable
-  inventory or a partial read with no positive find keeps today's offer and
-  defaults. If no entries remain because everything is installed, the footer
+  no Progress action. Either Thunderbird ID counts as the same app. When no
+  Thunderbird ID is found and either required inventory is unreadable or
+  partially readable, Welcome hides the Thunderbird offer rather than risking
+  a second copy; successful empty inventories still offer it. If no entries
+  remain because everything is installed, the footer
   offers **Next** and Progress finishes normally with no install or remote action.
   The inventory check has a shared five-second deadline and does not replace or
   migrate anything. Later connectivity checks keep the first prepared offer and

@@ -30,7 +30,7 @@ func TestCheckInstalledAppsUsesBothScopes(t *testing.T) {
 	}{
 		{name: "system positive", system: []flatpak.Application{{ApplicationID: "org.mozilla.firefox"}}, want: []string{"org.mozilla.firefox"}},
 		{name: "user positive", user: []flatpak.Application{{ApplicationID: "org.mozilla.firefox"}}, want: []string{"org.mozilla.firefox"}},
-		{name: "positive despite other failure", user: []flatpak.Application{{ApplicationID: "org.mozilla.firefox"}}, systemErr: errors.New("system unreadable"), want: []string{"org.mozilla.firefox"}},
+		{name: "positive despite other failure", user: []flatpak.Application{{ApplicationID: "org.mozilla.firefox"}}, systemErr: errors.New("system unreadable"), want: []string{"org.mozilla.firefox"}, wantErr: true},
 		{name: "empty readable inventories", wantErr: false},
 		{name: "both unreadable", userErr: errors.New("user unreadable"), systemErr: errors.New("system unreadable"), wantErr: true},
 		{name: "only one unreadable without positive", userErr: errors.New("user unreadable"), wantErr: true},

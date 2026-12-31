@@ -272,3 +272,34 @@ func TestSelection(t *testing.T) {
 		t.Fatalf("NewSelection(nil).Selected() = %v, want nil", got)
 	}
 }
+
+func TestSelectionHiddenAndInstalledKeepOtherOffers(t *testing.T) {
+	list, err := ParseApps([]byte(`{
+		"browsers": [{"name":"Firefox","id":"org.mozilla.firefox"},{"name":"Chromium","id":"org.chromium.Chromium","active":false}],
+		"office": [{"name":"Thunderbird","id":"org.mozilla.thunderbird_esr"},{"name":"LibreOffice","id":"org.libreoffice.LibreOffice","active":false}]
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewSelection(list)
+	s.MarkInstalled("org.mozilla.firefox")
+	if !s.CategoryOn("browsers") {
+		t.Error("installed default turned off a category with another app")
+	}
+	if s.AppOn("org.mozilla.firefox") || !s.CategoryOn("browsers") || s.AppOn("org.chromium.Chromium") {
+		t.Error("installed and remaining browser switches are wrong")
+	}
+
+	s.MarkHidden("org.mozilla.thunderbird_esr")
+	if s.Hidden("org.mozilla.thunderbird_esr") == false {
+		t.Error("Thunderbird was not hidden")
+	}
+	if s.CategoryOn("office") {
+		t.Error("hidden default and inactive LibreOffice unexpectedly left the category on")
+	}
+	for _, app := range s.Selected() {
+		if app.ID == "org.mozilla.thunderbird_esr" {
+			t.Fatal("hidden Thunderbird is still selected")
+		}
+	}
+}

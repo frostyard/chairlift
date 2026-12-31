@@ -396,7 +396,7 @@ func (w *FirstRun) appsStep() {
 				title := i18n.T(category.Title)
 				on := ui.NewSignal(w.selection.CategoryOn(key))
 				installable := slices.ContainsFunc(category.Apps, func(app firstrun.App) bool {
-					return !w.selection.Installed(app.ID)
+					return !w.selection.Installed(app.ID) && !w.selection.Hidden(app.ID)
 				})
 				ui.Column().Key("category:"+key).Style(s.Radius(frostui.RadiusCard), s.Background(s.Palette.Background),
 					s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Stretch)).Children(func() {
@@ -437,7 +437,7 @@ func (w *FirstRun) appInstalledRows(category firstrun.Category) {
 
 func (w *FirstRun) appMissingRows(category firstrun.Category) {
 	for _, app := range category.Apps {
-		if !w.selection.Installed(app.ID) {
+		if !w.selection.Installed(app.ID) && !w.selection.Hidden(app.ID) {
 			w.appRow(category, app, false)
 		}
 	}
