@@ -89,6 +89,9 @@ type SourceStatus struct {
 	Unknown bool
 	// NotChecked distinguishes a missing check from an inconclusive one.
 	NotChecked bool
+	// Deferred reports a scheduled update put off on a metered connection
+	// and not superseded by a check. It is not a live connection reading.
+	Deferred bool
 	// Unanswered names the parts the last check did not answer for, when it
 	// answered for others. Err says that the check as a whole failed.
 	Unanswered []string

@@ -6,7 +6,7 @@ recorded as ADRs in
 The ones that bind ChairLift:
 
 - [ADR-0004 — Product-namespaced filesystem paths, split by lifetime tier](https://github.com/frostyard/core/blob/main/docs/adr/0004-product-namespaced-filesystem-tiers.md) — /etc/chairlift vs /usr/share/chairlift config precedence follows this
-- [ADR-0005 — /run update-state contract (bootc only)](https://github.com/frostyard/core/blob/main/docs/adr/0005-native-ab-marker-and-update-state-files.md) — `internal/sysupdate` reads `/run/snosi/update-check` and `/run/snosi/update-staged`
+- [ADR-0005 — /run update-state contract (bootc only)](https://github.com/frostyard/core/blob/main/docs/adr/0005-native-ab-marker-and-update-state-files.md) — `internal/sysupdate` reads `/run/snosi/update-check` and `/run/snosi/update-staged` for this contract. Separately, it reads [Snow's timer-deferral marker](design/package-managers.md#bootc-stager-records-internalsysupdate) and compares its modification time with the check record.
 - [ADR-0011 — Distro packages are named frostyard-<tool>](https://github.com/frostyard/core/blob/main/docs/adr/0011-frostyard-prefixed-package-names.md) — frostyard-chairlift / frostyard-chairlift-system-integration
 - [ADR-0012 — svu-derived versions, make bump, and the rolling dev prerelease](https://github.com/frostyard/core/blob/main/docs/adr/0012-svu-versioning-and-rolling-dev-prerelease.md) — `.svu.yml`, dev tag, snapshot concurrency group
 - [ADR-0034 — Cancel stale rolling dev releases](https://github.com/frostyard/core/blob/main/docs/adr/0034-cancel-stale-rolling-dev-releases.md) — snapshot.yml uses `goreleaser-nightly` with stale-run cancellation

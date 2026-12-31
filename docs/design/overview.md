@@ -43,6 +43,7 @@ internal/views/                 The command-center pages and the state they shar
         ├── internal/config/    YAML config loading, feature group enablement
         ├── internal/homebrew/  Homebrew CLI wrapper (JSON output parsing)
         ├── internal/flatpak/   Flatpak CLI wrapper (tabular output parsing)
+        ├── internal/appautoupdate/ Snow’s per-account Flatpak timer and Bazaar opt-out
         ├── internal/desktopentry/ Desktop ID lookup through GIO, including entries hidden from menus
         ├── internal/fwupd/     fwupd CLI wrapper (JSON update list, unprivileged install)
         ├── internal/bootc/     bootc wrapper (status reads, fixed stage and rollback requests)
@@ -60,11 +61,11 @@ internal/views/                 The command-center pages and the state they shar
 
 ### Dependency flow
 
-`cmd/chairlift → app → window → views → {config, homebrew, flatpak, desktopentry, fwupd, bootc, sysupdate, updex, problems, reporting, sysinfo, activity, cmdlog}`.
+`cmd/chairlift → app → window → views → {config, homebrew, flatpak, appautoupdate, desktopentry, fwupd, bootc, sysupdate, updex, problems, reporting, sysinfo, activity, cmdlog}`.
 `app` also propagates dry-run mode, opens `activity`, and installs the `cmdlog` sink that feeds the console.
 `window` and `views` draw through `github.com/frostyard/frostui` (frostyard's UI kit on MyGo: shell, palette, console, job queue, dialogs, cards), a module of its own that imports only MyGo, purego and the standard library,
 and both read the pure `navigation` package.
-The backends that run commands (`homebrew`, `flatpak`, `fwupd`, `bootc`, `updex`, `stageexec`) report them through `cmdlog`, a leaf that imports no UI and no backend.
+The backends that run commands (`homebrew`, `flatpak`, `appautoupdate`, `fwupd`, `bootc`, `updex`, `stageexec`) report them through `cmdlog`, a leaf that imports no UI and no backend.
 The first-run mode adds `cmd/chairlift-first-run → firstrun → {config, flatpak, i18n}`
 (no UI toolkit, guarded by `internal/installcheck.TestFirstRunGateImportsNoGTK`) and `app → window (firstrun*.go) → {firstrun, i18n, reporting}`.
 The Problems page adds `views (problems*.go) → {problems, reporting, selfreport}` and
@@ -335,7 +336,7 @@ Help is not a page, and neither is the first-run wizard
 | Page        | Files (`internal/views/`)                                  | Purpose                                                                                                                                                                                                                                                                                  | Configuration groups                                                                                                                                             |
 | ----------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview    | `overview.go` (with `system.go`, `live.go`)                | The system image hero (OS name, channel, Secure Boot, the booted and staged deployments and the date of the other Snow when known, the update state and its main action: Check now, Update everything or Review), a strip of figures (Updates, Problems, Features on, Free space), the live chart and the disk card, System details and Recent activity | `system_page`: `bootc_status_group` (the hero), `system_info_group` (System details), `health_group` (the live chart and the system monitor button). Always shown |
-| Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run as a pipeline of every source's jobs, and one card per available source with a row per item                                                                                                                                              | `updates_page`: `bootc_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
+| Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run with per-step status, and a card per available source. The Flatpak card can also show the per-account automatic update switch                                                                                                                                              | `updates_page`: `bootc_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
 | What's new  | `whatsnew.go` (with `system.go` and `internal/whatsnew`) | Running notes, new notes in an applicable staged image, and local package comparisons ([What's new](#whats-new)) | None: requires a readable running notes file |
 | Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles; Search Homebrew: Homebrew search and install; Not installed: offer to install missing core or starter apps (see [Default apps after setup](#default-apps-after-setup)); the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Search Homebrew), `brew_bundles_group` (Bundles), `flatpak_system_group` (core offer); both Flatpak groups and `first_run_page`'s `first_run_apps_group` (starter offer) |
 | Features    | `features_page.go` (with `features.go`)                    | Wrapping On now chips that open and focus the matching row; one list with expandable details, version, update line and separate switch for each entry; Check for updates and Update features; switches ask first                                                                                  | `features_page`: `features_group`                                                                                                                                |
@@ -1522,7 +1523,7 @@ Common conventions for the wrappers in `internal/`:
   present or missing and probes again on the next call after a failure
   (see [Tool availability on a goroutine](#tool-availability-on-a-goroutine)).
 - List/Search/Install/Uninstall/Update functions
-- Context-based timeouts. Homebrew and Flatpak both use a two-class model selected per invocation by an unexported `commandTimeout(args)` helper: 30s for read-only commands, 30m for state-changing ones (identified using each package's `stateChangingCommands` map; `brew trust --json=v1` is read-only). fwupd passes its timeout per call instead: 60s for each read. updex's reads use 5min and bootc's 30min. A change a cancel cannot stop has no deadline, because a deadline would kill only the client and free the job queue while the work goes on: a firmware install, a feature change or update in updex's service and the OS stage.
+- Context-based timeouts. Homebrew and Flatpak both use a two-class model selected per invocation by an unexported `commandTimeout(args)` helper: 30s for read-only commands, 30m for state-changing ones (identified using each package's `stateChangingCommands` map; `brew trust --json=v1` is read-only). fwupd passes its timeout per call instead: 60s for each read. updex's reads use 5min and bootc's 30min. Firmware installs, feature changes and updates in updex's service, and OS staging have no deadline: timing out the client would free the queue while the work goes on. The automatic app update setting instead has a separate 15-second deadline per client command and verifies the setting afterward.
 - Custom error types where needed
 - Every external command is reported to `internal/cmdlog` (`Start`, the `Stdout`/`Stderr` tees, `End`; `DryRun` for a skipped command), so the console shows it with its output (see [The console](#the-console-internalcmdlog))
 
@@ -1556,9 +1557,30 @@ on window close or when an image request is queued, and discards any results
 it has not applied. Focus skips a pending image request or a displayed job
 error; the job reply and ordinary checks retain ownership of those results.
 
-The source requires the bootc updates group and a staging backend. The
-source's item offers to look for a newer image (`UpdateItem.Look`); it does
-not indicate one exists.
+The source requires the bootc updates group and a staging backend. It also
+reads Snow's separate timer-deferral marker,
+`/run/snosi-update-unmetered/bootc-update-stage/deferred`, through
+`internal/sysupdate`. Snow's timer dispatcher touches the marker every time it
+puts off a scheduled OS update because the connection was metered. The marker
+records that decision, not the live connection. A readable regular marker
+counts if its modification time is strictly later than the stager record's
+`checked_at`, or if the record is missing or has no parseable time. A later
+manual check record replaces the notice without deleting the marker; a run
+that leaves the record unchanged does not make the marker stale.
+When the marker counts, the system image source's note is
+`pageview.DeferredUpdateNote` ("Last scheduled update was put off because the
+connection was metered"), even beside an old or failed check record (whose
+failure still shows as the source's error). Another line wins instead when a
+staged image waits for its restart, when a manual run is unconfirmed, when a
+Go back is queued, or when the stager's record is held-rollback, whose fuller
+explanation stays. `SourceStatus.Deferred` adds “scheduled update put off”
+to the Updates header and the Overview update summary when the image source
+applies and reports no running stager, staged restart or queued Go back. This part can appear
+alongside a hold or a check failure. The Features card uses the same formatter
+but passes only the features source, so it never shows system image deferral.
+The marker does not change the check or rollback controls.
+The source's item offers to look for a newer image (`UpdateItem.Look`); it
+does not indicate one exists.
 It runs with Update
 everything, but the Updates page draws no row for it. Only a held image has a row. While the source is available, `imageSource.Extra`
 draws the "Check and download" button. When the observer reports a
@@ -1577,8 +1599,10 @@ re-reads the deployments in both modes under `bootc.DefaultTimeout`, so the
 source and the hero show what is really staged. `System.finishStage` applies the run on the UI thread: it takes a new
 generation (the run's read is newer than any load in flight), shows the
 error (a cancel is a plain toast), or the dry-run-aware toast
-(`actionmsg.ImageStage`); after a live run that left a fresh current record and nothing staged
-the source's note begins with "Already up to date", and after a live run that staged a new image it records the activity.
+(`actionmsg.ImageStage`); after a live run that left a fresh current record and nothing staged,
+the source's note begins with "Already up to date" unless a newer deferral
+or queued return takes precedence. After a live run that staged a new image
+it records the activity.
 For the system image, "Check now" re-reads local status only; it does not
 query the registry, prompt for permission or queue downloads. If the image
 has not been checked, the Overview's link opens the System image card and
@@ -1746,8 +1770,11 @@ Homebrew that belongs to another account (`Env.pageFacts`). It joins
 the parts that are true, in this order: checking, restart or shut down, ready,
 held, waiting for a newer system, what could not be checked, what was not
 checked yet, that tap checks are off, "Homebrew not checked" for another
-account's Homebrew, and the oldest
-successful check time (not while a check runs).
+account's Homebrew, "scheduled update put off" while an applicable image
+source has a deferral marker that counts and is not running, waiting for a
+restart or queued to Go back, and the oldest successful check time (not while
+a check runs). The Overview's Updates figure and the Update run's system image
+chip can also show the short deferral text when it is their leading status.
 For Features that is the last check that answered for every feature. No time
 shows when a source still counts something although its check failed or never
 answered for everything. Beside "Homebrew not checked" the time reads "the
@@ -3004,7 +3031,7 @@ the configuration page, not always the page of the window that shows it (see
 | `system_page`       | `health_group`                   | The Overview's live processor and memory chart and system monitor button. `app_id` is a desktop ID or ordered list; the default tries GNOME System Monitor, then KDE System Monitor. |
 | `updates_page`      | `bootc_updates_group`            | The system image source on a bootc host — stage via the SystemImage service or the old-image fallback, apply on restart                                      |
 | `updates_page`      | `firmware_updates_group`         | The firmware source: device firmware through fwupd, one device at a time after a confirmation (gated on `fwupd.IsInstalledCached()`); enabled by default since [ADR-0013](../adr/0013-firmware-updates-are-on-by-default.md) |
-| `updates_page`      | `flatpak_updates_group`          | The Flatpak source: pending updates of the user and system installations                                                                                                                               |
+| `updates_page`      | `flatpak_updates_group`          | The Flatpak source: pending updates of the user and system installations, plus Snow’s per-account automatic update switch when supported. |
 | `updates_page`      | `brew_updates_group`             | The Homebrew source's outdated packages, Update all and the `brew update` row                                                                                                                         |
 | `updates_page`      | `brew_trust_group`               | Banners for taps flagged by the Homebrew 6 trust check                                                          |
 | `applications_page` | `flatpak_user_group`             | The user installation's Flatpak apps in the Apps table, with update, open and uninstall actions                                                                                                        |

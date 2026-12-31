@@ -656,10 +656,7 @@ func (s *System) imageNote() string {
 	if d.returnPending() {
 		return snowRollbackDone
 	}
-	if d.held() {
-		return pageview.HeldRollbackSubtitle(d.checkedAt)
-	}
-	if s.unconfirmed {
+	if s.unconfirmed && !d.held() {
 		// Only a valid earlier current record is last-known information.
 		known := d.check != nil && d.check.Outcome == sysupdate.OutcomeCurrent && !recordedAt(d.check.CheckedAt).IsZero()
 		at := ""
@@ -671,7 +668,7 @@ func (s *System) imageNote() string {
 	if d.kind == "" || d.err != "" {
 		return "" // Nothing was read; Status shows the error.
 	}
-	note := pageview.SysupdateUpdateSubtitle(d.outcome, d.stagedVersion, d.checkedAt, s.now())
+	note := pageview.SysupdateUpdateSubtitle(d.outcome, d.stagedVersion, d.checkedAt, d.record.Deferred, s.now())
 	if rest, ok := strings.CutPrefix(note, "Up to date"); ok && s.runCurrent {
 		return "Already up to date" + rest
 	}
@@ -833,7 +830,7 @@ func (src *imageSource) Status() SourceStatus {
 	st := SourceStatus{
 		// Until the first load knows better, the image counts as being checked.
 		Available: s.sourceAvailable() || s.DeploymentsLoading(),
-		Checking:  s.checking, Note: s.imageNote(),
+		Checking:  s.checking, Note: s.imageNote(), Deferred: s.deps.record.Deferred,
 		Restart: s.deps.staged.Present, RollbackQueued: s.deps.returnPending(),
 	}
 	// Only the stager's record says how its last check ended, and when.

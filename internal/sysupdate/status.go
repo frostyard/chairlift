@@ -16,6 +16,10 @@ const (
 	// StagedSemaphorePath is the reboot-pending semaphore: present exactly
 	// while a downloaded update awaits the reboot that applies it.
 	StagedSemaphorePath = "/run/snosi/update-staged"
+	// DeferredPath is the marker Snow's timer dispatcher touches whenever
+	// it puts off a scheduled OS update because the connection is metered.
+	// It is not a live network reading, and a manual check does not clear it.
+	DeferredPath = "/run/snosi-update-unmetered/bootc-update-stage/deferred"
 )
 
 // CheckOutcome is the outcome field of an update-check state file.
@@ -199,26 +203,55 @@ func ReadStagedUpdate() (*StagedUpdate, error) {
 	return readStagedUpdateFrom(StagedSemaphorePath)
 }
 
-// Status is the combined unprivileged update state. Either field may be nil
-// when its file is absent.
-type Status struct {
-	Check  *UpdateCheck
-	Staged *StagedUpdate
+// readDeferredFrom reports whether a readable regular marker is newer than
+// the last recorded check. Without a usable check timestamp there is nothing
+// to supersede the marker. The check outcome does not affect the comparison.
+func readDeferredFrom(path string, check *UpdateCheck) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	if check != nil {
+		if at, err := time.Parse(time.RFC3339, check.CheckedAt); err == nil && !info.ModTime().After(at) {
+			return false
+		}
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
 }
 
-// GetStatus reads both state files. It never fails hard: an unreadable file
-// is logged and treated as absent, so the UI degrades to the idle state
-// rather than an error.
+// Status is the combined unprivileged update state. Either pointer may be
+// nil when its file is absent. Deferred reports an eligible timer marker,
+// one not superseded by an equally recent or newer check timestamp.
+type Status struct {
+	Check    *UpdateCheck
+	Staged   *StagedUpdate
+	Deferred bool
+}
+
+// getStatusFrom reads the three fixed state paths. It never fails hard: an
+// unreadable state file is logged and treated as absent, so the UI degrades
+// to the idle state rather than an error. An unreadable deferral marker
+// counts as absent.
+func getStatusFrom(checkPath, stagedPath, deferredPath string) Status {
+	check, err := readUpdateCheckFrom(checkPath)
+	if err != nil {
+		log.Printf("sysupdate: reading %s: %v", checkPath, err)
+	}
+	staged, err := readStagedUpdateFrom(stagedPath)
+	if err != nil {
+		log.Printf("sysupdate: reading %s: %v", stagedPath, err)
+	}
+	return Status{Check: check, Staged: staged, Deferred: readDeferredFrom(deferredPath, check)}
+}
+
+// GetStatus reads the stager's state files and Snow's deferral marker.
 func GetStatus() Status {
-	check, err := ReadUpdateCheck()
-	if err != nil {
-		log.Printf("sysupdate: reading %s: %v", UpdateCheckPath, err)
-	}
-	staged, err := ReadStagedUpdate()
-	if err != nil {
-		log.Printf("sysupdate: reading %s: %v", StagedSemaphorePath, err)
-	}
-	return Status{Check: check, Staged: staged}
+	return getStatusFrom(UpdateCheckPath, StagedSemaphorePath, DeferredPath)
 }
 
 // IsStaged reports whether an update is downloaded and pending a reboot.
