@@ -61,7 +61,7 @@ internal/views/                 The command-center pages and the state they shar
 ### Dependency flow
 
 `cmd/chairlift → app → window → views → {config, homebrew, flatpak, desktopentry, fwupd, bootc, sysupdate, updex, problems, reporting, sysinfo, activity, cmdlog}`.
-`app` also sets every backend's dry-run flag, opens `activity`, and installs the `cmdlog` sink that feeds the console.
+`app` also propagates dry-run mode, opens `activity`, and installs the `cmdlog` sink that feeds the console.
 `window` and `views` draw through `github.com/frostyard/frostui` (frostyard's UI kit on MyGo: shell, palette, console, job queue, dialogs, cards), a module of its own that imports only MyGo, purego and the standard library,
 and both read the pure `navigation` package.
 The backends that run commands (`homebrew`, `flatpak`, `fwupd`, `bootc`, `updex`, `stageexec`) report them through `cmdlog`, a leaf that imports no UI and no backend.
@@ -77,8 +77,8 @@ No package may load a UI library at init: MyGo loads GTK only in `App.Run`
 
 `app.Run(opts)` (`internal/app/app.go`) starts the window:
 
-1. With `--dry-run`/`-d`, `app.SetDryRun` puts every backend in dry-run mode
-   (see [Dry-run mode](#dry-run-mode)).
+1. With `--dry-run`/`-d`, `app.SetDryRun` sets the wrapper flags and
+   the views receive `Env.DryRun` (see [Dry-run mode](#dry-run-mode)).
 2. `frostui.SetAppID(opts.ID(), launchmode.DisplayName)` gives GLib the display
    name Snow Manager and calls `g_set_prgname` with the unchanged ID,
    so the Wayland app ID and the X11 `WM_CLASS` instance match the mode's
@@ -501,11 +501,12 @@ after authentication. ChairLift does not take a logind block inhibitor.
 
 The first load of each domain checks its tool on a goroutine, because even a
 cached check may run the tool the first time: `homebrew.IsInstalledCached`
-(`Brew.Start`), `flatpak.IsInstalledCached` (`Flatpak.loadApps`/`loadUpdates`),
+(`Brew.Start`), `flatpak.ProbeOrdered` (`Flatpak.loadApps`/`loadUpdates`),
 `fwupd.IsInstalledCached` (`Firmware.load`), `updex.IsInstalledCached`
 (`Features.load`), and `Maintenance.Start` for the Homebrew and Flatpak
-cleanups. Until the answer arrives, a card shows that it is loading or a
-cleanup row that it is being checked; a missing tool then makes the source
+cleanups (both use `IsInstalledCached`). Until the answer arrives, a card
+shows that it is loading or a cleanup row that it is being checked; a missing
+tool then makes the source
 unavailable (`SourceStatus.Available` false, so the Updates page leaves it
 out), the Apps table leaves that kind out (`AppsStatus.Available`), the
 Features page says that the feature manager is not available, and
@@ -1513,11 +1514,13 @@ before the window exists wait in a queue (`Env.TakeToasts`), which
 
 ### Package manager wrapper pattern
 
-Each wrapper in `internal/` follows a consistent shape:
+Common conventions for the wrappers in `internal/`:
 
-- Module-level `dryRun` flag with `SetDryRun()`/`IsDryRun()`
-- `IsInstalled()` to check tool availability, plus `IsInstalledCached()` (`sync.Once`), which the domains call on a goroutine during their first load (see [Tool availability on a goroutine](#tool-availability-on-a-goroutine))
-- Homebrew, Flatpak, fwupd, and Updex implement both `IsInstalled()` and `IsInstalledCached()`
+- Homebrew, Flatpak, fwupd, bootc, and updex expose `SetDryRun()` and `IsDryRun()`.
+- Homebrew, Flatpak, fwupd, and updex expose `IsInstalled()` and `IsInstalledCached()`.
+  Homebrew, fwupd, and updex use `sync.Once` for the cache. Flatpak caches
+  present or missing and probes again on the next call after a failure
+  (see [Tool availability on a goroutine](#tool-availability-on-a-goroutine)).
 - List/Search/Install/Uninstall/Update functions
 - Context-based timeouts. Homebrew and Flatpak both use a two-class model selected per invocation by an unexported `commandTimeout(args)` helper: 30s for read-only commands, 30m for state-changing ones (identified using each package's `stateChangingCommands` map; `brew trust --json=v1` is read-only). fwupd passes its timeout per call instead: 60s for each read. updex's reads use 5min and bootc's 30min. A change a cancel cannot stop has no deadline, because a deadline would kill only the client and free the job queue while the work goes on: a firmware install, a feature change or update in updex's service and the OS stage.
 - Custom error types where needed
