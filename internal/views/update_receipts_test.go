@@ -134,14 +134,18 @@ func TestFeatureReceiptSurvivesRestartUntilTheRequestedVersionsArrive(t *testing
 	h := newFeaturesHarness(t, enabledFeatures(), false, fake)
 	h.env.UpdateAttempts = attemptStore(root)
 	h.start(t)
+	h.ui.RunUntil(t, func() bool { return !h.f.loading && !h.f.checking })
 	h.f.UpdateAll()
-	h.ui.settle(t)
+	h.ui.RunUntil(t, func() bool {
+		return !h.env.Jobs.Busy() && !h.f.loading && !h.f.checking
+	})
 	assertReceipt(t, root, updateattempt.Features, true)
 
 	open := func() *featuresHarness {
 		h := newFeaturesHarness(t, enabledFeatures(), false, fake)
 		h.env.UpdateAttempts = attemptStore(root)
 		h.start(t)
+		h.ui.RunUntil(t, func() bool { return !h.f.loading && !h.f.checking })
 		return h
 	}
 	h = open()
@@ -157,7 +161,7 @@ func TestFeatureReceiptSurvivesRestartUntilTheRequestedVersionsArrive(t *testing
 		res.LinkedVersion, res.NewestVersion = res.NewestVersion, "28.5.3"
 	})
 	h.f.RefreshUnansweredOnFocus()
-	h.ui.settle(t)
+	h.ui.RunUntil(t, func() bool { return !h.f.loading && !h.f.checking })
 	assertReceiptText(t, tt, featureReceiptNote, false)
 	assertReceipt(t, root, updateattempt.Features, false)
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Update features"); !ok {
@@ -225,6 +229,7 @@ func TestFeatureEnableReceiptRetiredByTurningOffTheSameFeature(t *testing.T) {
 		h := newFeaturesHarness(t, enabledFeatures(), false, fake)
 		h.env.UpdateAttempts = attemptStore(root)
 		h.start(t)
+		h.ui.RunUntil(t, func() bool { return !h.f.loading && !h.f.checking })
 		return h
 	}
 	h := open()
@@ -282,10 +287,12 @@ func TestFeatureReceiptRefusalAndDryRunLeaveNoReceipt(t *testing.T) {
 		h := newFeaturesHarness(t, enabledFeatures(), dryRun, fake)
 		h.env.UpdateAttempts = attemptStore(root)
 		h.start(t)
+		h.ui.RunUntil(t, func() bool { return !h.f.loading && !h.f.checking })
 		h.f.UpdateAll()
-		h.ui.settle(t)
 		h.f.toggle("incus", "Incus", true)
-		h.ui.settle(t)
+		h.ui.RunUntil(t, func() bool {
+			return !h.env.Jobs.Busy() && !h.f.loading && !h.f.checking
+		})
 		assertReceipt(t, root, updateattempt.Features, false)
 		if dryRun {
 			assertNoReceiptDirectory(t, root)
