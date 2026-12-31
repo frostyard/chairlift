@@ -293,11 +293,13 @@ An agent must not break these:
   ID satisfies the Thunderbird offer without replacing it. The wizard checks
   both Flatpak scopes for every suggestion: a positive find in either scope
   marks it already installed without a switch or another action. When no
-  Thunderbird ID is found and either required inventory is unreadable or
-  partially readable, Welcome hides the Thunderbird offer rather than risking
-  a second copy; successful empty inventories still offer it. The tab adds no helper,
-  policy, system remote or marker changes; it reuses the wizard's runner,
-  action progress and `internal/i18n`. The separate software center action
+  Thunderbird ID is found and either inventory read fails or is skipped in dry
+  run, Welcome hides the Thunderbird offer rather than risking a second copy;
+  successful empty inventories still offer it. Drop categories emptied by the
+  filter before computing switch defaults, and skip Apps if no rows remain.
+  Installed rows still count toward category defaults, not toward installs.
+  The tab adds no helper, policy, system remote or marker changes; it reuses
+  the wizard's runner, action progress and `internal/i18n`. The separate software center action
   hides only when its desktop ID cannot be resolved by GIO and the enabled
   Flatpak inventories show no match or error. Keep `NoDisplay` desktop
   entries launchable. Recheck required inventories before any mutation;

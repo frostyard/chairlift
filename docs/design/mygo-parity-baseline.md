@@ -102,8 +102,10 @@ disabled until `Flow.CanNext` allows it, with Back beside it only while
 will be installed and updates as category and app switches change. A suggestion
 found in the user or system Flatpak inventory is marked **Already installed**,
 has no app switch and contributes no install action. If neither Thunderbird
-ID is found and a required inventory is unreadable, Welcome hides that offer;
-successful empty inventories still offer it.
+ID is found and either inventory read fails or is skipped in dry run, Welcome
+hides that offer. Successful empty inventories still offer it. Categories
+emptied by the filter are omitted before computing switch defaults, and Apps
+is skipped if no rows remain.
 
 Progress fixes its order on one worker goroutine (ADR-0014 decision 4). Only
 the Flatpak actions depend on the selection: `PlanActions` plans the Flathub

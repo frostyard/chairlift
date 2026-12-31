@@ -380,10 +380,9 @@ func drawWindowSketch(p *ui.Painter, r ui.Rect, pt *ui.Theme) {
 	p.Border(r, pt.Border, 1, radius)
 }
 
-// appsStep lists the configured applications: one section per category
-// with a switch that turns the whole category on or off, and one row with
-// a switch per application while its category is on. It shows no icons and
-// fetches nothing from the network.
+// appsStep lists the remaining suggestions in configured order. Installed
+// apps show a status instead of a switch and stay visible with the category
+// off. The category switch only controls rows that can be installed.
 func (w *FirstRun) appsStep() {
 	if w.apps == nil {
 		return
@@ -396,7 +395,7 @@ func (w *FirstRun) appsStep() {
 				title := i18n.T(category.Title)
 				on := ui.NewSignal(w.selection.CategoryOn(key))
 				installable := slices.ContainsFunc(category.Apps, func(app firstrun.App) bool {
-					return !w.selection.Installed(app.ID) && !w.selection.Hidden(app.ID)
+					return !w.selection.Installed(app.ID)
 				})
 				ui.Column().Key("category:"+key).Style(s.Radius(frostui.RadiusCard), s.Background(s.Palette.Background),
 					s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Stretch)).Children(func() {
@@ -414,55 +413,42 @@ func (w *FirstRun) appsStep() {
 							})
 						}
 					})
-					w.appInstalledRows(category)
-					if installable {
-						ui.Show(on, func() {
-							w.appMissingRows(category)
-						})
-					}
+					ui.DynamicOn(on.Get, func(on bool) {
+						w.appRows(category, on)
+					})
 				})
 			}
 		})
 	})
 }
 
-// appRows draws one row with a switch per application of category.
-func (w *FirstRun) appInstalledRows(category firstrun.Category) {
+// appRows keeps installed rows and only shows install switches when on.
+func (w *FirstRun) appRows(category firstrun.Category, on bool) {
 	for _, app := range category.Apps {
-		if w.selection.Installed(app.ID) {
-			w.appRow(category, app, true)
+		installed := w.selection.Installed(app.ID)
+		if !installed && !on {
+			continue
 		}
-	}
-}
-
-func (w *FirstRun) appMissingRows(category firstrun.Category) {
-	for _, app := range category.Apps {
-		if !w.selection.Installed(app.ID) && !w.selection.Hidden(app.ID) {
-			w.appRow(category, app, false)
-		}
-	}
-}
-
-func (w *FirstRun) appRow(_ firstrun.Category, app firstrun.App, installed bool) {
-	id := app.ID
-	ui.Column().Key("app:" + id).Style(s.Align(s.Stretch)).Children(func() {
-		frostui.RowDivider()
-		ui.Row().Style(s.Gap(frostui.SpaceM), s.Padding(10, 14, 10, 28), s.Align(s.Center)).Children(func() {
-			ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {
-				frostui.Body(app.Name).Style(s.SingleLine(true))
-				frostui.Caption(id).Style(s.Font("monospace"), s.SingleLine(true))
-			})
-			if installed {
-				frostui.Muted(i18n.T(i18n.MsgAlreadyInstalled))
-				return
-			}
-			on := ui.NewSignal(w.selection.AppOn(id))
-			ui.Switch(on, "").Label(app.Name).OnChange(func() {
-				w.selection.SetApp(id, on.Peek())
-				w.changed()
+		id := app.ID
+		ui.Column().Key("app:" + id).Style(s.Align(s.Stretch)).Children(func() {
+			frostui.RowDivider()
+			ui.Row().Style(s.Gap(frostui.SpaceM), s.Padding(10, 14, 10, 28), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {
+					frostui.Body(app.Name).Style(s.SingleLine(true))
+					frostui.Caption(id).Style(s.Font("monospace"), s.SingleLine(true))
+				})
+				if installed {
+					frostui.Muted(i18n.T(i18n.MsgAlreadyInstalled))
+					return
+				}
+				on := ui.NewSignal(w.selection.AppOn(id))
+				ui.Switch(on, "").Label(app.Name).OnChange(func() {
+					w.selection.SetApp(id, on.Peek())
+					w.changed()
+				})
 			})
 		})
-	})
+	}
 }
 
 // progressStep lists the planned actions, each with its state: waiting,

@@ -281,7 +281,7 @@ func TestSelectionHiddenAndInstalledKeepOtherOffers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewSelection(list)
+	s := NewSelection(HideUnverifiedThunderbird(list, nil))
 	s.MarkInstalled("org.mozilla.firefox")
 	if !s.CategoryOn("browsers") {
 		t.Error("installed default turned off a category with another app")
@@ -290,16 +290,13 @@ func TestSelectionHiddenAndInstalledKeepOtherOffers(t *testing.T) {
 		t.Error("installed and remaining browser switches are wrong")
 	}
 
-	s.MarkHidden("org.mozilla.thunderbird_esr")
-	if s.Hidden("org.mozilla.thunderbird_esr") == false {
-		t.Error("Thunderbird was not hidden")
-	}
 	if s.CategoryOn("office") {
 		t.Error("hidden default and inactive LibreOffice unexpectedly left the category on")
 	}
-	for _, app := range s.Selected() {
-		if app.ID == "org.mozilla.thunderbird_esr" {
-			t.Fatal("hidden Thunderbird is still selected")
-		}
+	s.SetCategory("office", true)
+	s.SetApp("org.libreoffice.LibreOffice", true)
+	got := s.Selected()
+	if len(got) != 1 || got[0].ID != "org.libreoffice.LibreOffice" {
+		t.Errorf("Selected() = %v, want LibreOffice alone", got)
 	}
 }

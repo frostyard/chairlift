@@ -290,8 +290,11 @@ func (w *FirstRun) startConnectivityCheck(retry bool) {
 		status := firstrun.CheckConnectivity(ctx, dial)
 		var installed []flatpak.Application
 		var err error
-		if status == firstrun.ConnOnline && prepareApps && list != nil {
+		if status == firstrun.ConnOnline && prepareApps && apps != nil && list != nil {
 			installed, err = firstrun.CheckInstalledApps(ctx, list)
+			if err != nil {
+				apps = firstrun.HideUnverifiedThunderbird(apps, installed)
+			}
 		}
 		post(func() {
 			if ctx.Err() != nil {
@@ -300,20 +303,19 @@ func (w *FirstRun) startConnectivityCheck(retry bool) {
 			cancel()
 			w.checkCancel = nil
 			w.checkingAgain = false
-			if status == firstrun.ConnOnline {
-				w.appsPrepared = true
-			}
-			if err != nil {
-				log.Printf("first-run: installed app inventory could not be read: %v", err)
-			}
 			if status == firstrun.ConnOnline && prepareApps {
+				w.appsPrepared = true
+				if err != nil {
+					log.Printf("first-run: installed app inventory could not be read: %v", err)
+				}
+				w.apps = apps
+				w.selection = firstrun.NewSelection(apps)
+				w.flow.SetAppsAvailable(apps != nil)
 				if apps != nil {
 					for _, category := range apps.Categories {
 						for _, app := range category.Apps {
 							if firstrun.DefaultAppInstalled(installed, app.ID) {
 								w.selection.MarkInstalled(app.ID)
-							} else if err != nil && firstrun.IsThunderbird(app.ID) {
-								w.selection.MarkHidden(app.ID)
 							}
 						}
 					}

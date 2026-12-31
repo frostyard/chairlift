@@ -590,6 +590,7 @@ func TestFirstRunThunderbirdOffer(t *testing.T) {
 		{name: "legacy user install", listed: newID, installed: oldID, user: true},
 		{name: "legacy system install", listed: newID, installed: oldID},
 		{name: "current system install", listed: newID, installed: newID},
+		{name: "legacy user install despite system failure", listed: newID, installed: oldID, user: true, listFails: true},
 		{name: "current user install with old image list", listed: oldID, installed: newID, user: true},
 		{name: "fresh install", listed: newID, offer: true},
 		{name: "unreadable scope", listed: newID, listFails: true, hidden: true},
@@ -688,30 +689,65 @@ func TestFirstRunDryRunUnreadableInventoryHidesThunderbird(t *testing.T) {
 	}
 }
 
-func TestFirstRunInstalledOnlyDefaultKeepsOtherCategoryApps(t *testing.T) {
+func TestFirstRunUnreadableInventoryDropsEmptyCategory(t *testing.T) {
 	f := newFRFixture(t, frOptions{
 		online: true,
-		appsJSON: `{"browsers":[
-			{"name":"Firefox","id":"org.mozilla.firefox"},
-			{"name":"Chromium","id":"org.chromium.Chromium","active":false}
-		]}`,
+		appsJSON: `{
+			"browsers":[
+				{"name":"Firefox","id":"org.mozilla.firefox"},
+				{"name":"Chromium","id":"org.chromium.Chromium","active":false},
+				{"name":"Thunderbird","id":"org.mozilla.thunderbird_esr"}
+			],
+			"mail-only":[{"name":"Thunderbird","id":"org.mozilla.Thunderbird"}]
+		}`,
 		listApps: func(_ context.Context, user bool) ([]flatpak.Application, error) {
-			if !user {
-				return []flatpak.Application{{ApplicationID: "org.mozilla.firefox"}}, nil
+			if user {
+				return nil, errors.New("user inventory failed")
 			}
-			return nil, nil
+			return []flatpak.Application{{ApplicationID: "org.mozilla.firefox"}}, nil
 		},
 	})
 	f.toConnectivity()
-	f.click(i18n.T(i18n.MsgNext))
-	f.click(i18n.T(i18n.MsgNext))
+	f.click("Next")
+	f.click("Next")
 	f.wantStep(firstrun.StepApps)
 	f.wantText("Firefox", "Chromium", i18n.T(i18n.MsgAlreadyInstalled))
-	if !f.fr.selection.CategoryOn("browsers") {
-		t.Error("installed default switch turned off the category and hid other apps")
+	for _, hidden := range []string{"mail-only", "Thunderbird"} {
+		if f.tt.HasText(hidden) {
+			t.Errorf("unreadable inventory still shows %q", hidden)
+		}
 	}
 	if info, ok := f.tt.AccessByRole(ui.RoleSwitch, "Chromium"); !ok || info.Checked {
 		t.Errorf("non-default Chromium switch = %+v, want visible and off", info)
+	}
+}
+
+func TestFirstRunSkipsAppsWhenOnlyOfferIsHidden(t *testing.T) {
+	for _, name := range []string{"unreadable live inventory", "dry run"} {
+		t.Run(name, func(t *testing.T) {
+			list := func(context.Context, bool) ([]flatpak.Application, error) {
+				return nil, errors.New("inventory failed")
+			}
+			if name == "dry run" {
+				setFirstRunDryRun(t)
+				flatpak.SetDryRun(true)
+				t.Cleanup(func() { flatpak.SetDryRun(false) })
+				list = flatpak.ListApplicationsContext
+			}
+			f := newFRFixture(t, frOptions{
+				online: true, listApps: list,
+				appsJSON: `{"office":[{"name":"Thunderbird","id":"org.mozilla.thunderbird_esr"}]}`,
+			})
+			f.toConnectivity()
+			f.click("Next")
+			f.wantStep(firstrun.StepStyle)
+			f.click("Next")
+			f.wantStep(firstrun.StepProgress)
+			f.settle("the Done step", func() bool { return f.step() == firstrun.StepDone })
+			if ran := f.ranActions(); len(ran) != 0 {
+				t.Errorf("hidden-only list ran %v, want no action", ran)
+			}
+		})
 	}
 }
 

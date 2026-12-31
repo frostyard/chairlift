@@ -11,13 +11,12 @@ import (
 )
 
 const (
-	thunderbirdLegacy       = "org.mozilla.Thunderbird"
-	thunderbirdESR          = "org.mozilla.thunderbird_esr"
-	thunderbirdCheckTimeout = 5 * time.Second
+	thunderbirdLegacy     = "org.mozilla.Thunderbird"
+	thunderbirdESR        = "org.mozilla.thunderbird_esr"
+	inventoryCheckTimeout = 5 * time.Second
 )
 
-// IsThunderbird reports whether id is one of the two Thunderbird Flatpak IDs.
-func IsThunderbird(id string) bool {
+func isThunderbird(id string) bool {
 	return id == thunderbirdLegacy || id == thunderbirdESR
 }
 
@@ -26,8 +25,28 @@ func IsThunderbird(id string) bool {
 // IDs stay intact and no replacement is requested.
 func DefaultAppInstalled(apps []flatpak.Application, id string) bool {
 	return slices.ContainsFunc(apps, func(a flatpak.Application) bool {
-		return a.ApplicationID == id || (IsThunderbird(id) && IsThunderbird(a.ApplicationID))
+		return a.ApplicationID == id || (isThunderbird(id) && isThunderbird(a.ApplicationID))
 	})
+}
+
+// HideUnverifiedThunderbird handles an unreadable scope. A positive find in
+// either scope keeps the row; otherwise drop it and any category it empties.
+// A nil result means the wizard can skip Apps.
+func HideUnverifiedThunderbird(apps *AppList, installed []flatpak.Application) *AppList {
+	if apps == nil || DefaultAppInstalled(installed, thunderbirdESR) {
+		return apps
+	}
+	filtered := &AppList{}
+	for _, c := range apps.Categories {
+		c.Apps = slices.DeleteFunc(slices.Clone(c.Apps), func(a App) bool { return isThunderbird(a.ID) })
+		if len(c.Apps) > 0 {
+			filtered.Categories = append(filtered.Categories, c)
+		}
+	}
+	if len(filtered.Categories) == 0 {
+		return nil
+	}
+	return filtered
 }
 
 // CheckInstalledApps reads both Flatpak scopes once, within a shared timeout.
@@ -35,7 +54,7 @@ func DefaultAppInstalled(apps []flatpak.Application, id string) bool {
 // The returned error identifies unreadable scopes so the wizard can hide
 // unknown Thunderbird offers while retaining known installed apps.
 func CheckInstalledApps(ctx context.Context, list func(context.Context, bool) ([]flatpak.Application, error)) ([]flatpak.Application, error) {
-	ctx, cancel := context.WithTimeout(ctx, thunderbirdCheckTimeout)
+	ctx, cancel := context.WithTimeout(ctx, inventoryCheckTimeout)
 	defer cancel()
 
 	var installed []flatpak.Application
