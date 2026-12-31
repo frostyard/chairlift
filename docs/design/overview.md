@@ -94,14 +94,19 @@ No package may load a UI library at init: MyGo loads GTK only in `App.Run`
    `make e2e` requires the Snow Manager title and the mode's `WM_CLASS`
    instance on the same viewable X11 window, not the unmapped client leader.
 3. For live runs, `mygo.App.SetName` and `mygo.App.RequestSingleInstanceLock`
-   keep one process per ID: a second live start asks the first to show its
-   window (`OnSecondInstance` calls `Show` and `Focus`) and exits 0. A dry
-   run skips the lock and opens its own window with the same desktop ID.
+   keep one process per ID: a second live start forwards its command line to
+   the first, which applies its launch switches through `Main.ApplyLaunch`,
+   shows and focuses its window (`OnSecondInstance`), and exits 0. A launch
+   that reaches the first instance before its main window exists waits in
+   `app.launchHandoff`, which applies it as the window opens, so the switch
+   is not lost. A dry run skips the lock and opens its own window with the
+   same desktop ID.
 4. `frostui.SetIcons` registers ChairLift's own symbolic logo
    (`window.LogoSVG`) beside the desktop's icon theme.
 5. `mygo.App.WhenReady` opens the main window (`openMain`, logging
-   `ChairLift activated`, then `window.Ready` logs `app: window presented in
-   …`) or the first-run window (`openFirstRun`). Those lines, with
+   `ChairLift activated`, then `Main.ApplyLaunch(o)` applies any launcher
+   switch, and `window.Ready` logs `app: window presented in …`) or the
+   first-run window (`openFirstRun`). Those lines, with
    `Running in dry-run mode` and the Problems page's `problems: page built …`,
    are the E2E readiness markers
    ([ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md)).
@@ -115,6 +120,25 @@ builds `window.NewMain`, and creates the MyGo window
 (1360×880, at least 1040×640, title bar hidden) with `Main.View` as its
 content, attaches the poster, logs `window: built (pages=…)` and calls
 `Store.Start`.
+
+`Main.ApplyLaunch` applies the launcher's switches: `--check-updates`
+opens Updates and runs that page's own Check now (`Store.CheckNow`, no
+download), and `--features` opens Features. Both ask `navigation.Resolve`
+first; a page hidden by configuration is left alone, so the window opens on
+its usual page with no error. Because the page check comes first, a hidden
+page closes nothing either. Neither action queues a job, installs or restarts
+anything. A second live launch reaches an open window. When the target page
+is visible, `ApplyLaunch` deliberately differs from the window's own
+navigation shortcuts, which leave an open overlay open and the page
+unchanged: while a dialog waits for a decision (`Store.DecisionDialogShowing`:
+a confirmation in the shell's `Dialogs`, or the Problems page's Report
+dialog) it returns at once with no navigation, no check and no focus change,
+and it never answers or cancels the dialog; a dismissible overlay (the
+command palette, Help, Keyboard shortcuts, About) closes the normal way
+first, then the page opens.
+`data/org.frostyard.ChairLift.desktop` exposes them as the right-click
+actions **Check for updates** and **Features** through `chairlift-wrapper
+--check-updates` and `chairlift-wrapper --features`.
 
 **The poster.** `app.poster.post` hands functions to the window: it is safe
 from any goroutine and calls MyGo's `Window.Update`, which runs the function
@@ -2981,7 +3005,7 @@ the configuration page, not always the page of the window that shows it (see
 - **Tests**: `make test` runs `go test ./...`. The views, the window, the kit and the app are tested headless with MyGo's `ui.NewTester`, which renders on the CPU and needs Pango and cairo but no GTK and no display (the CI unit-test jobs install `libpangocairo-1.0-0` and a font). Set `CHAIRLIFT_SNAPSHOT_DIR` to make the snapshot tests write PNGs of the pages.
 - **Make gate** ([ADR-0016](../adr/0016-adopt-the-repository-baseline.md); core ADR-0043, ADR-0044): `make verify` runs the non-mutating checks — `go mod tidy -diff`, `go vet`, the gofmt check, `golangci-lint` at the `mise.toml` pin (`make lint-version-check` refuses another release), the template gate (`scripts/check-template.mjs` and `test/check-template.test.mjs`: instruction aliases, the `docs/README.md` index, `.github/risk-paths.json`, `.memory/corrections/`, vendored hashes) — and then the unit tests (`./internal/...` under `-run "^Test[^I]" -skip "Integration"`). `make check` formats first and then runs `verify`. `mise install` provisions the pinned golangci-lint and Node (22 or later is required); Go comes from go.mod. `mise.lock` also records Go (mise reads go.mod's go line), and no CI step installs Go through mise, so `internal/installcheck.TestMiseLockGoMatchesGoMod` fails `make verify` when the lock's Go version or a platform's artifact URL differs from go.mod (run `mise lock` after a Go bump; issue #351). It reads both files and writes nothing; it cannot check the checksums offline, only that each is a sha256 digest.
 - **CI mirror**: `make ci` runs `make verify`, then the corrections check against `BASE` when set (`node scripts/check-corrections.mjs --base`), the changelog fragment check (which reports without failing the run), the changelog fixtures, the race detector, the build, and the local E2E gate, in fail-fast order. The Verify job of `.github/workflows/ci.yml` runs `make ci` with the PR base. Its build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into `build/ci-linux-<arch>/` before rebuilding natively, so a compile failure on the non-host architecture cannot pass locally. Codecov's remote project status additionally rejects coverage regressions greater than one percentage point, with no fixed project or patch target; it cannot be mirrored locally. Local `make ci` calls `make e2e` after the native build when the runtime prerequisites are present. The Makefile checks the D-Bus and Xvfb tools on `PATH` and looks for the GTK 4 and PangoCairo shared libraries in the system linker cache. A missing prerequisite gets a one-line skip notice; a failed `make e2e` fails the gate. With exactly `GITHUB_ACTIONS=true`, the local invocation is skipped with a notice instead: `ci.yml` and `nightly-compliance.yml` invoke `make e2e` separately.
-- **E2E**: `make e2e` builds the two binaries and runs the smoke suite uncached. It executes the application's `--help` path (which must list `--first-run`), boots the dry-run window under a private D-Bus/Xvfb session (with no GPU there, GTK draws with its Cairo renderer on the CPU) with `CHAIRLIFT_PROBLEMS_FIXTURES` set to the fixtures of `test/e2e/testdata/problems/`, polls all four readiness markers (`Running in dry-run mode`, `ChairLift activated`, `app: window presented`, and `problems: page built system=16 apps=7 source=ok`) for at most 30 seconds, requires one second of post-readiness stability, then terminates its private process group, and stages the real `make install` layout under a temporary `DESTDIR` (which must hold an executable `usr/bin/chairlift-first-run` and its applications-directory desktop entry, no autostart path and none of the former updex helper). For the first run it also checks `chairlift-first-run --help`, runs `--mark-done` and the gate against temporary homes (as `nobody` when the test runs as root), and boots `chairlift --first-run --dry-run` until it logs `first-run: window presented`, then checks that no marker exists. Before it stops either mode, it checks that the same viewable X11 window has the Snow Manager title and the mode's app ID as its `WM_CLASS` instance (`xwininfo -root -tree` and per-window `xwininfo -id … -stats` on the display chosen by xvfb-run). A hidden client leader cannot satisfy the check; the wrong instance would give GNOME a generic icon. All window launches go through `underXvfb`, which forces `GDK_BACKEND=x11` so an inherited Wayland display cannot take the test off Xvfb. Its Go test package lives at `test/e2e`, imports no UI package, and is enforced by that explicit target rather than the `./internal/...` unit-test filter. The readiness markers are a log-line contract — decision record [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md).
+- **E2E**: `make e2e` builds the two binaries and runs the smoke suite uncached. It executes the application's `--help` path (which must list `--first-run`, `--check-updates` and `--features`), boots the dry-run window under a private D-Bus/Xvfb session (with no GPU there, GTK draws with its Cairo renderer on the CPU) with `CHAIRLIFT_PROBLEMS_FIXTURES` set to the fixtures of `test/e2e/testdata/problems/`, polls all four readiness markers (`Running in dry-run mode`, `ChairLift activated`, `app: window presented`, and `problems: page built system=16 apps=7 source=ok`) for at most 30 seconds, requires one second of post-readiness stability, then terminates its private process group, and stages the real `make install` layout under a temporary `DESTDIR` (which must hold an executable `usr/bin/chairlift-first-run` and its applications-directory desktop entry, no autostart path and none of the former updex helper). For the first run it also checks `chairlift-first-run --help`, runs `--mark-done` and the gate against temporary homes (as `nobody` when the test runs as root), and boots `chairlift --first-run --dry-run` until it logs `first-run: window presented`, then checks that no marker exists. Before it stops either mode, it checks that the same viewable X11 window has the Snow Manager title and the mode's app ID as its `WM_CLASS` instance (`xwininfo -root -tree` and per-window `xwininfo -id … -stats` on the display chosen by xvfb-run). A hidden client leader cannot satisfy the check; the wrong instance would give GNOME a generic icon. All window launches go through `underXvfb`, which forces `GDK_BACKEND=x11` so an inherited Wayland display cannot take the test off Xvfb. Its Go test package lives at `test/e2e`, imports no UI package, and is enforced by that explicit target rather than the `./internal/...` unit-test filter. The readiness markers are a log-line contract — decision record [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md).
 - **Dev build**: `make dev` builds with `CGO_ENABLED=1` and `-race` flag for race detection
 - **Version**: Set via ldflags by goreleaser (`buildVersion`, `buildCommit`, `buildDate`, `buildBy`)
 - **Semantic versioning**: Uses [svu](https://github.com/caarlos0/svu) via `make bump`

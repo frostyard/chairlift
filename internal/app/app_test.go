@@ -21,6 +21,8 @@ import (
 	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/fwupd"
 	"github.com/frostyard/chairlift/internal/homebrew"
+	"github.com/frostyard/chairlift/internal/launchmode"
+	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/updex"
 	"github.com/frostyard/chairlift/internal/views"
 	"github.com/frostyard/chairlift/internal/window"
@@ -212,6 +214,53 @@ func TestParseArgs(t *testing.T) {
 	if !ParseArgs([]string{"--dry-run"}).DryRun {
 		t.Error("--dry-run not parsed")
 	}
+	if o := ParseArgs([]string{"--check-updates"}); !o.CheckUpdates || o.Features {
+		t.Errorf("--check-updates = %+v", o)
+	}
+	if o := ParseArgs([]string{"--features"}); !o.Features || o.CheckUpdates {
+		t.Errorf("--features = %+v", o)
+	}
+}
+
+// A live launch's switches reach the main window whether they arrive with
+// it, through MyGo's single-instance lock while it runs, or before it
+// exists.
+func TestLaunchSwitchesReachTheWindowBeforeOrAfterItExists(t *testing.T) {
+	newMain := func() *window.Main {
+		env := views.NewEnv(&config.Config{}, true, func(fn func()) { fn() })
+		store := views.NewStore(env)
+		store.SourcesOverride = func() []views.UpdateSource { return nil }
+		return window.NewMain(env, store)
+	}
+	t.Run("a switch that arrives before the window is kept", func(t *testing.T) {
+		var h launchHandoff
+		h.second(launchmode.Options{Features: true})
+		m := newMain()
+		if m.Shell.Selected() == navigation.Features {
+			t.Fatal("the switch applied before the window existed")
+		}
+		h.ready(m, launchmode.Options{})
+		if m.Shell.Selected() != navigation.Features {
+			t.Errorf("selected = %q, want %q", m.Shell.Selected(), navigation.Features)
+		}
+	})
+	t.Run("the first instance's own switch applies as the window opens", func(t *testing.T) {
+		var h launchHandoff
+		m := newMain()
+		h.ready(m, launchmode.Options{Features: true})
+		if m.Shell.Selected() != navigation.Features {
+			t.Errorf("selected = %q, want %q", m.Shell.Selected(), navigation.Features)
+		}
+	})
+	t.Run("a later launch applies to the open window at once", func(t *testing.T) {
+		var h launchHandoff
+		m := newMain()
+		h.ready(m, launchmode.Options{})
+		h.second(launchmode.Options{CheckUpdates: true})
+		if m.Shell.Selected() != navigation.Updates {
+			t.Errorf("selected = %q, want %q", m.Shell.Selected(), navigation.Updates)
+		}
+	})
 }
 
 func TestSourceOfNamesTheTool(t *testing.T) {

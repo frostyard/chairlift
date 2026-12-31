@@ -15,15 +15,19 @@ const FirstRunAppID = "org.frostyard.ChairLift.FirstRun"
 
 // Flags are the command-line switches the window understands.
 const (
-	FlagDryRun      = "--dry-run"
-	FlagDryRunShort = "-d"
-	FlagFirstRun    = "--first-run"
+	FlagDryRun       = "--dry-run"
+	FlagDryRunShort  = "-d"
+	FlagFirstRun     = "--first-run"
+	FlagCheckUpdates = "--check-updates"
+	FlagFeatures     = "--features"
 )
 
 // Options are the parsed command line.
 type Options struct {
-	DryRun   bool
-	FirstRun bool
+	DryRun       bool
+	FirstRun     bool
+	CheckUpdates bool
+	Features     bool
 }
 
 // ParseArgs reads the window's switches from args (os.Args[1:]).
@@ -35,6 +39,10 @@ func ParseArgs(args []string) Options {
 			o.DryRun = true
 		case FlagFirstRun:
 			o.FirstRun = true
+		case FlagCheckUpdates:
+			o.CheckUpdates, o.Features = true, false
+		case FlagFeatures:
+			o.Features, o.CheckUpdates = true, false
 		}
 	}
 	return o

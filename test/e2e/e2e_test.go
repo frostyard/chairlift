@@ -41,6 +41,8 @@ func TestApplicationHelp(t *testing.T) {
 		"--dry-run",
 		"Preview changes without saving them.",
 		"--first-run",
+		"--check-updates",
+		"--features",
 		"--send-pending-reports",
 	} {
 		if !bytes.Contains(output, []byte(want)) {

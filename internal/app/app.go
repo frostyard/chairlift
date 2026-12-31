@@ -38,11 +38,13 @@ import (
 
 // The desktop identities and launch switches for both ChairLift modes.
 const (
-	AppID           = launchmode.AppID
-	FirstRunAppID   = launchmode.FirstRunAppID
-	FlagDryRun      = launchmode.FlagDryRun
-	FlagDryRunShort = launchmode.FlagDryRunShort
-	FlagFirstRun    = launchmode.FlagFirstRun
+	AppID            = launchmode.AppID
+	FirstRunAppID    = launchmode.FirstRunAppID
+	FlagDryRun       = launchmode.FlagDryRun
+	FlagDryRunShort  = launchmode.FlagDryRunShort
+	FlagFirstRun     = launchmode.FlagFirstRun
+	FlagCheckUpdates = launchmode.FlagCheckUpdates
+	FlagFeatures     = launchmode.FlagFeatures
 )
 
 // Options are the parsed command line.
@@ -92,8 +94,10 @@ func Run(o Options) error {
 	frostui.SetIcons(frostui.NewIcons(map[string][]byte{"org.frostyard.ChairLift-symbolic": window.LogoSVG()}))
 
 	var win *mygo.Window
+	handoff := &launchHandoff{}
 	if !o.DryRun {
-		mygo.App.OnSecondInstance(func([]string, string) {
+		mygo.App.OnSecondInstance(func(args []string, _ string) {
+			handoff.second(launchmode.ParseArgs(args))
 			if win != nil {
 				win.Show()
 				win.Focus()
@@ -108,10 +112,42 @@ func Run(o Options) error {
 			return
 		}
 		log.Println("ChairLift activated")
-		win = openMain(o, launch)
+		var main *window.Main
+		win, main = openMain(o, launch)
+		handoff.ready(main, o)
 		window.Ready(start)
 	})
 	return mygo.App.Run()
+}
+
+// launchHandoff passes the first instance's own launch switches, and those
+// of later live launches MyGo's single-instance lock forwards, to the main
+// window. A launch that arrives before the window exists waits for it, so its
+// switch is not lost. It belongs to the UI thread.
+type launchHandoff struct {
+	main  *window.Main
+	early []launchmode.Options
+}
+
+// ready attaches the main window and applies the first instance's own
+// switches, then those of any launch that arrived before the window existed.
+func (h *launchHandoff) ready(m *window.Main, cold launchmode.Options) {
+	h.main = m
+	m.ApplyLaunch(cold)
+	for _, o := range h.early {
+		m.ApplyLaunch(o)
+	}
+	h.early = nil
+}
+
+// second applies a later live launch's switches to the open window, or keeps
+// them until the window exists.
+func (h *launchHandoff) second(o launchmode.Options) {
+	if h.main == nil {
+		h.early = append(h.early, o)
+		return
+	}
+	h.main.ApplyLaunch(o)
 }
 
 // poster hands functions to a window's UI thread. It is safe from any
@@ -149,7 +185,7 @@ func (p *poster) attach(w updater) {
 	}
 }
 
-func openMain(o Options, launch *rehearsalLaunch) *mygo.Window {
+func openMain(o Options, launch *rehearsalLaunch) (*mygo.Window, *window.Main) {
 	cfg, cfgErr := config.Load()
 	if cfgErr != nil {
 		selfreport.Error(selfreport.CodeConfigLoadFailed, cfgErr)
@@ -190,7 +226,7 @@ func openMain(o Options, launch *rehearsalLaunch) *mygo.Window {
 	win.OnClosed(stop)
 	store.Start(ctx)
 	store.Problems.WatchSystemResults(ctx)
-	return win
+	return win, main
 }
 
 // mainWindow is the part of *mygo.Window attachMain uses.

@@ -10,3 +10,12 @@ StartupNotify=true
 StartupWMClass=org.frostyard.ChairLift
 NoDisplay=false
 Keywords=update;updates;software;firmware;features;chairlift;snow;upgrade;install;problems;cleanup;homebrew;extensions;help;uninstall;remove;delete;rollback;restore;
+Actions=check-for-updates;features;
+
+[Desktop Action check-for-updates]
+Name=Check for updates
+Exec=chairlift-wrapper --check-updates
+
+[Desktop Action features]
+Name=Features
+Exec=chairlift-wrapper --features

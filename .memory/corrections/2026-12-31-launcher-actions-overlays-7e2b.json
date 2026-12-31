@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "internal/window/main.go, internal/app/app.go",
+  "correction": "A second live launch was believed to reach the open window by applying its launcher switches and showing the window. Applying them at once took keyboard focus out of an open command palette or Help dialog and changed the page behind it. A launcher action now follows the window's overlays: a dialog waiting for a decision (a confirmation or the Report dialog) is left exactly as it is, and the command palette, Help, Keyboard shortcuts and About close first. A switch that arrives before the main window exists is kept and applied when it opens.",
+  "evidence": "Blocking review of fd86055a (feat/launcher-actions); TestLauncherActionsRespectOpenOverlays fails on fd86055a for palette, Help, Keyboard shortcuts, About and a confirmation; TestLaunchSwitchesReachTheWindowBeforeOrAfterItExists covers the early switch.",
+  "promoted_to": "AGENTS.md"
+}

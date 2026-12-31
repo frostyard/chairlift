@@ -76,6 +76,48 @@ func (m *Main) Navigate(page string) {
 	}
 }
 
+// ApplyLaunch applies the main window's launcher actions: Check for updates
+// opens Updates and runs its own Check now, and Features opens Features. A
+// page the configuration hides is left alone, so the app opens as usual with
+// no error. Neither action installs, restarts or changes software.
+//
+// A second live launch reaches an open window. When the target page is
+// visible, a launcher action deliberately differs from the window's own
+// navigation shortcuts, which leave an open overlay open and the page
+// unchanged: a dialog waiting for a decision (a confirmation, or the
+// Problems page's Report dialog) is left exactly as it is, with no
+// navigation, no check and no focus change, never answered or canceled; a
+// dismissible overlay (the command palette, Help, Keyboard shortcuts, About)
+// closes the normal way first, then the page opens. A hidden page returns
+// before any of this, so nothing is closed.
+func (m *Main) ApplyLaunch(o launchmode.Options) {
+	page := ""
+	switch {
+	case o.CheckUpdates:
+		page = navigation.Updates
+	case o.Features:
+		page = navigation.Features
+	default:
+		return
+	}
+	if _, ok := navigation.Resolve(page, m.Items); !ok {
+		return
+	}
+	if m.Store.DecisionDialogShowing() {
+		return
+	}
+	if m.Shell.Palette.Showing() {
+		m.Shell.Palette.Hide()
+	}
+	if m.Shell.Info.Showing() {
+		m.Shell.Info.Close()
+	}
+	m.Navigate(page)
+	if o.CheckUpdates {
+		m.Store.CheckNow()
+	}
+}
+
 // WindowFocused refreshes image status, outstanding feature work, and
 // external state on the visible Apps tab when the window receives focus.
 func (m *Main) WindowFocused() {
