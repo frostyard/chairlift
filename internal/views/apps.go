@@ -523,7 +523,7 @@ func (p *appsPage) drawTable(rows []AppEntry) {
 			switch col {
 			case 0:
 				ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-					frostui.SquareAvatar(e.Name, 28)
+					appsAvatar(e, 28)
 					ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
 						frostui.Body(e.Name).Style(s.FontWeight(600), s.TextColor(t.Text), s.SingleLine(true))
 						frostui.Caption(e.ID).Style(s.TextColor(t.TextMuted), s.SingleLine(true))
@@ -550,6 +550,15 @@ func (p *appsPage) drawTable(rows []AppEntry) {
 	})
 }
 
+// The app name beside the artwork already identifies the row or card.
+func appsAvatar(e AppEntry, size float32) {
+	if e.Icon != nil {
+		ui.Image(e.Icon).Style(s.Size(s.Length(size), s.Length(size)), s.Shrink(0)).AccessHidden(true)
+		return
+	}
+	frostui.SquareAvatar(e.Name, size)
+}
+
 // inspector is the card at the right: the chosen entry's facts and its
 // actions.
 func (p *appsPage) inspector(e *AppEntry) {
@@ -560,7 +569,7 @@ func (p *appsPage) inspector(e *AppEntry) {
 			return
 		}
 		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-			frostui.SquareAvatar(e.Name, 52)
+			appsAvatar(*e, 52)
 			ui.Column().Style(s.Gap(5), s.Grow(1), s.MinWidth(0), s.Align(s.Start)).Children(func() {
 				ui.Text(e.Name).Style(s.FontSize(textSize(17)), s.FontWeight(s.Bold), s.MaxLines(2))
 				frostui.ColorPill(appsKindLabel(e.Kind), appsKindColor(t, e.Kind))

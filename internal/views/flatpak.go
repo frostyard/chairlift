@@ -45,14 +45,15 @@ type Flatpak struct {
 	// The backend, replaceable in tests. present, the lists, the changes
 	// and launch run on goroutines (launch through Env.launchApp: GIO's
 	// lookup may block); dryRun is read on the UI thread.
-	probe        func() (flatpak.ProbeStatus, uint64, error)
-	listApps     func(user bool) ([]flatpak.Application, error)
-	listUpdates  func(user bool) ([]flatpak.UpdateInfo, error)
-	update       func(appID, branch string, user bool) error
-	uninstall    func(appID, branch string, user bool) error
-	launch       func(appID string) error
-	lookupCenter func(appID string) (bool, error)
-	dryRun       func() bool
+	probe           func() (flatpak.ProbeStatus, uint64, error)
+	listApps        func(user bool) ([]flatpak.Application, error)
+	appPresentation func(user bool, apps []flatpak.Application) map[string]fpPresentation
+	listUpdates     func(user bool) ([]flatpak.UpdateInfo, error)
+	update          func(appID, branch string, user bool) error
+	uninstall       func(appID, branch string, user bool) error
+	launch          func(appID string) error
+	lookupCenter    func(appID string) (bool, error)
+	dryRun          func() bool
 
 	// defaults is the Apps page's Not installed tab.
 	defaults defaultApps
@@ -70,8 +71,9 @@ type Flatpak struct {
 	// The installed apps of each enabled installation. An installation
 	// whose list failed keeps the apps it had, as the old page kept its
 	// rows, and says why in its error.
-	userApps, systemApps []flatpak.Application
-	userErr, systemErr   error
+	userApps, systemApps                 []flatpak.Application
+	userErr, systemErr                   error
+	userPresentation, systemPresentation map[string]fpPresentation
 	// userKnown and systemKnown say that the last load of the installation
 	// succeeded; a failed or missing load leaves it unknown, whatever rows
 	// are kept.
@@ -111,16 +113,17 @@ const (
 // NewFlatpak returns the Flatpak state, wired to internal/flatpak.
 func NewFlatpak(env *Env) *Flatpak {
 	return &Flatpak{
-		env:          env,
-		probe:        flatpak.ProbeOrdered,
-		listApps:     fpListApps,
-		listUpdates:  flatpak.ListUpdates,
-		update:       flatpak.Update,
-		uninstall:    flatpak.Uninstall,
-		launch:       env.LaunchDesktopApp,
-		lookupCenter: desktopentry.Lookup,
-		dryRun:       flatpak.IsDryRun,
-		defaults:     newDefaultApps(),
+		env:             env,
+		probe:           flatpak.ProbeOrdered,
+		listApps:        fpListApps,
+		appPresentation: loadFlatpakPresentation,
+		listUpdates:     flatpak.ListUpdates,
+		update:          flatpak.Update,
+		uninstall:       flatpak.Uninstall,
+		launch:          env.LaunchDesktopApp,
+		lookupCenter:    desktopentry.Lookup,
+		dryRun:          flatpak.IsDryRun,
+		defaults:        newDefaultApps(),
 	}
 }
 
@@ -194,12 +197,13 @@ func (f *Flatpak) toolMessage(retry string) string {
 type fpAppsResult struct {
 	// present is a verified flatpak; probeErr is set instead when the probe
 	// could not tell. Neither: flatpak is missing. seq numbers the probe.
-	present            bool
-	probeErr           error
-	seq                uint64
-	user, system       []flatpak.Application
-	userErr, systemErr error
-	centerMissing      bool
+	present                              bool
+	probeErr                             error
+	seq                                  uint64
+	user, system                         []flatpak.Application
+	userErr, systemErr                   error
+	centerMissing                        bool
+	userPresentation, systemPresentation map[string]fpPresentation
 }
 
 // RefreshApps reloads the installed apps.
@@ -218,7 +222,7 @@ func (f *Flatpak) loadApps() {
 	}
 	generation := f.appsRefresh.Begin()
 	f.appsLoading = true
-	probe, list := f.probe, f.listApps
+	probe, list, presentation := f.probe, f.listApps, f.appPresentation
 	Go(f.env, func() fpAppsResult {
 		var r fpAppsResult
 		if center != "" && lookup != nil {
@@ -243,6 +247,12 @@ func (f *Flatpak) loadApps() {
 			if r.system, r.systemErr = list(false); r.systemErr != nil {
 				log.Printf("Error loading system flatpak applications: %v", r.systemErr)
 			}
+		}
+		if user && r.userErr == nil {
+			r.userPresentation = presentation(true, r.user)
+		}
+		if system && r.systemErr == nil {
+			r.systemPresentation = presentation(false, r.system)
 		}
 		id := strings.TrimSuffix(center, ".desktop")
 		r.centerMissing = r.centerMissing && (!user || (r.userErr == nil && !hasFlatpak(r.user, id))) &&
@@ -271,14 +281,15 @@ func (f *Flatpak) applyApps(generation uint64, r fpAppsResult) {
 	if !r.present {
 		f.userApps, f.systemApps, f.userErr, f.systemErr = nil, nil, nil, nil
 		f.userKnown, f.systemKnown = false, false
+		f.userPresentation, f.systemPresentation = nil, nil
 		return
 	}
 	f.userKnown, f.systemKnown = r.userErr == nil, r.systemErr == nil
 	if r.userErr == nil {
-		f.userApps = r.user
+		f.userApps, f.userPresentation = r.user, r.userPresentation
 	}
 	if r.systemErr == nil {
-		f.systemApps = r.system
+		f.systemApps, f.systemPresentation = r.system, r.systemPresentation
 	}
 	f.userErr, f.systemErr = r.userErr, r.systemErr
 	f.forgetInstalledDefaults()
@@ -321,7 +332,7 @@ func (f *Flatpak) Apps() []AppEntry {
 	}
 	var out []AppEntry
 	seen := map[string]bool{}
-	add := func(user bool, apps []flatpak.Application) {
+	add := func(user bool, apps []flatpak.Application, presentation map[string]fpPresentation) {
 		kind := AppFlatpakSystem
 		if user {
 			kind = AppFlatpakUser
@@ -332,10 +343,15 @@ func (f *Flatpak) Apps() []AppEntry {
 				continue
 			}
 			seen[key] = true
+			display := presentation[key]
+			if display.name == "" {
+				display.name = fpName(a.Name, a.ApplicationID)
+			}
 			e := AppEntry{
 				Key:     key,
 				Kind:    kind,
-				Name:    fpName(a.Name, a.ApplicationID),
+				Name:    display.name,
+				Icon:    display.icon,
 				ID:      a.ApplicationID,
 				Version: a.Version,
 				Branch:  a.Branch,
@@ -356,10 +372,10 @@ func (f *Flatpak) Apps() []AppEntry {
 		}
 	}
 	if f.systemOn() {
-		add(false, f.systemApps)
+		add(false, f.systemApps, f.systemPresentation)
 	}
 	if f.userOn() {
-		add(true, f.userApps)
+		add(true, f.userApps, f.userPresentation)
 	}
 	return out
 }

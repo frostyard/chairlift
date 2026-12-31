@@ -2704,6 +2704,10 @@ and there is no badge or warning outside Apps for uninstalled defaults.
 `org.mozilla.thunderbird_esr` as the same offer on refresh and before
 installation. It does not change the actual Flatpak IDs.
 The Installed tab remains the default and the software center is independent.
+Installed Flatpak rows and their inspector share an exported desktop name and
+locally sourced icon when available. Filtering matches the displayed name and
+application ID; the App column sorts on the displayed name. See
+[Flatpak desktop names and icons](package-managers.md#flatpak-desktop-names-and-icons).
 The configured center's button and palette action stay visible while its
 availability is unknown. An installed-apps refresh hides them only when
 `internal/desktopentry.Lookup` cannot resolve that ID through the same GIO

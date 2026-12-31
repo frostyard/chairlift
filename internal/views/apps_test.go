@@ -1164,3 +1164,66 @@ func TestPaletteBrewfileCancelDoesNotFocusAppsButton(t *testing.T) {
 		t.Fatalf("%q must be enabled but not focused after Escape, found=%v: %+v", export, ok, got)
 	}
 }
+
+func TestAppsShowsFlatpakPresentationInRowAndInspector(t *testing.T) {
+	fx := newAppsFixture(t, appsConfig(false, ""), true)
+	f := fx.page.s.Flatpak
+	root := t.TempDir()
+	t.Setenv("FLATPAK_SYSTEM_DIR", root)
+	t.Setenv("LC_ALL", "C")
+	t.Setenv("LANGUAGE", "")
+	putFlatpakAsset(t, root, presentationDir+presentationID+".desktop", []byte("[Desktop Entry]\nName=Aardvark Paint\n"))
+	putFlatpakAsset(t, root, presentationVEC, []byte(presentationSVG))
+	fx.fake.set(func(fake *fpFake) {
+		fake.system = append(fake.system, fpApp(presentationID, presentationID, "1.0", "flathub", false))
+	})
+	f.appPresentation = loadFlatpakPresentation
+	f.RefreshApps()
+	fx.loop.RunUntil(t, func() bool { return !f.appsLoading })
+	rows := appsSort(f.Apps(), ui.SortOrder{Column: appsColApp})
+	if len(rows) == 0 || rows[0].ID != presentationID || rows[0].Name != "Aardvark Paint" {
+		t.Fatalf("the desktop name did not sort first: %+v", rows)
+	}
+	for _, q := range []string{"aardvark", presentationID} {
+		matched := appsFilter(rows, appsShowAll, q)
+		if len(matched) != 1 || matched[0].ID != presentationID {
+			t.Errorf("filter %q matched %+v", q, matched)
+		}
+	}
+
+	tt := appsTester(fx.page, false)
+	t.Cleanup(tt.Close)
+	if !appsShows(tt, "Aardvark Paint") || !strings.Contains(strings.Join(tt.Texts(), "\n"), "\nF\nFirefox\n") || !strings.Contains(strings.Join(tt.Texts(), "\n"), "\nG\ngh\n") {
+		t.Fatalf("desktop name or fallback Flatpak/Homebrew letters missing: %q", tt.Texts())
+	}
+	if err := tt.Click(presentationID); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(strings.Join(tt.Texts(), "\n"), "Aardvark Paint"); n != 2 {
+		t.Errorf("desktop name appears %d times; want row and inspector", n)
+	}
+	// The fixture is a solid, otherwise unused color. Both the row icon
+	// and the larger inspector icon must paint it in their own areas.
+	img := tt.Image()
+	var left, right int
+	for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y++ {
+		for x := img.Bounds().Min.X; x < img.Bounds().Max.X; x++ {
+			if c := color.RGBAModel.Convert(img.At(x, y)); c == presentationColor {
+				if x < img.Bounds().Dx()/2 {
+					left++
+				} else {
+					right++
+				}
+			}
+		}
+	}
+	if left < 600 || right < 2000 {
+		t.Errorf("icon color pixels: row %d, inspector %d", left, right)
+	}
+	if err := tt.Click("org.mozilla.firefox"); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(strings.Join(tt.Texts(), "\n"), "\nF\nFirefox\n"); n != 2 {
+		t.Errorf("Firefox fallback letters should be in row and inspector, got %d: %q", n, tt.Texts())
+	}
+}
