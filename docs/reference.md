@@ -241,8 +241,8 @@ Help is a dialog (F1, the main menu, the command palette), not a page.
 
 | Field | Description |
 |-------|-------------|
-| `website` | Project website URL |
-| `issues` | Issue tracker URL |
+| `website` | Documentation or website URL (default `https://frostyard.org/docs/`) |
+| `issues` | Issue tracker URL (default `https://github.com/frostyard/snosi/issues`) |
 | `chat` | Community chat or discussions URL (empty by default) |
 
 The dialog omits project links with empty URLs. Set `chat` to show the Community

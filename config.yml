@@ -73,7 +73,7 @@ problems_page:
 help_page:
   help_resources_group:
     enabled: true
-    website: https://github.com/frostyard/snosi
+    website: https://frostyard.org/docs/
     issues: https://github.com/frostyard/snosi/issues
     chat: "" # Set a URL to show the Community Discussions link.
 

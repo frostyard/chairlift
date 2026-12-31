@@ -180,8 +180,10 @@ field of this page (`endpoint`, administrator-owned files only).
 Help is a dialog (F1, the main menu, the command palette), not a page.
 
 - `help_resources_group`: The Help dialog's links
-  - `website`: URL to the project website
+  - `website`: URL of the website the Help dialog links to (default
+    `https://frostyard.org/docs/`)
   - `issues`: URL to the issue tracker for bug reports and feature requests
+    (default `https://github.com/frostyard/snosi/issues`)
   - `chat`: URL to community chat or discussions (empty by default)
 
 The dialog shows only links with non-empty URLs. Set `chat` to show the
