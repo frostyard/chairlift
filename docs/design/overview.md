@@ -550,7 +550,13 @@ change what can be installed or what is on.
 
 The row uses the written name and summary; opening it shows the full
 description, ID, and available project, documentation, and license links
-(absolute HTTPS, no credentials). A missing or unreadable file, unknown
+(absolute HTTPS, no credentials). [ADR-0031](../adr/0031-show-authored-programs-in-feature-details.md)
+adds a **Programs:** line under the description when `programs` is a nonempty
+array of nonblank, single-line plain-text names. The reader decodes that
+field separately: an absent or invalid list omits just the line. The line
+is static text, not a tab stop. It names only what the image supplies; it
+is not an exact package inventory and nothing is inferred from IDs or links.
+A missing or unreadable file, unknown
 schema or missing or invalid copy entry keeps the updex fallback. There the
 row uses the listing's description as title, splitting off purpose text
 when the phrase separates at a dash or after the name. No description
@@ -595,7 +601,7 @@ Decision record: [ADR-0009](../adr/0009-dry-run-output-convention-and-single-dec
 
 The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun(true)`, set once at startup by `app.SetDryRun` (called from `app.Run`) for homebrew, flatpak, fwupd, bootc, updex and `internal/firstrun` (the first run's color-scheme write and completion markers). The views read `Env.DryRun` for their local decisions. The status bar shows "Dry run: preview only".
 
-**The general rule, applied uniformly:** every state-changing action branches on the relevant dry-run flag to show an explicit preview toast instead of a completed/saved/installed message. Anywhere that same action would _also_ change a row, a source's items or a switch on success, that decision is pulled out of the view and expressed as a small struct or an `actionstate.Decision` — `ScriptDecision.Execute`, `BundleInstallDecision.Complete`, `TapTrustDecision.MutateUI`, `FeatureUpdateDecision.Persistent`, `FirmwareInstallDecision.PublishList`, `ProblemDismissDecision.Hide`, `PackageInstall`, `PackageUninstall`, or `PackagePin`. The domain reads the flag once, builds the decision, and branches solely on it for both the change _and_ the toast, so a table-driven test proves the change and the toast cannot drift apart (see [package-managers.md](./package-managers.md#view-layer-toast-and-decision-helpers-internalviewsactionmsg-internalviewstrustmsg) for the full function/type list). `FeatureUpdateDecision.Persistent` is the same pattern for the features update's toast: it decides whether the toast stays on screen as an error toast, and the same struct's `Recheck` decides whether the update check runs again, so the rows show the state after the update instead of the startup check's state. Sites with no second decision to gate (package upgrade/update/self-update, Flatpak uninstall, cleanup and Brewfile export) get a plain string function instead. A dry run records no activity (`Env.Record`).
+**The general rule:** actions available in rehearsal branch on the relevant dry-run flag to show an explicit preview toast instead of a completed/saved/installed message. The automatic app update switch is omitted altogether. Anywhere that same action would _also_ change a row, a source's items or a switch on success, that decision is pulled out of the view and expressed as a small struct or an `actionstate.Decision` — `ScriptDecision.Execute`, `BundleInstallDecision.Complete`, `TapTrustDecision.MutateUI`, `FeatureUpdateDecision.Persistent`, `FirmwareInstallDecision.PublishList`, `ProblemDismissDecision.Hide`, `PackageInstall`, `PackageUninstall`, or `PackagePin`. The domain reads the flag once, builds the decision, and branches solely on it for both the change _and_ the toast, so a table-driven test proves the change and the toast cannot drift apart (see [package-managers.md](./package-managers.md#view-layer-toast-and-decision-helpers-internalviewsactionmsg-internalviewstrustmsg) for the full function/type list). `FeatureUpdateDecision.Persistent` is the same pattern for the features update's toast: it decides whether the toast stays on screen as an error toast, and the same struct's `Recheck` decides whether the update check runs again, so the rows show the state after the update instead of the startup check's state. Sites with no second decision to gate (package upgrade/update/self-update, Flatpak uninstall, cleanup and Brewfile export) get a plain string function instead. A dry run records no activity (`Env.Record`).
 
 | What can persist in a live run | Rehearsal boundary |
 | --- | --- |
@@ -606,6 +612,7 @@ The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun
 | Confirmed Go back (`internal/sysupdate`) | Rehearsal does not read or write the user-local hint. |
 | Recent activity (`activity.Log.Add`) | `Env.Record` skips the entry; a dry `activity.Open` cannot persist one either. |
 | First-run completion markers and legacy autostart removal (`firstrun.MarkDone`), and the GNOME style preference (`firstrun.ApplyColorScheme`) | Completion does not call the marker writer, including in `--mark-done --dry-run`; style changes only in the window. |
+| Snow’s automatic Flatpak schedule and Bazaar’s saved Manual choice (`internal/appautoupdate`) | The Flatpak Updates card omits the switch and neither reads nor changes the setting. |
 | Terminal loader line and enabled links (`shellsetup`) | `Brew.changeShellSetup` returns before queuing the edit. |
 | MyGo instance socket and lock files | Only live windows request the lock. Rehearsal cannot activate the live instance. |
 | Journal problem records and crash files (`selfreport.Init`, MyGo `PathLogs`) | The entry point skips `selfreport.Init`; the GUI's overridden log directory is not created. |

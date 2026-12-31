@@ -20,10 +20,11 @@ const (
 
 // Entry holds written copy for one feature ID. An empty link is not offered.
 type Entry struct {
-	Name        string `json:"name"`
-	Summary     string `json:"summary"`
-	Description string `json:"description"`
-	Links       Links  `json:"links"`
+	Name        string   `json:"name"`
+	Summary     string   `json:"summary"`
+	Description string   `json:"description"`
+	Programs    []string `json:"programs,omitempty"`
+	Links       Links    `json:"links"`
 }
 
 // Links are the kinds in Snosi's schema, not arbitrary labels or commands.
@@ -61,17 +62,37 @@ func read(r io.Reader) map[string]Entry {
 	}
 	entries := make(map[string]Entry, len(catalog.Features))
 	for id, raw := range catalog.Features {
-		var entry Entry
-		if json.Unmarshal(raw, &entry) != nil ||
-			!plainLine(entry.Name) || !plainLine(entry.Summary) || !plainLine(entry.Description) {
+		// Decode the optional list independently. A wrong type here must not
+		// send otherwise valid written copy back to the legacy fallback.
+		var wire struct {
+			Entry
+			Programs json.RawMessage `json:"programs"`
+		}
+		if json.Unmarshal(raw, &wire) != nil ||
+			!plainLine(wire.Name) || !plainLine(wire.Summary) || !plainLine(wire.Description) {
 			continue // Bad copy on one row must not hide copy on its neighbours.
 		}
+		entry := wire.Entry
+		entry.Programs = programNames(wire.Programs)
 		entry.Links.Project = httpsLink(entry.Links.Project)
 		entry.Links.Documentation = httpsLink(entry.Links.Documentation)
 		entry.Links.License = httpsLink(entry.Links.License)
 		entries[id] = entry
 	}
 	return entries
+}
+
+func programNames(raw json.RawMessage) []string {
+	var names []string
+	if json.Unmarshal(raw, &names) != nil || len(names) == 0 {
+		return nil
+	}
+	for _, name := range names {
+		if !plainLine(name) {
+			return nil
+		}
+	}
+	return names
 }
 
 func plainLine(text string) bool {

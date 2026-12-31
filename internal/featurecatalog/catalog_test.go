@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -74,8 +75,37 @@ func TestCatalogueReadsWrittenFieldsAndSkipsBadEntries(t *testing.T) {
 		Name: "Debian build tools", Summary: "Build a Debian or Ubuntu root filesystem", Description: "Make a clean build environment.",
 		Links: Links{Project: "https://www.debian.org/", License: "https://example.org/license"},
 	}
-	if got := catalog["debdev"]; got != want || len(catalog) != 1 {
+	if got := catalog["debdev"]; !reflect.DeepEqual(got, want) || len(catalog) != 1 {
 		t.Fatalf("catalogue = %#v; want only debdev: %#v", catalog, want)
+	}
+}
+
+func TestCatalogueProgramsAreOptionalAndIsolated(t *testing.T) {
+	for _, tc := range []struct {
+		name, field string
+		want        []string
+	}{
+		{"ordered", `,"programs":["Distrobox","Podman"]`, []string{"Distrobox", "Podman"}},
+		{"missing", "", nil},
+		{"empty", `,"programs":[]`, nil},
+		{"null", `,"programs":null`, nil},
+		{"wrong type", `,"programs":"Distrobox"`, nil},
+		{"mixed types", `,"programs":["Distrobox",4]`, nil},
+		{"null member", `,"programs":["Distrobox",null]`, nil},
+		{"blank member", `,"programs":["Distrobox"," "]`, nil},
+		{"multiline member", `,"programs":["Distrobox","Two\nlines"]`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const prefix = `{"schema_version":1,"features":{"test":{"name":"Title","summary":"Short","description":"Longer.","links":{"project":"https://example.org/"}`
+			got := read(strings.NewReader(prefix + tc.field + `}}}`))
+			want := Entry{
+				Name: "Title", Summary: "Short", Description: "Longer.", Programs: tc.want,
+				Links: Links{Project: "https://example.org/"},
+			}
+			if len(got) != 1 || !reflect.DeepEqual(got["test"], want) {
+				t.Fatalf("catalogue = %#v; want one row with %+v", got, want)
+			}
+		})
 	}
 }
 
