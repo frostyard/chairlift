@@ -166,8 +166,10 @@ func flatpakAppIcon(root *os.Root, pngDirs []string, a flatpak.Application, icon
 	if idRef == id && hasBranch && flatpakPathComponent(arch) && flatpakPathComponent(a.Origin) {
 		cache := filepath.Join("appstream", a.Origin, arch, "active", "icons")
 		for _, size := range []string{"128x128", "64x64"} {
-			if icon := decodeFlatpakPNG(root, filepath.Join(cache, size, id+".png")); icon != nil {
-				return icon
+			for _, suffix := range []string{".png", ".desktop.png"} {
+				if icon := decodeFlatpakPNG(root, filepath.Join(cache, size, id+suffix)); icon != nil {
+					return icon
+				}
 			}
 		}
 	}

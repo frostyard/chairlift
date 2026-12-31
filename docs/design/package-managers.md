@@ -791,11 +791,12 @@ The worker reads the installation's exported desktop entry, preferring its
 localized `Name` when present. It looks for a hicolor PNG of at least 64 px on
 both sides (using the entry's icon name or the app ID), then the installed
 remote and architecture's local AppStream `active/icons` cache (`128x128`,
-then `64x64`, by app ID). Reads stay inside the installation root, and there
-are no network requests. Desktop entries are capped at 64 KiB. PNGs are
-capped at 512 KiB and must be 64–512 px on each side. An unreadable, invalid,
-or fully transparent PNG falls through. If neither source has a usable PNG,
-including when only SVG artwork is available, the letter tile remains.
+then `64x64`, trying `<id>.png` before `<id>.desktop.png` at each size).
+Reads stay inside the installation root, and there are no network requests.
+Desktop entries are capped at 64 KiB. PNGs are capped at 512 KiB and must be
+64–512 px on each side. An unreadable, invalid, or fully transparent PNG falls
+through. If neither source has a usable PNG, including when only SVG artwork
+is available, the letter tile remains.
 
 The CLI name (or ID) and letter tile remain independent fallbacks, including
 while presentation loads. Both the row and its inspector use the same bitmap.

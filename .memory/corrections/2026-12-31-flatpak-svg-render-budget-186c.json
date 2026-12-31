@@ -2,6 +2,6 @@
   "date": "2026-12-31",
   "scope": "Installed Flatpak SVG rendering",
   "correction": "A small file and a parser node cap do not bound rasterization. MyGo can render referenced mask subtrees repeatedly after compilation; an inventory that waits for artwork can leave Refresh busy even with rendering off the UI thread.",
-  "evidence": "Blocking review of f5fb782; MyGo v1.0.0-beta.15 internal/svg/render.go node and mask; TestAppsRefreshDoesNotWaitForFlatpakPresentation and the nested masks case of TestFlatpakPresentationIconFallback.",
+  "evidence": "Blocking review of f5fb782; MyGo v1.0.0-beta.15 internal/svg/render.go node and mask; TestAppsRefreshDoesNotWaitForFlatpakPresentation.",
   "promoted_to": "docs/design/engineering-lessons.md"
 }

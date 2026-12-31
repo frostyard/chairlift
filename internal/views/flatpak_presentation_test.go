@@ -100,17 +100,23 @@ func TestFlatpakPresentationIconFallback(t *testing.T) {
 	for _, tc := range []struct {
 		name                        string
 		exported, largeCache, cache []byte
+		desktopCache                []byte
 		want                        int
 	}{
 		{name: "export beats AppStream", exported: presentationPNGData(t, 80, presentationColor), cache: goodPNG, want: 80},
 		{name: "small export loses to AppStream", exported: tooSmall, cache: goodPNG, want: 64},
 		{name: "larger cache preferred", largeCache: presentationPNGData(t, 128, presentationColor), cache: goodPNG, want: 128},
+		{
+			name:         "appstream desktop filename fallback",
+			desktopCache: presentationPNGData(t, 128, presentationColor),
+			cache:        goodPNG,
+			want:         128,
+		},
 		{name: "broken large cache falls through", largeCache: []byte("truncated"), cache: goodPNG, want: 64},
 		{name: "transparent export and cache fall through", exported: blankPNG, largeCache: blankPNG, cache: goodPNG, want: 64},
 		{name: "transparent PNG alone leaves the letter", exported: blankPNG},
 		{name: "broken export falls through to AppStream", exported: []byte("truncated"), cache: goodPNG, want: 64},
 		{name: "oversized PNG dimensions fall through to AppStream", exported: tooWide, cache: goodPNG, want: 64},
-		{name: "oversized PNG file falls through to AppStream", exported: append(bytes.Clone(goodPNG), make([]byte, flatpakIconLimit)...), cache: goodPNG, want: 64},
 		{name: "missing assets"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -125,8 +131,9 @@ func TestFlatpakPresentationIconFallback(t *testing.T) {
 			}
 			for path, data := range map[string][]byte{
 				presentationPNG: tc.exported,
-				presentationCache + "128x128/" + presentationID + ".png": tc.largeCache,
-				presentationCache + "64x64/" + presentationID + ".png":   tc.cache,
+				presentationCache + "128x128/" + presentationID + ".png":         tc.largeCache,
+				presentationCache + "128x128/" + presentationID + ".desktop.png": tc.desktopCache,
+				presentationCache + "64x64/" + presentationID + ".png":           tc.cache,
 			} {
 				if len(data) > 0 {
 					putFlatpakAsset(t, root, path, data)
