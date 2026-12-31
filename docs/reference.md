@@ -60,7 +60,7 @@ dialog, not a page, and is always reachable.
 | Group | Key | Description |
 |-------|-----|-------------|
 | System details | `system_info_group` | The System details card: this computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the operating system from `/etc/os-release`, with named links and technical metadata under **More** |
-| Image status | `bootc_status_group` | The system image hero: OS name, channel, Secure Boot and the running and staged deployments and the date of the other Snow, when known; also Maintenance's read-only deployment card |
+| Image status | `bootc_status_group` | The system image hero: OS name, channel, Secure Boot and the running and staged deployments and the date of the other Snow, when known; also Maintenance’s Deployments card and supported Go back action |
 | Health | `health_group` | The live processor and memory chart (sampled each second) and the button that launches a system monitor application |
 
 `health_group` supports:
@@ -249,6 +249,15 @@ The dialog omits project links with empty URLs. Set `chat` to show the Community
 Discussions link. The [rollback guide](https://frostyard.org/docs/images/install-update/#roll-back)
 is always linked in Help, even without configured resources. The Deployments
 card also links to it. Neither link implies a previous image is available.
+On supported images, **Go back to Snow of…** names an older installed build
+by date, with the build time if the running Snow was built the same day. The
+question shows the short digest below the restart and discard warning text.
+Snow Manager then asks for an administrator password. It does not restart
+the computer. Once the return is set, Overview and Maintenance hide the
+previous-Snow availability sentence. Maintenance replaces the Go back option
+with the next-restart notice and keeps the guide. Reopening Snow Manager as
+the same user before restarting still shows the return instead of a waiting
+update it discarded.
 
 ### First-Run Page (`first_run_page`)
 

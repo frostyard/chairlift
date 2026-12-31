@@ -145,6 +145,9 @@ are listed in [org-adrs.md](org-adrs.md).
 - [adr/0029-run-isolated-window-tests-in-local-ci.md](adr/0029-run-isolated-window-tests-in-local-ci.md)
   — run E2E as part of local `make ci` when available; confine test windows
   to Xvfb even from Wayland sessions (amends ADR-0016 in part)
+- [adr/0030-go-back-to-snow-through-its-system-image-service.md](adr/0030-go-back-to-snow-through-its-system-image-service.md)
+  — select the previous Snow through its authenticated, digest-checked service;
+  keep the guide when no target is usable
 
 ### Design
 

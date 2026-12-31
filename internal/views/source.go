@@ -78,6 +78,8 @@ type SourceStatus struct {
 	// Restart and Shutdown are true when something waits for a restart, or
 	// for a shutdown, to take effect.
 	Restart, Shutdown bool
+	// RollbackQueued is a previous image selected for restart, not an update.
+	RollbackQueued bool
 	// Held and Waiting count what is held back, or waits for a newer
 	// system, and is not one of Items.
 	Held, Waiting int

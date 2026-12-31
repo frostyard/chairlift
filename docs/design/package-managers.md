@@ -429,7 +429,9 @@ Its exported outcomes are:
   source's note.
 - `PreviousSnow` names the other build by date: an earlier Snow to go back
   to, another Snow also installed, a confirmed empty slot, or an unknown
-  version. Overview and Maintenance share the same sentence.
+  version. Overview and Maintenance share the sentence; Maintenance omits
+  the unknown-version case when the Go back button names a Snow. Both pages
+  omit the whole sentence while the return is queued.
 - `BootcUpdateSubtitle` distinguishes not staged, staged without a version,
   and staged with a version. `BootcStageResultSubtitle` returns that staged
   text after a staged action, otherwise preserves the stage script's final
@@ -1217,6 +1219,7 @@ retain their separate process-group-kill behavior.
 
 `bootc.go` reads unprivileged deployment status. `stage.go` requests an
 image update through Snow’s Varlink service and owns the legacy fallback.
+`rollback.go` selects the previous Snow through that service, with no legacy path.
 
 ### `GetStatus` (no elevation)
 
@@ -1277,24 +1280,31 @@ status evidence. The service answer describes this invocation; the deployment
 read describes what is there now. Only the legacy path decides the toast from
 deployment records alone. The source marks the image current for this session
 only if a live run found nothing newer, left a fresh current record and no
-image is staged. A staged image offers no item, so it does not count as an update. A
-job the queue dropped before it ran changes nothing. The Overview and
-Maintenance draw the same deployments read-only; staging happens only
-through this job. Both pages name the other Snow by its build date. A
-newer Snow (for example, after going back) is shown as also installed,
-not as a version to go back to. Only live bootc status can confirm an
-empty slot. If there is no usable version, Snow Manager says it can't
-identify the earlier Snow. A deployment read error still replaces the
-chain in Overview, or appears alongside the last known chain when a
-refresh fails.
+image is staged. A staged image offers no item, so it does not count as an
+update. A job the queue dropped before it ran changes nothing.
 
-When bootc status needs administrator rights, ChairLift reads the stager's
-world-readable `rollback_version` in `/run/snosi/update-check` without
-elevation. The recorded running version must match `IMAGE_VERSION` in
-os-release, and a `checked_at` before this boot is rejected. The record
-is a snapshot, not live; a fresh boot may have no record until the stager
-runs. An empty `rollback_version` can mean missing metadata or a failed
-status read; `rollback_queued=false` does not identify the other Snow.
+Overview and Maintenance share the deployment state and use
+`pageview.PreviousSnow` for the other Snow. If its build time is known, they
+name its date and say it can be used to go back only when it is strictly
+older than the running build. Otherwise a dated image is “also installed.”
+Without a usable date they say they cannot identify which earlier Snow is
+kept, unless live bootc status confirmed the slot was empty. A first failed
+bootc status read replaces Overview’s deployment chain with the error; a
+failed refresh shows the error alongside the last known chain. Maintenance’s
+separate Go back action uses the snapshot described below, not this display
+text or the guide link. When its button names a Snow, the card omits the
+unknown-version sentence. A queued return hides the previous-Snow sentence
+on both pages; Maintenance shows the next-restart notice instead.
+
+When bootc status needs administrator rights, the shared display reads the
+stager’s world-readable `rollback_version` from `/run/snosi/update-check`
+without elevation. `previousFromStager` requires both version labels to carry
+valid build dates, the recorded running version to match `IMAGE_VERSION` in
+os-release, and a valid `checked_at` not before this boot when the boot time
+is known. Without a usable check record (including on a fresh boot before the
+stager has run), the display cannot identify the other Snow this way. An
+empty `rollback_version` can mean missing metadata or a failed status read;
+`rollback_queued=false` does not identify the other Snow.
 Other local hints do not identify it either:
 
 - Native composefs boots do not use `/run/ostree-booted`. The composefs
@@ -1304,6 +1314,57 @@ Other local hints do not identify it either:
   Partition (ESP), excluding the booted and staged deployments. Neither
   a count of deployment directories nor an empty `/boot/loader/entries`
   listing is that inventory: the ESP can be unmounted or root-only.
+
+### Rollback (privileged, single reply)
+
+`bootc.RollBack` sends one `org.frostyard.SystemImage.RollBack` request with
+`targetDigest`, optional `expectedStagedDigest` and interactive authentication
+on the fixed SystemImage socket. It uses Snosi’s non-cached
+`org.frostyard.SystemImage.roll-back` action; it does not run `bootc rollback`
+itself. The bounded unary transport accepts only an unambiguous final reply
+with all three booleans and `rollbackQueued: true` as a confirmed selection.
+A loss after sending, `Failed`, or an unreadable result does not establish
+success or failure. A canceled/refused password does not start the rollback.
+
+`pageview.GoBackLabel` formats the button and question by UTC build date,
+adding the time when the running Snow shares the date. The confirmation
+shows a `pageview.ShortDigest` detail below the warnings; the exact digest
+still goes to the service. `pageview.GoBackConfirmation` gives the restart
+warning, adds the discard warning only for a waiting update, and chooses the
+password or dry-run note.
+`snow_rollback_state.go` derives the candidate from `ParseDeployments` of
+`/run/snosi/deployments`. An explicit empty slot differs from a missing or
+malformed record, but neither authorizes a call. The previous digest must
+be distinct from the booted digest. `sysupdate.OlderBuild` requires both build
+times to be known and the candidate to be strictly older, just as for the
+deployment note. The running version must match `/usr/lib/os-release`’s `IMAGE_VERSION`. A readable bootc
+result must agree with the candidate; on root-only bootc, contradictory
+newer runtime evidence also withdraws the candidate. The snapshot cannot
+detect all manual changes. Snow’s service holds the stager lock while
+checking live status, comparing the exact digests and verifying the result.
+A held stager lock is a busy result, not a changed selection. Maintenance
+reports the busy result and lets the observer refresh the offer when the run
+ends; it never retries the mutation.
+
+The rollback worker writes `confirmed-rollback.json` under
+`$XDG_STATE_HOME/chairlift` (default `~/.local/state/chairlift`) only after a
+confirmed live reply. It stores the kernel boot ID from
+`/proc/sys/kernel/random/boot_id` and, for a changed selection, the staged
+semaphore and `outcome=staged` record read before the call. The in-memory
+result still applies if saving fails. An unreadable hint, a different boot
+ID or rehearsal uses no saved hint.
+
+A matching hint on a deployment refresh (including after reopening) hides
+another Go back offer. The same staged records cannot advertise a waiting
+update or settle an unanswered image request. Normal deployment reads still
+run: readable bootc decides whether the return is queued, and a newly staged
+update still shows. With root-only bootc and no newer staged evidence, the
+hint supplies the next-restart message. The update header treats a queued
+return as pending restart, not a failed check; a real check error still
+shows. The hint is not a live boot-order read and cannot see an unrecorded
+change made outside Snow Manager. The service still checks exact digests
+and authorizes every request; the hint supplies no parameters or authorization.
+See [ADR-0030](../adr/0030-go-back-to-snow-through-its-system-image-service.md).
 
 ## Bootc stager records (`internal/sysupdate/`)
 

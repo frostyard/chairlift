@@ -16,10 +16,10 @@ var viewDomains = map[string][]string{
 	"apps":        {"apps.go", "flatpak.go", "flatpak_defaults.go", "brew.go", "brew_apps.go", "brew_bundles.go", "brew_shell_setup.go", "brew_search.go", "brew_source.go"},
 	"updates":     {"updates.go", "update_header.go", "firmware.go"},
 	"whats-new":   {"whatsnew.go"},
-	"overview":    {"overview.go", "system.go", "system_watch.go", "live.go"},
+	"overview":    {"overview.go", "system.go", "system_watch.go", "snow_rollback_state.go", "live.go"},
 	"features":    {"features.go", "features_page.go", "update_start.go"},
 	"problems":    {"problems.go", "problems_dismiss_shown.go", "problems_reporting.go", "problems_view.go", "problems_watch.go"},
-	"maintenance": {"maintenance.go", "maintenance_view.go"},
+	"maintenance": {"maintenance.go", "maintenance_view.go", "maintenance_rollback.go"},
 }
 
 // TestPageBuildersUsePurePresentations checks that the views draw their
@@ -103,7 +103,7 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 		},
 		{
 			domain:   "maintenance",
-			required: []string{"pageview.MaintenanceCommand(", "actionmsg.MaintenanceScript(", "actionmsg.Cleanup("},
+			required: []string{"pageview.MaintenanceCommand(", "pageview.GoBackConfirmation(", "actionmsg.MaintenanceScript(", "actionmsg.Cleanup("},
 			retired: []string{
 				`exec.CommandContext(ctx, "pkexec", script)`,
 				"exec.CommandContext(ctx, script)",
@@ -157,6 +157,7 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 				"pageview.ParseOSRelease(",
 				"pageview.OSReleaseDetails(",
 				"pageview.ShortDigest(",
+				"pageview.GoBackLabel(",
 			},
 			retired: []string{"cases.Title(", "digest[:19]"},
 		},

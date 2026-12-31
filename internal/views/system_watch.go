@@ -19,7 +19,8 @@ const (
 func (s *System) RefreshImageOnFocus() {
 	ctx := s.windowCtx
 	if ctx == nil || ctx.Err() != nil || s.checking || s.stopImageObservation != nil ||
-		(s.stageErr != "" && !s.deps.unansweredRequest) || s.env.Jobs.Pending(string(SourceImage), imageItemKey) {
+		(s.stageErr != "" && !s.deps.unansweredRequest) || s.env.Jobs.Pending(string(SourceImage), imageItemKey) ||
+		s.env.Jobs.Pending(maintSource, snowRollbackKey) {
 		return
 	}
 	s.observeImage(ctx)

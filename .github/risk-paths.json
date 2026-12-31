@@ -83,6 +83,46 @@
       "why": "auth: routes system image update controls to the upgrade operation"
     },
     {
+      "glob": "internal/bootc/rollback.go",
+      "level": "L1",
+      "why": "auth: sends the one approved boot-order request to Snow’s service"
+    },
+    {
+      "glob": "internal/sysupdate/deployments.go",
+      "level": "L1",
+      "why": "boot chain: reads the deployment identities for selecting the previous image"
+    },
+    {
+      "glob": "internal/views/snow_rollback_state.go",
+      "level": "L1",
+      "why": "boot chain: checks the identity of the intended previous image and the stage to discard"
+    },
+    {
+      "glob": "internal/views/maintenance_rollback.go",
+      "level": "L1",
+      "why": "auth: confirms and queues the request to go back to the selected image"
+    },
+    {
+      "glob": "internal/views/maintenance.go",
+      "level": "L1",
+      "why": "auth: binds the fixed rollback service to the Maintenance action"
+    },
+    {
+      "glob": "internal/views/maintenance_view.go",
+      "level": "L1",
+      "why": "auth: routes the Deployment card’s go-back button to confirmation"
+    },
+    {
+      "glob": "internal/views/pageview/rollback.go",
+      "level": "L1",
+      "why": "auth: names the boot target and supplies the warning before staged-update discard consent"
+    },
+    {
+      "glob": "internal/views/system_watch.go",
+      "level": "L1",
+      "why": "boot chain: keeps focus observations from replacing a pending boot-order request"
+    },
+    {
       "glob": "internal/updex/service.go",
       "level": "L1",
       "why": "auth: selects the feature operations and options requested of updex's root service"

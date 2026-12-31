@@ -62,6 +62,8 @@ type systemBackends struct {
 	bootcStage          func(ctx context.Context, ch chan<- bootc.ProgressEvent) (bootc.StageResult, error)
 	bootcDryRun         func() bool
 
+	bootcRollbackAvailable func() bool
+
 	// Unprivileged status records from the stager.
 	sysupdateStatus func() sysupdate.Status
 	stagerRunning   func() (bool, error)
@@ -77,8 +79,10 @@ func defaultSystemBackends() systemBackends {
 		bootcStatus:         bootc.GetStatus,
 		bootcStage:          bootc.StageUpdate,
 		bootcDryRun:         bootc.IsDryRun,
-		sysupdateStatus:     sysupdate.GetStatus,
-		stagerRunning:       sysupdate.StagerRunning,
+
+		bootcRollbackAvailable: bootc.RollbackAvailable,
+		sysupdateStatus:        sysupdate.GetStatus,
+		stagerRunning:          sysupdate.StagerRunning,
 	}
 }
 
@@ -126,7 +130,15 @@ type deployments struct {
 	// not evidence about a later request.
 	check             *sysupdate.UpdateCheck
 	unansweredRequest bool
+
+	record           sysupdate.Status
+	stagedFromRecord bool
+	rollbackOffer    snowRollbackOffer
+	rollbackQueued   bool
 }
+
+// returnPending reports a queued return that has not been superseded by a stage.
+func (d deployments) returnPending() bool { return d.rollbackQueued && !d.staged.Present }
 
 // held reports a known held-rollback outcome: the stager found the
 // published digest equal to the rollback deployment and staged nothing.
@@ -175,7 +187,7 @@ func recordedAt(checkedAt string) time.Time {
 // itself says nothing of a check: how the last one ended shows only when
 // nothing is staged by either source.
 func (d *deployments) fromRecord(st sysupdate.Status) {
-	d.check = st.Check
+	d.check, d.record = st.Check, st
 	if d.staged.Present {
 		return
 	}
@@ -205,10 +217,11 @@ type System struct {
 	facts    hostFacts
 	uptimeAt time.Time
 
-	deps        deployments
-	depsLoaded  bool
-	checking    bool
-	refreshGate actionstate.RefreshGate
+	deps          deployments
+	depsLoaded    bool
+	checking      bool
+	refreshGate   actionstate.RefreshGate
+	rollbackStore *sysupdate.RollbackStore
 
 	// Read-only observations live as long as the window, separate from requests.
 	windowCtx            context.Context
@@ -234,6 +247,9 @@ type System struct {
 // NewSystem returns the system state; nothing loads until Start.
 func NewSystem(env *Env) *System {
 	s := &System{env: env, systemBackends: defaultSystemBackends()}
+	if !env.DryRun {
+		s.rollbackStore = sysupdate.NewRollbackStore(os.Getenv, os.ReadFile)
+	}
 	s.src = &imageSource{s: s}
 	env.Jobs.onImageRequest = s.endImageObservation
 	return s
@@ -372,6 +388,7 @@ func (s *System) loadDeployments() {
 // goroutine and reads no state.
 func (s *System) readDeployments(ctx context.Context) deployments {
 	var d deployments
+	var live *bootc.Status
 	switch {
 	case s.bootcBooted():
 		d.kind = KindBootc
@@ -381,8 +398,18 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 			d.err = fmt.Sprintf("Error: %v", err)
 			return d
 		}
+		live = status
 		d.fromBootc(status)
-		d.fromRecord(s.sysupdateStatus())
+		record := s.sysupdateStatus()
+		if d.returnPending() {
+			// A queued return and empty stage slot are live evidence that
+			// an old stager result is not a waiting update.
+			if record.Check != nil && record.Check.Outcome == sysupdate.OutcomeStaged {
+				record.Check = nil
+			}
+			record.Staged = nil
+		}
+		d.fromRecord(record)
 		// Live status wins for notes, even if the card has stale semaphore
 		// information. A locked image has been downloaded but cannot boot.
 		if status != nil && !status.Status.RollbackQueued {
@@ -410,6 +437,9 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 			d.waitingNotes = s.readWaitingNotes(record.Staged.Digest)
 		}
 	}
+	if d.kind == KindBootc {
+		d.rollbackOffer = s.snowRollback(live, d.record)
+	}
 	return d
 }
 
@@ -419,7 +449,7 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 // compose; the record cannot confirm an empty slot.
 func (d *deployments) fromSnosiBootc(st sysupdate.Status) {
 	d.outcome, d.stagedVersion, d.checkedAt = st.Presentation()
-	d.check = st.Check
+	d.check, d.record = st.Check, st
 	if st.Check != nil {
 		d.imageRef, d.runningVersion = st.Check.Image, st.Check.RunningVersion
 	}
@@ -466,6 +496,7 @@ func (d deployments) previousFromStager(imageVersion string) Deployment {
 
 // stageFromRecord sets the staged deployment from the stager's records.
 func (d *deployments) stageFromRecord(st sysupdate.Status) {
+	d.stagedFromRecord = true
 	_, version, _ := st.Presentation()
 	if c := st.Check; c != nil && c.Outcome == sysupdate.OutcomeStaged && c.RemoteVersion != "" {
 		version = c.RemoteVersion
@@ -486,6 +517,7 @@ func (d *deployments) fromBootc(status *bootc.Status) {
 	if status == nil {
 		return
 	}
+	d.rollbackQueued = status.Status.RollbackQueued
 	booted := status.Status.Booted
 	d.imageRef = booted.ImageRef()
 	if d.imageRef == "" && status.Spec.Image != nil {
@@ -511,6 +543,7 @@ func (s *System) applyDeployments(d deployments) {
 		kept := s.deps
 		kept.refreshErr = d.err
 		kept.waitingNotes = waitingImageNotes{} // No current evidence for the waiting digest.
+		kept.rollbackOffer = snowRollbackOffer{}
 		d = kept
 	}
 	s.deps, s.depsLoaded = d, true
@@ -619,6 +652,9 @@ func (s *System) imageNote() string {
 	d := s.deps
 	if d.staged.Present {
 		return pageview.StagedNote(d.staged.Version)
+	}
+	if d.returnPending() {
+		return snowRollbackDone
 	}
 	if d.held() {
 		return pageview.HeldRollbackSubtitle(d.checkedAt)
@@ -798,7 +834,7 @@ func (src *imageSource) Status() SourceStatus {
 		// Until the first load knows better, the image counts as being checked.
 		Available: s.sourceAvailable() || s.DeploymentsLoading(),
 		Checking:  s.checking, Note: s.imageNote(),
-		Restart: s.deps.staged.Present,
+		Restart: s.deps.staged.Present, RollbackQueued: s.deps.returnPending(),
 	}
 	// Only the stager's record says how its last check ended, and when.
 	switch {

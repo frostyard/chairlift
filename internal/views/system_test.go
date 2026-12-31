@@ -156,6 +156,7 @@ func newSysFake() *sysFake {
 }
 
 func (f *sysFake) install(s *System) {
+	s.rollbackStore = nil
 	s.readFile = func(path string) ([]byte, error) {
 		f.mu.Lock()
 		defer f.mu.Unlock()

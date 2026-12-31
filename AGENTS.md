@@ -226,8 +226,12 @@ An agent must not break these:
   updates use updex's separate service and its policy
   ([ADR-0020](docs/adr/0020-update-extensions-through-updexs-varlink-service.md),
   [ADR-0021](docs/adr/0021-change-features-through-updexs-varlink-service.md)),
-  with no helper, policy or fallback of our own. Never repeat a mutation
-  after a lost connection.
+  with no helper, policy or fallback of our own. Maintenance selects the
+  previous image through Snow’s separate `org.frostyard.SystemImage.RollBack`
+  method ([ADR-0030](docs/adr/0030-go-back-to-snow-through-its-system-image-service.md)),
+  without `pkexec`. Send the confirmed previous digest, and send a staged
+  digest only after warning that its waiting update would be lost. Never
+  repeat a mutation after a lost connection.
   Only Enable sends `now: true`, so the same authorization covers saving,
   installing and refreshing the named feature. Disable omits `now`; updex
   2.8.0 and later still remove the feature's own sysext links. Read the
@@ -304,14 +308,31 @@ An agent must not break these:
   image identity consumers are unchanged. Technical fields sit under More.
 - **Rollback absence needs evidence.** Overview and Maintenance say “No
   previous version” only when readable bootc status reports an empty rollback
-  slot. The `/run/snosi` fallback does not establish absence. Keep deployment read and refresh errors visible.
+  slot. The `/run/snosi` fallback does not establish live absence. Its
+  deployment snapshot is a candidate for the Go back action only; check
+  running-image identity, require a strictly older build with known dates, and
+  withdraw contradictory evidence. When the Go back button names a Snow,
+  omit the unknown-version sentence from the Maintenance card. A busy stager
+  does not invalidate the selection for the rest of the session. Keep
+  deployment read and refresh errors visible. Only a confirmed live Go back
+  reply records a boot-scoped, per-user display hint. Reopening on the same
+  boot with that hint does not offer another Go back or show the unchanged
+  discarded stage. While the return is queued, Overview and Maintenance hide
+  the previous-Snow availability sentence. Maintenance shows the
+  next-restart notice and guide, not another offer.
+  Updates does not count the queued return as a check failure, but still
+  reports actual check errors. The button and question name the build date
+  (and time for same-day builds); only the question shows the short digest.
+  The hint is never authority for a service request, and neither it nor a
+  failed state write can override newer stage evidence.
 - **OS staging execution has one owner.** `internal/bootc` owns the fixed
   system image request, dry run and guarded legacy fallback. It shares the
   Varlink transport with updex. Status reads never call the service or take
   the stager lock: `internal/sysupdate` reads the local runtime state. The
-  read-only observer checks at startup and on window focus, without polling
-  for new runs. Queuing an image request cancels the current observation;
-  refocusing leaves pending requests and their errors alone.
+  read-only observer checks at startup, on window focus, and after a busy
+  Go back attempt, without polling for new runs. Queuing a stage or rollback
+  request cancels the current observation; refocusing skips pending requests
+  and leaves their errors alone, except for reconciling an unanswered update.
   `internal/stageexec` owns merged output and
   process handling only for the legacy path; its result tags stay in the
   raw progress events, not in display text.
@@ -319,7 +340,8 @@ An agent must not break these:
   feature update or enable request can leave one user-local receipt per
   kind ([ADR-0028](docs/adr/0028-remember-unanswered-update-requests.md)).
   Only workers touch receipts; rehearsal does not read or write them.
-  Reconcile them with fresh status. A confirmed save of an off setting
+  Reconcile them with fresh status, not a stale stage discarded by rollback.
+  A confirmed save of an off setting
   retires only that feature's older enable receipt. A receipt cannot add or
   hide an offer, establish a failure or start a request.
 - **System-integration split.** The
@@ -541,8 +563,11 @@ An agent must not break these:
   export confirmations to the originating button when it is still present,
   without scrolling. This includes **Install selected apps** in **Not installed**.
   Keep these buttons focusable while busy and reject repeat activation;
-  canceling restores action availability before the redraw. The first-run
-  wizard shares its visible step headings with its spoken introductions.
+  canceling restores action availability before the redraw. Canceling the
+  Maintenance Go back confirmation or canceling/refusing its administrator
+  password prompt restores focus without scrolling if the button still names
+  the same Snow. The first-run wizard shares its visible
+  step headings with its spoken introductions.
   Connectivity starts a fresh worker check on every entry, not on Welcome.
   Back remains usable during a check and an abandoned check must not publish
   into a later visit. When a check ends, Next takes focus only if focus is

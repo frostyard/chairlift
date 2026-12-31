@@ -30,12 +30,14 @@ when you click them.
 | **Apps** | Installed: Flatpak apps and Homebrew formulae and casks in one sortable, filterable table, with an inspector to update, open, pin or unpin, and uninstall. Homebrew update badges match formulae by name and tap, and casks by name. Bundles: curated Brewfiles to install. Search Homebrew: Homebrew search and install, pointing to Bazaar for apps with a window whenever the Apps page shows **Open Bazaar**. If Homebrew cannot list installed packages or complete a search, Apps shows plain words instead of the full error text while the log keeps the full diagnostic for a report. If Homebrew skips installed packages that still need trust, the Installed tab links to the Homebrew warning on Updates. Once you confirm and trust those packages, Snow Manager reloads the Homebrew list. Trust refusals and another account's Homebrew keep their own explanations. Not installed: missing defaults from the image’s core list and the first-run starter list, when available. Check the ones you want and select Install selected apps. Core apps install for everyone if allowed, otherwise for your account only when the user Flatpak group is enabled. Starter apps install for your account only. If you are offline, connect and try again. The software center (Bazaar by default) is for finding other Flatpak apps. |
 | **Features** | Turn extra apps and tools on or off, and check for updates. After a change, Snow Manager checks the switch setting. A switched-on feature that is not installed or running is left out of the on count if a completed check finds no version for this Snow. |
 | **Problems** | Problems recorded on this computer — Snow's system checks (`snosi-health`), crashes of your programs, and frostyard app problems — each with a hint, Copy details, Dismiss and Report…. Reporting is opt-in and off by default; then each report is either shown before it is sent or sent automatically, at most 20 a day plus one weekly count ([ADR-0015](adr/0015-problems-page-and-opt-in-reporting.md), [specs/problem-reporting.md](specs/problem-reporting.md)). |
-| **Maintenance** | Clean up Homebrew, remove unused Flatpak runtimes, and run the configured maintenance scripts, one at a time or with Clean everything; the free space and the deployments. |
+| **Maintenance** | Clean up Homebrew, remove unused Flatpak runtimes, and run the configured maintenance scripts, one at a time or with Clean everything. See free space and deployments, and choose an older installed Snow on supported images. |
 
-Overview and Maintenance name the other installed Snow by date when they
-can identify it. Before the first image check after restart, Snow Manager may
-not yet know which earlier Snow is kept. **Help** and **Maintenance →
-Deployments** link to the [guide for going back](https://frostyard.org/docs/images/install-update/#roll-back).
+Overview and Maintenance can name the other installed Snow by date. On
+supported images, Maintenance’s **Go back to Snow of…** button can name the
+older build even before the first image check. While the return is queued,
+neither page says you can go back. The Deployments card says the previous
+Snow will start at the next restart.
+**Help** and **Maintenance → Deployments** link to the [guide for going back](https://frostyard.org/docs/images/install-update/#roll-back).
 
 **Check now** looks for app, feature and firmware updates without downloading
 any updates. It only reads the last system image result. To check the system

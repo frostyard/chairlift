@@ -45,7 +45,7 @@ func updateFactsOf(srcs []UpdateSource) updateFacts {
 			continue // This run supersedes the system image's previous result.
 		}
 		f.checking = f.checking || st.Checking
-		f.restart = f.restart || st.Restart
+		f.restart = f.restart || st.Restart || st.RollbackQueued
 		f.shutdown = f.shutdown || st.Shutdown
 		before := f.ready + f.held + f.waiting
 		f.held += st.Held
@@ -60,6 +60,9 @@ func updateFactsOf(srcs []UpdateSource) updateFacts {
 		}
 		f.brewUntrustedTaps = append(f.brewUntrustedTaps, st.BrewUntrustedTaps...)
 		f.brewTapCheckOff = f.brewTapCheckOff || st.BrewTapCheckOff
+		if st.RollbackQueued && st.Err == "" {
+			continue // A queued return is not an unanswered update check.
+		}
 		failed := st.Err != "" || st.Unknown || updatesUnchecked(st)
 		if (failed || st.CheckedAt.IsZero()) && f.ready+f.held+f.waiting > before {
 			f.undated = true

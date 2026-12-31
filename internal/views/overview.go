@@ -439,7 +439,9 @@ func (p *overviewPage) deploymentChain(info SystemInfo) {
 		frostui.Icon("go-next").Style(s.TextColor(s.Palette.TextMuted)).Key("arrow2")
 		deploymentChip("Staged", "folder-download", info.Staged, false, "nothing yet").Key("staged")
 	})
-	previousSnowNote(info)
+	if !sys.deps.returnPending() {
+		previousSnowNote(info, false)
+	}
 	if e := sys.DeploymentsRefreshError(); e != "" {
 		frostui.Problem("Showing the last known deployments: " + e)
 	}

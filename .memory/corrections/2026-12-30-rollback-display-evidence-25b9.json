@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "docs/design/package-managers.md",
+  "correction": "The shared deployment display was described as naming the other Snow without qualification. It can name the date only when the version parses; it needs both dates to say the other build is older. The Maintenance action separately uses a digest-checked snapshot, not the sentence in the deployment display.",
+  "evidence": "Blocking review of d0770ed; previousSnowNote, pageview.PreviousSnow, System.compose and systemBackends.snowRollback.",
+  "promoted_to": "docs/design/package-managers.md"
+}

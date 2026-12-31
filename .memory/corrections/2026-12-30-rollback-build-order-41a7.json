@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Maintenance rollback offer",
+  "correction": "A dated previous slot was treated as a version to go back to. After a return and restart the slot can hold the newer build. Require a strictly older build and known times for both images, as the deployment note already does.",
+  "evidence": "Blocking review of d0770ed; TestMaintenanceGoBackRequiresEachSourceAndKeepsTheGuide reproduced a Go back button naming a newer build before the fix.",
+  "promoted_to": "AGENTS.md"
+}

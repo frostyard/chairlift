@@ -21,6 +21,13 @@ func NewMaintenancePage(s *Store) Page { return &maintenancePage{st: s} }
 
 func (p *maintenancePage) View(entry EntryFocus) {
 	m := p.st.Maint
+	if entry != nil {
+		m.rollback.focusTarget = ""
+	}
+	if m.rollback.focusTarget != "" {
+		// Expire the request even if the button is gone at redraw.
+		ui.AfterFrame(func() { m.rollback.focusTarget = "" })
+	}
 	disk := m.disk()
 	sub := "Clean up what the system no longer needs"
 	if disk.Total > 0 {
@@ -53,7 +60,7 @@ func (p *maintenancePage) View(entry EntryFocus) {
 				maintFreeSpaceCard(disk)
 			}
 			if deployments {
-				maintDeploymentsCard(m.env, info)
+				maintDeploymentsCard(m, info)
 			}
 		})
 	})
@@ -140,18 +147,23 @@ func maintFreeSpaceCard(d sysinfo.Disk) {
 	})
 }
 
-// maintDeploymentsCard draws the deployments without offering mutations.
-func maintDeploymentsCard(env *Env, info SystemInfo) {
+// maintDeploymentsCard draws the deployment status, rollback action and guide.
+func maintDeploymentsCard(m *Maintenance, info SystemInfo) {
 	frostui.Card().Children(func() {
 		frostui.CardHeader("Deployments", "Running, staged and other versions", nil)
 		ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {
 			maintDeploymentRow("Staged · next boot", "nothing yet", "folder-download", info.Staged, false)
 			maintDeploymentRow("Booted · running now", "", "object-select", info.Booted, true)
-			previousSnowNote(info)
+			offer := m.currentRollback()
+			queued := m.rollbackQueued()
+			if !queued {
+				previousSnowNote(info, offer.target != "")
+			}
 			if info.Staged.Present {
 				restartGuidance()
 			}
-			env.ExternalLink(pageview.RollbackGuideLabel, pageview.RollbackGuideURL)
+			m.rollbackControl(offer, queued)
+			m.env.ExternalLink(pageview.RollbackGuideLabel, pageview.RollbackGuideURL)
 		})
 	})
 }

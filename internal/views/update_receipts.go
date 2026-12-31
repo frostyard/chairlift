@@ -48,7 +48,7 @@ func (s *System) imageVersion() string {
 func (s *System) readImage(ctx context.Context) deployments {
 	attempts := s.env.updateAttempts()
 	r := attempts.Read(updateattempt.Image)
-	d := s.readDeployments(ctx)
+	d := s.readDeploymentsAfterRollback(ctx)
 	if r.Started.IsZero() || d.kind != KindBootc || d.err != "" || ctx.Err() != nil {
 		return d
 	}

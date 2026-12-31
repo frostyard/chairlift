@@ -49,6 +49,16 @@ func (e *CallError) Unwrap() error { return e.Err }
 // A progress handler requests streaming and is called for each continued
 // reply. There is no read deadline: the service can be quiet while working.
 func Exchange(ctx context.Context, dial DialFunc, method string, parameters map[string]any, progress func(Reply) error) ([]byte, error) {
+	return exchange(ctx, dial, method, parameters, progress, false)
+}
+
+// ExchangeSingle reads one final reply under the SystemImage message limit.
+// Extension SDK calls use Exchange, which has no such limit on single replies.
+func ExchangeSingle(ctx context.Context, dial DialFunc, method string, parameters map[string]any) ([]byte, error) {
+	return exchange(ctx, dial, method, parameters, nil, true)
+}
+
+func exchange(ctx context.Context, dial DialFunc, method string, parameters map[string]any, progress func(Reply) error, bounded bool) ([]byte, error) {
 	parameters["allowInteractiveAuthentication"] = true
 	call := struct {
 		Method     string         `json:"method"`
@@ -76,7 +86,7 @@ func Exchange(ctx context.Context, dial DialFunc, method string, parameters map[
 	} else if err != nil {
 		return nil, &CallError{Read, err} // the full request may have reached the service
 	}
-	if progress == nil {
+	if progress == nil && !bounded {
 		message, err := bufio.NewReader(conn).ReadBytes(0)
 		if err != nil {
 			return nil, &CallError{Read, err}
@@ -94,6 +104,9 @@ func Exchange(ctx context.Context, dial DialFunc, method string, parameters map[
 			return nil, &CallError{Read, err}
 		}
 		message = message[:len(message)-1]
+		if progress == nil {
+			return message, nil
+		}
 		reply, err := ParseReply(message)
 		if err != nil {
 			return nil, &CallError{Decode, err}
