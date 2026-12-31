@@ -517,29 +517,60 @@ func TestShippedConfigsDefaultSystemMonitorOrder(t *testing.T) {
 }
 
 func TestHelpResourceDefaults(t *testing.T) {
-	const customChat = "https://chat.example.test"
+	const (
+		defaultWebsite = "https://frostyard.org/docs/"
+		defaultIssues  = "https://github.com/frostyard/snosi/issues"
+		customWebsite  = "https://example.test/guide"
+		customChat     = "https://chat.example.test"
+	)
 	for _, tt := range []struct {
-		name string
-		path string
-		chat string
+		name    string
+		paths   []string
+		website string
+		chat    string
 	}{
-		{name: "no config file", path: filepath.Join(t.TempDir(), "missing.yml")},
-		{name: "packaged config", path: filepath.Join(repoRoot(), "config.yml")},
-		{name: "custom chat", path: writeConfigFile(t, "help_page:\n  help_resources_group:\n    chat: "+customChat+"\n"), chat: customChat},
+		{name: "no config file", paths: []string{filepath.Join(t.TempDir(), "missing.yml")}, website: defaultWebsite},
+		{name: "packaged config", paths: []string{filepath.Join(repoRoot(), "config.yml")}, website: defaultWebsite},
+		{name: "custom chat", paths: []string{writeConfigFile(t, "help_page:\n  help_resources_group:\n    chat: "+customChat+"\n")}, website: defaultWebsite, chat: customChat},
+		{name: "custom website", paths: []string{writeConfigFile(t, "help_page:\n  help_resources_group:\n    website: "+customWebsite+"\n")}, website: customWebsite},
+		{name: "administrator website wins over packaged config", paths: []string{
+			writeConfigFile(t, "help_page:\n  help_resources_group:\n    website: "+customWebsite+"\n"),
+			filepath.Join(repoRoot(), "config.yml"),
+		}, website: customWebsite},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			withConfigPaths(t, []string{tt.path})
+			withConfigPaths(t, tt.paths)
 			cfg, err := Load()
 			if err != nil {
-				t.Fatalf("Load() from %q: %v", tt.path, err)
+				t.Fatalf("Load() from %q: %v", tt.paths, err)
 			}
 			want := GroupConfig{
 				Enabled: true,
-				Website: "https://github.com/frostyard/snosi",
-				Issues:  "https://github.com/frostyard/snosi/issues",
+				Website: tt.website,
+				Issues:  defaultIssues,
 				Chat:    tt.chat,
 			}
 			groupsEqual(t, "help_page", "help_resources_group", cfg.HelpPage["help_resources_group"], want)
+		})
+	}
+}
+
+// TestShippedConfigsLinkTheGuide keeps the built-in default and both shipped
+// configuration files pointing Help's website link at the guide.
+func TestShippedConfigsLinkTheGuide(t *testing.T) {
+	const guide = "https://frostyard.org/docs/"
+	if got := defaultConfig().HelpPage["help_resources_group"].Website; got != guide {
+		t.Errorf("defaultConfig() help website = %q, want %q", got, guide)
+	}
+	for _, name := range []string{"config.yml", "config.bootc-example.yml"} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := loadFromPath(filepath.Join(repoRoot(), name))
+			if err != nil {
+				t.Fatalf("loadFromPath(%q): %v", name, err)
+			}
+			if got := cfg.HelpPage["help_resources_group"].Website; got != guide {
+				t.Errorf("%s help website = %q, want %q", name, got, guide)
+			}
 		})
 	}
 }

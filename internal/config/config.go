@@ -407,7 +407,7 @@ func defaultConfig() *Config {
 		HelpPage: PageConfig{
 			"help_resources_group": GroupConfig{
 				Enabled: true,
-				Website: "https://github.com/frostyard/snosi",
+				Website: "https://frostyard.org/docs/",
 				Issues:  "https://github.com/frostyard/snosi/issues",
 			},
 		},

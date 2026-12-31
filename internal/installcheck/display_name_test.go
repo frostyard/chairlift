@@ -36,7 +36,8 @@ func TestMainDesktopEntryKeepsItsIdentityAndSearchTerms(t *testing.T) {
 			keywords = strings.Split(value, ";")
 		}
 	}
-	for _, word := range []string{"chairlift", "snow", "upgrade", "install", "problems", "cleanup", "homebrew", "extensions"} {
+	for _, word := range []string{"chairlift", "snow", "upgrade", "install", "problems", "cleanup", "homebrew", "extensions",
+		"help", "uninstall", "remove", "delete", "rollback", "restore"} {
 		if !slices.Contains(keywords, word) {
 			t.Errorf("%s is missing search keyword %q", path, word)
 		}

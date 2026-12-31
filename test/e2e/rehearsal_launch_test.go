@@ -176,7 +176,12 @@ printf '%s\n' "${XDG_CACHE_HOME-unset}" "$@" > "$HOME/`+result+`.tmp"
 			if tc.desktopKeys == "" {
 				act("key", "F1")
 				press("Website", "link")
-				check("browser", "https://github.com/frostyard/snosi")
+				check("browser", "https://frostyard.org/docs/")
+				if err := os.Remove(filepath.Join(home, "browser.env")); err != nil {
+					t.Fatal(err)
+				}
+				press("Report Issues", "link")
+				check("browser", "https://github.com/frostyard/snosi/issues")
 				if err := os.Remove(filepath.Join(home, "browser.env")); err != nil {
 					t.Fatal(err)
 				}

@@ -62,7 +62,7 @@ problems_page:
 help_page:
   help_resources_group:
     enabled: true  # Show help resources
-    website: https://github.com/frostyard/chairlift
+    website: https://frostyard.org/docs/
     issues: https://github.com/frostyard/chairlift/issues
     chat: https://github.com/frostyard/chairlift/discussions
 

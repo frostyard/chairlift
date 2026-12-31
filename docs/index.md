@@ -48,9 +48,10 @@ screen: open the power menu and choose **Restart**.
 
 A configurable page is omitted when all of its groups are disabled. What's
 new instead follows the running image's notes. The Overview always shows. **Help** is a dialog (F1, the main
-menu or the palette) with links to the project website and issue tracker by
-default. It shows a Community Discussions link only if a chat URL is
-configured. **About Snow Manager** and **Keyboard shortcuts** are dialogs too.
+menu or the palette) with links to the Frostyard documentation
+(`https://frostyard.org/docs/`) and the issue tracker by default. It shows a
+Community Discussions link only if a chat URL is configured. **About Snow
+Manager** and **Keyboard shortcuts** are dialogs too.
 
 ## Keyboard Shortcuts
 
