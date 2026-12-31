@@ -1677,20 +1677,26 @@ shows as "Restart to finish" in the header instead. A queued return does not
 supply a check result, and the header still reports any actual check error.
 A firmware device that fwupd will not flash now is a held item, so it counts.
 
-Each domain keeps its items known: a live success removes an item before any
-reload (Homebrew's `finishUpgrade` uses the reported upgrade name; see also
-Flatpak's `finishUpdate` and Features' `updated`), a failure or a dry run keeps
-it, and a failed reload keeps the last known items (`actionstate.OutdatedRefresh`
-for Homebrew and for a Flatpak load that learned nothing; Flatpak partial
-answers keep only the installations or remotes they did not answer,
-`Firmware.applyLoad` for firmware, the last successful check minus completed
-live updates for features). A fully good Flatpak check replaces all its rows.
-`Features.updated` retires only `updex.ClassUpdated` features after a live run
-with no error, before rechecking. Held, waiting, failed, current
-and unreported features keep their items; failed runs and dry runs retire
-nothing. Only a successful, current-generation check clears these completion
-markers and replaces the summary; when it answers for only some features, the
-others keep their earlier items (`keepUnanswered`), except the completed ones.
+Each domain keeps its items known. A verified live success removes an item
+before any reload: Homebrew's `finishUpgrade` uses the reported upgrade name,
+and Features' `updated` retires only `updex.ClassUpdated` outcomes after a live
+run with no error. A failure or a dry run keeps the item. Flatpak's
+`finishUpdate` also requires the installed commit to have changed; a zero-exit
+command that changed nothing keeps its row, records no activity and says that
+the app was not updated.
+
+A failed reload keeps the last known items. Homebrew and a Flatpak load that
+learned nothing use `actionstate.OutdatedRefresh`; firmware uses
+`Firmware.applyLoad`, and Features uses the last successful check minus
+completed live updates. Flatpak partial answers replace only the installations
+or remotes they answered, while a fully good check replaces all its rows.
+Features retires completed items before rechecking. Held, waiting, failed,
+current and unreported features keep their items; failed runs and dry runs
+retire nothing. Only a successful, current-generation check clears these
+completion markers and replaces the summary; when it answers for only some
+features, the others keep their earlier items (`keepUnanswered`), except the
+completed ones.
+
 A new listing ends the items of a component or a feature that it no longer has,
 or that is off, also when the check after it fails (`Features.load`).
 The features source's items all run as one call to updex's service

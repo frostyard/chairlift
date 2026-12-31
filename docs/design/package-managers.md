@@ -779,6 +779,7 @@ Wraps the `flatpak` CLI. Parses tabular (tab-delimited, falling back to whitespa
 | `InstallApp(remote, appID, user)` | `flatpak install -y [--user\|--system] --app <remote> <appID>` | 30m | State-changing; both the first run and the Not installed tab name `flathub` and match only apps |
 | `Uninstall(appID, branch, user)` | `flatpak uninstall -y [--user\|--system] app/<appID>//<branch>` | 30m | State-changing; one app branch |
 | `Update(appID, branch, user)` | `flatpak update -y [--user\|--system] app/<appID>//<branch>` | 30m | State-changing; one app branch |
+| `UpdateAndVerify(appID, branch, user)` | `flatpak info [--user\|--system] --show-commit app/<appID>//<branch>`, then `Update`, then the same `info` | 30s per info; 30m for update | Reports whether the active commit changed; the update views use this, not the version string or exit status alone |
 | `AddRemote(name, url, user)` | `flatpak remote-add [--user\|--system] --if-not-exists <name> <url>` | 30m | State-changing; the first run's Progress step adds `FlathubRemoteName`/`FlathubRepoURL` to the user installation before it installs applications |
 | `UninstallUnused()` | `flatpak uninstall --unused -y` (no scope flag) | 30m | Maintenance cleanup of every installation; see below |
 | `Probe()` | `flatpak --version` | 5s | Returns `ProbePresent`, `ProbeMissing` or `ProbeFailed` plus a `*ProbeError`; see below |
@@ -794,6 +795,18 @@ and the row's `--user` or `--system` flag. Missing ID or branch fails before
 running Flatpak; there is no bare-ID or whole-installation fallback. **Update
 everything** still queues one job per known update row. The existing Flatpak
 authorization and related-ref handling are unchanged.
+
+`UpdateAndVerify` reads the installed active commit before and after the
+update. A zero exit with an unchanged commit is not success: single Update,
+Update all and Update everything keep the row, write no Recent activity, start
+no reload and say plainly that the app was not updated. If the later commit
+read fails, the row likewise stays and the message says that ChairLift could not
+confirm the outcome, without guessing a cause. Version strings do not decide
+the result: a rebuild with the same version and a new commit is a real update.
+`TestUpdateAndVerifyComparesInstalledCommits`,
+`TestFlatpakNoOpUpdateKeepsRowsForEveryEntryPoint` and
+`TestFlatpakSameVersionNewCommitIsAnUpdate` cover these outcomes with fake
+backends.
 
 Unit tests cover row routing and CLI arguments for both scopes. To validate
 against the real CLI, run this as an unprivileged user with Flatpak installed:
@@ -1629,9 +1642,12 @@ every domain; each is described with its caller above:
   `finishUninstall` use `actionstate.PackageUpgrade` and `PackageUninstall`
   with `flatpak.IsDryRun`: a dry run keeps the item and the installed app,
   shows the `actionmsg.Update`/`Uninstall` preview and reloads nothing. A live
-  update removes its item before it reloads, because a reload in which both
-  installation queries fail and neither returns updates keeps the old items
-  (`flatpak_test.go`'s `TestFlatpakLiveUpdateRemovesRowBeforeTheReload` and
+  update removes its item before it reloads only when `UpdateAndVerify` found
+  a new active commit, because a reload in which both installation queries
+  fail and neither returns updates keeps the old items. An unchanged commit,
+  failure or dry run keeps the item and records no activity
+  (`flatpak_test.go`'s `TestFlatpakLiveUpdateRemovesRowBeforeTheReload`,
+  `TestFlatpakNoOpUpdateKeepsRowsForEveryEntryPoint` and
   `TestFlatpakFailedOrDryRunUpdateRestores` pin this). A live uninstall drops
   the app's update item and, when an update check is in flight, starts a
   newer check whose generation retires the older one, which began before the

@@ -207,7 +207,7 @@ func TestFlatpakDisabledGroupsDoNotProbe(t *testing.T) {
 	f.RefreshApps()
 	f.loadApps()
 	f.loadUpdates()
-	f.finishUpdate("k", "a", "a", "", nil)
+	f.finishUpdate("k", "a", "a", "", true, nil)
 	if n := fpProbes(fake); n != 0 {
 		t.Errorf("probed %d times with every group off", n)
 	}

@@ -623,10 +623,16 @@ An agent must not break these:
   known rows and count through `actionstate.OutdatedRefresh` and only reports
   that the check failed. A fully good check replaces everything. Because a
   partial load keeps unanswered rows, the per-app update button never waits for
-  a reload to replace it: a failure or dry-run restores it, and a live success
-  removes its row and decrements the Flatpak count before the reload, so the
-  installed row does not return. A live uninstall removes the app's update row
-  too and, when an update check is in flight, starts a newer one, so the older
+  a reload to replace it: a failure or dry-run restores it, and a verified live
+  success removes its row and decrements the Flatpak count before the reload, so
+  the installed row does not return. Flatpak success requires the active commit
+  read with `flatpak info --show-commit` to change, never merely a version change
+  or a zero exit. An unchanged commit keeps the row, writes no Recent activity,
+  starts no reload and says plainly that the app was not updated; an unreadable
+  later commit says the outcome is unknown rather than guessing a cause. Single
+  Update, Update all and Update everything all use this verification. A live
+  uninstall removes the app's update row too and, when an update check is in
+  flight, starts a newer one, so the older
   check (begun before the uninstall) cannot list the app again. Derive status
   text from the remaining rows without losing any check failure. An uninstall
   job has its own key so Updates never displays it as an update.
@@ -654,8 +660,8 @@ An agent must not break these:
   `brewOtherAccountText` keep their established text.
 - **Update counts have one owner per source.** Each update source
   (`views.UpdateSource`: system image, features, Flatpak, Homebrew, firmware)
-  owns its items, held items included. A live success removes its item before
-  any reload; a failed reload keeps the last known items. Features retire
+  owns its items, held items included. A verified live success removes its item
+  before any reload; a failed reload keeps the last known items. Features retire
   only `ClassUpdated` outcomes of a successful live run; a failed or dry run
   retires nothing. Their completion markers survive failed checks and reset
   only on a successful current-generation check. Do not keep a separate

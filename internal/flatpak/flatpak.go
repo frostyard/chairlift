@@ -73,6 +73,21 @@ func (e *NotFoundError) Error() string {
 	return e.Message
 }
 
+// OutcomeUnknownError reports that an update command returned but ChairLift
+// could not read the installed commit afterwards, so it cannot say whether
+// the application changed.
+type OutcomeUnknownError struct {
+	AppID string
+	Err   error
+}
+
+func (e *OutcomeUnknownError) Error() string {
+	return fmt.Sprintf("Could not confirm whether %s was updated: %v", e.AppID, e.Err)
+}
+
+// Unwrap exposes the commit-read failure.
+func (e *OutcomeUnknownError) Unwrap() error { return e.Err }
+
 // Application represents an installed Flatpak application
 type Application struct {
 	Name          string `json:"name"`
@@ -565,8 +580,50 @@ func Update(appID, branch string, user bool) error {
 	if err != nil {
 		return err
 	}
-	_, err = runFlatpakCommand("update", "-y", installationFlag(user), ref)
+	return updateRef(ref, user)
+}
+
+func updateRef(ref string, user bool) error {
+	_, err := runFlatpakCommand("update", "-y", installationFlag(user), ref)
 	return err
+}
+
+// UpdateAndVerify updates one application's branch and reports whether its
+// installed commit (not its version string) changed. Flatpak can exit zero
+// with "Nothing to do", so the command's error alone does not establish an
+// update. A dry run keeps Update's preview behavior and reports no change.
+func UpdateAndVerify(appID, branch string, user bool) (bool, error) {
+	if IsDryRun() {
+		return false, Update(appID, branch, user)
+	}
+	ref, err := appBranchRef(appID, branch)
+	if err != nil {
+		return false, err
+	}
+	before, err := installedCommit(ref, user)
+	if err != nil {
+		return false, fmt.Errorf("could not read the installed commit before updating: %w", err)
+	}
+	if err := updateRef(ref, user); err != nil {
+		return false, err
+	}
+	after, err := installedCommit(ref, user)
+	if err != nil {
+		return false, &OutcomeUnknownError{AppID: appID, Err: err}
+	}
+	return before != after, nil
+}
+
+func installedCommit(ref string, user bool) (string, error) {
+	output, err := runFlatpakCommand("info", installationFlag(user), "--show-commit", ref)
+	if err != nil {
+		return "", err
+	}
+	commit := strings.TrimSpace(output)
+	if commit == "" {
+		return "", errors.New("flatpak info returned no installed commit")
+	}
+	return commit, nil
 }
 
 // UpdateInfo represents an available Flatpak update
