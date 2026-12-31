@@ -172,10 +172,11 @@ its row says **No version for this Snow was found.** It is not counted as on,
 but its switch still shows your setting and you can turn it off. Select a chip
 to open and focus its row below. You can also select the name in **All features** (Enter or
 Space on the keyboard) to show or hide the description, feature ID, and
-available links. Neither action changes the switch. The name and short line
-on Snow come from the running image's catalogue, when present, and are
-available offline. Otherwise the page uses the description and link from
-updex's listing.
+available links. If the running Snow image supplies program names, the open
+row also lists them under **Programs**. Neither action changes the switch.
+The name and short line on Snow come from the running image's catalogue,
+when present, and are available offline. Otherwise the page uses the
+description and link from updex's listing.
 
 Feature operations (enable, disable, update) require administrator
 authentication through PolicyKit. updex's own service does the work; it needs

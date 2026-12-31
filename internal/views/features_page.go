@@ -552,6 +552,9 @@ func (p *featuresView) listRow(row featureRow, focus featureControl) ui.Element 
 			links := featureRowLinks(row)
 			if row.Copy.Name != "" {
 				frostui.Muted(row.Copy.Description).Style(s.Wrap(true))
+				if len(row.Copy.Programs) != 0 {
+					frostui.Muted("Programs: " + strings.Join(row.Copy.Programs, ", ")).Style(s.Wrap(true))
+				}
 			}
 			if row.Copy.Name != "" || subline != row.Name || len(links) == 0 {
 				frostui.Muted("Feature ID: " + row.Name).Style(s.Wrap(true))
