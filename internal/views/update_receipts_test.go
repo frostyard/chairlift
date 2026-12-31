@@ -187,6 +187,7 @@ func TestFeatureEnableReceiptFollowsTheExistingRetryControl(t *testing.T) {
 	h := newFeaturesHarness(t, enabledFeatures(), false, fake)
 	h.env.UpdateAttempts = attemptStore(root)
 	h.start(t)
+	h.ui.RunUntil(t, func() bool { return !h.f.loading && !h.f.checking })
 	tt := ui.NewTester(h.view, 1128, 1000)
 	assertReceiptText(t, tt, "Snow Manager didn't see the request to turn on Visual Studio Code finish.", true)
 	if h.f.notice.switchFor != "vscode" || h.f.notice.update {
@@ -199,7 +200,7 @@ func TestFeatureEnableReceiptFollowsTheExistingRetryControl(t *testing.T) {
 		}}}
 	})
 	h.f.RefreshUnansweredOnFocus()
-	h.ui.settle(t)
+	h.ui.RunUntil(t, func() bool { return !h.f.loading && !h.f.checking })
 	assertReceiptText(t, tt, featureReceiptNote, true)
 	if h.f.notice.switchFor != "" || !h.f.notice.update {
 		t.Fatal("Update features is the retry when the setting survived but installation did not")
@@ -209,7 +210,7 @@ func TestFeatureEnableReceiptFollowsTheExistingRetryControl(t *testing.T) {
 		f.checks[0].Results[0].UpdateAvailable = false
 	})
 	h.f.RefreshUnansweredOnFocus()
-	h.ui.settle(t)
+	h.ui.RunUntil(t, func() bool { return !h.f.loading && !h.f.checking })
 	assertReceiptText(t, tt, featureReceiptNote, false)
 	assertReceipt(t, root, updateattempt.Features, false)
 }
