@@ -272,3 +272,31 @@ func TestSelection(t *testing.T) {
 		t.Fatalf("NewSelection(nil).Selected() = %v, want nil", got)
 	}
 }
+
+func TestSelectionHiddenAndInstalledKeepOtherOffers(t *testing.T) {
+	list, err := ParseApps([]byte(`{
+		"browsers": [{"name":"Firefox","id":"org.mozilla.firefox"},{"name":"Chromium","id":"org.chromium.Chromium","active":false}],
+		"office": [{"name":"Thunderbird","id":"org.mozilla.thunderbird_esr"},{"name":"LibreOffice","id":"org.libreoffice.LibreOffice","active":false}]
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewSelection(HideUnverifiedThunderbird(list, nil))
+	s.MarkInstalled("org.mozilla.firefox")
+	if !s.CategoryOn("browsers") {
+		t.Error("installed default turned off a category with another app")
+	}
+	if s.AppOn("org.mozilla.firefox") || !s.CategoryOn("browsers") || s.AppOn("org.chromium.Chromium") {
+		t.Error("installed and remaining browser switches are wrong")
+	}
+
+	if s.CategoryOn("office") {
+		t.Error("hidden default and inactive LibreOffice unexpectedly left the category on")
+	}
+	s.SetCategory("office", true)
+	s.SetApp("org.libreoffice.LibreOffice", true)
+	got := s.Selected()
+	if len(got) != 1 || got[0].ID != "org.libreoffice.LibreOffice" {
+		t.Errorf("Selected() = %v, want LibreOffice alone", got)
+	}
+}

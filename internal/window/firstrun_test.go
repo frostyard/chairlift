@@ -584,22 +584,19 @@ func TestFirstRunThunderbirdOffer(t *testing.T) {
 	const oldID = "org.mozilla.Thunderbird"
 	const newID = "org.mozilla.thunderbird_esr"
 	for _, tc := range []struct {
-		name, listed, installed          string
-		user, listFails, otherApp, offer bool
+		name, listed, installed        string
+		user, listFails, offer, hidden bool
 	}{
-		{name: "legacy user install", listed: newID, installed: oldID, user: true, otherApp: true},
+		{name: "legacy user install", listed: newID, installed: oldID, user: true},
 		{name: "legacy system install", listed: newID, installed: oldID},
 		{name: "current system install", listed: newID, installed: newID},
+		{name: "legacy user install despite system failure", listed: newID, installed: oldID, user: true, listFails: true},
 		{name: "current user install with old image list", listed: oldID, installed: newID, user: true},
-		{name: "fresh install", listed: newID, offer: true, otherApp: true},
-		{name: "unverified scope", listed: newID, listFails: true, otherApp: true},
+		{name: "fresh install", listed: newID, offer: true},
+		{name: "unreadable scope", listed: newID, listFails: true, hidden: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			appsJSON := `{"office":[{"name":"Thunderbird","id":"` + tc.listed + `"}`
-			if tc.otherApp {
-				appsJSON += `,{"name":"LibreOffice","id":"org.libreoffice.LibreOffice"}`
-			}
-			appsJSON += `]}`
+			appsJSON := `{"office":[{"name":"Thunderbird","id":"` + tc.listed + `"},{"name":"LibreOffice","id":"org.libreoffice.LibreOffice"}]}`
 			f := newFRFixture(t, frOptions{
 				online: true, appsJSON: appsJSON,
 				listApps: func(ctx context.Context, user bool) ([]flatpak.Application, error) {
@@ -609,27 +606,43 @@ func TestFirstRunThunderbirdOffer(t *testing.T) {
 					if tc.listFails && !user {
 						return nil, errors.New("system inventory failed")
 					}
+					var apps []flatpak.Application
 					if tc.installed != "" && user == tc.user {
-						return []flatpak.Application{{ApplicationID: tc.installed}}, nil
+						apps = append(apps, flatpak.Application{ApplicationID: tc.installed})
 					}
-					// The Thunderbird exception must not hide other entries.
-					return []flatpak.Application{{ApplicationID: "org.libreoffice.LibreOffice"}}, nil
+					return apps, nil
 				},
 			})
 			f.toConnectivity()
 			f.click(i18n.T(i18n.MsgNext))
 			f.wantStep(firstrun.StepStyle)
 			f.click(i18n.T(i18n.MsgNext))
-			if tc.offer || tc.otherApp {
-				f.wantStep(firstrun.StepApps)
-				if got := f.tt.HasText("Thunderbird"); got != tc.offer {
-					t.Errorf("Thunderbird offer = %t, want %t", got, tc.offer)
+			f.wantStep(firstrun.StepApps)
+			if tc.hidden {
+				f.wantText("LibreOffice")
+				if f.tt.HasText("Thunderbird") {
+					t.Error("unreadable inventory still offers Thunderbird")
 				}
-				if tc.otherApp {
-					f.wantText("LibreOffice")
-				}
-				f.click(i18n.T(i18n.MsgInstall))
+			} else {
+				f.wantText("Thunderbird", "LibreOffice")
 			}
+			if tc.offer {
+				if info, ok := f.tt.AccessByRole(ui.RoleSwitch, "Thunderbird"); !ok || !info.Checked {
+					t.Errorf("fresh Thunderbird has no enabled switch: %+v", info)
+				}
+				if _, ok := f.tt.AccessByRole(ui.RoleSwitch, i18n.T(i18n.MsgAlreadyInstalled)); ok {
+					t.Error("fresh Thunderbird is marked as installed")
+				}
+			} else if !tc.hidden {
+				if _, ok := f.tt.AccessByRole(ui.RoleSwitch, "Thunderbird"); ok {
+					t.Error("installed Thunderbird still has a switch")
+				}
+				if !f.tt.HasText(i18n.T(i18n.MsgAlreadyInstalled)) {
+					t.Error("installed Thunderbird is not marked as already installed")
+				}
+			}
+
+			f.click(i18n.T(i18n.MsgInstall))
 			f.wantStep(firstrun.StepProgress)
 			f.settle("Progress completion", f.fr.flow.ProgressFinished)
 			var ids []string
@@ -641,15 +654,98 @@ func TestFirstRunThunderbirdOffer(t *testing.T) {
 					ids = append(ids, a.App.ID)
 				}
 			}
-			var want []string
+			want := []string{}
 			if tc.offer {
 				want = append(want, tc.listed)
 			}
-			if tc.otherApp {
-				want = append(want, "org.libreoffice.LibreOffice")
-			}
+			want = append(want, "org.libreoffice.LibreOffice")
 			if !slices.Equal(ids, want) {
 				t.Errorf("installed IDs = %v, want %v", ids, want)
+			}
+		})
+	}
+}
+
+func TestFirstRunDryRunUnreadableInventoryHidesThunderbird(t *testing.T) {
+	setFirstRunDryRun(t)
+	flatpak.SetDryRun(true)
+	t.Cleanup(func() { flatpak.SetDryRun(false) })
+
+	f := newFRFixture(t, frOptions{
+		online:   true,
+		appsJSON: firstRunThunderbirdApps,
+		listApps: flatpak.ListApplicationsContext,
+	})
+	f.toConnectivity()
+	f.click(i18n.T(i18n.MsgNext))
+	f.click(i18n.T(i18n.MsgNext))
+	f.wantStep(firstrun.StepApps)
+	f.wantText("LibreOffice")
+	if f.tt.HasText("Thunderbird") {
+		t.Error("dry-run unreadable inventory still offers Thunderbird")
+	}
+	if _, ok := f.tt.AccessByRole(ui.RoleSwitch, "Thunderbird"); ok {
+		t.Error("dry-run unreadable inventory has a Thunderbird switch")
+	}
+}
+
+func TestFirstRunUnreadableInventoryDropsEmptyCategory(t *testing.T) {
+	f := newFRFixture(t, frOptions{
+		online: true,
+		appsJSON: `{
+			"browsers":[
+				{"name":"Firefox","id":"org.mozilla.firefox"},
+				{"name":"Chromium","id":"org.chromium.Chromium","active":false},
+				{"name":"Thunderbird","id":"org.mozilla.thunderbird_esr"}
+			],
+			"mail-only":[{"name":"Thunderbird","id":"org.mozilla.Thunderbird"}]
+		}`,
+		listApps: func(_ context.Context, user bool) ([]flatpak.Application, error) {
+			if user {
+				return nil, errors.New("user inventory failed")
+			}
+			return []flatpak.Application{{ApplicationID: "org.mozilla.firefox"}}, nil
+		},
+	})
+	f.toConnectivity()
+	f.click("Next")
+	f.click("Next")
+	f.wantStep(firstrun.StepApps)
+	f.wantText("Firefox", "Chromium", i18n.T(i18n.MsgAlreadyInstalled))
+	for _, hidden := range []string{"mail-only", "Thunderbird"} {
+		if f.tt.HasText(hidden) {
+			t.Errorf("unreadable inventory still shows %q", hidden)
+		}
+	}
+	if info, ok := f.tt.AccessByRole(ui.RoleSwitch, "Chromium"); !ok || info.Checked {
+		t.Errorf("non-default Chromium switch = %+v, want visible and off", info)
+	}
+}
+
+func TestFirstRunSkipsAppsWhenOnlyOfferIsHidden(t *testing.T) {
+	for _, name := range []string{"unreadable live inventory", "dry run"} {
+		t.Run(name, func(t *testing.T) {
+			list := func(context.Context, bool) ([]flatpak.Application, error) {
+				return nil, errors.New("inventory failed")
+			}
+			if name == "dry run" {
+				setFirstRunDryRun(t)
+				flatpak.SetDryRun(true)
+				t.Cleanup(func() { flatpak.SetDryRun(false) })
+				list = flatpak.ListApplicationsContext
+			}
+			f := newFRFixture(t, frOptions{
+				online: true, listApps: list,
+				appsJSON: `{"office":[{"name":"Thunderbird","id":"org.mozilla.thunderbird_esr"}]}`,
+			})
+			f.toConnectivity()
+			f.click("Next")
+			f.wantStep(firstrun.StepStyle)
+			f.click("Next")
+			f.wantStep(firstrun.StepProgress)
+			f.settle("the Done step", func() bool { return f.step() == firstrun.StepDone })
+			if ran := f.ranActions(); len(ran) != 0 {
+				t.Errorf("hidden-only list ran %v, want no action", ran)
 			}
 		})
 	}
@@ -699,7 +795,7 @@ func TestFirstRunConnectivityRecheckKeepsAppChoices(t *testing.T) {
 	}
 }
 
-func TestFirstRunOfflineRetryFiltersInstalledThunderbird(t *testing.T) {
+func TestFirstRunOfflineRetryMarksInstalledThunderbird(t *testing.T) {
 	f := newFRFixture(t, frOptions{
 		appsJSON: firstRunThunderbirdApps,
 		listApps: func(_ context.Context, user bool) ([]flatpak.Application, error) {
@@ -710,10 +806,146 @@ func TestFirstRunOfflineRetryFiltersInstalledThunderbird(t *testing.T) {
 		},
 	})
 	f.retryOnlineToApps()
-	f.wantText("LibreOffice")
-	if f.tt.HasText("Thunderbird") {
-		t.Error("retrying online offered Thunderbird despite an existing system install")
+	f.wantText("Thunderbird", "LibreOffice", i18n.T(i18n.MsgAlreadyInstalled))
+	if _, ok := f.tt.AccessByRole(ui.RoleSwitch, "Thunderbird"); ok {
+		t.Error("retrying online offered a switch for installed Thunderbird")
 	}
+}
+
+func TestFirstRunInstalledSuggestionsSkipActions(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		installedUser bool
+		systemErr     error
+		userErr       error
+	}{
+		{name: "Firefox installed system wide"},
+		{name: "Firefox installed for this account", installedUser: true},
+		{name: "positive in user despite system failure", installedUser: true, systemErr: errors.New("system unreadable")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFRFixture(t, frOptions{
+				online: true, apps: true,
+				listApps: func(ctx context.Context, user bool) ([]flatpak.Application, error) {
+					if _, ok := ctx.Deadline(); !ok {
+						t.Error("inventory read has no deadline")
+					}
+					if user {
+						if tc.userErr != nil {
+							return nil, tc.userErr
+						}
+						if tc.installedUser {
+							return []flatpak.Application{{ApplicationID: "org.mozilla.firefox"}}, nil
+						}
+						return nil, nil
+					}
+					if tc.systemErr != nil {
+						return nil, tc.systemErr
+					}
+					if !tc.installedUser {
+						return []flatpak.Application{{ApplicationID: "org.mozilla.firefox"}}, nil
+					}
+					return nil, nil
+				},
+			})
+			f.toConnectivity()
+			f.click(i18n.T(i18n.MsgNext))
+			f.click(i18n.T(i18n.MsgNext))
+			f.wantStep(firstrun.StepApps)
+			f.wantText("Firefox", i18n.T(i18n.MsgAlreadyInstalled))
+			if _, ok := f.tt.AccessByRole(ui.RoleSwitch, "Firefox"); ok {
+				t.Error("installed Firefox still has a switch")
+			}
+			if !f.tt.HasExactText("3 apps selected") {
+				t.Errorf("installed Firefox changed the selected count: %q", f.tt.Texts())
+			}
+
+			f.click(i18n.T(i18n.MsgInstall))
+			f.wantStep(firstrun.StepProgress)
+			f.settle("Progress completion", f.fr.flow.ProgressFinished)
+			var ids []string
+			for _, a := range f.ranActions() {
+				if a.Kind == firstrun.ActionInstall {
+					ids = append(ids, a.App.ID)
+				}
+			}
+			want := []string{"com.github.tchx84.Flatseal", "com.mattjakeman.ExtensionManager", "org.libreoffice.LibreOffice"}
+			if !slices.Equal(ids, want) {
+				t.Errorf("installed IDs = %v, want %v", ids, want)
+			}
+			if slices.Contains(ids, "org.mozilla.firefox") {
+				t.Error("Firefox was installed again")
+			}
+		})
+	}
+}
+
+func TestFirstRunUnreadableInventoryKeepsDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		userErr   error
+		systemErr error
+	}{
+		{name: "both unreadable", userErr: errors.New("user unreadable"), systemErr: errors.New("system unreadable")},
+		{name: "only user unreadable", userErr: errors.New("user unreadable")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFRFixture(t, frOptions{
+				online: true, apps: true,
+				listApps: func(context.Context, bool) ([]flatpak.Application, error) {
+					return nil, tc.userErr
+				},
+			})
+			// Give the system place a separate result when needed.
+			f.fr.listApps = func(_ context.Context, user bool) ([]flatpak.Application, error) {
+				if user {
+					return nil, tc.userErr
+				}
+				return nil, tc.systemErr
+			}
+			f.toConnectivity()
+			f.click(i18n.T(i18n.MsgNext))
+			f.click(i18n.T(i18n.MsgNext))
+			f.wantStep(firstrun.StepApps)
+			if info, ok := f.tt.AccessByRole(ui.RoleSwitch, "Firefox"); !ok || !info.Checked {
+				t.Errorf("unreadable inventory changed Firefox default: %+v", info)
+			}
+			if f.tt.HasText(i18n.T(i18n.MsgAlreadyInstalled)) {
+				t.Error("unreadable inventory marked an app as installed")
+			}
+		})
+	}
+}
+
+func TestFirstRunEverythingAlreadyInstalledFinishesNormally(t *testing.T) {
+	f := newFRFixture(t, frOptions{
+		online:   true,
+		appsJSON: `{"browsers":[{"name":"Firefox","id":"org.mozilla.firefox"}]}`,
+		listApps: func(_ context.Context, user bool) ([]flatpak.Application, error) {
+			if user {
+				return nil, nil
+			}
+			return []flatpak.Application{{ApplicationID: "org.mozilla.firefox"}}, nil
+		},
+	})
+	f.toConnectivity()
+	f.click(i18n.T(i18n.MsgNext))
+	f.click(i18n.T(i18n.MsgNext))
+	f.wantStep(firstrun.StepApps)
+	f.wantText("Firefox", i18n.T(i18n.MsgAlreadyInstalled))
+	if _, ok := f.tt.AccessByRole(ui.RoleSwitch, "Firefox"); ok {
+		t.Error("the only installed app still has a switch")
+	}
+	if !f.tt.HasExactText("0 apps selected") {
+		t.Errorf("nothing-left count = %q, want zero", f.tt.Texts())
+	}
+	f.click(i18n.T(i18n.MsgNext))
+	f.wantStep(firstrun.StepProgress)
+	f.settle("the Done step", func() bool { return f.step() == firstrun.StepDone })
+	if ran := f.ranActions(); len(ran) != 0 {
+		t.Errorf("everything already installed ran %+v, want no action", ran)
+	}
+	f.wantText(i18n.T(i18n.MsgFinished))
 }
 
 func TestFirstRunAppsCountFollowsSwitches(t *testing.T) {
@@ -1191,6 +1423,12 @@ func TestSnapshotFirstRunSteps(t *testing.T) {
 		}
 
 		f := newFRFixture(t, frOptions{online: true, apps: true, settings: true, reporting: true, gated: true, dark: dark,
+			listApps: func(_ context.Context, user bool) ([]flatpak.Application, error) {
+				if user {
+					return nil, nil
+				}
+				return []flatpak.Application{{ApplicationID: "org.mozilla.firefox"}}, nil
+			},
 			fail: map[string]error{"org.libreoffice.LibreOffice": errors.New("error: Unable to load summary from remote flathub: Could not resolve hostname")}})
 		shot(f, "welcome")
 		f.click(i18n.T(i18n.MsgStart))

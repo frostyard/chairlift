@@ -1,6 +1,7 @@
 package window
 
 import (
+	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -379,10 +380,9 @@ func drawWindowSketch(p *ui.Painter, r ui.Rect, pt *ui.Theme) {
 	p.Border(r, pt.Border, 1, radius)
 }
 
-// appsStep lists the configured applications: one section per category
-// with a switch that turns the whole category on or off, and one row with
-// a switch per application while its category is on. It shows no icons and
-// fetches nothing from the network.
+// appsStep lists the remaining suggestions in configured order. Installed
+// apps show a status instead of a switch and stay visible with the category
+// off. The category switch only controls rows that can be installed.
 func (w *FirstRun) appsStep() {
 	if w.apps == nil {
 		return
@@ -394,6 +394,9 @@ func (w *FirstRun) appsStep() {
 				key := category.Key
 				title := i18n.T(category.Title)
 				on := ui.NewSignal(w.selection.CategoryOn(key))
+				installable := slices.ContainsFunc(category.Apps, func(app firstrun.App) bool {
+					return !w.selection.Installed(app.ID)
+				})
 				ui.Column().Key("category:"+key).Style(s.Radius(frostui.RadiusCard), s.Background(s.Palette.Background),
 					s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Stretch)).Children(func() {
 					ui.Row().Style(s.Gap(frostui.SpaceM), s.Padding(12, 14), s.Align(s.Center)).Children(func() {
@@ -403,15 +406,15 @@ func (w *FirstRun) appsStep() {
 								frostui.Muted(i18n.T(category.Subtitle))
 							}
 						})
-						// The switch's signal shows the category's apps; the
-						// rows are made anew from the selection as it turns on.
-						ui.Switch(on, "").Label(title).OnChange(func() {
-							w.selection.SetCategory(key, on.Peek())
-							w.changed()
-						})
+						if installable {
+							ui.Switch(on, "").Label(title).OnChange(func() {
+								w.selection.SetCategory(key, on.Peek())
+								w.changed()
+							})
+						}
 					})
-					ui.Show(on, func() {
-						w.appRows(category)
+					ui.DynamicOn(on.Get, func(on bool) {
+						w.appRows(category, on)
 					})
 				})
 			}
@@ -419,9 +422,13 @@ func (w *FirstRun) appsStep() {
 	})
 }
 
-// appRows draws one row with a switch per application of category.
-func (w *FirstRun) appRows(category firstrun.Category) {
+// appRows keeps installed rows and only shows install switches when on.
+func (w *FirstRun) appRows(category firstrun.Category, on bool) {
 	for _, app := range category.Apps {
+		installed := w.selection.Installed(app.ID)
+		if !installed && !on {
+			continue
+		}
 		id := app.ID
 		ui.Column().Key("app:" + id).Style(s.Align(s.Stretch)).Children(func() {
 			frostui.RowDivider()
@@ -430,6 +437,10 @@ func (w *FirstRun) appRows(category firstrun.Category) {
 					frostui.Body(app.Name).Style(s.SingleLine(true))
 					frostui.Caption(id).Style(s.Font("monospace"), s.SingleLine(true))
 				})
+				if installed {
+					frostui.Muted(i18n.T(i18n.MsgAlreadyInstalled))
+					return
+				}
 				on := ui.NewSignal(w.selection.AppOn(id))
 				ui.Switch(on, "").Label(app.Name).OnChange(func() {
 					w.selection.SetApp(id, on.Peek())

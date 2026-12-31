@@ -2,6 +2,7 @@ package firstrun
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -10,9 +11,9 @@ import (
 )
 
 const (
-	thunderbirdLegacy       = "org.mozilla.Thunderbird"
-	thunderbirdESR          = "org.mozilla.thunderbird_esr"
-	thunderbirdCheckTimeout = 5 * time.Second
+	thunderbirdLegacy     = "org.mozilla.Thunderbird"
+	thunderbirdESR        = "org.mozilla.thunderbird_esr"
+	inventoryCheckTimeout = 5 * time.Second
 )
 
 func isThunderbird(id string) bool {
@@ -28,20 +29,12 @@ func DefaultAppInstalled(apps []flatpak.Application, id string) bool {
 	})
 }
 
-// FilterThunderbird keeps the wizard's list unchanged unless it offers
-// Thunderbird and either ID is installed, or installation could not be
-// verified. In those cases it returns a copy without the Thunderbird rows
-// (nil if none remain). It never changes any other offer.
-func FilterThunderbird(ctx context.Context, apps *AppList, list func(context.Context, bool) ([]flatpak.Application, error)) (*AppList, error) {
-	if apps == nil || !slices.ContainsFunc(apps.Categories, func(c Category) bool {
-		return slices.ContainsFunc(c.Apps, func(a App) bool { return isThunderbird(a.ID) })
-	}) {
-		return apps, nil
-	}
-
-	installed, err := checkThunderbird(ctx, list)
-	if !installed && err == nil {
-		return apps, nil
+// HideUnverifiedThunderbird handles an unreadable scope. A positive find in
+// either scope keeps the row; otherwise drop it and any category it empties.
+// A nil result means the wizard can skip Apps.
+func HideUnverifiedThunderbird(apps *AppList, installed []flatpak.Application) *AppList {
+	if apps == nil || DefaultAppInstalled(installed, thunderbirdESR) {
+		return apps
 	}
 	filtered := &AppList{}
 	for _, c := range apps.Categories {
@@ -51,25 +44,40 @@ func FilterThunderbird(ctx context.Context, apps *AppList, list func(context.Con
 		}
 	}
 	if len(filtered.Categories) == 0 {
-		return nil, err
+		return nil
 	}
-	return filtered, err
+	return filtered
 }
 
-func checkThunderbird(ctx context.Context, list func(context.Context, bool) ([]flatpak.Application, error)) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, thunderbirdCheckTimeout)
+// CheckInstalledApps reads both Flatpak scopes once, within a shared timeout.
+// Every positive find is reported even when another scope could not be read.
+// The returned error identifies unreadable scopes so the wizard can hide
+// unknown Thunderbird offers while retaining known installed apps.
+func CheckInstalledApps(ctx context.Context, list func(context.Context, bool) ([]flatpak.Application, error)) ([]flatpak.Application, error) {
+	ctx, cancel := context.WithTimeout(ctx, inventoryCheckTimeout)
 	defer cancel()
+
+	var installed []flatpak.Application
+	var inventoryErrors []error
 	for _, scope := range []struct {
 		name string
 		user bool
 	}{{"user", true}, {"system", false}} {
 		apps, err := list(ctx, scope.user)
 		if err != nil {
-			return false, fmt.Errorf("check %s Flatpak applications: %w", scope.name, err)
+			inventoryErrors = append(inventoryErrors, fmt.Errorf("check %s Flatpak applications: %w", scope.name, err))
+			continue
 		}
-		if DefaultAppInstalled(apps, thunderbirdESR) {
-			return true, nil
+		for _, app := range apps {
+			if !slices.ContainsFunc(installed, func(existing flatpak.Application) bool {
+				return existing.ApplicationID == app.ApplicationID
+			}) {
+				installed = append(installed, app)
+			}
 		}
 	}
-	return false, nil
+	if len(inventoryErrors) > 0 {
+		return installed, errors.Join(inventoryErrors...)
+	}
+	return installed, nil
 }

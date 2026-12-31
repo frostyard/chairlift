@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Welcome Flatpak inventory and Thunderbird offers",
+  "correction": "An unreadable Flatpak inventory was believed to leave today's Thunderbird offer unchanged. When no Thunderbird ID is verified in either scope, an unreadable or partial inventory must hide Thunderbird so Welcome does not offer a possible second copy; successful empty inventories still offer it.",
+  "evidence": "Blocking review of 3a12bccb; TestFirstRunThunderbirdOffer and the live/dry-run Welcome inventory paths",
+  "promoted_to": "AGENTS.md; README.md; docs/design/overview.md; docs/design/mygo-parity-baseline.md; changelog.d/welcome-installed-app-e7a31d42.md; internal/firstrun/thunderbird.go; internal/window/firstrun.go"
+}

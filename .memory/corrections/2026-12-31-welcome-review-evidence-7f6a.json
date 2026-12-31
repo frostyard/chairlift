@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Welcome change review evidence",
+  "correction": "The draft implied merging distributes the fix to Snow users and that the change adds end-to-end coverage. A successful main push only refreshes the rolling dev prerelease; APT publication goes through a tag-triggered release. The added coverage is headless, not end-to-end.",
+  "evidence": ".github/workflows/snapshot.yml; .github/workflows/release.yml; no changes under test/e2e/ in the Welcome diff.",
+  "promoted_to": ""
+}

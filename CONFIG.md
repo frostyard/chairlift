@@ -198,12 +198,12 @@ This page is not in the rail. It configures `chairlift --first-run`
   - `apps_path`: Path of the application list (default:
     `/usr/share/snow/first-run/apps.json`). The list is JSON in SNOW First
     Setup's shape: `{"<category>": [{"name": "...", "id": "<Flatpak app ID>",
-    "active": false}]}`; an absent `active` means the app starts selected.
+    "active": false}]}`; an absent `active` defaults to true. This selects
+    an installable app by default; apps known to be installed are not selected.
 
-The Apps step shows only when this group is enabled, the list is valid, and
-the connection check found the internet. A disabled group, a configuration
-error, or a missing or invalid list hides the step; the user can still finish
-the first run.
+The Apps step requires an enabled group, a valid list, an online check, and
+at least one row after filtering unverifiable Thunderbird suggestions. The
+user can still finish the first run when the step is skipped.
 
 ## Example: Disabling Homebrew Features
 

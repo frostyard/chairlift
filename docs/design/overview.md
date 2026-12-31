@@ -2640,18 +2640,24 @@ Done and every transition:
   `ThemeLight` or `ThemeDark`, which `frostui.Adapt` turns into Frostyard
   light or Frostyard); the desktop follows when the write lands.
 - **Apps** — visible only when the list loaded, `first_run_apps_group` is
-  enabled, and the check said online (`Flow.Visible`). One card per
-  category with its switch, and under a category that is on, one switch per
-  app; no icons and no network fetch. The footer shows the current count
-  from `Selection.Selected`, and **Install** when the count is positive or
-  **Next** at zero. The app list has no size estimate. Before publishing the
-  first online result, the connectivity worker checks local Flatpak inventories
-  when the list contains either Thunderbird ID. A user or system install under either
-  ID hides the Thunderbird offer. A failed or timed-out read hides just that
-  offer too, rather than risking a duplicate. If no entries remain, the
-  Apps step is skipped. The inventory check has a shared five-second deadline
-  and does not replace or migrate anything. Later connectivity checks can
-  hide or show Apps again, but do not reset the offer or its selection.
+  enabled, the check said online, and at least one row remains (`Flow.Visible`).
+  Each category keeps its configured app order. Installed rows stay visible
+  even with the category switch off; only categories with installable apps
+  have a switch. Installable apps have their own switches when the category is
+  on. The list has no icons, network fetch or size estimate. The footer shows
+  the count from `Selection.Selected`, and **Install** when the count is
+  positive or **Next** at zero. Before publishing the first online result,
+  the connectivity worker checks both local Flatpak inventories. A positive
+  find in either scope marks that suggestion **Already installed**, with no
+  app switch and no Progress action. Either Thunderbird ID satisfies the
+  offer. If neither ID is found and either inventory read fails or is skipped
+  in dry run, `HideUnverifiedThunderbird` drops those rows and any category
+  they empty. Successful empty inventories still offer Thunderbird. A list
+  with only installed rows still shows Apps with **Next** and no install or
+  remote action in Progress.
+  The inventory check has a shared five-second deadline and does not replace or
+  migrate anything. Later connectivity checks keep the first prepared offer and
+  selection rather than repeating the inventory check.
 - **Progress** — Back is not possible; Next waits until every action ended.
   `firstrun.PlanActions` gives no action when no app is selected, else
   `flatpak remote-add --user --if-not-exists flathub
@@ -2699,9 +2705,9 @@ most 255 bytes) and a duplicate ID. Categories show in the order browsers,
 utilities, office, then the other keys sorted; known keys get first-setup's
 translated title and subtitle, an unknown key shows the key. Any error hides
 Apps and is logged (`first-run: Apps step hidden: ...`). `firstrun.Selection`
-holds the switches: a category starts on when at least one of its apps is
-active; `Selected` returns the apps whose category and own switch are on, in
-list order.
+holds the switches: after filtering, a category starts on when at least one
+remaining row is active, including an installed row. `Selected` returns the
+installable apps whose category and own switch are on, in list order.
 
 ### Default apps after setup
 
@@ -2711,7 +2717,8 @@ no checkboxes start selected, no timer or first-run marker controls it,
 and there is no badge or warning outside Apps for uninstalled defaults.
 `firstrun.DefaultAppInstalled` counts `org.mozilla.Thunderbird` and
 `org.mozilla.thunderbird_esr` as the same offer on refresh and before
-installation. It does not change the actual Flatpak IDs.
+installation. Welcome uses the same helper for every suggestion, and it also
+checks both Flatpak scopes. It does not change the actual Flatpak IDs.
 The Installed tab remains the default and the software center is independent.
 Installed Flatpak rows appear without waiting for artwork. The rows and their
 inspector start with the inventory name or ID and a letter tile, then share an

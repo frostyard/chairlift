@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Welcome Apps categories and visibility",
+  "correction": "Marking unverifiable offers hidden in the selection was thought to preserve main's flow and defaults. It left empty cards and an empty Apps step, and could turn off a category whose installed default should keep it on. Filter the list before deriving category defaults and Apps visibility.",
+  "evidence": "Blocking review of efd28a2f; TestFirstRunUnreadableInventoryDropsEmptyCategory and TestFirstRunSkipsAppsWhenOnlyOfferIsHidden failed before the fix.",
+  "promoted_to": "AGENTS.md; docs/design/overview.md; internal/window/firstrun_test.go"
+}
