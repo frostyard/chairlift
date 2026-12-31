@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/frostyard/chairlift/internal/appautoupdate"
 	"github.com/frostyard/chairlift/internal/desktopentry"
 	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
@@ -58,7 +59,8 @@ type Flatpak struct {
 	dryRun          func() bool
 
 	// defaults is the Apps page's Not installed tab.
-	defaults defaultApps
+	defaults   defaultApps
+	autoUpdate flatpakAutoUpdate
 
 	// tool is what the newest finished load learned of the flatpak
 	// command; toolErr is why a failed probe could not tell. toolSeq is the
@@ -126,6 +128,7 @@ func NewFlatpak(env *Env) *Flatpak {
 		lookupCenter:    desktopentry.Lookup,
 		dryRun:          flatpak.IsDryRun,
 		defaults:        newDefaultApps(),
+		autoUpdate:      flatpakAutoUpdate{read: appautoupdate.Read, set: appautoupdate.Set},
 	}
 }
 
@@ -830,6 +833,7 @@ func (s fpSource) Items() []UpdateItem  { return s.f.items() }
 
 // Refresh starts a check, unless one runs.
 func (s fpSource) Refresh() {
+	s.f.refreshAutoUpdate()
 	if !s.f.updatesOn() || s.f.updatesChecking {
 		return
 	}
@@ -838,7 +842,7 @@ func (s fpSource) Refresh() {
 
 func (s fpSource) Jobs(keys ...string) []*frostui.Job { return s.f.updateJobs(keys...) }
 func (s fpSource) Update(key string)                  { s.f.queueUpdate(key) }
-func (s fpSource) Extra()                             {}
+func (s fpSource) Extra()                             { s.f.autoUpdateRow() }
 
 // --- Keys and names ---------------------------------------------------------
 

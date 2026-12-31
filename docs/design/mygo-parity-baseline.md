@@ -163,7 +163,7 @@ Command center (`internal/window/main.go` `Main.CanClose`, wired in
 | Idle (no job) | allowed | — |
 | Queued job(s) only, nothing running | allowed | — |
 | A stoppable job (today only an unprivileged maintenance script) running | allowed; the guard itself does not call `CancelAll` | — |
-| A job with `Unstoppable: true` running | **vetoed**; no deadline for pkexec, firmware and updex, the backends' 30-minute timeout for Homebrew and Flatpak | one info toast: `Snow Manager cannot close yet: <job title> must finish first.` (toast ID `close-refused`, replaced not stacked) |
+| A job with `Unstoppable: true` running | **vetoed**; no deadline for pkexec, firmware and updex, the backends' 30-minute timeout for Homebrew and Flatpak package actions | one info toast: `Snow Manager cannot close yet: <job title> must finish first.` (toast ID `close-refused`, replaced not stacked) |
 
 The veto is not cancellation: `attachMain` answers the close event and moves no
 queue state, so a permitted close and an explicit Stop (`CancelAll`, which drops
@@ -173,8 +173,8 @@ Only the *running* job decides: the frostui queue's `Current()` is read, so an
 unstoppable job still waiting in the queue does not veto a close
 (`TestCloseAllowedWithoutARunningUnstoppableJob`). `Unstoppable` marks work a
 cancel cannot stop: bootc staging, firmware, updex changes,
-`sudo: true` maintenance scripts, and every Homebrew and Flatpak mutation
-(install, uninstall, upgrade, update, pin, unpin, trust, bundle install,
+`sudo: true` maintenance scripts, the automatic app update setting, and
+mutations through the Homebrew and Flatpak package backends (install, uninstall, upgrade, update, pin, unpin, trust, bundle install,
 Brewfile export, metadata update, and the Maintenance page's Homebrew and
 Flatpak cleanups). Only an unprivileged maintenance script stays stoppable.
 

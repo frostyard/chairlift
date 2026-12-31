@@ -86,7 +86,7 @@ tool applies, and "Update everything" runs every source except firmware.
 
 - `bootc_updates_group`: The system image on bootc installs, staged for the
   next restart
-- `flatpak_updates_group`: Available Flatpak application updates (user and system)
+- `flatpak_updates_group`: Available Flatpak application updates (user and system), and the per-account automatic update switch on Snow images with the timer
 - `brew_updates_group`: Outdated Homebrew packages, and the update of Homebrew itself
 - `brew_trust_group`: Show banners on the Homebrew card when the Homebrew 6 trust check finds installed packages still to trust. If the check fails, Snow Manager reports that it could not check and offers no trust button. If this is off but `brew_updates_group` is on, look for tap trust help in the terminal with `brew trust --help`.
 - `firmware_updates_group`: Device firmware updates from the Linux Vendor

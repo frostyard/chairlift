@@ -442,7 +442,9 @@ Homebrew and Flatpak cleanups are `Unstoppable` too: their backends
 (`internal/homebrew`, `internal/flatpak`) run the command from their own
 `context.Background()`, never the job's. Unlike the pkexec and firmware
 jobs, these keep the backends' 30-minute mutation timeout, which kills the
-command's whole process group. Only an unprivileged maintenance script
+command's whole process group. A change to automatic app updates is also
+`Unstoppable` because stopping the client would not undo a user-manager
+request. Only an unprivileged maintenance script
 honours the job's context (Stop kills its process group) and stays
 stoppable. An `Unstoppable` job finishes first and keeps the queue busy
 until it ends; its `Done` gets its real result even after a Stop, and the
@@ -1811,6 +1813,19 @@ A normal recheck or returning focus can pick up work completed elsewhere.
 The note never changes the counts or controls, and starting either operation
 still requires the existing user action.
 
+### Automatic Flatpak updates
+
+The Flatpak Updates group exposes a per-account switch when Snow's timer is
+installed and its setting is readable. Refresh it on Updates entry, window
+focus on Updates and the Flatpak check, independently of the update inventory.
+A read failure shows an error rather than guessing a switch position. The
+existing manual actions and counts do not depend on the setting. The switch
+asks before queuing a change, keeps its last measured value while the work
+runs, and follows the readback even when a command fails. The change is not
+an update run. Rehearsal neither reads nor changes this setting.
+
+See [the timer and Bazaar contract](package-managers.md#snows-automatic-flatpak-updates).
+
 ### The console (`internal/cmdlog`)
 
 `internal/cmdlog` is the command tracer. A backend announces a command with
@@ -2284,7 +2299,7 @@ and again after the MyGo port.
   job has no way to be stopped. A pkexec, firmware or updex job has no
   deadline: if one hangs, it holds the queue, and with it the window's
   close, until it ends or ChairLift is killed (a second SIGTERM exits). A
-  Homebrew or Flatpak job holds them for at most its backend's 30-minute
+  Homebrew or Flatpak package command holds them for up to its backend's 30-minute
   mutation timeout, which kills the command's process group; a long but
   healthy brew or flatpak change keeps the window open that long.
 - **Homebrew inventory:** `Brew.RefreshApps` lists formulae and then casks,

@@ -3,7 +3,7 @@
 Living design document (formerly `yeti/package-managers.md`; folded into
 `docs/` per [frostyard/core ADR-0025](https://github.com/frostyard/core/blob/main/docs/adr/0025-consolidate-repository-docs-into-docs.md)).
 
-Each wrapper lives in its own package under `internal/` and follows a consistent pattern: module-level dry-run flag, availability check with cached variant (`IsInstalledCached()` using `sync.Once`), and context-based timeouts in two classes — 30s for read-only commands, 30m for state-changing ones, selected per invocation by each package's `commandTimeout(args)` helper using its `stateChangingCommands` map. `internal/fwupd` needs no selector: each of its two read commands passes a 60s constant, and its one state-changing command, a firmware install, has no deadline (see its section below). The other jobs a cancel cannot stop have none either: the OS stage runs as root through `pkexec`, and the updex changes and updates run in updex's service, so a deadline would end only the client and free the job queue while the work goes on. The Homebrew and Flatpak mutations keep their 30-minute deadline, which kills the command's whole process group, but their jobs are `Unstoppable` too: `runBrewCommand` and `runFlatpakCommand` run from `context.Background()`, never the job's context, so Stop cannot end them and the window stays open while one runs. All are called from the domain structs of `internal/views` (`Brew`, `Flatpak`, `Firmware`, `System`, `Features`, `Maintenance`), always on a worker goroutine — a loader started with `views.Go`, or a `frostui.Job`'s `Run` on the serial job queue — never on the UI thread. Every command a wrapper starts is reported through `internal/cmdlog`: `cmdlog.Start` announces it, its human-readable stdout and stderr are teed line by line through the returned trace, `End` reports its error and run time, and `cmdlog.DryRun` reports a command that dry-run mode skipped; the window streams these events into its console. Each runner's subsection below says where. The cached availability check matters because the domains look for their tool on a goroutine at startup and gate their cards and update sources on the answer: several goroutines may ask about the same tool, and the result should only be computed once.
+Each wrapper lives in its own package under `internal/` and follows a consistent pattern: module-level dry-run flag, availability check with cached variant (`IsInstalledCached()` using `sync.Once`), and context-based timeouts in two classes — 30s for read-only commands, 30m for state-changing ones, selected per invocation by each package's `commandTimeout(args)` helper using its `stateChangingCommands` map. `internal/fwupd` needs no selector: each of its two read commands passes a 60s constant, and its one state-changing command, a firmware install, has no deadline (see its section below). The privileged jobs a cancel cannot stop have none either: the OS stage runs as root through `pkexec`, and the updex changes and updates run in updex's service, so a deadline would end only the client and free the job queue while the work goes on. Mutations through the Homebrew and Flatpak package wrappers keep their 30-minute deadline, which kills the command's whole process group, but their jobs are `Unstoppable` too: `runBrewCommand` and `runFlatpakCommand` run from `context.Background()`, never the job's context, so Stop cannot end them and the window stays open while one runs. All are called from the domain structs of `internal/views` (`Brew`, `Flatpak`, `Firmware`, `System`, `Features`, `Maintenance`), always on a worker goroutine — a loader started with `views.Go`, or a `frostui.Job`'s `Run` on the serial job queue — never on the UI thread. Every command a wrapper starts is reported through `internal/cmdlog`: `cmdlog.Start` announces it, its human-readable stdout and stderr are teed line by line through the returned trace, `End` reports its error and run time, and `cmdlog.DryRun` reports a command that dry-run mode skipped; the window streams these events into its console. Each runner's subsection below says where. The cached availability check matters because the domains look for their tool on a goroutine at startup and gate their cards and update sources on the answer: several goroutines may ask about the same tool, and the result should only be computed once.
 
 ## Homebrew (`internal/homebrew/homebrew.go`)
 
@@ -784,6 +784,26 @@ Wraps the `flatpak` CLI. Parses tabular (tab-delimited, falling back to whitespa
 | `UninstallUnused()` | `flatpak uninstall --unused -y` (no scope flag) | 30m | Maintenance cleanup of every installation; see below |
 | `Probe()` | `flatpak --version` | 5s | Returns `ProbePresent`, `ProbeMissing` or `ProbeFailed` plus a `*ProbeError`; see below |
 | `IsInstalled()` / `IsInstalledCached()` | `flatpak --version` | 5s | `bool` for unrelated callers (Maintenance); true only for `ProbePresent`; the cached form caches present/missing, never a failure |
+
+### Snow's automatic Flatpak updates
+
+`internal/appautoupdate` looks for Snow's vendor timer and reads the user
+manager's load, mask and active states. The scheduled setting is on for a
+loaded, active and unmasked timer unless Bazaar's Flatpak keyfile explicitly
+saves `auto-update=false`. The reader uses GLib's keyfile boolean semantics
+like the updater; a missing file, group or key is not an opt-out. A broken
+read is not an off setting.
+
+Turning it off masks and stops `snow-flatpak-update.timer` in this user's
+manager, persistently; it does not stop a service run already in progress.
+Turning it on removes a mask if present and starts the timer in this
+session. If Bazaar saved Manual, it resets just the `auto-update` key with
+`gsettings` inside the Bazaar Flatpak. It does not set Bazaar to Automatic.
+The worker reads back the timer and effective preference rather than trusting
+exit status. This job is not canceled by Stop; the client commands each have
+a separate 15-second deadline. Partial changes are reported without a silent retry. Snow's
+existing updater still owns its desktop-session, sandbox-permission and
+metered-network checks. Other accounts can still update shared apps.
 
 ### Flatpak desktop names and icons
 

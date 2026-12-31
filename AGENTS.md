@@ -239,8 +239,8 @@ An agent must not break these:
   ([ADR-0023](docs/adr/0023-install-a-feature-when-turning-it-on.md)).
   ChairLift ships no passwordless PolicyKit rules; normal
   administrator authentication applies. Homebrew tap trust (`brew trust`) is
-  deliberately per-user and does **not** use pkexec. Firmware installs are the
-  other unprivileged mutation: they call
+  deliberately per-user and does **not** use pkexec. Firmware installs are
+  another unprivileged mutation: they call
   `fwupdmgr update --no-reboot-check <DeviceId>` directly and fwupd's own
   PolicyKit actions authorize the daemon
   ([ADR-0012](docs/adr/0012-firmware-updates-use-fwupds-own-polkit.md)), so
@@ -399,12 +399,15 @@ An agent must not break these:
   drops the jobs queued after it and lets it finish, and its `Done` gets its
   real result. The pkexec, firmware and updex jobs have no deadline, because
   a timeout would kill only the client and free the queue while the work
-  goes on. Every Homebrew and Flatpak mutation (the `Brew.enqueue` jobs,
+  goes on. Every mutation through the Homebrew or Flatpak package backend
+  (the `Brew.enqueue` jobs,
   `Brew.upgradeJob`, `Flatpak.updateJob` and `uninstallJob`, and the
   Maintenance page's Homebrew and Flatpak cleanups) is `Unstoppable` too,
   because those backends run their commands from their own context, never
   the job's; they keep the backends' 30-minute mutation timeout, which kills
-  the whole process group. Only an unprivileged maintenance script honours
+  the whole process group. The automatic app update setting job is also
+  `Unstoppable`: stopping the client would not undo a user-manager request.
+  Only an unprivileged maintenance script honours
   the job's context and stays stoppable. Do not queue a job without asking
   whether its `Run` honours the context. For the same reason the main window
   refuses to close while an `Unstoppable` job runs (`Main.CanClose` through
@@ -641,6 +644,13 @@ An agent must not break these:
   with no visible pixels fall through; SVG-only artwork leaves the letter
   tile. Artwork never changes the row's identity. This does not enrich the
   first-run or Not installed lists.
+- **Automatic app updates are Snow's per-account schedule.** In the Flatpak
+  Updates card, read the running user timer and Bazaar's explicit Manual
+  opt-out. Rehearsal has no control, and a missing vendor unit is not Off.
+  Queue changes, then read the effective state back even after a failure.
+  Only an explicit turn-on confirmation can clear Bazaar's opt-out; reset
+  the key, never set Bazaar to Automatic. Do not start the updater directly,
+  add authorization, or change manual updates.
 - **Flatpak row mutations are scoped.** Update and uninstall take the app
   ID, branch (including `stable`), and user/system installation from the row.
   Never use a bare app ID or infer the branch from the row key.
