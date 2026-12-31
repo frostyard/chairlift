@@ -189,9 +189,8 @@ func TestPartialResultNamesTheInstallationThatCouldNotBeChecked(t *testing.T) {
 	}
 }
 
-// TestSubtitleAuthoritative pins the contract the Updates page relies on to
-// decide whether a completed load may replace the rows and badge count: a load
-// is authoritative when at least one installation returned a usable result.
+// TestSubtitleAuthoritative pins Subtitle's estimate from counts and failure
+// flags. ReconcileUpdates uses the actual errors to decide what to replace.
 func TestSubtitleAuthoritative(t *testing.T) {
 	tests := []struct {
 		name         string

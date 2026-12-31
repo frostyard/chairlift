@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Flatpak update jobs",
+  "correction": "A zero exit from flatpak update was believed to prove that an app updated, so removing its row and recording Updated activity was safe. The verified reality is that Flatpak can print Nothing to do and exit zero with an unchanged active commit; only a before/after commit change proves an update, and version strings cannot detect a same-version rebuild.",
+  "evidence": "TestFlatpakNoOpUpdateKeepsRowsForEveryEntryPoint failed for single Update, Update all and Update everything on 8e85eef with removed rows, Updated toasts and activity; after commit verification, focused go test runs for ./internal/flatpak and ./internal/views pass, including TestUpdateAndVerifyComparesInstalledCommits and TestFlatpakSameVersionNewCommitIsAnUpdate.",
+  "promoted_to": "AGENTS.md; docs/design/package-managers.md#per-row-flatpak-mutations; internal/views/flatpak_test.go"
+}

@@ -150,9 +150,8 @@ func Upgrade(dryRun bool, pkgName string) string {
 
 // Update returns the toast text for a per-app Flatpak update. The wrapper
 // package (internal/flatpak) already skips the state-changing
-// `flatpak update` command under dry-run, so this function only selects
-// which string to show: a preview when dryRun is true, or a fixed completion
-// message when the update actually ran.
+// `flatpak update` command under dry-run. For a live run, the caller uses this
+// completion text only after verifying that the installed commit changed.
 func Update(dryRun bool, appID string) string {
 	if dryRun {
 		return fmt.Sprintf("[DRY-RUN] Preview: %s would be updated — no changes made", appID)
