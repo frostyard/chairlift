@@ -1164,3 +1164,107 @@ func TestPaletteBrewfileCancelDoesNotFocusAppsButton(t *testing.T) {
 		t.Fatalf("%q must be enabled but not focused after Escape, found=%v: %+v", export, ok, got)
 	}
 }
+
+func TestAppsShowsFlatpakPresentationInRowAndInspector(t *testing.T) {
+	fx := newAppsFixture(t, appsConfig(false, ""), true)
+	f := fx.page.s.Flatpak
+	root := t.TempDir()
+	t.Setenv("FLATPAK_SYSTEM_DIR", root)
+	t.Setenv("LC_ALL", "C")
+	t.Setenv("LANGUAGE", "")
+	putFlatpakAsset(t, root, presentationDir+presentationID+".desktop", []byte("[Desktop Entry]\nName=Aardvark Paint\n"))
+	putFlatpakAsset(t, root, presentationPNG, presentationPNGData(t, 128, presentationColor))
+	fx.fake.set(func(fake *fpFake) {
+		fake.system = append(fake.system, fpApp(presentationID, presentationID, "1.0", "flathub", false))
+	})
+	f.appPresentation = loadFlatpakPresentation
+	f.RefreshApps()
+	fx.loop.RunUntil(t, func() bool { return f.systemPresentation[fpKey(false, presentationID, "stable")].icon != nil })
+	rows := appsSort(f.Apps(), ui.SortOrder{Column: appsColApp})
+	if len(rows) == 0 || rows[0].ID != presentationID || rows[0].Name != "Aardvark Paint" {
+		t.Fatalf("the desktop name did not sort first: %+v", rows)
+	}
+	for _, q := range []string{"aardvark", presentationID} {
+		matched := appsFilter(rows, appsShowAll, q)
+		if len(matched) != 1 || matched[0].ID != presentationID {
+			t.Errorf("filter %q matched %+v", q, matched)
+		}
+	}
+
+	tt := appsTester(fx.page, false)
+	t.Cleanup(tt.Close)
+	if !appsShows(tt, "Aardvark Paint") || !strings.Contains(strings.Join(tt.Texts(), "\n"), "\nF\nFirefox\n") || !strings.Contains(strings.Join(tt.Texts(), "\n"), "\nG\ngh\n") {
+		t.Fatalf("desktop name or fallback Flatpak/Homebrew letters missing: %q", tt.Texts())
+	}
+	if err := tt.Click(presentationID); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(strings.Join(tt.Texts(), "\n"), "Aardvark Paint"); n != 2 {
+		t.Errorf("desktop name appears %d times; want row and inspector", n)
+	}
+	// The fixture is a solid, otherwise unused color. Both the row icon
+	// and the larger inspector icon must paint it in their own areas.
+	img := tt.Image()
+	var left, right int
+	for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y++ {
+		for x := img.Bounds().Min.X; x < img.Bounds().Max.X; x++ {
+			if c := color.RGBAModel.Convert(img.At(x, y)); c == presentationColor {
+				if x < img.Bounds().Dx()/2 {
+					left++
+				} else {
+					right++
+				}
+			}
+		}
+	}
+	if left < 600 || right < 2000 {
+		t.Errorf("icon color pixels: row %d, inspector %d", left, right)
+	}
+	if err := tt.Click("org.mozilla.firefox"); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(strings.Join(tt.Texts(), "\n"), "\nF\nFirefox\n"); n != 2 {
+		t.Errorf("Firefox fallback letters should be in row and inspector, got %d: %q", n, tt.Texts())
+	}
+}
+
+func TestAppsRefreshDoesNotWaitForFlatpakPresentation(t *testing.T) {
+	loop := frostuitest.NewLoop()
+	st := NewStore(NewEnv(fpConfig(false, true, false), false, loop.Post))
+	f := st.Flatpak
+	fake := fpSample()
+	fake.system = []flatpak.Application{fpApp("Paint", presentationID, "1.0", "flathub", false)}
+	fake.wire(f, false)
+	key := fpKey(false, presentationID, "stable")
+	hold := make(chan struct{})
+	release := sync.OnceFunc(func() { close(hold) })
+	t.Cleanup(release)
+	f.appPresentation = func(bool, []flatpak.Application) map[string]fpPresentation {
+		<-hold
+		return map[string]fpPresentation{key: {name: "Stale Paint"}}
+	}
+	f.RefreshApps()
+	loop.RunUntil(t, func() bool { return !f.AppsStatus().Loading })
+	tt := appsTester(newAppsPage(st), false)
+	t.Cleanup(tt.Close)
+	if !appsShows(tt, "Paint") || !strings.Contains(strings.Join(tt.Texts(), "\n"), "\nP\nPaint\n") {
+		t.Fatalf("rows should show their letter tiles while presentation waits: %q", tt.Texts())
+	}
+	const refresh = "Refresh installed apps"
+	if btn, ok := tt.AccessByRole(ui.RoleButton, refresh); !ok || btn.Disabled || btn.Busy {
+		t.Fatalf("refresh should be ready while presentation waits: found=%v, %+v", ok, btn)
+	}
+	f.appPresentation = func(bool, []flatpak.Application) map[string]fpPresentation {
+		return map[string]fpPresentation{key: {name: "New Paint"}}
+	}
+	if err := tt.Click(refresh); err != nil {
+		t.Fatal(err)
+	}
+	loop.RunUntil(t, func() bool { return f.systemPresentation[key].name == "New Paint" })
+	ran := loop.Ran()
+	release()
+	loop.RunUntil(t, func() bool { return loop.Ran() > ran })
+	if name := f.systemPresentation[key].name; name != "New Paint" {
+		t.Fatalf("stale Flatpak presentation replaced the current name with %q", name)
+	}
+}

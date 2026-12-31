@@ -3,6 +3,7 @@ package views
 import (
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/frostui"
 )
 
@@ -224,7 +225,8 @@ type AppEntry struct {
 	Key     string
 	Kind    AppKind
 	Name    string
-	ID      string // the application ID or the package name
+	Icon    *ui.Bitmap // the decoded app icon, nil for the letter avatar
+	ID      string     // the application ID or the package name
 	Version string
 	Branch  string // Flatpak branch, otherwise empty
 	Origin  string // a remote or a tap, "" when unknown
