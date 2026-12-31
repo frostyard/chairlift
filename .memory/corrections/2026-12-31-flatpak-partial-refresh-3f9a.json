@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "internal/views Flatpak update reloads",
+  "correction": "A partial Flatpak answer was believed authoritative for the whole inventory, so replacing every row was safe. The verified reality is that only successful installations and healthy remotes may be replaced; unanswered installation or remote rows must remain, while a check with no usable answer keeps every row.",
+  "evidence": "On the unfixed origin/main code, TestFlatpakRemoteFailureRefreshesOnlyHealthyRemotes and TestFlatpakFailedInstallationKeepsRowsWhileTheOtherRefreshes failed with the new regression tests; the focused go test runs pass after reconciliation was added.",
+  "promoted_to": "AGENTS.md; docs/design/package-managers.md#view-layer-flatpak-update-status-internalviewsflatpakstatus; internal/views/flatpakstatus/reconcile_test.go"
+}

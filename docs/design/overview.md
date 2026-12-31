@@ -280,8 +280,9 @@ each table-tested: `internal/views/actionmsg` and `internal/views/trustmsg`
 gates and refresh generations, see [package-managers.md](./package-managers.md#view-layer-update-action-state-internalviewsactionstate)),
 `internal/views/bundleview` (Brew bundle presentation and per-bundle install
 gating, see [package-managers.md](./package-managers.md#view-layer-brew-bundle-state-internalviewsbundleview)),
-`internal/views/flatpakstatus` (the Flatpak source's status text and
-whether a load is authoritative, applied by `Flatpak.loadUpdates`, see
+`internal/views/flatpakstatus` (the Flatpak source's status text, partial-check
+row reconciliation and whether a load learned anything, applied by
+`Flatpak.loadUpdates`, see
 [package-managers.md](./package-managers.md#view-layer-flatpak-update-status-internalviewsflatpakstatus)),
 `internal/views/featurestatus` (each feature's update-status line — an
 update, a feature that waits for a newer OS image, a new version that
@@ -1679,11 +1680,13 @@ A firmware device that fwupd will not flash now is a held item, so it counts.
 Each domain keeps its items known: a live success removes an item before any
 reload (Homebrew's `finishUpgrade` uses the reported upgrade name; see also
 Flatpak's `finishUpdate` and Features' `updated`), a failure or a dry run keeps
-it, and a failed reload keeps the last known items (`actionstate.OutdatedRefresh` for Homebrew and for a Flatpak
-load in which no installation returned a usable result, `Firmware.applyLoad`
-for firmware, the last successful check minus completed live updates for
-features). `Features.updated` retires only `updex.ClassUpdated` features after
-a live run with no error, before rechecking. Held, waiting, failed, current
+it, and a failed reload keeps the last known items (`actionstate.OutdatedRefresh`
+for Homebrew and for a Flatpak load that learned nothing; Flatpak partial
+answers keep only the installations or remotes they did not answer,
+`Firmware.applyLoad` for firmware, the last successful check minus completed
+live updates for features). A fully good Flatpak check replaces all its rows.
+`Features.updated` retires only `updex.ClassUpdated` features after a live run
+with no error, before rechecking. Held, waiting, failed, current
 and unreported features keep their items; failed runs and dry runs retire
 nothing. Only a successful, current-generation check clears these completion
 markers and replaces the summary; when it answers for only some features, the

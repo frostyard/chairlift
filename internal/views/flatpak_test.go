@@ -3,6 +3,7 @@ package views
 import (
 	"errors"
 	"log"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -14,7 +15,6 @@ import (
 	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/firstrun"
 	"github.com/frostyard/chairlift/internal/flatpak"
-	"github.com/frostyard/chairlift/internal/views/flatpakstatus"
 	"github.com/frostyard/frostui/frostuitest"
 )
 
@@ -246,6 +246,14 @@ func fpItemKeys(items []UpdateItem) []string {
 	return keys
 }
 
+func fpItemVersions(items []UpdateItem) map[string]string {
+	versions := make(map[string]string, len(items))
+	for _, it := range items {
+		versions[it.Key] = it.To
+	}
+	return versions
+}
+
 func TestFlatpakLoadsAppsAndUpdates(t *testing.T) {
 	f, _, _ := fpStarted(t, fpSample(), fpConfig(true, true, true), false)
 
@@ -382,6 +390,183 @@ func TestFlatpakPartialFailureKeepsHealthyRows(t *testing.T) {
 	// The system installation answered: its rows are authoritative.
 	if got := len(f.Source().Items()); got != 2 {
 		t.Errorf("items = %d", got)
+	}
+}
+
+func TestFlatpakRemoteFailureRefreshesOnlyHealthyRemotes(t *testing.T) {
+	firefox := fpUpd("Firefox", "org.mozilla.firefox", "144.0.2", false)
+	nightly := fpUpd("Bazaar", "io.github.kolunmi.Bazaar", "0.6.2", false)
+	nightly.Origin = "nightly"
+	gone := fpUpd("Flatseal", "com.github.tchx84.Flatseal", "2.3.2", false)
+	fake := &fpFake{present: true, systemUpd: []flatpak.UpdateInfo{firefox, nightly, gone}}
+	f, _, p := fpStarted(t, fake, fpConfig(false, false, true), false)
+
+	refreshed := fpUpd("Firefox", "org.mozilla.firefox", "145", false)
+	fake.set(func(k *fpFake) {
+		k.systemUpd = []flatpak.UpdateInfo{refreshed} // Flatseal is really gone.
+		k.updSysErr = &flatpak.RemoteError{Remote: "nightly", Installation: "system", Err: errors.New("unreachable")}
+	})
+	f.Source().Refresh()
+	p.RunUntil(t, func() bool { return !f.updatesChecking })
+
+	want := map[string]string{
+		"flatpak:system:org.mozilla.firefox":      "145",
+		"flatpak:system:io.github.kolunmi.Bazaar": "0.6.2",
+	}
+	if got := fpItemVersions(f.Source().Items()); !maps.Equal(got, want) {
+		t.Errorf("rows after a remote failure = %v, want %v", got, want)
+	}
+	if ss := f.Source().Status(); !strings.Contains(ss.Err, "the system installation could not be checked") {
+		t.Errorf("status = %+v, want the incomplete check to remain visible", ss)
+	}
+}
+
+func TestFlatpakRemoteFailuresWithoutHealthyRowsRefreshHealthyRemotes(t *testing.T) {
+	userNightly := fpUpd("User nightly", "org.example.UserNightly", "2", true)
+	userNightly.Origin = "nightly"
+	userHealthy := fpUpd("User healthy", "org.example.UserHealthy", "2", true)
+	systemNightly := fpUpd("System nightly", "org.example.SystemNightly", "2", false)
+	systemNightly.Origin = "nightly"
+	systemHealthy := fpUpd("System healthy", "org.example.SystemHealthy", "2", false)
+	fake := &fpFake{
+		present:   true,
+		userUpd:   []flatpak.UpdateInfo{userNightly, userHealthy},
+		systemUpd: []flatpak.UpdateInfo{systemNightly, systemHealthy},
+	}
+	f, _, p := fpStarted(t, fake, fpConfig(false, false, true), false)
+
+	fake.set(func(k *fpFake) {
+		k.userUpd, k.systemUpd = nil, nil
+		k.updUserErr = &flatpak.RemoteError{Remote: "nightly", Installation: "user", Err: errors.New("user unreachable")}
+		k.updSysErr = &flatpak.RemoteError{Remote: "nightly", Installation: "system", Err: errors.New("system unreachable")}
+	})
+	f.Source().Refresh()
+	p.RunUntil(t, func() bool { return !f.updatesChecking })
+
+	want := map[string]string{
+		"flatpak:user:org.example.UserNightly":     "2",
+		"flatpak:system:org.example.SystemNightly": "2",
+	}
+	if got := fpItemVersions(f.Source().Items()); !maps.Equal(got, want) {
+		t.Errorf("rows after empty healthy answers = %v, want only the failed remote's rows %v", got, want)
+	}
+	if ss := f.Source().Status(); !strings.Contains(ss.Err, "could not be fully checked") {
+		t.Errorf("status = %+v, want the incomplete check to remain visible", ss)
+	}
+}
+
+func TestFlatpakFailedInstallationKeepsRowsWhileTheOtherRefreshes(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		failUser   bool
+		failedText string
+		want       map[string]string
+	}{
+		{
+			name:       "user query fails",
+			failUser:   true,
+			failedText: "the user installation could not be checked",
+			want: map[string]string{
+				"flatpak:user:org.blender.Blender":   "4.5.4",
+				"flatpak:system:org.mozilla.firefox": "145",
+			},
+		},
+		{
+			name:       "system query fails",
+			failedText: "the system installation could not be checked",
+			want: map[string]string{
+				"flatpak:user:org.blender.Blender":        "4.5.5",
+				"flatpak:system:org.mozilla.firefox":      "144.0.2",
+				"flatpak:system:io.github.kolunmi.Bazaar": "0.6.2",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fpFake{
+				present: true,
+				userUpd: []flatpak.UpdateInfo{
+					fpUpd("Blender", "org.blender.Blender", "4.5.4", true),
+				},
+				systemUpd: []flatpak.UpdateInfo{
+					fpUpd("Firefox", "org.mozilla.firefox", "144.0.2", false),
+					fpUpd("Bazaar", "io.github.kolunmi.Bazaar", "0.6.2", false),
+				},
+			}
+			f, _, p := fpStarted(t, fake, fpConfig(false, false, true), false)
+			fake.set(func(k *fpFake) {
+				if tc.failUser {
+					k.userUpd, k.updUserErr = nil, errors.New("user down")
+					k.systemUpd = []flatpak.UpdateInfo{fpUpd("Firefox", "org.mozilla.firefox", "145", false)}
+					return
+				}
+				k.systemUpd, k.updSysErr = nil, errors.New("system down")
+				k.userUpd = []flatpak.UpdateInfo{fpUpd("Blender", "org.blender.Blender", "4.5.5", true)}
+			})
+			f.Source().Refresh()
+			p.RunUntil(t, func() bool { return !f.updatesChecking })
+
+			if got := fpItemVersions(f.Source().Items()); !maps.Equal(got, tc.want) {
+				t.Errorf("rows = %v, want %v", got, tc.want)
+			}
+			if ss := f.Source().Status(); !strings.Contains(ss.Err, tc.failedText) {
+				t.Errorf("status = %+v, want it to name the failed installation", ss)
+			}
+		})
+	}
+}
+
+func TestFlatpakGoodCheckReplacesRetainedRows(t *testing.T) {
+	fake := &fpFake{
+		present: true,
+		userUpd: []flatpak.UpdateInfo{
+			fpUpd("Blender", "org.blender.Blender", "4.5.4", true),
+		},
+		systemUpd: []flatpak.UpdateInfo{
+			fpUpd("Firefox", "org.mozilla.firefox", "144.0.2", false),
+		},
+	}
+	f, _, p := fpStarted(t, fake, fpConfig(false, false, true), false)
+	fake.set(func(k *fpFake) {
+		k.userUpd, k.updUserErr = nil, errors.New("user down")
+		k.systemUpd = nil
+	})
+	f.Source().Refresh()
+	p.RunUntil(t, func() bool { return !f.updatesChecking })
+
+	fake.set(func(k *fpFake) {
+		k.updUserErr, k.updSysErr = nil, nil
+		k.systemUpd = []flatpak.UpdateInfo{fpUpd("Bazaar", "io.github.kolunmi.Bazaar", "0.6.3", false)}
+	})
+	f.Source().Refresh()
+	p.RunUntil(t, func() bool { return !f.updatesChecking })
+
+	want := map[string]string{"flatpak:system:io.github.kolunmi.Bazaar": "0.6.3"}
+	if got := fpItemVersions(f.Source().Items()); !maps.Equal(got, want) {
+		t.Errorf("rows after a fully good check = %v, want %v", got, want)
+	}
+	if ss := f.Source().Status(); ss.Err != "" || ss.Note != "1 update available" {
+		t.Errorf("status = %+v", ss)
+	}
+}
+
+func TestFlatpakInstalledRowStaysRetiredOnPartialReload(t *testing.T) {
+	fake := fpSample()
+	f, env, p := fpStarted(t, fake, fpConfig(false, false, true), false)
+	const installedKey = "flatpak:system:org.mozilla.firefox"
+	fake.set(func(k *fpFake) {
+		k.systemUpd = nil
+		k.updSysErr = &flatpak.RemoteError{Remote: "flathub", Installation: "system", Err: errors.New("unreachable")}
+	})
+
+	f.Source().Update(installedKey)
+	p.RunUntil(t, func() bool { return !env.Jobs.Busy() && !f.updatesChecking })
+
+	want := map[string]string{"flatpak:system:io.github.kolunmi.Bazaar": "0.6.2"}
+	if got := fpItemVersions(f.Source().Items()); !maps.Equal(got, want) {
+		t.Errorf("rows after the installed app's partial reload = %v, want only %v", got, want)
+	}
+	if slices.Contains(fpItemKeys(f.Source().Items()), installedKey) {
+		t.Error("the just-installed update came back")
 	}
 }
 
@@ -528,9 +713,9 @@ func TestFlatpakStaleGenerationsArePassedOver(t *testing.T) {
 
 	older := f.flatpakUpdatesRefresh.Begin()
 	newer := f.flatpakUpdatesRefresh.Begin()
-	f.applyUpdates(newer, fpUpdatesResult{present: true, updates: nil, status: fpStatus(0, false, false)})
+	f.applyUpdates(newer, fpUpdatesResult{present: true, updates: nil})
 	f.applyUpdates(older, fpUpdatesResult{present: true,
-		updates: []flatpak.UpdateInfo{fpUpd("Firefox", "org.mozilla.firefox", "145", false)}, status: fpStatus(1, false, false)})
+		updates: []flatpak.UpdateInfo{fpUpd("Firefox", "org.mozilla.firefox", "145", false)}})
 	if n := len(f.Source().Items()); n != 0 {
 		t.Errorf("a stale update load published %d rows", n)
 	}
@@ -542,10 +727,6 @@ func TestFlatpakStaleGenerationsArePassedOver(t *testing.T) {
 	if apps := f.Apps(); len(apps) != 1 || apps[0].Version != "145" {
 		t.Errorf("a stale apps load published: %+v", apps)
 	}
-}
-
-func fpStatus(n int, userFailed, systemFailed bool) flatpakstatus.Result {
-	return flatpakstatus.Subtitle(n, userFailed, systemFailed)
 }
 
 func TestFlatpakOverlappingReloadsKeepTheNewest(t *testing.T) {

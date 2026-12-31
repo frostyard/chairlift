@@ -610,21 +610,26 @@ An agent must not break these:
   ID, branch (including `stable`), and user/system installation from the row.
   Never use a bare app ID or infer the branch from the row key.
 - **Flatpak update reloads are generation-guarded and preserve known
-  state.** `Flatpak.loadUpdates` (`internal/views/flatpak.go`) takes an `actionstate.RefreshGate` generation
-  on the main thread and every publication checks it, so a stale reload
-  never replaces newer rows or counts. A load is usable when at least one
-  installation succeeds or returns one or more updates with an error. A load
-  in which no installation returned a usable result
-  (`flatpakstatus.Result.Authoritative == false`) keeps the
-  last known rows and count through `actionstate.OutdatedRefresh` and only
-  reports that the check failed. Because such a load keeps the old rows, the
-  per-app update button never waits for a reload to replace it: a failure or
-  dry-run restores it, and a live success removes its row and decrements the
-  Flatpak count before the reload. A live uninstall removes the app's update
-  row too and, when an update check is in flight, starts a newer one, so the
-  older check (begun before the uninstall) cannot list the app again. Derive
-  status text from the remaining rows without losing any check failure. An
-  uninstall job has its own key so Updates never displays it as an update.
+  state.** `Flatpak.loadUpdates` (`internal/views/flatpak.go`) takes an
+  `actionstate.RefreshGate` generation on the main thread and every publication
+  checks it, so a stale reload never replaces newer rows or counts.
+  `flatpakstatus.ReconcileUpdates` merges each answer into the last known rows:
+  a successful installation query replaces that installation's rows; a whole
+  query failure keeps them; and a `RemoteError` keeps rows from its named
+  failed remotes while replacing the healthy remotes' rows, including with an
+  empty answer. An unknown origin stays because it cannot be matched to a
+  healthy remote. When neither installation returned a usable answer
+  (`flatpakstatus.Result.Authoritative == false`), the load keeps all the last
+  known rows and count through `actionstate.OutdatedRefresh` and only reports
+  that the check failed. A fully good check replaces everything. Because a
+  partial load keeps unanswered rows, the per-app update button never waits for
+  a reload to replace it: a failure or dry-run restores it, and a live success
+  removes its row and decrements the Flatpak count before the reload, so the
+  installed row does not return. A live uninstall removes the app's update row
+  too and, when an update check is in flight, starts a newer one, so the older
+  check (begun before the uninstall) cannot list the app again. Derive status
+  text from the remaining rows without losing any check failure. An uninstall
+  job has its own key so Updates never displays it as an update.
 - **Homebrew application actions are typed and refresh-safe.** Search queries
   both formula and cask namespaces and carries the result kind into
   `brew install [--cask]`. A failed search logs its full diagnostic and shows

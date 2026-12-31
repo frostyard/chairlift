@@ -30,12 +30,13 @@ import (
 // Both loads are generation-guarded with actionstate.RefreshGate: a load
 // takes its generation on the UI thread and only the newest may publish,
 // so a slow reload that a later one overtook cannot bring back a row the
-// later one retired. An update load in which no installation returned a
-// usable result (flatpakstatus.Result.Authoritative false) keeps the last
-// known rows, and with them the count, through actionstate.OutdatedRefresh.
-// A per-app update does not wait for a reload either: a failure or a dry
-// run leaves its row (and the row's button comes back as the job ends), a
-// live success removes the row, which lowers the count, before the reload.
+// later one retired. A partial load replaces only the installations and
+// remotes it answered; rows left unanswered stay, with them the count. A load
+// that learned nothing keeps all the last known rows through
+// actionstate.OutdatedRefresh. A per-app update does not wait for a reload
+// either: a failure or a dry run leaves its row (and the row's button comes
+// back as the job ends), a live success removes the row, which lowers the
+// count, before the reload.
 // A live uninstall removes the app's update row too, and retires an update
 // check in flight with a newer one: the older check began before the
 // uninstall and could list the app again.
@@ -496,12 +497,12 @@ func (f *Flatpak) finishUninstall(key, appID, name string, err error) {
 // --- Updates ----------------------------------------------------------------
 
 type fpUpdatesResult struct {
-	present  bool
-	probeErr error // the probe could not tell; see fpAppsResult
-	seq      uint64
-	updates  []flatpak.UpdateInfo
-	status   flatpakstatus.Result
-	failed   bool
+	present            bool
+	probeErr           error // the probe could not tell; see fpAppsResult
+	seq                uint64
+	updates            []flatpak.UpdateInfo
+	userErr, systemErr error
+	failed             bool
 }
 
 // loadUpdates starts a generation-guarded refresh of the update
@@ -534,7 +535,7 @@ func (f *Flatpak) loadUpdates() {
 			log.Printf("Error loading system flatpak updates: %v", systemErr)
 		}
 		r.updates = append(append(r.updates, userUpdates...), systemUpdates...)
-		r.status = flatpakstatus.Subtitle(len(r.updates), userErr != nil, systemErr != nil)
+		r.userErr, r.systemErr = userErr, systemErr
 		r.failed = userErr != nil || systemErr != nil
 		return r
 	}, func(r fpUpdatesResult) { f.applyUpdates(generation, r) })
@@ -564,16 +565,22 @@ func (f *Flatpak) applyUpdates(generation uint64, r fpUpdatesResult) {
 		f.updatesStatus = flatpakstatus.Result{Subtitle: "Flatpak not installed"}
 		return
 	}
-	f.updatesStatus, f.updatesFailed = r.status, r.failed
-	// A load in which no installation returned a usable result learned
-	// nothing, so it keeps the last known rows, and with them the count,
-	// instead of publishing an empty inventory. The count is the rows'
+	updates, status := flatpakstatus.ReconcileUpdates(
+		f.updates,
+		r.updates,
+		r.userErr,
+		r.systemErr,
+	)
+	f.updatesStatus, f.updatesFailed = status, r.failed
+	// A load in which neither installation returned a usable answer learned
+	// nothing, so it keeps the last known rows, and with them the count.
+	// Partial answers replace only what they answered. The count is the rows'
 	// length, so the two cannot drift apart.
-	refresh := actionstate.OutdatedRefresh(r.status.Authoritative, len(f.updates), len(r.updates))
+	refresh := actionstate.OutdatedRefresh(status.Authoritative, len(f.updates), len(updates))
 	if !refresh.ReplaceRows {
 		return
 	}
-	f.updates = r.updates
+	f.updates = updates
 }
 
 // removeUpdate retires the update row with key, reporting whether there

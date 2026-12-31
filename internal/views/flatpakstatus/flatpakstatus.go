@@ -1,17 +1,18 @@
 // Package flatpakstatus turns the outcome of the two Flatpak update queries —
 // how many updates are known, and which of the user/system installations could
-// not be checked — into the Flatpak update source's status line and whether
-// the load is authoritative (usable to replace the known rows).
+// not be checked — into the Flatpak update source's status line and which
+// known rows the load can replace.
 //
-// It imports nothing outside the standard library, so the decision is a
-// plain, table-tested function, like internal/views/actionmsg and
-// internal/views/trustmsg. See
+// The status text code uses only the standard library; reconciliation also
+// uses internal/flatpak's data and error types. Neither imports a UI package,
+// so the decisions are plain, table-tested functions, like
+// internal/views/actionmsg and internal/views/trustmsg. See
 // docs/design/engineering-lessons.md#no-tests-in-puregotk-packages.
 //
-// The package is pure and holds no state: it takes booleans rather than error
-// values (which would drag in internal/flatpak) and returns a value, so it is
-// safe to call from a worker goroutine or from inside an
-// Env.Post function.
+// The package is pure and holds no state, so it is safe to call from a worker
+// goroutine or from inside an Env.Post function. Subtitle takes booleans
+// rather than error values; ReconcileUpdates takes the actual query errors to
+// distinguish a whole-installation failure from named remote failures.
 package flatpakstatus
 
 import "fmt"
@@ -23,12 +24,12 @@ type Result struct {
 	Subtitle string
 	// Expandable reports whether the expander should allow expansion.
 	Expandable bool
-	// Authoritative reports whether this load learned anything about the
-	// update inventory. It is true when at least one installation returned a
-	// usable result: either its query succeeded, or it returned updates with
-	// a RemoteError. It is false only when both queries failed and found no
-	// updates; the caller then knows nothing and must keep the previous rows
-	// and badge count rather than publishing an empty inventory over a known one.
+	// Authoritative reports whether this load learned anything usable about
+	// the update inventory. Subtitle infers it from its boolean API;
+	// ReconcileUpdates sets it from the actual query errors, including a
+	// partial remote answer that returned no updates. When it is false, the
+	// caller keeps the previous rows and badge count rather than publishing
+	// an empty inventory over a known one.
 	Authoritative            bool
 	userFailed, systemFailed bool
 }
