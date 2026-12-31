@@ -548,7 +548,13 @@ change what can be installed or what is on.
 
 The row uses the written name and summary; opening it shows the full
 description, ID, and available project, documentation, and license links
-(absolute HTTPS, no credentials). A missing or unreadable file, unknown
+(absolute HTTPS, no credentials). [ADR-0031](../adr/0031-show-authored-programs-in-feature-details.md)
+adds a **Programs:** line under the description when `programs` is a nonempty
+array of nonblank, single-line plain-text names. The reader decodes that
+field separately: an absent or invalid list omits just the line. The line
+is static text, not a tab stop. It names only what the image supplies; it
+is not an exact package inventory and nothing is inferred from IDs or links.
+A missing or unreadable file, unknown
 schema or missing or invalid copy entry keeps the updex fallback. There the
 row uses the listing's description as title, splitting off purpose text
 when the phrase separates at a dash or after the name. No description

@@ -551,7 +551,10 @@ An agent must not break these:
   path in the listing worker. Join by ID only for image definitions from
   updex; a missing file or entry leaves the updex copy in place. The
   catalogue never controls availability, status or the ID sent to a job.
-  See [ADR-0027](docs/adr/0027-read-written-feature-copy-from-the-image.md).
+  Show authored program names only in the open row; a missing or invalid
+  `programs` list leaves the rest of the copy intact. Do not infer programs
+  from IDs or links. See [ADR-0027](docs/adr/0027-read-written-feature-copy-from-the-image.md)
+  and [ADR-0031](docs/adr/0031-show-authored-programs-in-feature-details.md).
   A feature toggle's saved-setting reply is not proof of success. Use the
   fresh listing for its on/off result, and only that feature's fresh status
   for a restart hint. The switch means enabled and not masked, not running or

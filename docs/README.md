@@ -148,6 +148,8 @@ are listed in [org-adrs.md](org-adrs.md).
 - [adr/0030-go-back-to-snow-through-its-system-image-service.md](adr/0030-go-back-to-snow-through-its-system-image-service.md)
   — select the previous Snow through its authenticated, digest-checked service;
   keep the guide when no target is usable
+- [adr/0031-show-authored-programs-in-feature-details.md](adr/0031-show-authored-programs-in-feature-details.md)
+  — show the image's optional list of main programs only in open feature rows
 
 ### Design
 

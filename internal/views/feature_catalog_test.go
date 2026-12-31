@@ -19,6 +19,7 @@ func TestFeaturesReadImageCatalogue(t *testing.T) {
 		title       = "Debian build tools"
 		summary     = "Build a Debian or Ubuntu root filesystem"
 		description = "Create a clean Debian or Ubuntu root filesystem for building and testing."
+		programs    = "Programs: debootstrap, distro-info, arch-test"
 		idLabel     = "Feature ID: debdev"
 		disclosure  = title + " details"
 		doc         = title + " documentation"
@@ -40,18 +41,19 @@ func TestFeaturesReadImageCatalogue(t *testing.T) {
 		t.Fatal("production must read the fixed image catalogue")
 	}
 	path := filepath.Join(t.TempDir(), "feature-catalog.json")
-	const beforeProject = `{"schema_version":1,"features":{
+	const start = `{"schema_version":1,"features":{
 		"catalog-only":{"name":"No row for this","summary":"Unused","description":"Not offered by updex"},
 		"docker":{"name":"Wrong Docker name","summary":"Wrong Docker summary","description":"Not this catalog"},
-		"debdev":{"name":"` + title + `","summary":"` + summary + `","description":"` + description + `","links":{
+		"debdev":{"name":"` + title + `","summary":"` + summary + `","description":"` + description + `"`
+	const beforeProject = `,"links":{
 			"documentation":"` + docURL + `","license":"https://www.debian.org/legal/licenses/"`
-	write := func(projectField string) {
+	write := func(programField, projectField string) {
 		t.Helper()
-		if err := os.WriteFile(path, []byte(beforeProject+projectField+`}}}}`), 0o600); err != nil {
+		if err := os.WriteFile(path, []byte(start+programField+beforeProject+projectField+`}}}}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write(`,"project":"` + projectURL + `"`)
+	write(`,"programs":["debootstrap","distro-info","arch-test"]`, `,"project":"`+projectURL+`"`)
 	h.f.catalog = func() map[string]featurecatalog.Entry { return featurecatalog.ReadFile(path) }
 	h.start(t)
 	tt := ui.NewTester(h.view, 980, 820)
@@ -74,7 +76,7 @@ func TestFeaturesReadImageCatalogue(t *testing.T) {
 		if a := featureAccess(t, tt, ui.RoleDisclosure, disclosure); a.Expanded != open {
 			t.Fatalf("expanded = %v; want %v", a.Expanded, open)
 		}
-		for _, text := range []string{idLabel, description} {
+		for _, text := range []string{idLabel, description, programs} {
 			if tt.HasText(text) != open {
 				t.Errorf("wrong visibility of %q (open=%v): %q", text, open, tt.Texts())
 			}
@@ -92,6 +94,9 @@ func TestFeaturesReadImageCatalogue(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEnter)
 	checkDetails(true)
+	if a := featureAccess(t, tt, ui.RoleText, programs); a.Focusable {
+		t.Fatalf("programs should be readable without adding a tab stop: %+v", a)
+	}
 	if !featureAccess(t, tt, ui.RoleDisclosure, disclosure).Focused || len(tt.OpenedURLs()) > 0 {
 		t.Fatal("opening details moved focus or opened a URL")
 	}
@@ -116,7 +121,17 @@ func TestFeaturesReadImageCatalogue(t *testing.T) {
 	if a := featureAccess(t, tt, ui.RoleLink, project); !a.Focused {
 		t.Fatalf("refresh did not preserve focus on the project link: %+v", a)
 	}
-	write(`,"project":"file:///tmp/no-project"`)
+	// A malformed list still keeps the row's description and links.
+	write(`,"programs":["debootstrap",9]`, `,"project":"`+projectURL+`"`)
+	h.f.load()
+	h.ui.settle(t)
+	tt.Frame()
+	featureAccess(t, tt, ui.RoleLink, project)
+	if tt.HasText(programs) || tt.HasText("Programs: debootstrap") || !tt.HasText(description) || !tt.HasText(idLabel) {
+		t.Fatalf("a bad list should omit only the programs line: %q", tt.Texts())
+	}
+	// The older image format has written copy but no program list.
+	write("", `,"project":"file:///tmp/no-project"`)
 	h.f.load()
 	h.ui.settle(t)
 	tt.Frame()
@@ -128,6 +143,9 @@ func TestFeaturesReadImageCatalogue(t *testing.T) {
 	}
 	featureAccess(t, tt, ui.RoleLink, doc)
 	featureAccess(t, tt, ui.RoleLink, license)
+	if tt.HasText(programs) || !tt.HasText(description) {
+		t.Fatalf("older copy should keep the description without programs: %q", tt.Texts())
+	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
