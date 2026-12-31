@@ -2,6 +2,7 @@ package firstrun
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -28,48 +29,37 @@ func DefaultAppInstalled(apps []flatpak.Application, id string) bool {
 	})
 }
 
-// FilterThunderbird keeps the wizard's list unchanged unless it offers
-// Thunderbird and either ID is installed, or installation could not be
-// verified. In those cases it returns a copy without the Thunderbird rows
-// (nil if none remain). It never changes any other offer.
-func FilterThunderbird(ctx context.Context, apps *AppList, list func(context.Context, bool) ([]flatpak.Application, error)) (*AppList, error) {
-	if apps == nil || !slices.ContainsFunc(apps.Categories, func(c Category) bool {
-		return slices.ContainsFunc(c.Apps, func(a App) bool { return isThunderbird(a.ID) })
-	}) {
-		return apps, nil
-	}
-
-	installed, err := checkThunderbird(ctx, list)
-	if !installed && err == nil {
-		return apps, nil
-	}
-	filtered := &AppList{}
-	for _, c := range apps.Categories {
-		c.Apps = slices.DeleteFunc(slices.Clone(c.Apps), func(a App) bool { return isThunderbird(a.ID) })
-		if len(c.Apps) > 0 {
-			filtered.Categories = append(filtered.Categories, c)
-		}
-	}
-	if len(filtered.Categories) == 0 {
-		return nil, err
-	}
-	return filtered, err
-}
-
-func checkThunderbird(ctx context.Context, list func(context.Context, bool) ([]flatpak.Application, error)) (bool, error) {
+// CheckInstalledApps reads both Flatpak scopes once, within a shared timeout.
+// A successful positive find in either scope is enough. Empty successful
+// reads and unreadable inventories leave the wizard's offers unchanged.
+func CheckInstalledApps(ctx context.Context, list func(context.Context, bool) ([]flatpak.Application, error)) ([]flatpak.Application, error) {
 	ctx, cancel := context.WithTimeout(ctx, thunderbirdCheckTimeout)
 	defer cancel()
+
+	var installed []flatpak.Application
+	var inventoryErrors []error
 	for _, scope := range []struct {
 		name string
 		user bool
 	}{{"user", true}, {"system", false}} {
 		apps, err := list(ctx, scope.user)
 		if err != nil {
-			return false, fmt.Errorf("check %s Flatpak applications: %w", scope.name, err)
+			inventoryErrors = append(inventoryErrors, fmt.Errorf("check %s Flatpak applications: %w", scope.name, err))
+			continue
 		}
-		if DefaultAppInstalled(apps, thunderbirdESR) {
-			return true, nil
+		for _, app := range apps {
+			if !slices.ContainsFunc(installed, func(existing flatpak.Application) bool {
+				return existing.ApplicationID == app.ApplicationID
+			}) {
+				installed = append(installed, app)
+			}
 		}
 	}
-	return false, nil
+	if len(installed) > 0 {
+		return installed, nil
+	}
+	if len(inventoryErrors) > 0 {
+		return nil, errors.Join(inventoryErrors...)
+	}
+	return nil, nil
 }

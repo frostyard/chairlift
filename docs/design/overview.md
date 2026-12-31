@@ -2646,12 +2646,15 @@ Done and every transition:
   from `Selection.Selected`, and **Install** when the count is positive or
   **Next** at zero. The app list has no size estimate. Before publishing the
   first online result, the connectivity worker checks local Flatpak inventories
-  when the list contains either Thunderbird ID. A user or system install under either
-  ID hides the Thunderbird offer. A failed or timed-out read hides just that
-  offer too, rather than risking a duplicate. If no entries remain, the
-  Apps step is skipped. The inventory check has a shared five-second deadline
-  and does not replace or migrate anything. Later connectivity checks can
-  hide or show Apps again, but do not reset the offer or its selection.
+  for every suggested app. A positive find in either user or system Flatpak
+  inventory marks that suggestion **Already installed**, with no app switch and
+  no Progress action. Either Thunderbird ID counts as the same app. An unreadable
+  inventory or a partial read with no positive find keeps today's offer and
+  defaults. If no entries remain because everything is installed, the footer
+  offers **Next** and Progress finishes normally with no install or remote action.
+  The inventory check has a shared five-second deadline and does not replace or
+  migrate anything. Later connectivity checks keep the first prepared offer and
+  selection rather than repeating the inventory check.
 - **Progress** — Back is not possible; Next waits until every action ended.
   `firstrun.PlanActions` gives no action when no app is selected, else
   `flatpak remote-add --user --if-not-exists flathub
@@ -2711,7 +2714,8 @@ no checkboxes start selected, no timer or first-run marker controls it,
 and there is no badge or warning outside Apps for uninstalled defaults.
 `firstrun.DefaultAppInstalled` counts `org.mozilla.Thunderbird` and
 `org.mozilla.thunderbird_esr` as the same offer on refresh and before
-installation. It does not change the actual Flatpak IDs.
+installation. Welcome uses the same helper for every suggestion, and it also
+checks both Flatpak scopes. It does not change the actual Flatpak IDs.
 The Installed tab remains the default and the software center is independent.
 Installed Flatpak rows appear without waiting for artwork. The rows and their
 inspector start with the inventory name or ID and a letter tile, then share an

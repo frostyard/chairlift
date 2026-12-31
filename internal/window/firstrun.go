@@ -49,17 +49,18 @@ type FirstRun struct {
 	externalURI func(string) error
 	announce    func(string)
 
-	cfgErr    *config.LoadError
-	toasts    []ui.Toast
-	flow      *firstrun.Flow
-	scheme    *firstrun.SchemeWriter
-	paths     firstrun.Paths
-	pathsErr  error
-	apps      *firstrun.AppList
-	selection *firstrun.Selection
-	name      string
-	settings  bool // gnome-control-center is on PATH
-	logo      *ui.SVG
+	cfgErr        *config.LoadError
+	toasts        []ui.Toast
+	flow          *firstrun.Flow
+	scheme        *firstrun.SchemeWriter
+	paths         firstrun.Paths
+	pathsErr      error
+	apps          *firstrun.AppList
+	selection     *firstrun.Selection
+	installedApps []flatpak.Application
+	name          string
+	settings      bool // gnome-control-center is on PATH
+	logo          *ui.SVG
 
 	dial          firstrun.DialFunc
 	listApps      func(context.Context, bool) ([]flatpak.Application, error)
@@ -288,10 +289,10 @@ func (w *FirstRun) startConnectivityCheck(retry bool) {
 	prepareApps := !w.appsPrepared
 	go func() {
 		status := firstrun.CheckConnectivity(ctx, dial)
-		filtered := apps
+		var installed []flatpak.Application
 		var err error
-		if status == firstrun.ConnOnline && prepareApps {
-			filtered, err = firstrun.FilterThunderbird(ctx, apps, list)
+		if status == firstrun.ConnOnline && prepareApps && list != nil {
+			installed, err = firstrun.CheckInstalledApps(ctx, list)
 		}
 		post(func() {
 			if ctx.Err() != nil {
@@ -304,12 +305,19 @@ func (w *FirstRun) startConnectivityCheck(retry bool) {
 				w.appsPrepared = true
 			}
 			if err != nil {
-				log.Printf("first-run: Thunderbird offer hidden: %v", err)
+				log.Printf("first-run: installed app inventory could not be read: %v", err)
 			}
-			if filtered != apps {
-				w.apps = filtered
-				w.selection = firstrun.NewSelection(filtered)
-				w.flow.SetAppsAvailable(filtered != nil)
+			if status == firstrun.ConnOnline && prepareApps {
+				w.installedApps = installed
+				if apps != nil {
+					for _, category := range apps.Categories {
+						for _, app := range category.Apps {
+							if firstrun.DefaultAppInstalled(installed, app.ID) {
+								w.selection.MarkInstalled(app.ID)
+							}
+						}
+					}
+				}
 			}
 			w.flow.SetConnectivity(status)
 			origin := w.backEl

@@ -48,6 +48,7 @@ const (
 	MsgOneAppSelected   = "1 app selected"
 	MsgAppsSelected     = "{} apps selected"
 	MsgInstall          = "Install"
+	MsgAlreadyInstalled = "Already installed"
 	MsgBrowsers         = "Browsers"
 	MsgBrowsersDesc     = "Apps for browsing the web"
 	MsgUtilities        = "Common Utilities"
@@ -150,7 +151,7 @@ var Messages = []string{
 	MsgCheckingConnection, MsgCheckingDesc, MsgOpenSettings, MsgNoInternet,
 	MsgConnectionAvailable, MsgConnectionDesc, MsgOfflineDesc, MsgCheckAgain,
 	MsgColorScheme, MsgColorSchemeDesc, MsgLight, MsgLightMode, MsgDark, MsgDarkMode,
-	MsgApplications, MsgApplicationsDesc, MsgSelectApps, MsgOneAppSelected, MsgAppsSelected, MsgInstall,
+	MsgApplications, MsgApplicationsDesc, MsgSelectApps, MsgOneAppSelected, MsgAppsSelected, MsgInstall, MsgAlreadyInstalled,
 	MsgBrowsers, MsgBrowsersDesc, MsgUtilities, MsgUtilitiesDesc, MsgOffice, MsgOfficeDesc,
 	MsgProgress, MsgProgressDesc, MsgInstalling, MsgSettingUpFlathub, MsgInstallFailed, MsgSetupCloseRefused,
 	MsgFinished, MsgFinishedDesc, MsgExit, MsgSetupFailed, MsgErrorLog, MsgDryRunFinished,
