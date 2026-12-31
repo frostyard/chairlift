@@ -78,6 +78,8 @@ Help Options:
 Application Options:
   -d, --dry-run              Preview changes without saving them.
   --first-run                Show the first-run setup window (started by chairlift-first-run).
+  --check-updates            Open Updates and check for app, feature and firmware updates.
+  --features                 Open Features.
   --send-pending-reports     Send the problem reports that your consent allows, then exit; no window.
 `)
 }

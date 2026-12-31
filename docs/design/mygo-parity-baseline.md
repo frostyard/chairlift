@@ -34,8 +34,12 @@ cmd/chairlift-first-run ────────► internal/firstrun.Gate ─�
 | First-run wizard | `chairlift --first-run`, started by the gate | `org.frostyard.ChairLift.FirstRun` | 760×680, minimum 640×560 |
 
 `internal/launchmode/options.go` defines both IDs and selects one in
-`Options.ID()` based on `--first-run`. `cmd/chairlift/main.go` passes
-`os.Args[1:]` to `app.ParseArgs`, which delegates to `launchmode.ParseArgs`.
+`Options.ID()` based on `--first-run`. It also parses the launcher switches
+`--check-updates` and `--features`, which `Main.ApplyLaunch` applies to the
+main window: Check for updates opens Updates and runs its own Check now, and
+Features opens Features; a hidden page leaves the usual window with no error.
+`cmd/chairlift/main.go` passes `os.Args[1:]` to `app.ParseArgs`, which
+delegates to `launchmode.ParseArgs`.
 `app.Run` calls `frostui.SetAppID(o.ID(), launchmode.DisplayName)` and
 `mygo.App.SetName(o.ID())` before opening either window. Live runs request
 MyGo's single-instance lock; rehearsals open separately without taking it.
@@ -215,7 +219,9 @@ Fixed installed paths (`Makefile` `install`, `.goreleaser.yaml` contents):
 only from `/usr/share/polkit-1/actions`.
 
 Desktop entries and autostart. The GUI package has two desktop entries.
-`org.frostyard.ChairLift.desktop` launches `chairlift-wrapper`.
+`org.frostyard.ChairLift.desktop` launches `chairlift-wrapper` and offers
+two right-click actions: **Check for updates** (`chairlift-wrapper
+--check-updates`) and **Features** (`chairlift-wrapper --features`).
 `org.frostyard.ChairLift.FirstRun.desktop` names `chairlift-first-run` as its
 command and has `NoDisplay=true`. Both use `Name=Snow Manager`,
 `Icon=org.frostyard.ChairLift`, and their own app ID for `StartupWMClass`.

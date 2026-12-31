@@ -76,6 +76,26 @@ func (m *Main) Navigate(page string) {
 	}
 }
 
+// ApplyLaunch applies the main window's launcher actions: Check for updates
+// opens Updates and runs its own Check now, and Features opens Features. A
+// page the configuration hides is left alone, so the app opens as usual with
+// no error. Neither action installs, restarts or changes software.
+func (m *Main) ApplyLaunch(o launchmode.Options) {
+	switch {
+	case o.CheckUpdates:
+		if _, ok := navigation.Resolve(navigation.Updates, m.Items); !ok {
+			return
+		}
+		m.Navigate(navigation.Updates)
+		m.Store.CheckNow()
+	case o.Features:
+		if _, ok := navigation.Resolve(navigation.Features, m.Items); !ok {
+			return
+		}
+		m.Navigate(navigation.Features)
+	}
+}
+
 // WindowFocused refreshes image status, outstanding feature work, and
 // external state on the visible Apps tab when the window receives focus.
 func (m *Main) WindowFocused() {

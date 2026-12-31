@@ -18,6 +18,7 @@ import (
 
 	"github.com/frostyard/chairlift/internal/cmdlog"
 	"github.com/frostyard/chairlift/internal/config"
+	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/version"
 	"github.com/frostyard/chairlift/internal/views"
@@ -86,6 +87,11 @@ func (p *testPost) bind(c *ui.Context) {
 // newTestMainPost is newTestMain for a test that makes the window itself.
 func newTestMainPost(t *testing.T) (*Main, *testPost) {
 	t.Helper()
+	return newTestMainPostConfig(t, &config.Config{})
+}
+
+func newTestMainPostConfig(t *testing.T, cfg *config.Config) (*Main, *testPost) {
+	t.Helper()
 	frostui.SetIcons(frostui.NewIcons(map[string][]byte{"org.frostyard.ChairLift-symbolic": LogoSVG()}))
 	var mu sync.Mutex
 	var started []string
@@ -105,7 +111,7 @@ func newTestMainPost(t *testing.T) (*Main, *testPost) {
 		}
 	})
 	post := &testPost{}
-	env := views.NewEnv(&config.Config{}, true, post.Post)
+	env := views.NewEnv(cfg, true, post.Post)
 	store := views.NewStore(env)
 	store.SourcesOverride = func() []views.UpdateSource { return nil }
 	return NewMain(env, store), post
@@ -326,6 +332,100 @@ func wantAnnouncements(t *testing.T, tt *ui.Tester, want ...string) {
 	if got := tt.Announcements(); !slices.Equal(got, want) {
 		t.Errorf("announcements = %q, want %q", got, want)
 	}
+}
+
+// TestLauncherActionsOpenTheirPages checks the desktop launcher's actions
+// against the visible pages and the Updates page's own check.
+func TestLauncherActionsOpenTheirPages(t *testing.T) {
+	t.Run("check updates opens Updates and runs Check now", func(t *testing.T) {
+		m, post := newTestMainPost(t)
+		probe := &checkProbe{status: views.SourceStatus{Available: true}}
+		m.Store.SourcesOverride = func() []views.UpdateSource { return []views.UpdateSource{probe} }
+		m.Env.Now = func() time.Time { return time.Date(2026, 12, 24, 13, 30, 0, 0, time.Local) }
+		tt := ui.NewTester(func() {
+			post.bind(ui.Current())
+			m.View()
+		}, 1360, 880)
+		tt.UseScreenReader()
+		tt.Frame()
+		m.ApplyLaunch(launchmode.Options{CheckUpdates: true})
+		tt.Frame()
+		if m.Shell.Selected() != navigation.Updates {
+			t.Errorf("selected page = %q, want %q", m.Shell.Selected(), navigation.Updates)
+		}
+		if probe.refreshed != 1 {
+			t.Errorf("checks started = %d, want 1", probe.refreshed)
+		}
+		if m.Env.Jobs.Busy() || len(m.Env.Jobs.History()) != 0 {
+			t.Errorf("Check for updates queued work: busy=%t history=%d", m.Env.Jobs.Busy(), len(m.Env.Jobs.History()))
+		}
+		wantAnnouncements(t, tt, "Updates", "Checking for updates…")
+		m.Env.Post(func() {
+			probe.status.Checking = false
+			probe.status.CheckedAt = m.Env.Now()
+		})
+		tt.Frame()
+		wantAnnouncements(t, tt, "Everything is up to date · checked today at 13:30")
+	})
+
+	t.Run("features opens Features without a check or a job", func(t *testing.T) {
+		m, post := newTestMainPost(t)
+		probe := &checkProbe{status: views.SourceStatus{Available: true}}
+		m.Store.SourcesOverride = func() []views.UpdateSource { return []views.UpdateSource{probe} }
+		tt := ui.NewTester(func() {
+			post.bind(ui.Current())
+			m.View()
+		}, 1360, 880)
+		tt.Frame()
+		m.ApplyLaunch(launchmode.Options{Features: true})
+		tt.Frame()
+		if m.Shell.Selected() != navigation.Features {
+			t.Errorf("selected page = %q, want %q", m.Shell.Selected(), navigation.Features)
+		}
+		if probe.refreshed != 0 {
+			t.Errorf("Features action started %d update checks, want none", probe.refreshed)
+		}
+		if m.Env.Jobs.Busy() || len(m.Env.Jobs.History()) != 0 {
+			t.Errorf("Features action queued work: busy=%t history=%d", m.Env.Jobs.Busy(), len(m.Env.Jobs.History()))
+		}
+	})
+
+	t.Run("a hidden page opens the usual window without an error", func(t *testing.T) {
+		cfg := &config.Config{
+			UpdatesPage: config.PageConfig{
+				"bootc_updates_group":    {Enabled: false},
+				"firmware_updates_group": {Enabled: false},
+				"flatpak_updates_group":  {Enabled: false},
+				"brew_updates_group":     {Enabled: false},
+				"brew_trust_group":       {Enabled: false},
+			},
+			FeaturesPage: config.PageConfig{"features_group": {Enabled: false}},
+		}
+		for _, o := range []launchmode.Options{
+			{CheckUpdates: true},
+			{Features: true},
+		} {
+			m, post := newTestMainPostConfig(t, cfg)
+			probe := &checkProbe{status: views.SourceStatus{Available: true}}
+			m.Store.SourcesOverride = func() []views.UpdateSource { return []views.UpdateSource{probe} }
+			tt := ui.NewTester(func() {
+				post.bind(ui.Current())
+				m.View()
+			}, 1360, 880)
+			tt.Frame()
+			m.ApplyLaunch(o)
+			tt.Frame()
+			if m.Shell.Selected() != navigation.Overview {
+				t.Errorf("%+v: selected page = %q, want %q", o, m.Shell.Selected(), navigation.Overview)
+			}
+			if probe.refreshed != 0 {
+				t.Errorf("%+v: started %d checks for a hidden page", o, probe.refreshed)
+			}
+			if toasts := m.Env.TakeToasts(); len(toasts) != 0 {
+				t.Errorf("%+v: showed toasts for a hidden page: %+v", o, toasts)
+			}
+		}
+	})
 }
 
 func TestEveryAdvertisedShortcutWorks(t *testing.T) {

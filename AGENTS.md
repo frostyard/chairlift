@@ -582,6 +582,17 @@ An agent must not break these:
   first frame; unrelated redraws must not repeat later introductions.
   Announce console opens and closes from the shell's shared open state,
   without moving focus or reading lines.
+- **Launcher actions only open pages.** `data/org.frostyard.ChairLift.desktop`
+  keeps `Exec=chairlift-wrapper`, `Name`, `Icon` and `Keywords`, and offers
+  `Actions=check-for-updates;features;`. Their `Exec` passes only
+  `--check-updates` or `--features` through `chairlift-wrapper`; the switches
+  live in `internal/launchmode`, and `Main.ApplyLaunch` resolves the page with
+  `navigation.Resolve`. Check for updates opens Updates and runs that page's
+  own Check now (no download); Features opens Features. Neither action
+  installs, restarts or changes anything. A page the configuration hides
+  leaves a normal launch with no error. MyGo's single-instance lock forwards
+  a later launch's command line, so an open window applies the same switches;
+  a dry run keeps its separate window.
 - **Homebrew tap and package trust are separate.** Checks exclude individually
   trusted packages only when their trust matches the tap’s current address. A
   name-based entry does not cover a custom remote, except for a tap with no

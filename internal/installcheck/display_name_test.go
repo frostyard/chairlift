@@ -44,6 +44,93 @@ func TestMainDesktopEntryKeepsItsIdentityAndSearchTerms(t *testing.T) {
 	}
 }
 
+// parseDesktopGroups reads a desktop entry into section -> key -> value.
+func parseDesktopGroups(t *testing.T, path string) map[string]map[string]string {
+	t.Helper()
+	groups := map[string]map[string]string{}
+	section := ""
+	for i, line := range strings.Split(readRepoFile(t, path), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			section = strings.TrimSuffix(strings.TrimPrefix(line, "["), "]")
+			if groups[section] == nil {
+				groups[section] = map[string]string{}
+			}
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok || section == "" {
+			t.Fatalf("%s:%d: malformed desktop entry line %q", path, i+1, line)
+		}
+		if _, dup := groups[section][key]; dup {
+			t.Fatalf("%s:%d: duplicate %s in [%s]", path, i+1, key, section)
+		}
+		groups[section][key] = value
+	}
+	return groups
+}
+
+// TestMainDesktopEntryLauncherActions pins the right-click actions on the
+// launcher to the window's own launch switches.
+func TestMainDesktopEntryLauncherActions(t *testing.T) {
+	const path = "data/org.frostyard.ChairLift.desktop"
+	groups := parseDesktopGroups(t, path)
+	entry := groups["Desktop Entry"]
+	if entry == nil {
+		t.Fatalf("%s has no [Desktop Entry] group", path)
+	}
+	raw := entry["Actions"]
+	if raw == "" {
+		t.Fatalf("%s has no Actions= launcher actions", path)
+	}
+	if !strings.HasSuffix(raw, ";") {
+		t.Errorf("%s Actions=%q must end with a semicolon", path, raw)
+	}
+	actions := strings.Split(strings.TrimSuffix(raw, ";"), ";")
+	want := []struct {
+		id       string
+		name     string
+		check    bool
+		features bool
+	}{
+		{"check-for-updates", "Check for updates", true, false},
+		{"features", "Features", false, true},
+	}
+	if !slices.Equal(actions, []string{want[0].id, want[1].id}) {
+		t.Fatalf("%s Actions = %q, want %q", path, actions, []string{want[0].id, want[1].id})
+	}
+	declared := map[string]bool{}
+	for _, w := range want {
+		declared[w.id] = true
+		group := groups["Desktop Action "+w.id]
+		if group == nil {
+			t.Errorf("%s has no [Desktop Action %s] group", path, w.id)
+			continue
+		}
+		if group["Name"] != w.name {
+			t.Errorf("[Desktop Action %s] Name = %q, want %q", w.id, group["Name"], w.name)
+		}
+		exec := strings.Fields(group["Exec"])
+		if len(exec) != 2 || exec[0] != "chairlift-wrapper" {
+			t.Errorf("[Desktop Action %s] Exec = %q, want chairlift-wrapper with one switch", w.id, group["Exec"])
+			continue
+		}
+		o := launchmode.ParseArgs(exec[1:])
+		if o.CheckUpdates != w.check || o.Features != w.features || o.DryRun || o.FirstRun {
+			t.Errorf("[Desktop Action %s] Exec flag %q parses to %+v, want CheckUpdates=%t Features=%t",
+				w.id, exec[1], o, w.check, w.features)
+		}
+	}
+	for name := range groups {
+		if id, ok := strings.CutPrefix(name, "Desktop Action "); ok && !declared[id] {
+			t.Errorf("%s declares undeclared action group [%s]", path, name)
+		}
+	}
+}
+
 // TestDisplayNameDoesNotSlipBack treats a new use of the old mixed-case name
 // in shipped strings as suspect. IDs, About details, CLI help and diagnostics
 // are intentional; keep the exceptions local rather than exempt whole files.

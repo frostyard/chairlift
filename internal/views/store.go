@@ -149,6 +149,14 @@ func (s *Store) UpdateEverything() {
 // CheckAll refreshes every source without queuing downloads.
 func (s *Store) CheckAll() { s.Env.checkUpdates(s.Sources) }
 
+// CheckNow runs the Updates page's own Check now action: it refreshes every
+// source without queuing downloads and forgets the last run.
+func (s *Store) CheckNow() {
+	if p, ok := s.pages[navigation.Updates].(*updatesPage); ok {
+		p.checkNow()
+	}
+}
+
 // Checking reports whether any source checks now.
 func (s *Store) Checking() bool {
 	for _, src := range s.Sources() {

@@ -38,11 +38,13 @@ import (
 
 // The desktop identities and launch switches for both ChairLift modes.
 const (
-	AppID           = launchmode.AppID
-	FirstRunAppID   = launchmode.FirstRunAppID
-	FlagDryRun      = launchmode.FlagDryRun
-	FlagDryRunShort = launchmode.FlagDryRunShort
-	FlagFirstRun    = launchmode.FlagFirstRun
+	AppID            = launchmode.AppID
+	FirstRunAppID    = launchmode.FirstRunAppID
+	FlagDryRun       = launchmode.FlagDryRun
+	FlagDryRunShort  = launchmode.FlagDryRunShort
+	FlagFirstRun     = launchmode.FlagFirstRun
+	FlagCheckUpdates = launchmode.FlagCheckUpdates
+	FlagFeatures     = launchmode.FlagFeatures
 )
 
 // Options are the parsed command line.
@@ -92,8 +94,12 @@ func Run(o Options) error {
 	frostui.SetIcons(frostui.NewIcons(map[string][]byte{"org.frostyard.ChairLift-symbolic": window.LogoSVG()}))
 
 	var win *mygo.Window
+	var main *window.Main
 	if !o.DryRun {
-		mygo.App.OnSecondInstance(func([]string, string) {
+		mygo.App.OnSecondInstance(func(args []string, _ string) {
+			if main != nil {
+				main.ApplyLaunch(launchmode.ParseArgs(args))
+			}
 			if win != nil {
 				win.Show()
 				win.Focus()
@@ -108,7 +114,8 @@ func Run(o Options) error {
 			return
 		}
 		log.Println("ChairLift activated")
-		win = openMain(o, launch)
+		win, main = openMain(o, launch)
+		main.ApplyLaunch(o)
 		window.Ready(start)
 	})
 	return mygo.App.Run()
@@ -149,7 +156,7 @@ func (p *poster) attach(w updater) {
 	}
 }
 
-func openMain(o Options, launch *rehearsalLaunch) *mygo.Window {
+func openMain(o Options, launch *rehearsalLaunch) (*mygo.Window, *window.Main) {
 	cfg, cfgErr := config.Load()
 	if cfgErr != nil {
 		selfreport.Error(selfreport.CodeConfigLoadFailed, cfgErr)
@@ -190,7 +197,7 @@ func openMain(o Options, launch *rehearsalLaunch) *mygo.Window {
 	win.OnClosed(stop)
 	store.Start(ctx)
 	store.Problems.WatchSystemResults(ctx)
-	return win
+	return win, main
 }
 
 // mainWindow is the part of *mygo.Window attachMain uses.

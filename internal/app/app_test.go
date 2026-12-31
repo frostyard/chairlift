@@ -212,6 +212,32 @@ func TestParseArgs(t *testing.T) {
 	if !ParseArgs([]string{"--dry-run"}).DryRun {
 		t.Error("--dry-run not parsed")
 	}
+	if o := ParseArgs([]string{"--check-updates"}); !o.CheckUpdates || o.Features {
+		t.Errorf("--check-updates = %+v", o)
+	}
+	if o := ParseArgs([]string{"--features"}); !o.Features || o.CheckUpdates {
+		t.Errorf("--features = %+v", o)
+	}
+}
+
+// Run needs a real app loop, so its source shows that a second launch hands
+// its switches to the open window and that a cold launch applies its own.
+func TestLauncherActionsReachAnOpenOrNewWindow(t *testing.T) {
+	src, err := os.ReadFile("app.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(src)
+	for _, fragment := range []string{
+		"mygo.App.OnSecondInstance(func(args []string, _ string) {",
+		"main.ApplyLaunch(launchmode.ParseArgs(args))",
+		"win, main = openMain(o, launch)",
+		"main.ApplyLaunch(o)",
+	} {
+		if !strings.Contains(text, fragment) {
+			t.Errorf("internal/app/app.go does not contain %q", fragment)
+		}
+	}
 }
 
 func TestSourceOfNamesTheTool(t *testing.T) {

@@ -71,7 +71,11 @@ Manager** and **Keyboard shortcuts** are dialogs too.
 |------|-------------|
 | `--dry-run`, `-d` | Open a separate preview window without saving changes. Flatpak and Homebrew checks are skipped; the console shows previewed actions. |
 | `--first-run` | Open the first-run setup window (application ID `org.frostyard.ChairLift.FirstRun`) instead of the main window. `chairlift-first-run` starts it once per user; ChairLift ships no autostart entry ([ADR-0014](adr/0014-first-run-mode.md)). |
+| `--check-updates` | Open Updates and run its **Check now**: check app, feature and firmware updates and read the last system image result, without downloading anything. Used by the launcher's **Check for updates** action. |
+| `--features` | Open Features. Used by the launcher's **Features** action. |
 | `--send-pending-reports` | Send the problem reports that your consent allows, then exit; no window. |
+
+When you right-click Snow Manager in the app grid or dash, the launcher offers **Check for updates** and **Features**. Either action opens the usual window when the configuration hides its page, with no error.
 
 ## Optional Dependencies
 
