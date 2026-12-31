@@ -73,6 +73,17 @@ func parseDesktopGroups(t *testing.T, path string) map[string]map[string]string 
 	return groups
 }
 
+func TestMainDesktopEntryKeepsSingleMainWindow(t *testing.T) {
+	const path = "data/org.frostyard.ChairLift.desktop"
+	entry := parseDesktopGroups(t, path)["Desktop Entry"]
+	if entry == nil {
+		t.Fatalf("%s has no [Desktop Entry] group", path)
+	}
+	if got := entry["SingleMainWindow"]; got != "true" {
+		t.Errorf("%s SingleMainWindow = %q, want true", path, got)
+	}
+}
+
 // TestMainDesktopEntryLauncherActions pins the right-click actions on the
 // launcher to the window's own launch switches.
 func TestMainDesktopEntryLauncherActions(t *testing.T) {
