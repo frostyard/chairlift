@@ -240,15 +240,17 @@ func TestFeatureEnableReceiptRetiredByTurningOffTheSameFeature(t *testing.T) {
 	if err := tt.Click("Turn on"); err != nil {
 		t.Fatal(err)
 	}
-	h.ui.settle(t)
-	select {
-	case receipt := <-atInvocation:
-		if receipt.Started.IsZero() || receipt.Enable != "vscode" {
-			t.Fatalf("receipt at invocation = %+v, want a Visual Studio Code enable", receipt)
-		}
-	default:
-		t.Fatal("turning on did not reach the service")
+	h.ui.RunUntil(t, func() bool {
+		return !h.env.Jobs.Busy() && attemptStore(root).Read(updateattempt.Features).Enable == "vscode"
+	})
+	receipt := <-atInvocation
+	if receipt.Started.IsZero() || receipt.Enable != "vscode" {
+		t.Fatalf("receipt at invocation = %+v, want a Visual Studio Code enable", receipt)
 	}
+	h.ui.RunUntil(t, func() bool {
+		row, ok := h.f.row("vscode")
+		return ok && row.On && !h.f.loading && !h.f.checking
+	})
 	assertReceipt(t, root, updateattempt.Features, true)
 	assertReceiptText(t, tt, featureReceiptNote, true)
 
@@ -260,10 +262,10 @@ func TestFeatureEnableReceiptRetiredByTurningOffTheSameFeature(t *testing.T) {
 		if err := tt.Click("Turn off"); err != nil {
 			t.Fatal(err)
 		}
-		h.ui.settle(t)
-		if row, ok := h.f.row(name); !ok || row.On || fake.count("disable "+name) != 1 {
-			t.Fatalf("turning off %s did not reach the service and read back off", name)
-		}
+		h.ui.RunUntil(t, func() bool {
+			row, ok := h.f.row(name)
+			return !h.env.Jobs.Busy() && ok && !row.On && !h.f.loading && !h.f.checking && fake.count("disable "+name) == 1
+		})
 	}
 	turnOff(1, "docker")
 	assertReceipt(t, root, updateattempt.Features, true)
