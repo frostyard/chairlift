@@ -85,6 +85,9 @@ func (s *Store) RefreshAppShellChoices() {
 	}
 }
 
+// RefreshAppAutoUpdate rechecks the Flatpak setting on Updates entry or focus.
+func (s *Store) RefreshAppAutoUpdate() { s.Flatpak.refreshAutoUpdate() }
+
 // Sources are the update sources that apply here, in run order: the
 // system image, features, Flatpak, Homebrew, firmware.
 func (s *Store) Sources() []UpdateSource {

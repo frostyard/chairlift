@@ -75,7 +75,7 @@ func (p *updatesPage) View(entry EntryFocus) {
 	}
 	// Keep the slot even when the run card is hidden: MyGo restores focus
 	// by position, and starting a stage must not shift the source cards.
-	ui.Show(p.env.Jobs.Busy() || p.anyToShow(srcs), func() { p.runCard(srcs) })
+	ui.Show(p.updateRunBusy() || p.anyToShow(srcs), func() { p.runCard(srcs) })
 	for _, src := range srcs {
 		p.sourceCard(src, (revealFirmware && src.ID() == SourceFirmware) || (revealImage && src.ID() == SourceImage))
 	}
@@ -106,7 +106,7 @@ func (p *updatesPage) track(srcs []UpdateSource) {
 // pages' jobs (a cleanup, a bundle, a feature's switch) are not the Updates
 // page's to show.
 func (p *updatesPage) noteBatch() {
-	if !p.env.Jobs.Busy() {
+	if !p.updateRunBusy() {
 		return
 	}
 	p.run = p.run[:0:0]
@@ -120,9 +120,16 @@ func (p *updatesPage) noteBatch() {
 	}
 }
 
+// updateRunBusy leaves a setting-only batch out of the update run.
+func (p *updatesPage) updateRunBusy() bool {
+	return p.env.Jobs.Busy() && slices.ContainsFunc(p.env.Jobs.BatchJobs(), func(j *frostui.Job) bool {
+		return j.Source != appAutoSource
+	})
+}
+
 // isNonUpdateJob distinguishes other actions from updates of the same rows.
 func isNonUpdateJob(j *frostui.Job) bool {
-	return (j.Source == string(SourceFeatures) && strings.HasPrefix(j.Key, featureToggleKey)) ||
+	return j.Source == appAutoSource || (j.Source == string(SourceFeatures) && strings.HasPrefix(j.Key, featureToggleKey)) ||
 		(j.Source == string(SourceFlatpak) && strings.HasPrefix(j.Key, fpUninstallKeyPrefix))
 }
 

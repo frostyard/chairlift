@@ -43,6 +43,7 @@ internal/views/                 The command-center pages and the state they shar
         ├── internal/config/    YAML config loading, feature group enablement
         ├── internal/homebrew/  Homebrew CLI wrapper (JSON output parsing)
         ├── internal/flatpak/   Flatpak CLI wrapper (tabular output parsing)
+        ├── internal/appautoupdate/ Snow’s per-account Flatpak timer and Bazaar opt-out
         ├── internal/desktopentry/ Desktop ID lookup through GIO, including entries hidden from menus
         ├── internal/fwupd/     fwupd CLI wrapper (JSON update list, unprivileged install)
         ├── internal/bootc/     bootc wrapper (status reads, fixed stage and rollback requests)
@@ -60,11 +61,11 @@ internal/views/                 The command-center pages and the state they shar
 
 ### Dependency flow
 
-`cmd/chairlift → app → window → views → {config, homebrew, flatpak, desktopentry, fwupd, bootc, sysupdate, updex, problems, reporting, sysinfo, activity, cmdlog}`.
-`app` also sets every backend's dry-run flag, opens `activity`, and installs the `cmdlog` sink that feeds the console.
+`cmd/chairlift → app → window → views → {config, homebrew, flatpak, appautoupdate, desktopentry, fwupd, bootc, sysupdate, updex, problems, reporting, sysinfo, activity, cmdlog}`.
+`app` also propagates dry-run mode, opens `activity`, and installs the `cmdlog` sink that feeds the console.
 `window` and `views` draw through `github.com/frostyard/frostui` (frostyard's UI kit on MyGo: shell, palette, console, job queue, dialogs, cards), a module of its own that imports only MyGo, purego and the standard library,
 and both read the pure `navigation` package.
-The backends that run commands (`homebrew`, `flatpak`, `fwupd`, `bootc`, `updex`, `stageexec`) report them through `cmdlog`, a leaf that imports no UI and no backend.
+The backends that run commands (`homebrew`, `flatpak`, `appautoupdate`, `fwupd`, `bootc`, `updex`, `stageexec`) report them through `cmdlog`, a leaf that imports no UI and no backend.
 The first-run mode adds `cmd/chairlift-first-run → firstrun → {config, flatpak, i18n}`
 (no UI toolkit, guarded by `internal/installcheck.TestFirstRunGateImportsNoGTK`) and `app → window (firstrun*.go) → {firstrun, i18n, reporting}`.
 The Problems page adds `views (problems*.go) → {problems, reporting, selfreport}` and
@@ -77,8 +78,8 @@ No package may load a UI library at init: MyGo loads GTK only in `App.Run`
 
 `app.Run(opts)` (`internal/app/app.go`) starts the window:
 
-1. With `--dry-run`/`-d`, `app.SetDryRun` puts every backend in dry-run mode
-   (see [Dry-run mode](#dry-run-mode)).
+1. With `--dry-run`/`-d`, `app.SetDryRun` sets the wrapper flags and
+   the views receive `Env.DryRun` (see [Dry-run mode](#dry-run-mode)).
 2. `frostui.SetAppID(opts.ID(), launchmode.DisplayName)` gives GLib the display
    name Snow Manager and calls `g_set_prgname` with the unchanged ID,
    so the Wayland app ID and the X11 `WM_CLASS` instance match the mode's
@@ -335,7 +336,7 @@ Help is not a page, and neither is the first-run wizard
 | Page        | Files (`internal/views/`)                                  | Purpose                                                                                                                                                                                                                                                                                  | Configuration groups                                                                                                                                             |
 | ----------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview    | `overview.go` (with `system.go`, `live.go`)                | The system image hero (OS name, channel, Secure Boot, the booted and staged deployments and the date of the other Snow when known, the update state and its main action: Check now, Update everything or Review), a strip of figures (Updates, Problems, Features on, Free space), the live chart and the disk card, System details and Recent activity | `system_page`: `bootc_status_group` (the hero), `system_info_group` (System details), `health_group` (the live chart and the system monitor button). Always shown |
-| Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run as a pipeline of every source's jobs, and one card per available source with a row per item                                                                                                                                              | `updates_page`: `bootc_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
+| Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run with per-step status, and a card per available source. The Flatpak card can also show the per-account automatic update switch                                                                                                                                              | `updates_page`: `bootc_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
 | What's new  | `whatsnew.go` (with `system.go` and `internal/whatsnew`) | Running notes, new notes in an applicable staged image, and local package comparisons ([What's new](#whats-new)) | None: requires a readable running notes file |
 | Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles; Search Homebrew: Homebrew search and install; Not installed: offer to install missing core or starter apps (see [Default apps after setup](#default-apps-after-setup)); the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Search Homebrew), `brew_bundles_group` (Bundles), `flatpak_system_group` (core offer); both Flatpak groups and `first_run_page`'s `first_run_apps_group` (starter offer) |
 | Features    | `features_page.go` (with `features.go`)                    | Wrapping On now chips that open and focus the matching row; one list with expandable details, version, update line and separate switch for each entry; Check for updates and Update features; switches ask first                                                                                  | `features_page`: `features_group`                                                                                                                                |
@@ -442,7 +443,9 @@ Homebrew and Flatpak cleanups are `Unstoppable` too: their backends
 (`internal/homebrew`, `internal/flatpak`) run the command from their own
 `context.Background()`, never the job's. Unlike the pkexec and firmware
 jobs, these keep the backends' 30-minute mutation timeout, which kills the
-command's whole process group. Only an unprivileged maintenance script
+command's whole process group. A change to automatic app updates is also
+`Unstoppable` because stopping the client would not undo a user-manager
+request. Only an unprivileged maintenance script
 honours the job's context (Stop kills its process group) and stays
 stoppable. An `Unstoppable` job finishes first and keeps the queue busy
 until it ends; its `Done` gets its real result even after a Stop, and the
@@ -499,11 +502,12 @@ after authentication. ChairLift does not take a logind block inhibitor.
 
 The first load of each domain checks its tool on a goroutine, because even a
 cached check may run the tool the first time: `homebrew.IsInstalledCached`
-(`Brew.Start`), `flatpak.IsInstalledCached` (`Flatpak.loadApps`/`loadUpdates`),
+(`Brew.Start`), `flatpak.ProbeOrdered` (`Flatpak.loadApps`/`loadUpdates`),
 `fwupd.IsInstalledCached` (`Firmware.load`), `updex.IsInstalledCached`
 (`Features.load`), and `Maintenance.Start` for the Homebrew and Flatpak
-cleanups. Until the answer arrives, a card shows that it is loading or a
-cleanup row that it is being checked; a missing tool then makes the source
+cleanups (both use `IsInstalledCached`). Until the answer arrives, a card
+shows that it is loading or a cleanup row that it is being checked; a missing
+tool then makes the source
 unavailable (`SourceStatus.Available` false, so the Updates page leaves it
 out), the Apps table leaves that kind out (`AppsStatus.Available`), the
 Features page says that the feature manager is not available, and
@@ -599,7 +603,7 @@ Decision record: [ADR-0009](../adr/0009-dry-run-output-convention-and-single-dec
 
 The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun(true)`, set once at startup by `app.SetDryRun` (called from `app.Run`) for homebrew, flatpak, fwupd, bootc, updex and `internal/firstrun` (the first run's color-scheme write and completion markers). The views read `Env.DryRun` for their local decisions. The status bar shows "Dry run: preview only".
 
-**The general rule, applied uniformly:** every state-changing action branches on the relevant dry-run flag to show an explicit preview toast instead of a completed/saved/installed message. Anywhere that same action would _also_ change a row, a source's items or a switch on success, that decision is pulled out of the view and expressed as a small struct or an `actionstate.Decision` — `ScriptDecision.Execute`, `BundleInstallDecision.Complete`, `TapTrustDecision.MutateUI`, `FeatureUpdateDecision.Persistent`, `FirmwareInstallDecision.PublishList`, `ProblemDismissDecision.Hide`, `PackageInstall`, `PackageUninstall`, or `PackagePin`. The domain reads the flag once, builds the decision, and branches solely on it for both the change _and_ the toast, so a table-driven test proves the change and the toast cannot drift apart (see [package-managers.md](./package-managers.md#view-layer-toast-and-decision-helpers-internalviewsactionmsg-internalviewstrustmsg) for the full function/type list). `FeatureUpdateDecision.Persistent` is the same pattern for the features update's toast: it decides whether the toast stays on screen as an error toast, and the same struct's `Recheck` decides whether the update check runs again, so the rows show the state after the update instead of the startup check's state. Sites with no second decision to gate (package upgrade/update/self-update, Flatpak uninstall, cleanup and Brewfile export) get a plain string function instead. A dry run records no activity (`Env.Record`).
+**The general rule:** actions available in rehearsal branch on the relevant dry-run flag to show an explicit preview toast instead of a completed/saved/installed message. The automatic app update switch is omitted altogether. Anywhere that same action would _also_ change a row, a source's items or a switch on success, that decision is pulled out of the view and expressed as a small struct or an `actionstate.Decision` — `ScriptDecision.Execute`, `BundleInstallDecision.Complete`, `TapTrustDecision.MutateUI`, `FeatureUpdateDecision.Persistent`, `FirmwareInstallDecision.PublishList`, `ProblemDismissDecision.Hide`, `PackageInstall`, `PackageUninstall`, or `PackagePin`. The domain reads the flag once, builds the decision, and branches solely on it for both the change _and_ the toast, so a table-driven test proves the change and the toast cannot drift apart (see [package-managers.md](./package-managers.md#view-layer-toast-and-decision-helpers-internalviewsactionmsg-internalviewstrustmsg) for the full function/type list). `FeatureUpdateDecision.Persistent` is the same pattern for the features update's toast: it decides whether the toast stays on screen as an error toast, and the same struct's `Recheck` decides whether the update check runs again, so the rows show the state after the update instead of the startup check's state. Sites with no second decision to gate (package upgrade/update/self-update, Flatpak uninstall, cleanup and Brewfile export) get a plain string function instead. A dry run records no activity (`Env.Record`).
 
 | What can persist in a live run | Rehearsal boundary |
 | --- | --- |
@@ -610,6 +614,7 @@ The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun
 | Confirmed Go back (`internal/sysupdate`) | Rehearsal does not read or write the user-local hint. |
 | Recent activity (`activity.Log.Add`) | `Env.Record` skips the entry; a dry `activity.Open` cannot persist one either. |
 | First-run completion markers and legacy autostart removal (`firstrun.MarkDone`), and the GNOME style preference (`firstrun.ApplyColorScheme`) | Completion does not call the marker writer, including in `--mark-done --dry-run`; style changes only in the window. |
+| Snow’s automatic Flatpak schedule and Bazaar’s saved Manual choice (`internal/appautoupdate`) | The Flatpak Updates card omits the switch and neither reads nor changes the setting. |
 | Terminal loader line and enabled links (`shellsetup`) | `Brew.changeShellSetup` returns before queuing the edit. |
 | MyGo instance socket and lock files | Only live windows request the lock. Rehearsal cannot activate the live instance. |
 | Journal problem records and crash files (`selfreport.Init`, MyGo `PathLogs`) | The entry point skips `selfreport.Init`; the GUI's overridden log directory is not created. |
@@ -1510,13 +1515,15 @@ before the window exists wait in a queue (`Env.TakeToasts`), which
 
 ### Package manager wrapper pattern
 
-Each wrapper in `internal/` follows a consistent shape:
+Common conventions for the wrappers in `internal/`:
 
-- Module-level `dryRun` flag with `SetDryRun()`/`IsDryRun()`
-- `IsInstalled()` to check tool availability, plus `IsInstalledCached()` (`sync.Once`), which the domains call on a goroutine during their first load (see [Tool availability on a goroutine](#tool-availability-on-a-goroutine))
-- Homebrew, Flatpak, fwupd, and Updex implement both `IsInstalled()` and `IsInstalledCached()`
+- Homebrew, Flatpak, fwupd, bootc, and updex expose `SetDryRun()` and `IsDryRun()`.
+- Homebrew, Flatpak, fwupd, and updex expose `IsInstalled()` and `IsInstalledCached()`.
+  Homebrew, fwupd, and updex use `sync.Once` for the cache. Flatpak caches
+  present or missing and probes again on the next call after a failure
+  (see [Tool availability on a goroutine](#tool-availability-on-a-goroutine)).
 - List/Search/Install/Uninstall/Update functions
-- Context-based timeouts. Homebrew and Flatpak both use a two-class model selected per invocation by an unexported `commandTimeout(args)` helper: 30s for read-only commands, 30m for state-changing ones (identified using each package's `stateChangingCommands` map; `brew trust --json=v1` is read-only). fwupd passes its timeout per call instead: 60s for each read. updex's reads use 5min and bootc's 30min. A change a cancel cannot stop has no deadline, because a deadline would kill only the client and free the job queue while the work goes on: a firmware install, a feature change or update in updex's service and the OS stage.
+- Context-based timeouts. Homebrew and Flatpak both use a two-class model selected per invocation by an unexported `commandTimeout(args)` helper: 30s for read-only commands, 30m for state-changing ones (identified using each package's `stateChangingCommands` map; `brew trust --json=v1` is read-only). fwupd passes its timeout per call instead: 60s for each read. updex's reads use 5min and bootc's 30min. Firmware installs, feature changes and updates in updex's service, and OS staging have no deadline: timing out the client would free the queue while the work goes on. The automatic app update setting instead has a separate 15-second deadline per client command and verifies the setting afterward.
 - Custom error types where needed
 - Every external command is reported to `internal/cmdlog` (`Start`, the `Stdout`/`Stderr` tees, `End`; `DryRun` for a skipped command), so the console shows it with its output (see [The console](#the-console-internalcmdlog))
 
@@ -1842,6 +1849,19 @@ versions when known, so linking them can retire the note even if there are new o
 A normal recheck or returning focus can pick up work completed elsewhere.
 The note never changes the counts or controls, and starting either operation
 still requires the existing user action.
+
+### Automatic Flatpak updates
+
+The Flatpak Updates group exposes a per-account switch when Snow's timer is
+installed and its setting is readable. Refresh it on Updates entry, window
+focus on Updates and the Flatpak check, independently of the update inventory.
+A read failure shows an error rather than guessing a switch position. The
+existing manual actions and counts do not depend on the setting. The switch
+asks before queuing a change, keeps its last measured value while the work
+runs, and follows the readback even when a command fails. The change is not
+an update run. Rehearsal neither reads nor changes this setting.
+
+See [the timer and Bazaar contract](package-managers.md#snows-automatic-flatpak-updates).
 
 ### The console (`internal/cmdlog`)
 
@@ -2316,7 +2336,7 @@ and again after the MyGo port.
   job has no way to be stopped. A pkexec, firmware or updex job has no
   deadline: if one hangs, it holds the queue, and with it the window's
   close, until it ends or ChairLift is killed (a second SIGTERM exits). A
-  Homebrew or Flatpak job holds them for at most its backend's 30-minute
+  Homebrew or Flatpak package command holds them for up to its backend's 30-minute
   mutation timeout, which kills the command's process group; a long but
   healthy brew or flatpak change keeps the window open that long.
 - **Homebrew inventory:** `Brew.RefreshApps` lists formulae and then casks,
@@ -3011,7 +3031,7 @@ the configuration page, not always the page of the window that shows it (see
 | `system_page`       | `health_group`                   | The Overview's live processor and memory chart and system monitor button. `app_id` is a desktop ID or ordered list; the default tries GNOME System Monitor, then KDE System Monitor. |
 | `updates_page`      | `bootc_updates_group`            | The system image source on a bootc host — stage via the SystemImage service or the old-image fallback, apply on restart                                      |
 | `updates_page`      | `firmware_updates_group`         | The firmware source: device firmware through fwupd, one device at a time after a confirmation (gated on `fwupd.IsInstalledCached()`); enabled by default since [ADR-0013](../adr/0013-firmware-updates-are-on-by-default.md) |
-| `updates_page`      | `flatpak_updates_group`          | The Flatpak source: pending updates of the user and system installations                                                                                                                               |
+| `updates_page`      | `flatpak_updates_group`          | The Flatpak source: pending updates of the user and system installations, plus Snow’s per-account automatic update switch when supported. |
 | `updates_page`      | `brew_updates_group`             | The Homebrew source's outdated packages, Update all and the `brew update` row                                                                                                                         |
 | `updates_page`      | `brew_trust_group`               | Banners for taps flagged by the Homebrew 6 trust check                                                          |
 | `applications_page` | `flatpak_user_group`             | The user installation's Flatpak apps in the Apps table, with update, open and uninstall actions                                                                                                        |

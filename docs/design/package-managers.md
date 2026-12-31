@@ -3,7 +3,7 @@
 Living design document (formerly `yeti/package-managers.md`; folded into
 `docs/` per [frostyard/core ADR-0025](https://github.com/frostyard/core/blob/main/docs/adr/0025-consolidate-repository-docs-into-docs.md)).
 
-Each wrapper lives in its own package under `internal/` and follows a consistent pattern: module-level dry-run flag, availability check with cached variant (`IsInstalledCached()` using `sync.Once`), and context-based timeouts in two classes — 30s for read-only commands, 30m for state-changing ones, selected per invocation by each package's `commandTimeout(args)` helper using its `stateChangingCommands` map. `internal/fwupd` needs no selector: each of its two read commands passes a 60s constant, and its one state-changing command, a firmware install, has no deadline (see its section below). The other jobs a cancel cannot stop have none either: the OS stage runs as root through `pkexec`, and the updex changes and updates run in updex's service, so a deadline would end only the client and free the job queue while the work goes on. The Homebrew and Flatpak mutations keep their 30-minute deadline, which kills the command's whole process group, but their jobs are `Unstoppable` too: `runBrewCommand` and `runFlatpakCommand` run from `context.Background()`, never the job's context, so Stop cannot end them and the window stays open while one runs. All are called from the domain structs of `internal/views` (`Brew`, `Flatpak`, `Firmware`, `System`, `Features`, `Maintenance`), always on a worker goroutine — a loader started with `views.Go`, or a `frostui.Job`'s `Run` on the serial job queue — never on the UI thread. Every command a wrapper starts is reported through `internal/cmdlog`: `cmdlog.Start` announces it, its human-readable stdout and stderr are teed line by line through the returned trace, `End` reports its error and run time, and `cmdlog.DryRun` reports a command that dry-run mode skipped; the window streams these events into its console. Each runner's subsection below says where. The cached availability check matters because the domains look for their tool on a goroutine at startup and gate their cards and update sources on the answer: several goroutines may ask about the same tool, and the result should only be computed once.
+The Homebrew and Flatpak CLI wrappers live in their own packages under `internal/` and follow a consistent pattern: module-level dry-run flag, availability check with cached variant (`IsInstalledCached()`), and context-based timeouts in two classes — 30s for read-only commands, 30m for state-changing ones, selected per invocation by each package's `commandTimeout(args)` helper using its `stateChangingCommands` map. `internal/fwupd` needs no selector: each of its two read commands passes a 60s constant, and its one state-changing command, a firmware install, has no deadline (see its section below). The OS stage and rollback call Snow’s service (staging uses `pkexec` only on older images), and updex changes and updates call updex’s service. Those requests have no deadline: timing out the client would free the job queue while the work could still be running. Mutations through the Homebrew and Flatpak package wrappers keep their 30-minute deadline, which kills the command's whole process group, but their jobs are `Unstoppable` too: `runBrewCommand` and `runFlatpakCommand` run from `context.Background()`, never the job's context, so Stop cannot end them and the window stays open while one runs. All are called from the domain structs of `internal/views` (`Brew`, `Flatpak`, `Firmware`, `System`, `Features`, `Maintenance`), always on a worker goroutine — a loader started with `views.Go`, or a `frostui.Job`'s `Run` on the serial job queue — never on the UI thread. Every command a wrapper starts is reported through `internal/cmdlog`: `cmdlog.Start` announces it, its human-readable stdout and stderr are teed line by line through the returned trace, `End` reports its error and run time, and `cmdlog.DryRun` reports a command that dry-run mode skipped; the window streams these events into its console. Each runner's subsection below says where. Homebrew uses `sync.Once` for its cached availability check. Flatpak shares an in-flight probe across concurrent callers and caches only present or missing; after a failure, the next call probes again.
 
 ## Homebrew (`internal/homebrew/homebrew.go`)
 
@@ -794,6 +794,26 @@ Wraps the `flatpak` CLI. Parses tabular (tab-delimited, falling back to whitespa
 | `UninstallUnused()` | `flatpak uninstall --unused -y` (no scope flag) | 30m | Maintenance cleanup of every installation; see below |
 | `Probe()` | `flatpak --version` | 5s | Returns `ProbePresent`, `ProbeMissing` or `ProbeFailed` plus a `*ProbeError`; see below |
 | `IsInstalled()` / `IsInstalledCached()` | `flatpak --version` | 5s | `bool` for unrelated callers (Maintenance); true only for `ProbePresent`; the cached form caches present/missing, never a failure |
+
+### Snow's automatic Flatpak updates
+
+`internal/appautoupdate` looks for Snow's vendor timer and reads the user
+manager's load, mask and active states. The scheduled setting is on for a
+loaded, active and unmasked timer unless Bazaar's Flatpak keyfile explicitly
+saves `auto-update=false`. The reader uses GLib's keyfile boolean semantics
+like the updater; a missing file, group or key is not an opt-out. A broken
+read is not an off setting.
+
+Turning it off masks and stops `snow-flatpak-update.timer` in this user's
+manager, persistently; it does not stop a service run already in progress.
+Turning it on removes a mask if present and starts the timer in this
+session. If Bazaar saved Manual, it resets just the `auto-update` key with
+`gsettings` inside the Bazaar Flatpak. It does not set Bazaar to Automatic.
+The worker reads back the timer and effective preference rather than trusting
+exit status. This job is not canceled by Stop; the client commands each have
+a separate 15-second deadline. Partial changes are reported without a silent retry. Snow's
+existing updater still owns its desktop-session, sandbox-permission and
+metered-network checks. Other accounts can still update shared apps.
 
 ### Flatpak desktop names and icons
 
@@ -1640,15 +1660,15 @@ the full decision table is tested as plain functions.
 
 ## Cross-cutting: dry-run
 
-Every wrapper has `SetDryRun(bool)` and `IsDryRun() bool`. `--dry-run` (or
-`-d`) makes `app.Run` call `app.SetDryRun`, which sets the flag of every
-wrapper below once, before the window exists; the same flag reaches the views
-as `Env.DryRun` through `views.NewEnv`. Behavior varies by wrapper:
+`--dry-run` (or `-d`) makes `app.Run` call `app.SetDryRun` before the
+window exists. The flag also reaches the views as `Env.DryRun` through
+`views.NewEnv`. Behavior varies by backend:
 
 | Wrapper | Dry-run behavior | Set by `app.SetDryRun`? |
 |---------|-----------------|------------------------|
 | Homebrew | Looks for `brew` on `PATH` without executing it. Mutations log previews; package and trust checks are unavailable because a query can write caches or bootstrap Homebrew. | Yes |
 | Flatpak | Keeps the `--version` probe. Mutations log previews; inventories and update checks are unavailable because listing can initialize or update a repository. | Yes |
+| Automatic Flatpak updates | The view omits the switch and skips the timer and Bazaar reads and writes. | No (`Env.DryRun`) |
 | fwupd | `Install` validates the id, then logs `[DRY-RUN] Would execute: fwupdmgr update ...` and runs nothing; `InstallAndVerify` makes no query | Yes |
 | bootc | `StageUpdate` previews the SystemImage call without connecting or running the legacy stager; the toast previews the action while deployment status stays live | Yes |
 | Updex | `EnableFeature`, `DisableFeature` and `UpdateFeatures` do not connect to updex's service, log `[DRY-RUN] would call: ...`, report `cmdlog.DryRunCall` and return a nil error, `UpdateFeatures` with nil results (the toasts are the `actionmsg.FeatureToggle` and `actionmsg.FeatureUpdate` previews) | Yes |
