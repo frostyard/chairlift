@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	imageRunningText = "An update is running"
+	imageRunningText = "Preparing an update"
 	imageRuntimePoll = 2 * time.Second
 )
 

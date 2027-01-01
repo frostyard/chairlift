@@ -115,6 +115,7 @@ type deployments struct {
 	refreshErr string
 
 	booted, staged, rollback Deployment
+	downloadOnly             bool // live bootc reports a staged slot that cannot apply on restart
 	// stagedID identifies the staged image (its full digest or version
 	// and time), so a stage run can tell a new image from one staged
 	// before it.
@@ -191,9 +192,16 @@ func (d *deployments) fromRecord(st sysupdate.Status) {
 	if d.staged.Present {
 		return
 	}
-	if st.IsStaged() {
-		// Staged evidence the bootc snapshot did not observe still wins:
-		// it is a staged deployment, never a hold or an unconfirmed run.
+	if d.downloadOnly {
+		// A download-only slot is positive live evidence against an old
+		// restart reminder or current result. Keep the record for the
+		// check timestamp and rollback, but not those display claims.
+		st.Staged = nil
+		if st.Check != nil && (st.Check.Outcome == sysupdate.OutcomeStaged || st.Check.Outcome == sysupdate.OutcomeCurrent) {
+			st.Check = nil
+		}
+	} else if st.IsStaged() {
+		// A stage the live snapshot did not observe can still be newer.
 		d.stageFromRecord(st)
 		return
 	}
@@ -410,12 +418,9 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 			record.Staged = nil
 		}
 		d.fromRecord(record)
-		// Live status wins for notes, even if the card has stale semaphore
-		// information. A locked image has been downloaded but cannot boot.
-		if status != nil && !status.Status.RollbackQueued {
-			if staged := status.Status.Staged; staged != nil && !staged.DownloadOnly {
-				d.waitingNotes = s.readWaitingNotes(staged.Digest())
-			}
+		// Only a live, applicable slot can supply the waiting notes here.
+		if status != nil && !d.rollbackQueued && status.Status.Staged != nil && !d.downloadOnly {
+			d.waitingNotes = s.readWaitingNotes(status.Status.Staged.Digest())
 		}
 	case s.bootcStageAvailable():
 		// Newer bootc answers `bootc status` only as root, so the
@@ -525,9 +530,14 @@ func (d *deployments) fromBootc(status *bootc.Status) {
 	}
 	d.builtAt = booted.Timestamp()
 	d.booted = bootcDeployment(booted)
-	d.staged = bootcDeployment(status.Status.Staged)
 	d.rollback = bootcDeployment(status.Status.Rollback)
-	d.stagedID = status.Status.Staged.Digest()
+	if staged := status.Status.Staged; staged != nil {
+		d.downloadOnly = staged.DownloadOnly
+		if !d.downloadOnly {
+			d.staged = bootcDeployment(staged)
+			d.stagedID = staged.Digest()
+		}
+	}
 }
 
 func bootcDeployment(dep *bootc.Deployment) Deployment {
@@ -547,6 +557,9 @@ func (s *System) applyDeployments(d deployments) {
 		d = kept
 	}
 	s.deps, s.depsLoaded = d, true
+	if d.downloadOnly {
+		s.runCurrent = false
+	}
 	if d.staged.Present || ((s.runCurrent || s.unconfirmed) && !sameCheck(s.runMark, s.deps.check)) {
 		// A replacement current record with no valid check time is no
 		// affirmative evidence: it cannot end an unconfirmed attempt.
@@ -651,7 +664,7 @@ func (s *System) imageOffered() bool {
 func (s *System) imageNote() string {
 	d := s.deps
 	if d.staged.Present {
-		return pageview.StagedNote(d.staged.Version)
+		return pageview.BootcUpdateSubtitle(true, d.staged.Version)
 	}
 	if d.returnPending() {
 		return snowRollbackDone
@@ -787,19 +800,26 @@ func (s *System) finishStage(name, before string, res stageResult, err error, dr
 	// has no service reply, so its decision still uses deployment records.
 	after := res.deps.check
 	fresh := res.deps.err == "" && after.FreshSince(res.before)
+	heldAt := ""
+	if after != nil && after.Outcome == sysupdate.OutcomeHeldRollback {
+		heldAt = after.CheckedAt
+	}
 	decision := actionmsg.ImageStage(actionmsg.ImageStageEvidence{
 		Outcomes:     res.reply.Outcomes,
 		Message:      res.reply.Message,
 		DryRun:       dryRun,
 		Staged:       staged,
+		DownloadOnly: res.deps.downloadOnly,
 		Held:         res.deps.held(),
+		CheckedAt:    heldAt,
 		FreshCurrent: fresh && after.Outcome == sysupdate.OutcomeCurrent,
 		FreshFailed:  fresh && after.Outcome == sysupdate.OutcomeFailed,
 	})
 	s.runCurrent, s.unconfirmed = false, false
 	if !dryRun && !staged {
 		s.runCurrent = decision.Current
-		s.unconfirmed = len(res.reply.Outcomes) == 0 && !decision.Current && !res.deps.held() && (!fresh || after.Outcome != sysupdate.OutcomeFailed)
+		s.unconfirmed = (len(res.reply.Outcomes) == 0 || res.deps.downloadOnly) &&
+			!decision.Current && !res.deps.held() && (!fresh || after.Outcome != sysupdate.OutcomeFailed)
 		s.runMark = s.deps.check
 	}
 	if decision.Success {
@@ -808,7 +828,7 @@ func (s *System) finishStage(name, before string, res stageResult, err error, dr
 		s.env.Toast(decision.Toast)
 	}
 	if !dryRun && decision.RecordStage && staged && res.deps.stagedID != before {
-		s.env.Record(string(SourceImage), strings.TrimSpace("Staged "+name+" "+res.deps.staged.Version), res.deps.imageRef)
+		s.env.Record(string(SourceImage), strings.TrimSpace("Update ready: "+name+" "+res.deps.staged.Version), res.deps.imageRef)
 	}
 }
 
@@ -855,7 +875,7 @@ func (src *imageSource) Status() SourceStatus {
 	case s.deps.refreshErr != "":
 		st.Err = s.deps.refreshErr
 	case s.deps.failed():
-		st.Err = "The last update check failed"
+		st.Err = pageview.FailedImageCheck
 	}
 	st.NotChecked = st.Unknown && st.Err == "" && !st.Restart && s.deps.check == nil && !s.unconfirmed
 	return st
