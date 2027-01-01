@@ -712,7 +712,7 @@ func ovShell(store *Store, page Page) func() {
 				{Icon: "preferences-system-time", Text: info.Uptime, Progress: -1},
 			}
 			if info.Staged.Present {
-				status = append(status, frostui.StatusItem{Icon: "system-reboot", Text: info.Staged.Version + " staged", Tone: frostui.Accent, Progress: -1})
+				status = append(status, frostui.StatusItem{Icon: "system-reboot", Text: info.Staged.Version + " ready", Tone: frostui.Accent, Progress: -1})
 			}
 			return status
 		}

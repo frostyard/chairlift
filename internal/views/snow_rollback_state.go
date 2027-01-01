@@ -14,6 +14,7 @@ import (
 // the user can agree to discard. It never uses the running digest as target.
 type snowRollbackOffer struct {
 	booted, bootedVersion, target, version, staged string
+	stagedLocked                                   bool
 }
 
 func (o snowRollbackOffer) label() string {
@@ -86,6 +87,7 @@ func (b systemBackends) snowRollback(live *bootc.Status, record sysupdate.Status
 }
 
 func wantPreviousSnow(snap sysupdate.DeploymentSnapshot, live *bootc.Status, record sysupdate.Status) snowRollbackOffer {
+	var stagedLocked bool
 	if live != nil {
 		now := live.Status
 		if now.RollbackQueued || now.Booted.Digest() != snap.Booted.Digest ||
@@ -93,6 +95,7 @@ func wantPreviousSnow(snap sysupdate.DeploymentSnapshot, live *bootc.Status, rec
 			(now.Staged != nil) != snap.Staged.Present || now.Staged.Digest() != snap.Staged.Digest {
 			return snowRollbackOffer{} // The record is not the live deployment set.
 		}
+		stagedLocked = now.Staged != nil && now.Staged.DownloadOnly
 	} else {
 		// The snapshot is a candidate on root-only bootc, not proof of boot
 		// order. If a newer local observation contradicts it, withhold it.
@@ -112,6 +115,7 @@ func wantPreviousSnow(snap sysupdate.DeploymentSnapshot, live *bootc.Status, rec
 	return snowRollbackOffer{
 		booted: snap.Booted.Digest, bootedVersion: snap.Booted.Version,
 		target: snap.Previous.Digest, version: snap.Previous.Version, staged: snap.Staged.Digest,
+		stagedLocked: stagedLocked,
 	}
 }
 

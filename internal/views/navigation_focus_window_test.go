@@ -41,7 +41,7 @@ func TestPageLinksMoveFocusToTheDestination(t *testing.T) {
 		{name: "Features", role: link, from: navigation.Apps, to: features, tabFrom: "Open Bazaar"},
 		{name: "1 update", description: "Open Updates", role: button, from: overview, to: updates},
 		{name: "0 problems", description: "Open Problems", role: button, from: overview, to: problems},
-		{name: "0123456789ab staged", description: "Open Overview for restart instructions", role: button, from: updates, to: overview},
+		{name: "0123456789ab ready", description: "Open Overview for restart instructions", role: button, from: updates, to: overview},
 	} {
 		for _, keyboard := range []bool{true, false} {
 			via := "click"

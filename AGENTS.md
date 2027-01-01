@@ -230,8 +230,9 @@ An agent must not break these:
   previous image through Snow’s separate `org.frostyard.SystemImage.RollBack`
   method ([ADR-0030](docs/adr/0030-go-back-to-snow-through-its-system-image-service.md)),
   without `pkexec`. Send the confirmed previous digest, and send a staged
-  digest only after warning that its waiting update would be lost. Never
-  repeat a mutation after a lost connection.
+  digest only after warning that the download would be lost; a live
+  download-only slot is not waiting to install. Never repeat a mutation after
+  a lost connection.
   Only Enable sends `now: true`, so the same authorization covers saving,
   installing and refreshing the named feature. Disable omits `now`; updex
   2.8.0 and later still remove the feature's own sysext links. Read the
@@ -343,8 +344,11 @@ An agent must not break these:
   run and a held-rollback explanation win over the deferral note. In the
   Updates header and Overview update summary, a staged image or queued
   Go back suppresses the deferral part. The marker is not a live connection
-  reading and does not change update controls. The
-  read-only observer checks at startup, on window focus, and after a busy
+  reading and does not change update controls. Show a downloaded system
+  image as ready only when it can apply on restart. A live
+  download-only slot overrides stale stage records for display but does not
+  remove the discard consent or digest check for Go back. The read-only
+  observer checks at startup, on window focus, and after a busy
   Go back attempt, without polling for new runs. Queuing a stage or rollback
   request cancels the current observation; refocusing skips pending requests
   and leaves their errors alone, except for reconciling an unanswered update.

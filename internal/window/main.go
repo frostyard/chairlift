@@ -632,7 +632,7 @@ func (m *Main) statusStart(uptime string) []frostui.StatusItem {
 	if info.Booted.Present {
 		name := info.OSName
 		if name == "" {
-			name = "Booted"
+			name = "Running now"
 		}
 		items = append(items, frostui.StatusItem{Icon: "security-high", Text: name + " " + info.Booted.Version, Tooltip: "The running system image", Progress: -1})
 	}
@@ -643,7 +643,11 @@ func (m *Main) statusStart(uptime string) []frostui.StatusItem {
 		items = append(items, frostui.StatusItem{Icon: "preferences-system-time", Text: uptime, Progress: -1})
 	}
 	if info.Staged.Present {
-		items = append(items, frostui.StatusItem{Icon: "system-reboot", Text: info.Staged.Version + " staged", Tone: frostui.Accent,
+		text := "Update ready"
+		if info.Staged.Version != "" {
+			text = info.Staged.Version + " ready"
+		}
+		items = append(items, frostui.StatusItem{Icon: "system-reboot", Text: text, Tone: frostui.Accent,
 			Tooltip: "Open Overview for restart instructions", Progress: -1, OnClick: func() { m.Navigate(navigation.Overview) }})
 	}
 	if m.Env.DryRun {

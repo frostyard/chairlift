@@ -30,9 +30,9 @@ func ImageChannel(ref string) string {
 // staged.
 func StagedNote(version string) string {
 	if version == "" {
-		return "An update is staged · applies on restart"
+		return "An update is ready · applies on restart"
 	}
-	return fmt.Sprintf("Staged %s · applies on restart", version)
+	return fmt.Sprintf("%s is ready · applies on restart", version)
 }
 
 // AppDisplayName names a desktop application by its application ID, for a

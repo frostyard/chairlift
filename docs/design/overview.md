@@ -335,7 +335,7 @@ Help is not a page, and neither is the first-run wizard
 
 | Page        | Files (`internal/views/`)                                  | Purpose                                                                                                                                                                                                                                                                                  | Configuration groups                                                                                                                                             |
 | ----------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview    | `overview.go` (with `system.go`, `live.go`)                | The system image hero (OS name, channel, Secure Boot, the booted and staged deployments and the date of the other Snow when known, the update state and its main action: Check now, Update everything or Review), a strip of figures (Updates, Problems, Features on, Free space), the live chart and the disk card, System details and Recent activity | `system_page`: `bootc_status_group` (the hero), `system_info_group` (System details), `health_group` (the live chart and the system monitor button). Always shown |
+| Overview    | `overview.go` (with `system.go`, `live.go`)                | The system image hero (OS name, channel, Secure Boot, the running and restart-ready deployments and the date of the other Snow when known, the update state and its main action: Check now, Update everything or Review), a strip of figures (Updates, Problems, Features on, Free space), the live chart and the disk card, System details and Recent activity | `system_page`: `bootc_status_group` (the hero), `system_info_group` (System details), `health_group` (the live chart and the system monitor button). Always shown |
 | Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run with per-step status, and a card per available source. The Flatpak card can also show the per-account automatic update switch                                                                                                                                              | `updates_page`: `bootc_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
 | What's new  | `whatsnew.go` (with `system.go` and `internal/whatsnew`) | Running notes, new notes in an applicable staged image, and local package comparisons ([What's new](#whats-new)) | None: requires a readable running notes file |
 | Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles; Search Homebrew: Homebrew search and install; Not installed: offer to install missing core or starter apps (see [Default apps after setup](#default-apps-after-setup)); the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Search Homebrew), `brew_bundles_group` (Bundles), `flatpak_system_group` (core offer); both Flatpak groups and `first_run_page`'s `first_run_apps_group` (starter offer) |
@@ -1549,6 +1549,10 @@ stay empty. For an explicit check,
 `System.loadDeployments` guards the read with a `RefreshGate` generation.
 `System.compose` turns them, with the host facts, into `SystemInfo`, which
 the Overview hero, the status bar, the rail's host card and Maintenance read.
+When readable bootc marks the stage `downloadOnly`, that slot is not ready,
+even if a stager file still reports a stage. A later successful read can
+show the same version as ready after unlock. The state-file fallback on
+root-only bootc remains separate.
 Opening the window or regaining native window focus reads the staging lock
 and deployments without prompting. Only if the lock is held does the observer
 poll until release, then read deployments again. Focus does not start another
@@ -1584,11 +1588,12 @@ does not indicate one exists.
 It runs with Update
 everything, but the Updates page draws no row for it. Only a held image has a row. While the source is available, `imageSource.Extra`
 draws the "Check and download" button. When the observer reports a
-held lock, the header and source card say "An update is running" and the
-button cannot start another run. A staged image is the source's note
-(`pageview.StagedNote`) and the Overview's "Restart to finish" state;
-the restart instruction is keyboard-reachable text that names the desktop's
-system menu at the top right. The staged status bar button opens Overview;
+held lock, the header and source card say "Preparing an update" and the
+button cannot start another run. For a restart-ready image, the System image
+card says "Update VERSION ready — restart to apply", and Overview adds
+"VERSION is ready · applies on restart" below the deployment chips. The restart
+instruction is keyboard-reachable text that names the desktop's system menu
+at the top right. The "VERSION ready" status bar button opens Overview;
 it does not restart the computer. The Deployments card and the pending notes
 on What's new also show the instruction when they show a staged update.
 
@@ -1602,7 +1607,7 @@ error (a cancel is a plain toast), or the dry-run-aware toast
 (`actionmsg.ImageStage`); after a live run that left a fresh current record and nothing staged,
 the source's note begins with "Already up to date" unless a newer deferral
 or queued return takes precedence. After a live run that staged a new image
-it records the activity.
+it records "Update ready: NAME VERSION" without rewriting earlier entries.
 For the system image, "Check now" re-reads local status only; it does not
 query the registry, prompt for permission or queue downloads. If the image
 has not been checked, the Overview's link opens the System image card and
@@ -1936,9 +1941,9 @@ fixed paths ([ADR-0017](../adr/0017-mygo-command-center-window.md)).
 ### The status bar
 
 `Main.statusStart` and `Main.statusEnd` build the status bar. At
-its start: the running image (`<OS name> <booted version>`), the update
-channel, the uptime, a staged image (`<version> staged`, which opens the
-Overview), and "Dry run: preview only" under `--dry-run`. At its end: the
+its start: the running image (`<OS name> <version>` or `Running now <version>`),
+the update channel, the uptime, a restart-ready image (`<version> ready`,
+which opens Overview), and "Dry run: preview only" under `--dry-run`. At its end: the
 running job with the batch's progress (a click opens the console), "N
 updates" from `Store.UpdateCount` (opens Updates, while Updates is visible),
 "N problems" from `Problems.Summary` (opens Problems, in the warning tone when
@@ -1956,7 +1961,7 @@ The pinned frostui `Frame.Status` and `Frame.StatusEnd` accept plain items.
 notifications from `Env.Version` and the job queue that leave those values
 unchanged do not replace any status controls. A change to displayed uptime
 (about once a minute while sampling) still rebuilds the start group,
-including the staged image button. A change to displayed free space rebuilds
+including the restart-ready image button. A change to displayed free space rebuilds
 the end group, including the updates button. Replacing a focused status
 button may make a screen reader announce that button again.
 `TestLiveSamplesRefreshOnlyTheChangedStatusGroup` exercises both groups in
@@ -1966,7 +1971,7 @@ of the updates button afterward.
 The footer is a non-live group named
 “Status bar”. Screen readers can read its text and reach its buttons during
 ordinary navigation. Buttons are named by their visible text, such as
-“1 update” or the staged image version, and describe their action, such as
+“1 update” or “VERSION ready”, and describe their action, such as
 “Open Updates” or “Open Overview for restart instructions”. The running
 job's button also describes its progress. Updating these values no longer
 announces the whole footer, and Orca’s **Present status bar** command no
@@ -2039,7 +2044,7 @@ free space waits for a running job to end.
 ### Recent activity (`internal/activity`)
 
 `internal/activity` is ChairLift's own record of what it changed on this
-computer for this user ("Staged Snow Linux 2026.11.08", "Updated Firefox",
+computer for this user ("Update ready: Snow Linux 2026.11.08", "Updated Firefox",
 "Turned on Docker"): only what ChairLift itself did and saw succeed, not a
 history of the system. It is a JSON Lines file,
 `$XDG_STATE_HOME/chairlift/activity.jsonl` (else

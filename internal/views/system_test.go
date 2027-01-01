@@ -334,7 +334,7 @@ func TestSystemStagedImageHasNoItem(t *testing.T) {
 	if items := src.Items(); len(items) != 0 {
 		t.Errorf("a staged image still offers %+v", items)
 	}
-	if note := src.Status().Note; note != "Staged 2026.11.08 · applies on restart" {
+	if note := src.Status().Note; note != "Update 2026.11.08 ready — restart to apply" {
 		t.Errorf("Note = %q", note)
 	}
 	if jobs := src.Jobs(); len(jobs) != 0 {
@@ -434,7 +434,7 @@ func TestSystemStageJobStagesAndRecords(t *testing.T) {
 		t.Errorf("toasts = %+v", toasts)
 	}
 	recent := env.Activity.Recent(5)
-	if len(recent) != 1 || recent[0].Source != "image" || recent[0].Title != "Staged Snow Linux 2026.11.08" {
+	if len(recent) != 1 || recent[0].Source != "image" || recent[0].Title != "Update ready: Snow Linux 2026.11.08" {
 		t.Errorf("activity = %+v", recent)
 	}
 	// The job's status followed the script's lines.
@@ -884,10 +884,10 @@ func TestSystemStageUsesServiceAnswerRatherThanTheRefreshedSlot(t *testing.T) {
 		wantToast    string
 		wantActivity int
 	}{
-		{"new and unlocked", []string{"new", "unlocked"}, "The staged system image was unlocked.", "2026.11.08", "System update staged. Restart to apply.", 1},
-		{"nothing new but another run staged", []string{"nothing-new"}, "No new system image was staged.", "2026.11.08", "No new system image was staged.", 0},
+		{"new and unlocked", []string{"new", "unlocked"}, "The staged system image was unlocked.", "2026.11.08", "System update ready. Restart to apply.", 1},
+		{"nothing new but another run staged", []string{"nothing-new"}, "No new system image was staged.", "2026.11.08", "This check didn't prepare a new update for restart.", 0},
 		{"going back after the download", []string{"new", "going-back"}, "The update check stopped because a rollback is queued.", "2026.11.08", "The update check stopped because a rollback is queued.", 0},
-		{"unlocked with no readable new slot", []string{"unlocked"}, "The staged system image was unlocked.", "", "System image unlocked. Restart to apply.", 0},
+		{"unlocked with no readable new slot", []string{"unlocked"}, "The staged system image was unlocked.", "", "System update ready. Restart to apply.", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
@@ -927,5 +927,23 @@ func TestSystemLostStageReplyKeepsWarningAndDoesNotQueueAnotherRun(t *testing.T)
 	}
 	if _, stages := f.counts(); stages != 1 || env.Jobs.Busy() {
 		t.Errorf("stages = %d; queue busy = %t", stages, env.Jobs.Busy())
+	}
+}
+
+func TestSystemDownloadOnlyDoesNotConfirmAnUnlockedReply(t *testing.T) {
+	env, q := sysEnv(t, sysConfig(sysAllGroups...), false)
+	f := ovBootc("")
+	f.after = sysBootcStatus("2026.11.05", "2026.11.08", "2026.10.29")
+	f.after.Status.Staged.DownloadOnly = true
+	f.stageReply = bootc.StageResult{Outcomes: []string{"new", "unlocked"}, Message: "The staged system image was unlocked."}
+	f.suAfter = sysRecordStaged(sysRecCurrent1)
+	s := sysStart(t, env, q, f)
+	src := s.Source()
+	sysRunJobs(t, env, q, src.Jobs(imageItemKey))
+	if got := sysToasts(env); len(got) != 1 || got[0].title != "Couldn't confirm the update check. Check again later." || got[0].kind == "success" {
+		t.Errorf("toasts = %+v, want an unconfirmed check", got)
+	}
+	if src.Status().Restart || len(env.Activity.Recent(1)) != 0 || len(src.Jobs(imageItemKey)) != 1 {
+		t.Error("a download-only image should not need a restart or log an update, and Check and download must stay available")
 	}
 }
