@@ -22,8 +22,8 @@
 // precisely so the gated decision — not just the wording of the toast that
 // follows it — is what a table-driven test in actionmsg_test.go asserts.
 // MaintenanceScript decides whether a configured custom script executes at
-// all. BundleInstall decides whether its row becomes permanently installed
-// or resets after a dry-run preview. TapTrust decides whether the Untrusted
+// all. BundleInstall distinguishes a live command completion from a dry-run
+// preview. TapTrust decides whether the Untrusted
 // Homebrew Taps view removes a row, changes group visibility, and refreshes.
 // FeatureToggle decides the toast, whether to record the saved setting in
 // Recent activity, and whether to recheck. The switch follows the listing.
@@ -65,16 +65,15 @@ func BundleDump(dryRun bool, path string) string {
 
 // BundleInstallDecision is the result of installing one configured Brew
 // bundle. Complete is false under dry-run because homebrew.BundleInstall
-// skipped the command; the row must become clickable again instead of
-// claiming the bundle is installed.
+// skipped the command.
 type BundleInstallDecision struct {
 	Complete bool
 	Toast    string
 }
 
 // BundleInstall decides whether a successful wrapper return represents a real
-// completed install and supplies the corresponding toast. The caller must use
-// Complete for both its InstallGate transition and button state.
+// completed command and supplies the corresponding toast. Bundle inventory
+// independently determines the row status.
 func BundleInstall(dryRun bool, name string) BundleInstallDecision {
 	if dryRun {
 		return BundleInstallDecision{
@@ -84,7 +83,7 @@ func BundleInstall(dryRun bool, name string) BundleInstallDecision {
 	}
 	return BundleInstallDecision{
 		Complete: true,
-		Toast:    fmt.Sprintf("Brew bundle %s installed", name),
+		Toast:    fmt.Sprintf("Homebrew finished the %s bundle install", name),
 	}
 }
 
@@ -153,11 +152,11 @@ func Upgrade(dryRun bool, pkgName string) string {
 // package (internal/flatpak) already skips the state-changing
 // `flatpak update` command under dry-run. For a live run, the caller uses this
 // completion text only after verifying that the installed commit changed.
-func Update(dryRun bool, appID string) string {
+func Update(dryRun bool, name string) string {
 	if dryRun {
-		return fmt.Sprintf("[DRY-RUN] Preview: %s would be updated — no changes made", appID)
+		return fmt.Sprintf("[DRY-RUN] Preview: %s would be updated — no changes made", name)
 	}
-	return fmt.Sprintf("%s updated", appID)
+	return fmt.Sprintf("%s updated", name)
 }
 
 // SelfUpdate returns the toast text for a package manager self-update (e.g.

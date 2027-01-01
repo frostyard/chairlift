@@ -8,12 +8,6 @@ import (
 	"sync/atomic"
 )
 
-const (
-	gateIdle uint32 = iota
-	gateRunning
-	gateComplete
-)
-
 // Presentation describes the group-level text after bundle discovery.
 // Placeholder fields are non-empty only when there are no bundle rows.
 type Presentation struct {
@@ -60,20 +54,14 @@ func Present(count int, warning string, homebrewAvailable bool) Presentation {
 // InstallGate prevents overlapping invocations of one bundle row's install
 // action. Its zero value is ready for use.
 type InstallGate struct {
-	state atomic.Uint32
+	running atomic.Bool
 }
 
 // TryStart starts an idle action and reports whether this caller acquired it.
 func (g *InstallGate) TryStart() bool {
-	return g.state.CompareAndSwap(gateIdle, gateRunning)
+	return g.running.CompareAndSwap(false, true)
 }
 
-// Reset makes a failed or dry-run action available again.
-func (g *InstallGate) Reset() {
-	g.state.CompareAndSwap(gateRunning, gateIdle)
-}
-
-// Complete permanently closes a successfully installed bundle action.
-func (g *InstallGate) Complete() {
-	g.state.CompareAndSwap(gateRunning, gateComplete)
-}
+// Reset releases the action. Whether to offer another install depends on
+// the current package inventory, not on this gate.
+func (g *InstallGate) Reset() { g.running.Store(false) }

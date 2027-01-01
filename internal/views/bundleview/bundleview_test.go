@@ -121,7 +121,7 @@ func TestGateAllowsOnlyOneConcurrentAction(t *testing.T) {
 	}
 }
 
-func TestGateResetAndCompletion(t *testing.T) {
+func TestGateReset(t *testing.T) {
 	var gate InstallGate
 	if !gate.TryStart() {
 		t.Fatal("zero-value gate did not start")
@@ -129,13 +129,5 @@ func TestGateResetAndCompletion(t *testing.T) {
 	gate.Reset()
 	if !gate.TryStart() {
 		t.Fatal("reset gate did not restart")
-	}
-	gate.Complete()
-	if gate.TryStart() {
-		t.Fatal("completed gate restarted")
-	}
-	gate.Reset()
-	if gate.TryStart() {
-		t.Fatal("reset reopened a completed gate")
 	}
 }

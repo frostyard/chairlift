@@ -152,6 +152,8 @@ are listed in [org-adrs.md](org-adrs.md).
   — show the image's optional list of main programs only in open feature rows
 - [adr/0032-generate-release-licence-notices.md](adr/0032-generate-release-licence-notices.md)
   — include licence texts in the debs and generate Go notices for each release target
+- [adr/0033-keep-bundle-font-setup-separate-from-shell-files.md](adr/0033-keep-bundle-font-setup-separate-from-shell-files.md)
+  — keep font and icon changes separate from shell files
 
 ### Design
 

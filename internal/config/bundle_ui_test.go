@@ -32,10 +32,10 @@ func TestBrewBundleGroupConfigControlsRuntimeWiring(t *testing.T) {
 	for _, required := range []string{
 		`groupBrewBundles = "brew_bundles_group"`,
 		`g.BundlesPaths`,
-		`bundles:       homebrew.AvailableBundles,`,
-		`bundleInstall: homebrew.BundleInstall,`,
+		`homebrew.AvailableBundles,`,
+		`homebrew.BundleInstall,`,
 		`bundleview.Present(len(r.bundles), r.warning, r.available)`,
-		`pageview.BrewBundle(item.Name, item.Description, item.Path)`,
+		`b.drawBundle(item)`,
 		`bd.gate.TryStart()`,
 		`actionmsg.BundleInstall(dryRun, name)`,
 	} {

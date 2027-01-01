@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "internal/views/brew_shell_setup.go",
+  "correction": "A recommendation can select no new installed tool. Disable the empty action and refuse to add the setup line if no installed choice can be activated.",
+  "evidence": "TestShellSetupWithNoInstalledToolsDoesNotOfferChanges and TestShellSetupToolRemovedAfterLineConfirmation check the unchanged startup file and empty choices.",
+  "promoted_to": "docs/design/package-managers.md"
+}

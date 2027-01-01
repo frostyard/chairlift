@@ -189,7 +189,7 @@ func TestFlatpakUpdateHoldsTheWindowAndKeepsItsResult(t *testing.T) {
 	if got := fpItemKeys(f.Source().Items()); !slices.Equal(got, []string{fpBazaarKey}) {
 		t.Errorf("rows = %v, want Bazaar's only", got)
 	}
-	if toasts := fpToasts(env); !slices.Equal(toasts, []string{"org.mozilla.firefox updated"}) {
+	if toasts := fpToasts(env); !slices.Equal(toasts, []string{"Firefox updated"}) {
 		t.Errorf("toasts = %q", toasts)
 	}
 	p.RunUntil(t, func() bool { return !f.updatesChecking && !f.appsLoading })
@@ -219,7 +219,7 @@ func TestFlatpakUninstallHoldsTheWindowAndKeepsItsResult(t *testing.T) {
 	if slices.Contains(fpItemKeys(f.Source().Items()), fpFirefoxKey) {
 		t.Error("the uninstalled app still offers an update after Stop")
 	}
-	if toasts := fpToasts(env); !slices.Equal(toasts, []string{"org.mozilla.firefox uninstalled"}) {
+	if toasts := fpToasts(env); !slices.Equal(toasts, []string{"Firefox uninstalled"}) {
 		t.Errorf("toasts = %q", toasts)
 	}
 	p.RunUntil(t, func() bool { return !f.updatesChecking && !f.appsLoading })

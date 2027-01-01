@@ -1,0 +1,42 @@
+0xProto Nerd Font
+0xProto Nerd Font
+0xProto Nerd Font
+0xProto Nerd Font Mono
+0xProto Nerd Font Mono
+0xProto Nerd Font Mono
+CaskaydiaMono Nerd Font Mono,CaskaydiaMono NFM
+CaskaydiaMono Nerd Font Mono,CaskaydiaMono NFM
+CaskaydiaMono Nerd Font Mono,CaskaydiaMono NFM
+CaskaydiaMono Nerd Font Mono,CaskaydiaMono NFM
+CaskaydiaMono Nerd Font Mono,CaskaydiaMono NFM,CaskaydiaMono NFM ExtraLight
+CaskaydiaMono Nerd Font Mono,CaskaydiaMono NFM,CaskaydiaMono NFM ExtraLight
+CaskaydiaMono Nerd Font Mono,CaskaydiaMono NFM,CaskaydiaMono NFM Light
+CaskaydiaMono Nerd Font Mono,CaskaydiaMono NFM,CaskaydiaMono NFM Light
+CaskaydiaMono Nerd Font Mono,CaskaydiaMono NFM,CaskaydiaMono NFM SemiBold
+CaskaydiaMono Nerd Font Mono,CaskaydiaMono NFM,CaskaydiaMono NFM SemiBold
+CaskaydiaMono Nerd Font Mono,CaskaydiaMono NFM,CaskaydiaMono NFM SemiLight
+CaskaydiaMono Nerd Font Mono,CaskaydiaMono NFM,CaskaydiaMono NFM SemiLight
+CaskaydiaMono Nerd Font,CaskaydiaMono NF
+CaskaydiaMono Nerd Font,CaskaydiaMono NF
+CaskaydiaMono Nerd Font,CaskaydiaMono NF
+CaskaydiaMono Nerd Font,CaskaydiaMono NF
+CaskaydiaMono Nerd Font,CaskaydiaMono NF,CaskaydiaMono NF ExtraLight
+CaskaydiaMono Nerd Font,CaskaydiaMono NF,CaskaydiaMono NF ExtraLight
+CaskaydiaMono Nerd Font,CaskaydiaMono NF,CaskaydiaMono NF Light
+CaskaydiaMono Nerd Font,CaskaydiaMono NF,CaskaydiaMono NF Light
+CaskaydiaMono Nerd Font,CaskaydiaMono NF,CaskaydiaMono NF SemiBold
+CaskaydiaMono Nerd Font,CaskaydiaMono NF,CaskaydiaMono NF SemiBold
+CaskaydiaMono Nerd Font,CaskaydiaMono NF,CaskaydiaMono NF SemiLight
+CaskaydiaMono Nerd Font,CaskaydiaMono NF,CaskaydiaMono NF SemiLight
+FiraCode Nerd Font
+FiraCode Nerd Font
+FiraCode Nerd Font Mono
+FiraCode Nerd Font Mono
+FiraCode Nerd Font Mono,FiraCode Nerd Font Mono Light
+FiraCode Nerd Font Mono,FiraCode Nerd Font Mono Med
+FiraCode Nerd Font Mono,FiraCode Nerd Font Mono Ret
+FiraCode Nerd Font Mono,FiraCode Nerd Font Mono SemBd
+FiraCode Nerd Font,FiraCode Nerd Font Light
+FiraCode Nerd Font,FiraCode Nerd Font Med
+FiraCode Nerd Font,FiraCode Nerd Font Ret
+FiraCode Nerd Font,FiraCode Nerd Font SemBd

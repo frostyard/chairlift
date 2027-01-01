@@ -248,7 +248,7 @@ func brewConfig(bundleDir string, groups ...string) *config.Config {
 	return cfg
 }
 
-// writeBundles writes the two Brewfiles Snow ships into a directory.
+// writeBundles writes legacy CLI and Fonts fixtures into a temporary directory.
 func writeBundles(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -1278,7 +1278,7 @@ func TestBrewBundlesWorkWithoutBrewGroup(t *testing.T) {
 	}
 	h.confirm("Install")
 	h.jobsDone()
-	if cli.installed || !cli.gate.TryStart() {
+	if cli.installed() || !cli.gate.TryStart() {
 		t.Error("a dry-run bundle install closed the card")
 	}
 	cli.gate.Reset()
@@ -1291,10 +1291,10 @@ func TestBrewBundlesWorkWithoutBrewGroup(t *testing.T) {
 	h.confirm("Install")
 	h.jobsDone()
 	h.loop.settle()
-	if !cli.installed {
-		t.Error("a live bundle install did not mark the card installed")
+	if cli.installed() {
+		t.Error("exit zero mislabeled an uncheckable Brewfile as installed")
 	}
-	if got := h.toasts(); !slices.Contains(got, "success: Brew bundle cli installed") {
+	if got := h.toasts(); !slices.Contains(got, "success: Homebrew finished the cli bundle install") {
 		t.Errorf("toasts = %q", got)
 	}
 	if f.count("bundle install "+cli.Path) != 2 {
@@ -1304,8 +1304,8 @@ func TestBrewBundlesWorkWithoutBrewGroup(t *testing.T) {
 		t.Error("a bundle install reloaded the inventory with brew_group off")
 	}
 	b.AskBundle(cli.Path)
-	if h.env.Dialogs.Showing() {
-		t.Error("an installed bundle asked again")
+	if !h.env.Dialogs.Showing() {
+		t.Error("an uncheckable bundle cannot be installed again")
 	}
 
 	f2 := newFakeBrew()
@@ -1319,7 +1319,7 @@ func TestBrewBundlesWorkWithoutBrewGroup(t *testing.T) {
 	if got := h2.toasts(); !slices.Contains(got, "error: Could not install Brew bundle fonts: cask failed") {
 		t.Errorf("toasts = %q", got)
 	}
-	if h2.b.bundles.items[1].installed || !h2.b.bundles.items[1].gate.TryStart() {
+	if h2.b.bundles.items[1].installed() || !h2.b.bundles.items[1].gate.TryStart() {
 		t.Error("a failed bundle install did not reopen its card")
 	}
 }

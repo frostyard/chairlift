@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -13,6 +14,11 @@ import (
 )
 
 func shellSetupFixture(t *testing.T, managed bool) (*appsFixture, shellsetup.Setup, string) {
+	t.Helper()
+	return shellSetupFixtureAt(t, managed, t.TempDir())
+}
+
+func shellSetupFixtureAt(t *testing.T, managed bool, assets string) (*appsFixture, shellsetup.Setup, string) {
 	t.Helper()
 	if os.Geteuid() == 0 {
 		t.Skip("shell setup never edits root's startup files")
@@ -26,7 +32,7 @@ func shellSetupFixture(t *testing.T, managed bool) (*appsFixture, shellsetup.Set
 			t.Fatal(err)
 		}
 	}
-	home, assets := t.TempDir(), t.TempDir()
+	home := t.TempDir()
 	for _, sh := range shellsetup.Shells {
 		put(filepath.Join(assets, sh.ID, "load."+sh.ID), "")
 		for _, tool := range shellsetup.Tools {
@@ -158,7 +164,7 @@ func TestSnapshotSnowShellSetup(t *testing.T) {
 			fx, setup, original := shellSetupFixture(t, false)
 			rc := setup.Inspect(shellsetup.Bash)
 			tt := appsTester(fx.page, dark)
-			clickShellControl(t, tt, ui.RoleDisclosure, "A nicer terminal")
+			clickShellControl(t, tt, ui.RoleButton, "Set up cli")
 			waitForShellSetup(t, fx, tt)
 			verifyStartup(t, rc.Path, original)
 			if a, ok := tt.AccessByRole(ui.RoleTab, "Bash"); !ok || !a.Selected {
@@ -172,6 +178,10 @@ func TestSnapshotSnowShellSetup(t *testing.T) {
 			clickShellControl(t, tt, ui.RoleButton, "Use recommended shell setup")
 			waitForShellSetup(t, fx, tt)
 			assertShellLineQuestion(t, fx, tt, rc, "Add one line to your shell file?")
+			const choices = "Choices this line can load: Show a more useful prompt, Jump to folders with z, Pick files with Ctrl+T, Load project environments, Search history with Ctrl+R."
+			if !tt.HasText(choices) {
+				t.Fatalf("confirmation didn't name all recommended choices: %q", tt.Texts())
+			}
 			verifyNoShellChoices(t, setup, shellsetup.Bash)
 			snapshot(t, tt, name+"-confirm")
 			tt.Key(0, ui.KeyEscape)
@@ -242,7 +252,7 @@ func TestSnapshotSnowShellSetup(t *testing.T) {
 			}
 
 			fx.env.DryRun = true
-			clickShellControl(t, tt, ui.RoleButton, "Use recommended shell setup")
+			clickShellControl(t, tt, ui.RoleSwitch, "Use eza for ls")
 			waitForShellSetup(t, fx, tt)
 			clickShellControl(t, tt, ui.RoleButton, "Add line and turn on")
 			verifyStartup(t, rc.Path, original)
@@ -257,7 +267,7 @@ func TestShellSetupFirstSwitchNeedsConsent(t *testing.T) {
 	fx, setup, original := shellSetupFixture(t, false)
 	rc := setup.Inspect(shellsetup.Bash)
 	tt := appsTester(fx.page, false)
-	clickShellControl(t, tt, ui.RoleDisclosure, "A nicer terminal")
+	clickShellControl(t, tt, ui.RoleButton, "Set up cli")
 	waitForShellSetup(t, fx, tt)
 	const tool = "Use eza for ls"
 	ask := func() {
@@ -341,15 +351,22 @@ func TestShellSetupLodgeBashStates(t *testing.T) {
 				t.Fatal(err)
 			}
 			addLodgeSetup(t, setup)
+			b := fx.page.s.Brew
+			// Show both curated setup rows instead of the legacy combined row.
+			b.bundles.items = nil
 			tt := appsTester(fx.page, false)
-			clickShellControl(t, tt, ui.RoleDisclosure, "A nicer terminal")
+			clickShellControl(t, tt, ui.RoleButton, "Set up Everyday terminal")
+			waitForShellSetup(t, fx, tt)
+			assertLodgeBashPanel(t, tt)
+			clickShellControl(t, tt, ui.RoleButton, "Back to bundles")
+			clickShellControl(t, tt, ui.RoleButton, "Set up Shell workflow")
 			waitForShellSetup(t, fx, tt)
 			assertLodgeBashPanel(t, tt)
 
 			switch {
 			case tc.line:
 				for _, text := range []string{
-					"The Snow shell setup line is still in ~/.bashrc, so any Snow tools you switched on load as well.",
+					"The Snow shell setup line in ~/.bashrc can still load any Snow tools you switched on.",
 					"To leave Bash to Lodge, delete the active line marked # Snow shell setup from ~/.bashrc, then run lodge save. Snow Manager doesn't edit the file.",
 				} {
 					if !tt.HasText(text) {
@@ -361,7 +378,7 @@ func TestShellSetupLodgeBashStates(t *testing.T) {
 					t.Errorf("saved choices without the line need an inactive warning: %q", tt.Texts())
 				}
 			default:
-				if tt.HasText("The Snow shell setup line is still in ~/.bashrc") || tt.HasText("Your saved Snow Manager choices") {
+				if tt.HasText("can still load any Snow tools you switched on") || tt.HasText("Your saved Snow Manager choices") {
 					t.Errorf("empty Bash setup invented Snow line status: %q", tt.Texts())
 				}
 			}
@@ -397,7 +414,7 @@ func TestShellSetupLodgeAppearanceBlocksStaleRecommendation(t *testing.T) {
 	fx, setup, original := shellSetupFixture(t, false)
 	st := setup.Inspect(shellsetup.Bash)
 	tt := appsTester(fx.page, false)
-	clickShellControl(t, tt, ui.RoleDisclosure, "A nicer terminal")
+	clickShellControl(t, tt, ui.RoleButton, "Set up cli")
 	waitForShellSetup(t, fx, tt)
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Use recommended shell setup"); !ok {
 		t.Fatal("fixture did not start with the ordinary Bash controls")
@@ -438,7 +455,7 @@ func TestShellSetupLodgeRefusalUsesProperToast(t *testing.T) {
 	st := setup.Inspect(shellsetup.Bash)
 	addLodgeSetup(t, setup)
 	fx.page.s.Brew.changeShellSetup("Apply shell choices", func(backend shellsetup.Setup) error {
-		return backend.Recommend(shellsetup.Bash)
+		return backend.RecommendInstalled(shellsetup.Bash, [len(shellsetup.Tools)]bool{true})
 	})
 	fx.loop.RunUntil(t, func() bool { return !fx.page.s.Brew.bundles.shell.busy })
 	toasts := fx.env.TakeToasts()
@@ -449,12 +466,44 @@ func TestShellSetupLodgeRefusalUsesProperToast(t *testing.T) {
 	verifyStartup(t, st.Path, original)
 }
 
+func TestShellSetupNamesSavedChoicesWhenAddingLine(t *testing.T) {
+	fx, setup, original := shellSetupFixture(t, false)
+	rc := setup.Inspect(shellsetup.Bash)
+	if err := setup.SetTool(shellsetup.Bash, 3, true); err != nil {
+		t.Fatal(err)
+	}
+	tt := appsTester(fx.page, false)
+	clickShellControl(t, tt, ui.RoleButton, "Set up cli")
+	waitForShellSetup(t, fx, tt)
+	clickShellControl(t, tt, ui.RoleButton, "Add the line")
+	if !tt.HasText("Choices this line can load: Jump to folders with z.") {
+		t.Fatalf("adding the line alone didn't name the saved choice: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	clickShellControl(t, tt, ui.RoleSwitch, "Use eza for ls")
+	waitForShellSetup(t, fx, tt)
+	assertShellLineQuestion(t, fx, tt, rc, "Add one line to your shell file?")
+	const choices = "Choices this line can load: Use eza for ls, Jump to folders with z."
+	if !tt.HasText(choices) {
+		t.Fatalf("confirmation didn't name both choices: %q", tt.Texts())
+	}
+	verifyStartup(t, rc.Path, original)
+	clickShellControl(t, tt, ui.RoleButton, "Add line and turn on")
+	waitForShellSetup(t, fx, tt)
+	verifyStartup(t, rc.Path, original+rc.Line+"\n")
+	for i, tool := range setup.Inspect(shellsetup.Bash).Tools {
+		if tool.On != (i == 2 || i == 3) {
+			t.Fatalf("only the named switches should be on: %+v", tool)
+		}
+	}
+}
+
 func TestShellSetupStaysHiddenWithoutImageLoaders(t *testing.T) {
 	fx, _, _ := shellSetupFixture(t, false)
 	p := &fx.page.s.Brew.bundles.shell
 	p.states = shellsetup.At(t.TempDir(), "", "", "", t.TempDir()).InspectAll()
 	tt := appsTester(fx.page, false)
-	if tt.HasText("A nicer terminal") || !tt.HasText("cli") {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Set up cli"); ok || !tt.HasText("cli") {
 		t.Fatalf("older images should only show bundles: %q", tt.Texts())
 	}
 }
@@ -463,7 +512,7 @@ func TestShellSetupCopyOnlyShowsNoWriteButton(t *testing.T) {
 	fx, setup, original := shellSetupFixture(t, true)
 	st := setup.Inspect(shellsetup.Bash)
 	tt := appsTester(fx.page, false)
-	clickShellControl(t, tt, ui.RoleDisclosure, "A nicer terminal")
+	clickShellControl(t, tt, ui.RoleButton, "Set up cli")
 	waitForShellSetup(t, fx, tt)
 	if tt.HasText("Add the line") || tt.HasText("Remove the line") || !tt.HasText(st.Path) {
 		t.Fatalf("must only offer copy with the path: %q", tt.Texts())
@@ -486,6 +535,9 @@ func TestShellSetupCopyOnlyShowsNoWriteButton(t *testing.T) {
 	}
 	if tt.Clipboard() != st.Line {
 		t.Fatal("confirm didn't copy the line")
+	}
+	if a, ok := tt.AccessByRole(ui.RoleSwitch, "Show a more useful prompt"); !ok || a.Checked {
+		t.Fatalf("inactive saved choice looks enabled: %+v", a)
 	}
 	clickShellControl(t, tt, ui.RoleButton, "Copy line")
 	if got := tt.Clipboard(); got != st.Line {
@@ -523,4 +575,49 @@ func TestShellSetupCopyOnlyShowsNoWriteButton(t *testing.T) {
 		t.Fatalf("startup file link changed after pasting: %q, %v", got, err)
 	}
 	verifyStartup(t, st.Path, pasted)
+}
+
+func TestShellSetupWithNoInstalledToolsDoesNotOfferChanges(t *testing.T) {
+	fx, setup, original := shellSetupFixture(t, false)
+	b := fx.page.s.Brew
+	b.be.shellTools = func(shellsetup.Setup) [len(shellsetup.Tools)]bool { return [len(shellsetup.Tools)]bool{} }
+	tt := appsTester(fx.page, false)
+	clickShellControl(t, tt, ui.RoleButton, "Set up cli")
+	waitForShellSetup(t, fx, tt)
+	for _, button := range []string{"Use recommended shell setup", "Add the line"} {
+		if a, ok := tt.AccessByRole(ui.RoleButton, button); !ok || !a.Disabled {
+			t.Fatalf("%s must be disabled: %+v", button, a)
+		}
+		clickShellControl(t, tt, ui.RoleButton, button)
+	}
+	if fx.env.Dialogs.Showing() || fx.env.Jobs.Busy() {
+		t.Fatal("empty setup was treated as a change")
+	}
+	verifyNoShellChoices(t, setup, shellsetup.Bash)
+	verifyStartup(t, setup.Inspect(shellsetup.Bash).Path, original)
+}
+
+func TestShellSetupToolRemovedAfterLineConfirmation(t *testing.T) {
+	fx, setup, original := shellSetupFixture(t, false)
+	var installed atomic.Bool
+	installed.Store(true)
+	fx.page.s.Brew.be.shellTools = func(shellsetup.Setup) (tools [len(shellsetup.Tools)]bool) {
+		tools[0] = installed.Load()
+		return tools
+	}
+	tt := appsTester(fx.page, false)
+	clickShellControl(t, tt, ui.RoleButton, "Set up cli")
+	waitForShellSetup(t, fx, tt)
+	clickShellControl(t, tt, ui.RoleButton, "Use recommended shell setup")
+	waitForShellSetup(t, fx, tt)
+	rc := setup.Inspect(shellsetup.Bash)
+	assertShellLineQuestion(t, fx, tt, rc, "Add one line to your shell file?")
+	if !tt.HasText("Choices this line can load: Show a more useful prompt.") {
+		t.Fatalf("confirmation names more than the installed tool: %q", tt.Texts())
+	}
+	installed.Store(false)
+	clickShellControl(t, tt, ui.RoleButton, "Add line and turn on")
+	waitForShellSetup(t, fx, tt)
+	verifyNoShellChoices(t, setup, shellsetup.Bash)
+	verifyStartup(t, rc.Path, original)
 }

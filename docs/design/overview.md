@@ -338,7 +338,7 @@ Help is not a page, and neither is the first-run wizard
 | Overview    | `overview.go` (with `system.go`, `live.go`)                | The system image hero (OS name, channel, Secure Boot, the running and restart-ready deployments and the date of the other Snow when known, the update state and its main action: Check now, Update everything or Review), a strip of figures (Updates, Problems, Features on, Free space), the live chart and the disk card, System details and Recent activity | `system_page`: `bootc_status_group` (the hero), `system_info_group` (System details), `health_group` (the live chart and the system monitor button). Always shown |
 | Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run with per-step status, and a card per available source. The Flatpak card can also show the per-account automatic update switch                                                                                                                                              | `updates_page`: `bootc_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
 | What's new  | `whatsnew.go` (with `system.go` and `internal/whatsnew`) | Running notes, new notes in an applicable staged image, and local package comparisons ([What's new](#whats-new)) | None: requires a readable running notes file |
-| Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles; Search Homebrew: Homebrew search with optional descriptions and install; Not installed: offer to install missing core or starter apps (see [Default apps after setup](#default-apps-after-setup)); the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Search Homebrew), `brew_bundles_group` (Bundles), `flatpak_system_group` (core offer); both Flatpak groups and `first_run_page`'s `first_run_apps_group` (starter offer) |
+| Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles with install status and setup for the terminal and Fonts rows; Search Homebrew: Homebrew search with optional descriptions and install; Not installed: offer to install missing core or starter apps (see [Default apps after setup](#default-apps-after-setup)); the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Search Homebrew), `brew_bundles_group` (Bundles), `flatpak_system_group` (core offer); both Flatpak groups and `first_run_page`'s `first_run_apps_group` (starter offer) |
 | Features    | `features_page.go` (with `features.go`)                    | Wrapping On now chips that open and focus the matching row; one list with expandable details, version, update line and separate switch for each entry; Check for updates and Update features; updex switches ask first. The per-account phone link is separate                                                                                  | `features_page`: `features_group`                                                                                                                                |
 | Problems    | `problems_view.go` (with `problems.go`, `problems_reporting.go`) | The system and apps problem lists as expandable cards, and the reporting card ([Problems page](#problems-page))                                                                                                                                                                    | `problems_page`: `problems_system_group`, `problems_apps_group`, `problems_reporting_group`                                                                      |
 | Maintenance | `maintenance_view.go` (with `maintenance.go`)              | The Clean up card (configured actions, Homebrew cleanup, unused Flatpak runtimes; Clean everything), the free space and the deployment chain with a Go back action on supported Snow images                                                                                                                                  | `maintenance_page`: `maintenance_cleanup_group`, `maintenance_brew_group`, `maintenance_flatpak_group`                                                          |
@@ -400,8 +400,8 @@ A loader that publishes in several steps calls `Env.Post` itself
 `actionstate.RefreshGate` generation on the UI thread and drop a stale
 result, so a slow load cannot replace a newer one: `System.loadDeployments`,
 `Flatpak.loadApps` and `Flatpak.loadUpdates`, Homebrew's inventory,
-outdated, taps, search and search-description loads, `Firmware.load`, `Features.load` and
-`Features.recheckFeatureUpdates`, and `Problems.loadProblems`. The
+outdated, taps, search and search-description loads, `Firmware.load`,
+`Features.load`, `Features.recheckFeatureUpdates`, and `Problems.loadProblems`. The
 exceptions to "UI thread only" are the kit's `Console.Add`/`Addf`/`Writer`
 and a job's `Progress.Set`/`Log`, which any goroutine may call, and the
 Problems page's consent under its mutex, which the send goroutine reads
@@ -634,7 +634,7 @@ Decision record: [ADR-0009](../adr/0009-dry-run-output-convention-and-single-dec
 
 The `--dry-run` / `-d` flag is propagated to the wrapper packages via `SetDryRun(true)`, set once at startup by `app.SetDryRun` (called from `app.Run`) for homebrew, flatpak, fwupd, bootc, updex and `internal/firstrun` (the first run's color-scheme write and completion markers). The views read `Env.DryRun` for their local decisions. The status bar shows "Dry run: preview only".
 
-**The general rule:** actions available in rehearsal branch on the relevant dry-run flag to show an explicit preview toast instead of a completed/saved/installed message. The automatic app update switch is omitted altogether. Anywhere that same action would _also_ change a row, a source's items or a switch on success, that decision is pulled out of the view and expressed as a small struct or an `actionstate.Decision` — `ScriptDecision.Execute`, `BundleInstallDecision.Complete`, `TapTrustDecision.MutateUI`, `FeatureUpdateDecision.Persistent`, `FirmwareInstallDecision.PublishList`, `ProblemDismissDecision.Hide`, `PackageInstall`, `PackageUninstall`, or `PackagePin`. The domain reads the flag once, builds the decision, and branches solely on it for both the change _and_ the toast, so a table-driven test proves the change and the toast cannot drift apart (see [package-managers.md](./package-managers.md#view-layer-toast-and-decision-helpers-internalviewsactionmsg-internalviewstrustmsg) for the full function/type list). `FeatureUpdateDecision.Persistent` is the same pattern for the features update's toast: it decides whether the toast stays on screen as an error toast, and the same struct's `Recheck` decides whether the update check runs again, so the rows show the state after the update instead of the startup check's state. Sites with no second decision to gate (package upgrade/update/self-update, Flatpak uninstall, cleanup and Brewfile export) get a plain string function instead. A dry run records no activity (`Env.Record`).
+**The general rule:** actions available in rehearsal branch on the relevant dry-run flag to show an explicit preview toast instead of a completed/saved/installed message. The automatic app update switch is omitted altogether. Anywhere that same action would _also_ change a row, a source's items or a switch on success, that decision is pulled out of the view and expressed as a small struct or an `actionstate.Decision` — `ScriptDecision.Execute`, `TapTrustDecision.MutateUI`, `FeatureUpdateDecision.Persistent`, `FirmwareInstallDecision.PublishList`, `ProblemDismissDecision.Hide`, `PackageInstall`, `PackageUninstall`, or `PackagePin`. The domain reads the flag once, builds the decision, and branches solely on it for both the change _and_ the toast, so a table-driven test proves the change and the toast cannot drift apart (see [package-managers.md](./package-managers.md#view-layer-toast-and-decision-helpers-internalviewsactionmsg-internalviewstrustmsg) for the full function/type list). `FeatureUpdateDecision.Persistent` is the same pattern for the features update's toast: it decides whether the toast stays on screen as an error toast, and the same struct's `Recheck` decides whether the update check runs again, so the rows show the state after the update instead of the startup check's state. Sites with no second decision to gate (package upgrade/update/self-update, Flatpak uninstall, cleanup and Brewfile export) get a plain string function instead. A dry run records no activity (`Env.Record`).
 
 | What can persist in a live run | Rehearsal boundary |
 | --- | --- |
@@ -673,7 +673,7 @@ also verifies that the private session bus activates a desktop service.
 
 Per-wrapper mechanics:
 
-- **Homebrew/Flatpak**: state-changing commands are skipped entirely at the wrapper layer (they return mock/empty results and report `cmdlog.DryRun`, so the console shows `would run: …`); ordinary package-action toasts use the plain `actionmsg` string functions (`Install`, `Uninstall`, `Pin`, `Upgrade`, `Update`, `SelfUpdate`, `BundleDump`, `Cleanup`). Homebrew search installs and installed-package uninstall/pin actions pair that text with `actionstate` decisions: live success completes the old controls and refreshes the installed inventory, while failure or dry-run restores the controls. Brew bundle installation uses `BundleInstallDecision` with the same live-complete/dry-run-reset distinction.
+- **Homebrew/Flatpak**: state-changing commands are skipped entirely at the wrapper layer (they return mock/empty results and report `cmdlog.DryRun`, so the console shows `would run: …`); ordinary package-action toasts use the plain `actionmsg` string functions (`Install`, `Uninstall`, `Pin`, `Upgrade`, `Update`, `SelfUpdate`, `BundleDump`, `Cleanup`). Homebrew search installs and installed-package uninstall/pin actions pair that text with `actionstate` decisions: live success completes the old controls and refreshes the installed inventory, while failure or dry-run restores the controls.
 - **Updex**: under dry-run `EnableFeature`, `DisableFeature` and `UpdateFeatures` do not connect to updex's service (reporting `cmdlog.DryRunCall`). They return a nil error, `UpdateFeatures` with nil results, and `actionmsg.FeatureToggle` or `actionmsg.FeatureUpdate` gives the preview toast.
 - **bootc**: `StageUpdate` previews the SystemImage call through `cmdlog.DryRunCall`. It neither connects to the service nor runs the legacy stager; deployment status stays live.
 - **fwupd**: `Install` logs `[DRY-RUN] Would execute: fwupdmgr update --no-reboot-check <id>` and runs nothing, and `InstallAndVerify` returns an empty report (the console shows the line through the log tee, as a dry-run line).
@@ -1556,7 +1556,7 @@ Common conventions for the wrappers in `internal/`:
 - List/Search/Install/Uninstall/Update functions
 - Context-based timeouts. Homebrew and Flatpak both use a two-class model selected per invocation by an unexported `commandTimeout(args)` helper: 30s for read-only commands, 30m for state-changing ones (identified using each package's `stateChangingCommands` map; `brew trust --json=v1` is read-only). fwupd passes its timeout per call instead: 60s for each read. updex's reads use 5min and bootc's 30min. Firmware installs, feature changes and updates in updex's service, and OS staging have no deadline: timing out the client would free the queue while the work goes on. The automatic app update setting instead has a separate 15-second deadline per client command and verifies the setting afterward.
 - Custom error types where needed
-- Every external command is reported to `internal/cmdlog` (`Start`, the `Stdout`/`Stderr` tees, `End`; `DryRun` for a skipped command), so the console shows it with its output (see [The console](#the-console-internalcmdlog))
+- Every external command is reported to `internal/cmdlog` (`Start`, the `Stdout`/`Stderr` tees for human-readable output, `End`; `DryRun` for a skipped command), so the console shows the command and its diagnostics (see [The console](#the-console-internalcmdlog))
 
 ### OS staging progress
 
@@ -1768,9 +1768,10 @@ The update counts have one owner per source: each `UpdateSource` owns its
 items, and nothing keeps a separate counter. `Store.UpdateCount` sums the items
 of every available source, held ones included, and counts the sources that have
 any. The system image's item only looks for an update, so it adds nothing,
-unless the image is held: that one counts. A staged image or queued return
-shows as "Restart to finish" in the header instead. A queued return does not
-supply a check result, and the header still reports any actual check error.
+unless the image is held: that one counts. A restart-ready image or queued
+return shows as "Restart to finish" in the header instead. A queued return
+does not supply a check result, and the header still reports any actual check
+error.
 A firmware device that fwupd will not flash now is a held item, so it counts.
 
 Each domain keeps its items known. A verified live success removes an item
@@ -1779,7 +1780,9 @@ and Features' `updated` retires only `updex.ClassUpdated` outcomes after a live
 run with no error. A failure or a dry run keeps the item. Flatpak's
 `finishUpdate` also requires the installed commit to have changed; a zero-exit
 command that changed nothing keeps its row, records no activity and says that
-the app was not updated.
+the app was not updated. An unreadable later commit also keeps the row, with no
+activity or reload: its toast and Updates row error use the captured, qualified
+app name and keep the cause, while diagnostic logs keep the ID.
 
 A failed reload keeps the last known items. Homebrew and a Flatpak load that
 learned nothing use `actionstate.OutdatedRefresh`; firmware uses
@@ -1902,7 +1905,7 @@ See [the timer and Bazaar contract](package-managers.md#snows-automatic-flatpak-
 ### The console (`internal/cmdlog`)
 
 `internal/cmdlog` is the command tracer. A backend announces a command with
-`cmdlog.Start(name, args...)`, tees its stdout and stderr through
+`cmdlog.Start(name, args...)`, tees human-readable stdout and stderr through
 `Run.Stdout`/`Run.Stderr` (or reports lines it reads itself with `Run.Line`),
 and ends it with `Run.End(err)`; a dry-run preview that starts no process is
 reported with `cmdlog.DryRun`. A desktop app that ChairLift starts in process,
@@ -2167,8 +2170,15 @@ usable previous identity and Snow’s rollback socket. The candidate must have a
 strictly older build time than the running Snow; the same rule informs the
 deployment note on both pages. If only the deployment snapshot names the
 previous Snow, Maintenance shows the button without the unknown-version
-note. The existing guide stays even without a working button. The button
-wraps and names the candidate by date, adding the time for same-day builds.
+note and Overview names the same Snow by date. Both pages take the offer from
+`Maintenance.currentRollback`, so a disagreeing update check does not give
+Overview a different date from the button. After an unknown reply, a
+state-change refusal, or an unavailable-service reply, both pages stop using
+that offer and fall back to the shared deployment status. They also use that
+fallback while an image update runs here or is observed running elsewhere.
+A queued return hides the sentence on both pages. The existing guide stays
+even without a working button. The button wraps and names the candidate by
+date, adding the time for same-day builds.
 The confirmation uses the same name and shows the short digest below the
 warning text. The display names a candidate, not the live boot order.
 `maintenance_rollback.go` checks the same selection before asking and before

@@ -52,7 +52,7 @@ usable. When it cannot tell, for example because `brew --prefix` failed, it
 reports false and brew's own errors show as before.
 
 `Brew.Start` asks it after the install check (`brewOtherAccount`) and then
-loads only the bundle cards; `Maintenance.Start` asks it for the cleanup. Each
+loads only the bundle rows; `Maintenance.Start` asks it for the cleanup. Each
 place that would show Homebrew says `brewOtherAccountText` instead: a line in
 the Overview's hero (a card of its own when the hero is off), a card on Updates
 (`Brew.UpdatesNotice`), the Installed (`AppsStatus.Notice`), Bundles and Search
@@ -100,12 +100,12 @@ The outcomes are deliberately lossless and deterministic:
 `Brew.loadBundles` (`internal/views/brew_bundles.go`) calls discovery on a
 worker goroutine through `views.Go`, reads each Brewfile (at most 256 KiB,
 `readBrewfile`) and lists its packages with `pageview.BrewfileEntries`, then
-publishes the bundle cards and `bundleview.Present`'s text on the UI thread.
+publishes the bundle rows and `bundleview.Present`'s text on the UI thread.
 It runs after the startup Homebrew check whether or not Homebrew is
 installed: without a Homebrew that this account can use, the bundles still
 show, with their installs off.
 `brew_bundles_group` is independent of `brew_group`: the Bundles tab of the
-Apps page (`Brew.DrawBundles`) reads nothing of the installed inventory, and
+Apps page (`Brew.DrawBundles`) does not use the Installed tab's state, and
 the `RefreshApps` a live install calls does nothing while `brew_group` is
 off. `Brew.AskBundle` takes the bundle's `bundleview.InstallGate`
 (`TryStart`) before it asks through `Env.Dialogs` (a `frostui.Confirm`
@@ -115,12 +115,20 @@ queue (`Brew.enqueue`, source `brew`, key `bundle:<path>`), so a second request
 cannot overlap a running install. Like every Homebrew job it is
 `Unstoppable`: `runBrewCommand` runs brew from its own context with the
 30-minute mutation timeout, so Stop cannot end it, and the window stays
-open until it ends. A failed or canceled install resets the
-gate, a failure with an error toast. A successful dry run uses
-`actionmsg.BundleInstall(...).Complete == false`, shows the preview toast and
-resets the gate, because nothing was installed. A live success completes the
-gate (the card and its palette command then read installed), records an
-activity entry and reloads the installed inventory.
+open until it ends. A failure shows an error toast. A successful dry run uses
+`actionmsg.BundleInstall(...).Complete == false` and shows the preview toast.
+A live success records activity and reloads the installed inventory. The
+bundle inventory is independent: on load, returning to Bundles, and after
+an install attempt it compares simple `brew` and `cask` entries against the
+local Homebrew inventory, without running a Brewfile to check its status.
+The inventory reread keeps JSON out of the console so it does not push an
+install diagnostic out of the buffer. `readBundleInventory` still logs read
+failures.
+Only a complete match shows **Installed**; a partial match counts missing
+packages. An unsupported Brewfile or a failed relevant inventory check shows
+**Install status unknown** and does not prevent an explicit install. No
+Homebrew for the current account disables Install. Rows still show what can
+be set up; installed tools and the desktop settings are checked separately.
 
 **Export to ~/Brewfile** is available in Bundles when `brew_group` is enabled
 and Homebrew is installed. Its confirmation uses `Env.askAppAction` to return
@@ -129,11 +137,29 @@ export without requesting focus on the Bundles button.
 
 ### Optional Snow shell setup
 
-Apps → Bundles probes the image loaders in `/usr/share/snow/shell` on a
-worker. An older image (or a disabled Bundles group) doesn't show the panel.
-It doesn't depend on the installed-package group, installs nothing and does
-not run a shell or a dotfile manager. See
-[Snosi ADR-0064](https://github.com/frostyard/snosi/blob/main/docs/adr/0064-opt-in-to-shell-setup-with-links.md)
+Apps → Bundles probes the per-shell loaders in `/usr/share/snow/shell` on a
+worker. An image without any loaders (or a disabled Bundles group) does not
+show shell setup. **Set it up** on **Everyday terminal** opens bat, eza and
+zoxide, and **Shell workflow** opens Starship, fzf, direnv and Atuin as well as
+**Use recommended**. A legacy `cli` row keeps the combined setup, and absent
+Brewfiles get setup-only rows so previous choices can still be managed. A
+missing executable leaves its switch off (and a saved choice clearable);
+**Use recommended** is disabled unless at least one installed recommended tool
+has a new, available and conflict-free choice. The set does not select cat or
+ls aliases or clear saved choices. The panels do not require the
+installed-package group, install tools, or run a shell or dotfile manager.
+
+For Zsh and Fish, and for Bash without Lodge, use the existing marked startup
+line. With the line, the
+switches change only the exact links to the image's snippets; existing links
+and lines keep working. Without the line, saved choices can be cleared or
+activated by adding it. The confirmation shows the exact file and line and
+names the installed saved and newly selected shell tools it can activate. A
+job checks the preview again and adds the line only after saving any
+requested choices. **Add the line** is disabled if it has no choice it could
+load. **Remove the line** requires consent and leaves the saved links in
+place. The setting describes what a new terminal can load, not a probe of a
+running shell. See [Snosi ADR-0064](https://github.com/frostyard/snosi/blob/main/docs/adr/0064-opt-in-to-shell-setup-with-links.md)
 for the image and symlink contract.
 
 A readable ordinary file `<home>/.local/share/chezmoi/.lodge.toml` marks a
@@ -143,54 +169,75 @@ without following links. Group-writable directories are accepted; world-writable
 ones are not. It opens the marker nonblocking and without following a final link,
 and checks its type without reading its contents. A link, non-regular file or
 unreadable path means no Lodge setup. Recognition runs neither `lodge` nor
-`chezmoi`; chezmoi without this marker keeps the behaviour below.
+`chezmoi`; chezmoi without this marker does not withdraw Bash setup.
 
-For Zsh and Fish, and for Bash without a Lodge setup, the selected shell's
-switches write or remove only exact links to Snow snippets, through the serial
-local job queue. In those cases, enabling choices without the line in an
-editable startup file first shows the absolute file and exact marked line.
-Confirming adds the line and then applies the choices; canceling does neither.
-Removing or adding just the line also requires confirmation. Entering
-Apps → Bundles or returning keyboard focus to its native window refreshes the
-startup files on a worker. An event that arrives during a read or write queues
-one more read rather than losing the refresh. In those cases, the app marks any
-saved choices as ineffective without the line and offers Add the line or Copy
-line beside that status.
+For Bash with Lodge, both terminal-tool setup pages name Lodge and hide the
+switches, recommendation, line controls and help. If a non-comment line ends
+in `# Snow shell setup` (ignoring trailing spaces and tabs), the panel says
+it can still load switched-on Snow tools and explains how to delete it manually
+and run `lodge save`. This check is broader than the exact-line editing check:
+Lodge can leave an indented line. Without a marked line, the panel reports any
+saved Snow tool choices as inactive, provided it could read the file.
+`SetTool` on, `RecommendInstalled` and `ChangeLoader` add recheck the marker
+to refuse a new Bash choice from an older page.
 
-In those cases, managed, symlinked and unsuitable files are copy-only. Users
-can explicitly save their choices and copy the line to add themselves. A
-read-only probe follows symlinks to readable regular files to recognise a
-pasted line and report conflicting settings; it cannot supply a target for
-the writer, and non-regular targets are never opened for I/O. The app
-recognises common managers and conflicting startup lines without evaluating
-arbitrary shell code. This is necessarily best-effort; people using those
-controls can always choose Copy line for their own workflow.
+When Snow still offers shell setup, managed, symlinked and unsuitable files
+are copy-only. In that case users
+can save their choices explicitly and copy the line to add themselves. A
+bounded read-only probe follows symlinks to readable regular files for status
+and conflict hints but never supplies a write target. The backend pins ordinary
+directories below the resolved home, refuses foreign files, hard links and
+metadata it cannot preserve, revalidates the preview, and atomically replaces
+only a suitable startup file. New files are mode 0600 and never replace
+another file. Returning to Bundles or focusing its window rereads the startup
+files on a worker; an event during a read or write queues one more read.
+Rehearsal writes nothing.
 
-`internal/shellsetup` holds the path and byte-level rules. It resolves the
-account's home itself, pins ordinary directories beneath it without
-following symlinks, rejects foreign files, hard links and metadata the edit
-cannot preserve, checks the preview again, and atomically replaces a
-regular owned startup file only after rechecking it. New files are mode
-0600 and never replace another file. Dry run writes nothing. Removing the
-loader doesn't affect the links or install state; a new terminal sees the
-change.
+### Fonts bundle setup
 
-For Bash with the Lodge marker, the panel replaces Snow's switches, Use
-recommended, line status, Copy line and switch help with the statement that
-Lodge sets up Bash and owns its prompt and shortcuts. Zsh and Fish keep their
-existing controls. Every refresh rereads the marker; `SetTool` on, `Recommend`
-and `ChangeLoader` add inspect again and refuse the change, so a page drawn
-before the setup appeared cannot turn on Snow's Bash tools.
+See [ADR-0033](../adr/0033-keep-bundle-font-setup-separate-from-shell-files.md).
+The Fonts row opens its own detail view. `internal/shellsetup` probes
+Fontconfig for installed monospace Nerd Fonts. The picker uses the first Nerd
+Font name on each `fc-list` line and deduplicates the resulting families.
+For icon setup, strip the size from the current desktop font setting and
+match the longest offered family that equals the remaining text or prefixes
+it followed by a space. This lets weights such as `Semi-Bold` match without
+adding picker choices.
+It uses GIO on a worker to check Ptyxis and Igloo's desktop entries and
+`use-system-font` settings.
+The offered setting is GNOME's `org.gnome.desktop.interface`
+`monospace-font-name`, not a terminal profile; other apps following it change
+too. At least one resolvable terminal entry must have a host schema, and all
+such terminals must follow the setting. Skip entries without a host schema,
+including Forky's visible Ptyxis alias for Igloo and Flatpak exports; the
+hidden canonical Igloo entry still counts when its schema is installed.
+No font is applied by installing the bundle. Enabling preserves the prior
+numbered font size when readable (otherwise uses 11) and saves the previous
+*user* value, or unset, and the intended write in `~/.config/snow/fonts/state.json`
+before applying. The receipt outlives the window and bundle installs. If the
+Fonts Brewfile disappears, a setup-only Fonts row keeps Off or Clear saved font
+choice available and also exposes any saved icon links. Off restores or resets
+the setting only when the user and effective values still exactly match Snow
+Manager's write. Otherwise it clears only the receipt. The state lives in a guarded
+directory beneath the home; malformed or foreign state is
+not replaced. Mutations use the serial jobs queue and are not run in dry run.
 
-A non-comment startup line ending in `# Snow shell setup` makes the Bash panel
-say that any Snow tools switched on load as well from the line still in
-`~/.bashrc`, and instructs the person to delete that line and then run
-`lodge save`. Trailing spaces and tabs after the
-marker are ignored, and commented-out lines do not count. Snow Manager does not
-edit the file. This marker-suffix check is deliberately broader than the
-exact-line editing check because Lodge can leave an indented loader behind.
-Without an active marked line, saved Snow choices are described as inactive when
-present; the panel offers neither Add the line nor Copy line.
+The Fonts page offers two optional per-shell exact links, `11-starship-icons`
+and `26-eza-icons`, on images that provide the snippets, for accounts using the standard
+`~/.config/snow/shell` link location. Both need an installed Nerd Font in use,
+the matching shell tool switched on, and that shell's marked setup line.
+The icon action does not add or remove the line. An unmet prerequisite
+leaves the icon switch inactive and any saved choice clearable. With Lodge,
+Fonts hides both Bash icon switches. A saved Bash choice can still be removed
+with **Clear saved prompt icon choice** or **Clear saved ls icon choice**.
+`SetIcons` rechecks Lodge before enabling a link; Lodge does not affect
+the desktop font setting or the Zsh and Fish switches. Removing the line leaves
+the icon links saved along with the tool links. The image rechecks conditions in
+new shells and adds icons only to Snow's own Starship fallback and eza alias. It does not
+replace a personal config or alias. The app ignores `STARSHIP_CONFIG` only for
+an exact Snow fallback path tagged with `__SNOW_STARSHIP_FALLBACK=1`; an
+existing personal file still takes priority. Older images still offer the
+font setting where supported, without the icon snippets.
 
 ### Typed search and install
 
@@ -223,11 +270,10 @@ lookup leaves the command there. Description keys include the package kind, so
 a formula and a cask with the same name keep separate text. Failures and names
 missing from an answer go to the log, not to the page. The query's generation
 guards these answers too, so an older search's descriptions cannot land on a
-newer result list. Results beyond the cap keep their commands. The rows keep
-their fixed height and single-line second line when descriptions arrive; the
-results and install controls are not replaced, preserving scroll position,
-keyboard focus and a running install. The install confirmation always shows
-the command.
+newer result list. Results beyond the cap keep their commands. When a
+description arrives, the row keeps its fixed height and single-line subtitle.
+The redraw preserves scroll position, keyboard focus and any running install.
+The install confirmation always shows the command.
 `askInstall` takes the result's `brewAction` gate (an `actionstate.Gate`) and
 asks through `Env.Dialogs`; cancel restores it. On confirm `runInstall` queues
 `homebrew.Install(result.Name, result.Kind == homebrew.Cask)` as a job (key
@@ -349,7 +395,7 @@ preview); a live success keeps the control busy and restores it from
 
 `runBrewCommand` is a thin wrapper: it applies the dry-run skip (before any `exec.Cmd` exists; skipped mutations log `[DRY-RUN] Would execute: brew ...` and report the command with `cmdlog.DryRun`), builds a context from `commandTimeout(args)`, and delegates to the unexported `runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, error)`, always passing `"brew"`. The executable path and context are parameters purely so `runner_test.go` can drive a `#!/bin/sh` script from `t.TempDir()` and control the deadline — the same seam `stageexec.Run` gives OS staging. No exported function takes a `context.Context`: callers get deadlines, not cancellation.
 
-`runBrewCommandAt` starts the command in its own process group (`cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}`) and sets `cmd.Cancel` to `syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)`, so brew's helper processes (git, curl, download workers) are killed with the command instead of being orphaned when only the direct child is signalled. `cmd.WaitDelay` (5s) bounds the wait, because those helpers inherit the stdout/stderr pipes and a straggler would otherwise hold `Wait` open indefinitely. `cmd.Run` still reaps the child. It announces the command with `cmdlog.Start`, tees stdout and stderr through the trace (`trace.Stdout(&stdout)`, `trace.Stderr(&stderr)`) while still buffering both for parsing and diagnostics, and ends it with `trace.End(err)`. The JSON stdout of `brew trust --json=v1` is buffered without teeing it to the console.
+`runBrewCommandAt` starts the command in its own process group (`cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}`) and sets `cmd.Cancel` to `syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)`, so brew's helper processes (git, curl, download workers) are killed with the command instead of being orphaned when only the direct child is signalled. `cmd.WaitDelay` (5s) bounds the wait, because those helpers inherit the stdout/stderr pipes and a straggler would otherwise hold `Wait` open indefinitely. `cmd.Run` still reaps the child. It announces the command with `cmdlog.Start`, tees stdout and stderr through the trace (`trace.Stdout(&stdout)`, `trace.Stderr(&stderr)`) while still buffering both for parsing and diagnostics, and ends it with `trace.End(err)`. The JSON stdout of `brew trust --json=v1` and `brew info --installed --json=v2` (including `--formula` and `--cask`) is buffered without teeing it to the console. Command start, end and stderr are reported as before.
 
 Failures classify into exactly five distinct outcomes, checked in this order — `errors.Is` against `context.DeadlineExceeded`/`context.Canceled`, never `==` on `ctx.Err()`, so a wrapped cause still classifies:
 
@@ -428,15 +474,23 @@ Its exported outcomes are:
   GTK rows' `FlatpakApplication` and `HomebrewPackage` are gone.
 - `UntrustedTap` combines formulae and casks in that order, strips each
   tap-qualified package prefix for display, and includes the installed count;
-  the trust confirmation lists it. `FlatpakUpdate` always includes the
-  application ID, adds the version arrow only when a new version exists, and
-  adds the user-installation suffix only for user updates; the Flatpak source
-  takes its title.
+  the trust confirmation lists it.
+- `FlatpakName` returns the reported app name or, for a blank name, the
+  application ID. `FlatpakUpdate` uses that title, always includes the
+  application ID in its subtitle, adds the version arrow only when a new
+  version exists, and adds the user-installation suffix only for user updates;
+  the Flatpak source takes its title and keeps the ID detail. `FlatpakActionName`
+  starts with the same name and, when another known copy has the same ID or
+  name, adds the fewest fields that distinguish the target from every
+  conflicting copy. It tries one field
+  before a combination, in branch/installation/ID order; an empty branch means
+  `stable` for this comparison, and the installation labels are `your account`
+  and `system installation`. With no conflicting copy it adds nothing.
 - `brew_text.go` holds the Homebrew text of the command center:
   `BrewfileEntries` lists the packages a Brewfile installs (every `brew`,
   `cask`, `mas`, `vscode`, `flatpak`, `whalebrew`, `go` and `cargo` line, in
   order; comments, blank lines, `tap` lines and unreadable lines are left out,
-  and a formula's or cask's tap prefix is dropped), for the bundle cards;
+  and a formula's or cask's tap prefix is dropped), for the bundle rows;
   `BrewShortName` drops a tap prefix (`ublue-os/tap/bluefin-cli` is
   `bluefin-cli`); `BrewCount` gives "1 package" or "3 packages";
   `BrewTrustBanner` returns the Updates warning ("Homebrew skips <packages>
@@ -481,8 +535,11 @@ Its exported outcomes are:
 - `PreviousSnow` names the other build by date: an earlier Snow to go back
   to, another Snow also installed, a confirmed empty slot, or an unknown
   version. Overview and Maintenance share the sentence; Maintenance omits
-  the unknown-version case when the Go back button names a Snow. Both pages
-  omit the whole sentence while the return is queued.
+  the unknown-version case when the Go back button names a Snow, and
+  Overview names that same Snow by date instead. When the update check and
+  the offer disagree, both pages use the offer's Snow; without an offer,
+  both use the shared deployment status. Both pages omit the whole sentence
+  while the return is queued.
 - `BootcUpdateSubtitle` distinguishes not staged, staged without a version,
   and staged with a version. `BootcStageResultSubtitle` returns that staged
   text after a staged action, otherwise preserves the stage script's final
@@ -609,13 +666,13 @@ app passes to `views.NewEnv`.
 - **`internal/views/actionmsg`** (added for issue #56 and extended for issue #8) — builds the toast text for every state-changing action the pages start, and, at each call site where the view also changes a row, a control or a list on success, the execute/complete/mutate/confirm decision itself, so the same table-driven test in `actionmsg_test.go` that checks the toast also checks the gate (see "Dry-run mode" in [overview.md](./overview.md#dry-run-mode) for the general rule this implements). Exported surface, with its callers:
   - `ScriptDecision{Execute bool; Toast string}` + `MaintenanceScript(dryRun bool, title string) ScriptDecision` — `Maintenance.job` (`internal/views/maintenance.go`) computes it once, on the UI thread, before it queues the job; when `Execute` is false the job constructs no `exec.Cmd` at all (c1)
   - `BundleDump(dryRun bool, path string) string` — the Brewfile export's toast (`Brew.runExport`) (c1)
-  - `BundleInstallDecision{Complete bool; Toast string}` + `BundleInstall(dryRun bool, name string) BundleInstallDecision` — `Brew.runBundle`: completes the bundle's gate in live mode, or resets it after a dry-run preview (issue #8)
+  - `BundleInstallDecision{Complete bool; Toast string}` + `BundleInstall(dryRun bool, name string) BundleInstallDecision` — `Brew.runBundle`
   - `Cleanup(dryRun bool, tool, output string) string` — the Homebrew/Flatpak cleanup toast (`Maintenance.toolDone`) (c1)
   - `Install(dryRun bool, pkgName string) string` — the Homebrew search install toast (`Brew.runInstall`) (c2)
   - `Uninstall(dryRun bool, name string) string` — the Homebrew (`Brew.runUninstall`) and Flatpak (`Flatpak.finishUninstall`) uninstall toast (c2)
   - `Pin(dryRun bool, name string, pin bool) string` — the Homebrew formula pin/unpin toast (`Brew.runPin`) (c2)
   - `Upgrade(dryRun bool, pkgName string) string` — the Homebrew per-package upgrade toast (`Brew.finishUpgrade`) (c3)
-  - `Update(dryRun bool, appID string) string` — the Flatpak per-app update toast (`Flatpak.finishUpdate`) (c3)
+  - `Update(dryRun bool, name string) string` — the Flatpak per-app update toast (`Flatpak.finishUpdate`) (c3)
   - `SelfUpdate(dryRun bool, tool string) string` — the `brew update` metadata toast (`Brew.UpdateMetadata`) (c3)
   - `TapTrustDecision{MutateUI bool; Toast string}` + `TapTrust(dryRun bool, tapName string) TapTrustDecision` — `Brew.runTrust`: gates whether the tap leaves the untrusted list (and its banner goes), its gate completes, and the outdated and installed packages reload (c3)
   - `ImageStage(ImageStageEvidence) ImageStageDecision` — the one decision of a finished system image run: dry run previews, a service result describes that run unless live download-only status contradicts unlock, and the legacy decision uses the deployment readback. Only affirmative evidence from a fresh current record can make `Current` true.
@@ -697,26 +754,26 @@ example `TestBrewFailedRefreshKeepsLastKnownRows` and
 `internal/views/bundleview` is one of the seven pure leaf packages under
 `internal/views`. It owns the Bundles tab's load presentation and its
 per-bundle concurrency state, leaving `internal/views/brew_bundles.go` to
-draw the cards only.
+draw the rows.
 
 `Present(count, warning, homebrewAvailable) Presentation` enumerates the
 tab's outcomes: zero bundles without a warning produces the
 `No bundles available` placeholder; zero with a warning produces the
 `Bundles unavailable` placeholder carrying that warning; one bundle uses a
 singular available description; several use a plural description; partial
-results append the warning while keeping their cards; and any of those states
+results append the warning while keeping their rows; and any of those states
 with Homebrew unavailable appends that install actions are disabled.
 `Brew.loadBundles` calls it once with the warning and once without (the
 tab's plain description, which does not repeat the warning). The view
 composes none of this text itself.
 
-`InstallGate` is zero-value-ready and has three states. `TryStart` atomically
-moves idle to running and rejects every concurrent caller; `Reset` returns a
-canceled, failed or dry-run action to idle; `Complete` permanently closes a
-live successful action. `Brew.AskBundle` takes it before the confirmation,
-and `Brew.runBundle` resets or completes it when the job ends.
-`bundleview_test.go` races 64 callers against one gate and asserts exactly
-one acquisition, then separately covers reset and completion.
+`InstallGate` is zero-value-ready. `TryStart` atomically moves idle to
+running and rejects every concurrent caller; `Reset` releases it on cancel or
+job completion. `Inventory.Check` decides whether a Brewfile's package status
+is known and counts the installed and total entries when it is. This lets a
+bundle become installable again after its packages are removed. Tests cover
+concurrent acquisition, reset, complete and partial coverage, missing
+packages, and unknown status for unreadable inventories or unsupported syntax.
 
 ### View-layer Flatpak update status (`internal/views/flatpakstatus`)
 
@@ -891,17 +948,34 @@ running Flatpak; there is no bare-ID or whole-installation fallback. **Update
 everything** still queues one job per known update row. The existing Flatpak
 authorization and related-ref handling are unchanged.
 
+App-naming action results use `pageview.FlatpakActionName`: updates compare the
+known update rows and enabled installed inventories, while uninstalls compare
+the Apps rows. The captured name supplies the job title, completion and preview
+messages, unchanged-commit and unknown-outcome results and their Updates row
+job errors, and the Recent activity title, gaining a qualifier only when known
+copies conflict. Mutation arguments still use the ID, branch and
+installation; Recent activity details and the Updates row's ID line stay
+unchanged, as do the rows, removal questions and errors from Flatpak itself.
+Homebrew continues to pass its package name to `actionmsg.Uninstall` unchanged.
+`TestFlatpakActionName` covers the qualifier choices, and
+`TestFlatpakActionMessagesUseAppNames` exercises single and duplicate copies
+for live and dry-run updates and uninstalls.
+
 `UpdateAndVerify` reads the installed active commit before and after the
 update. A zero exit with an unchanged commit is not success: single Update,
 Update all and Update everything keep the row, write no Recent activity, start
 no reload and say plainly that the app was not updated. If the later commit
-read fails, the row likewise stays and the message says that ChairLift could not
-confirm the outcome, without guessing a cause. Version strings do not decide
-the result: a rebuild with the same version and a new commit is a real update.
-`TestUpdateAndVerifyComparesInstalledCommits`,
-`TestFlatpakNoOpUpdateKeepsRowsForEveryEntryPoint` and
+read fails, the row likewise stays, with no activity or reload.
+`OutcomeUnknownError.DisplayMessage` supplies the captured name to the toast
+and recorded job error. The queue logs the original error before `Done`, and
+`finishUpdate` logs that original error separately from the toast, so both
+diagnostic paths keep the ID; the displayed sentences keep the commit-read
+cause. Version strings do not decide the result: a rebuild with the same
+version and a new commit is a real update. `TestUpdateAndVerifyComparesInstalledCommits`,
+`TestFlatpakNoOpUpdateKeepsRowsForEveryEntryPoint`,
+`TestFlatpakUnknownUpdateOutcomeKeepsRow` and
 `TestFlatpakSameVersionNewCommitIsAnUpdate` cover these outcomes with fake
-backends.
+backends, including single and duplicate copies and the ID-preserving logs.
 
 Unit tests cover row routing and CLI arguments for both scopes. To validate
 against the real CLI, run this as an unprivileged user with Flatpak installed:
@@ -1410,8 +1484,12 @@ bootc status read replaces Overview’s deployment chain with the error; a
 failed refresh shows the error alongside the last known chain. Maintenance’s
 separate Go back action uses the snapshot described below, not this display
 text or the guide link. When its button names a Snow, the card omits the
-unknown-version sentence. A queued return hides the previous-Snow sentence
-on both pages; Maintenance shows the next-restart notice instead.
+unknown-version sentence. Overview names that same Snow by date when the
+update check names none. Both pages use the offer’s date rather than a
+disagreeing update check while `Maintenance.currentRollback` supplies the
+button’s offer. When that offer is withdrawn, both fall back to the shared
+deployment status. A queued return hides the previous-Snow sentence on both
+pages; Maintenance shows the next-restart notice instead.
 
 When bootc status needs administrator rights, the shared display reads the
 stager’s world-readable `rollback_version` from `/run/snosi/update-check`
@@ -1737,8 +1815,7 @@ every domain; each is described with its caller above:
 - **Bundles** — `homebrew.BundleInstall` already skips `brew bundle install`
   under dry-run, but a nil wrapper error does not mean the bundle is
   installed: `actionmsg.BundleInstall` returns `Complete: false` with a
-  preview, and `Brew.runBundle` resets the bundle's `bundleview.InstallGate`
-  (see "Configured Brew bundle discovery").
+  preview (see "Configured Brew bundle discovery").
 - **Homebrew installs, uninstalls, pins, upgrades and `brew update`** — the
   `actionstate` decisions restore the control after a dry run and request no
   refresh, because nothing changed; the toast is the `actionmsg` preview (see

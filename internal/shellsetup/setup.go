@@ -163,10 +163,10 @@ func (s Setup) Inspect(sh Shell) State {
 		return State{}
 	}
 	st := State{Shell: sh, Path: s.startup(sh), Line: line(sh), Available: regular(s.snippet(sh, "load"))}
+	st.HasLodgeSetup = sh == Bash && s.hasLodgeSetup()
 	if !st.Available {
 		return st
 	}
-	st.HasLodgeSetup = sh == Bash && s.hasLodgeSetup()
 	body, stamp, why := s.readStartup(st.Path)
 	st.stamp = stamp
 	st.CopyOnly = why
@@ -280,12 +280,21 @@ func (s Setup) SetTool(sh Shell, index int, on bool) error {
 	if on && !tool.On && (!tool.Available || tool.Conflict != "") {
 		return fmt.Errorf("cannot enable %s; check its switch for details", Tools[index].Name)
 	}
-	return s.setLink(sh, index, on)
+	return s.setSnippet(sh, Tools[index].ID, on)
 }
 
-// Recommend sets only the five recommended links. Aliases and personal
-// choices are left as-is. Already-configured or unavailable tools are skipped.
-func (s Setup) Recommend(sh Shell) error {
+// RecommendedTools selects new links for installed tools with available,
+// conflict-free snippets. Aliases and saved choices are left as-is.
+func (st State) RecommendedTools(installed [len(Tools)]bool) (out [len(Tools)]bool) {
+	for i, tool := range Tools {
+		x := st.Tools[i]
+		out[i] = installed[i] && tool.Recommended && !x.On && x.Available && x.Conflict == ""
+	}
+	return out
+}
+
+// RecommendInstalled saves new choices for the installed recommended tools.
+func (s Setup) RecommendInstalled(sh Shell, installed [len(Tools)]bool) error {
 	st := s.Inspect(sh)
 	if !st.Available {
 		return errors.New("this image doesn't provide shell setup")
@@ -293,19 +302,22 @@ func (s Setup) Recommend(sh Shell) error {
 	if st.HasLodgeSetup {
 		return ErrLodge
 	}
+	selected := st.RecommendedTools(installed)
+	if selected == [len(Tools)]bool{} {
+		return errors.New("no new recommended choices to turn on")
+	}
 	var issues []error
-	for i, tool := range Tools {
-		x := st.Tools[i]
-		if tool.Recommended && !x.On && x.Available && x.Conflict == "" {
-			if err := s.setLink(sh, i, true); err != nil {
-				issues = append(issues, fmt.Errorf("%s: %w", tool.Name, err))
+	for i, on := range selected {
+		if on {
+			if err := s.setSnippet(sh, Tools[i].ID, true); err != nil {
+				issues = append(issues, fmt.Errorf("%s: %w", Tools[i].Name, err))
 			}
 		}
 	}
 	return errors.Join(issues...)
 }
 
-func (s Setup) setLink(sh Shell, index int, on bool) error {
+func (s Setup) setSnippet(sh Shell, id string, on bool) error {
 	dir, err := s.openDir(s.linkDir(sh), on)
 	if !on && errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -315,8 +327,8 @@ func (s Setup) setLink(sh Shell, index int, on bool) error {
 	}
 	defer func() { _ = dir.Close() }()
 	fd := int(dir.Fd())
-	name := s.linkName(sh, index)
-	target := s.snippet(sh, Tools[index].ID)
+	target := s.snippet(sh, id)
+	name := filepath.Base(target)
 	current, why := linkAt(fd, name, target)
 	if why != "" {
 		return errors.New("kept your existing file or link")

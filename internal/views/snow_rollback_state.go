@@ -10,7 +10,7 @@ import (
 	"github.com/frostyard/chairlift/internal/views/pageview"
 )
 
-// snowRollbackOffer is an exact selection, including the one waiting update
+// snowRollbackOffer is an exact selection, including any downloaded update
 // the user can agree to discard. It never uses the running digest as target.
 type snowRollbackOffer struct {
 	booted, bootedVersion, target, version, staged string
