@@ -4,11 +4,11 @@ go 1.27.5
 
 require (
 	github.com/ebitengine/purego v0.11.3
-	github.com/egoist/mygo v1.0.0-beta.15
+	github.com/egoist/mygo v1.0.0-beta.18
 	github.com/frostyard/frostui v0.13.1
 	github.com/frostyard/std v0.5.2
-	github.com/frostyard/updex/v2 v2.4.2
-	golang.org/x/sys v0.50.0
+	github.com/frostyard/updex/v2 v2.7.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.45.0
 	gopkg.in/yaml.v3 v3.0.1
 )
