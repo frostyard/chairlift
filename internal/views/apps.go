@@ -629,6 +629,7 @@ func (p *appsPage) actionButton(t *ui.Theme, e AppEntry, a AppAction) {
 		return
 	}
 	b.Key(int(a))
+	blocked := e.Busy || e.Confirming
 	press := func() {
 		p.act(e, a)
 		p.changed()
@@ -636,11 +637,11 @@ func (p *appsPage) actionButton(t *ui.Theme, e AppEntry, a AppAction) {
 	switch a {
 	case ActPin, ActUnpin, ActUninstall:
 		// Focus can return here even while the confirmed job runs.
-		BusyButton(b, func() bool { return e.Busy }, press)
+		BusyButton(b, func() bool { return blocked }, press)
 		p.s.Env.restoreAppActionFocus(b, installedAppAction(e.Key, a))
 	default:
 		// Open starts the app and changes nothing, so it stays while a job runs.
-		b.Disabled(e.Busy && a != ActOpen).OnClick(press)
+		b.Disabled(blocked && a != ActOpen).OnClick(press)
 	}
 }
 

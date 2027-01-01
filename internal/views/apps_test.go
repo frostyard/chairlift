@@ -1044,6 +1044,7 @@ func TestAppsConfirmationReturnsKeyboardFocus(t *testing.T) {
 		{"bundle install", appsTabBundles, "", "Install the fonts bundle", "Install the cli bundle", false, false},
 		{"search install", appsTabSearch, "", "Install docker (cask)", "Install docker (formula)", false, false},
 		{"Homebrew uninstall", appsTabInstalled, "formula:gh", "Uninstall", "Pin this version", false, true},
+		{"Homebrew cask uninstall", appsTabInstalled, "cask:font-inter", "Uninstall", "", false, true},
 		{"Flatpak uninstall", appsTabInstalled, "flatpak:system:org.mozilla.firefox", "Uninstall", "Open", false, true},
 		{"Homebrew pin", appsTabInstalled, "formula:gh", "Pin this version", "Uninstall", true, false},
 		{"Homebrew unpin", appsTabInstalled, "formula:go", "Unpin version", "Uninstall", true, false},
@@ -1051,12 +1052,20 @@ func TestAppsConfirmationReturnsKeyboardFocus(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var st *Store
-			var jobsDone func()
+			var jobsDone, refresh, tryAnotherAction func()
 			if tc.name == "Flatpak uninstall" {
 				fp, env, loop := fpStarted(t, fpSample(), fpConfig(true, true, true), true)
 				st = NewStore(env)
 				st.Flatpak = fp
 				jobsDone = func() { loop.RunUntil(t, func() bool { return !env.Jobs.Busy() }) }
+				refresh = func() {
+					fp.RefreshApps()
+					loop.RunUntil(t, func() bool { return !fp.appsLoading })
+				}
+				tryAnotherAction = func() {
+					fp.Act(tc.chosen, ActUninstall)
+					fp.Source().Update(tc.chosen)
+				}
 			} else {
 				fake := newFakeBrew()
 				fake.dry = true
@@ -1065,6 +1074,13 @@ func TestAppsConfirmationReturnsKeyboardFocus(t *testing.T) {
 				st = NewStore(h.env)
 				st.Brew = h.b
 				jobsDone = h.jobsDone
+				refresh = func() { h.b.RefreshApps(); h.idle() }
+				tryAnotherAction = func() {
+					h.b.Act(tc.chosen, ActUninstall)
+					h.b.Act(tc.chosen, ActPin)
+					h.b.Act(tc.chosen, ActUnpin)
+					h.b.Act(tc.chosen, ActUpdate)
+				}
 				if tc.tab == appsTabSearch {
 					h.b.Search("docker")
 					h.idle()
@@ -1097,6 +1113,18 @@ func TestAppsConfirmationReturnsKeyboardFocus(t *testing.T) {
 				// The window can rebuild the page while the modal has focus.
 				env.Changed()
 				tt.Frame()
+				if tc.tab == appsTabInstalled {
+					wantNoWork := func() {
+						if appsShows(tt, "Working…") || appsShows(tt, "Working") {
+							t.Errorf("installed row shows work before confirmation: %q", tt.Texts())
+						}
+					}
+					wantNoWork()
+					refresh()
+					tt.Frame()
+					wantNoWork()
+					tryAnotherAction()
+				}
 				cancel()
 				if env.Dialogs.Showing() || env.Jobs.Busy() {
 					t.Fatal("cancel must close the dialog without queuing a job")
@@ -1109,6 +1137,9 @@ func TestAppsConfirmationReturnsKeyboardFocus(t *testing.T) {
 					if got, ok := tt.AccessByRole(ui.RoleButton, update); !ok || got.Disabled || got.Busy {
 						t.Fatalf("%q must be enabled after Cancel, found=%v: %+v", update, ok, got)
 					}
+				}
+				if tc.neighbor == "" {
+					continue
 				}
 				away, back := ui.Shift, ui.Modifiers(0)
 				if tc.next {
@@ -1123,6 +1154,10 @@ func TestAppsConfirmationReturnsKeyboardFocus(t *testing.T) {
 				wantBusyButtonFocus(t, tt, tc.button, false)
 			}
 			tt.Key(0, ui.KeyEnter)
+			if tc.tab == appsTabInstalled {
+				refresh()
+				tt.Frame()
+			}
 			if tc.destructive {
 				tt.Key(0, ui.KeyTab) // Destructive confirmations start on Cancel.
 			}
@@ -1131,6 +1166,9 @@ func TestAppsConfirmationReturnsKeyboardFocus(t *testing.T) {
 				t.Fatal("confirming must close the dialog and start a job")
 			}
 			wantBusyButtonFocus(t, tt, tc.button, true)
+			if tc.tab == appsTabInstalled && (!appsShows(tt, "Working…") || !appsShows(tt, "Working")) {
+				t.Errorf("confirmed mutation shows no work: %q", tt.Texts())
+			}
 			tt.Key(0, ui.KeyEnter)
 			if env.Dialogs.Showing() {
 				t.Fatal("the busy button must not reopen the dialog")
