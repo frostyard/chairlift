@@ -87,7 +87,7 @@ func TestSnapshotBundleRowsAndFonts(t *testing.T) {
 			if a, ok := tt.AccessByRole(ui.RoleSwitch, promptIcons); !ok || !a.Disabled || a.Checked {
 				t.Fatalf("saved icon must be inactive without the line: %+v", a)
 			}
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Clear saved choice: "+promptIcons); !ok {
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Clear saved prompt icon choice"); !ok {
 				t.Fatal("inactive icon choice needs a clear action")
 			}
 			b.bundles.shell.states[0].HasLine = true
@@ -174,11 +174,15 @@ func TestFontsWithdrawsBashIconsWhenLodgeAppears(t *testing.T) {
 	}
 	st := setup.Inspect(shellsetup.Bash)
 	home := filepath.Dir(st.Path)
-	lsSnippet := shellsetup.IconOptions[1].ID + ".bash"
-	lsLink := filepath.Join(home, ".config", "snow", "shell", "bash.d", lsSnippet)
-	if err := os.Symlink(filepath.Join(assets, "bash", lsSnippet), lsLink); err != nil {
-		t.Fatal(err)
+	saveBashIcons := func(index int) string {
+		snippet := shellsetup.IconOptions[index].ID + ".bash"
+		link := filepath.Join(home, ".config", "snow", "shell", "bash.d", snippet)
+		if err := os.Symlink(filepath.Join(assets, "bash", snippet), link); err != nil {
+			t.Fatal(err)
+		}
+		return link
 	}
+	lsLink := saveBashIcons(1)
 	b.refreshShellStatus()
 	fx.loop.RunUntil(t, func() bool { return !b.bundles.shell.busy })
 	tt := appsTester(fx.page, false)
@@ -196,6 +200,7 @@ func TestFontsWithdrawsBashIconsWhenLodgeAppears(t *testing.T) {
 		t.Fatalf("expected saved Bash ls choice active before Lodge: %+v", a)
 	}
 
+	promptLink := saveBashIcons(0)
 	addLodgeSetup(t, setup)
 	clickShellControl(t, tt, ui.RoleSwitch, prompt)
 	clickShellControl(t, tt, ui.RoleButton, "Turn on")
@@ -212,11 +217,28 @@ func TestFontsWithdrawsBashIconsWhenLodgeAppears(t *testing.T) {
 	if a, ok := tt.AccessByRole(ui.RoleSwitch, "Use this font in the terminal"); !ok || a.Disabled {
 		t.Fatalf("Lodge should not block the font choice: %+v", a)
 	}
-	clickShellControl(t, tt, ui.RoleButton, "Clear saved choice: "+ls)
-	clickShellControl(t, tt, ui.RoleButton, "Turn off")
-	wait()
-	if _, err := os.Lstat(lsLink); !os.IsNotExist(err) {
-		t.Fatalf("clear did not remove the saved icon link: %v", err)
+	choices := []struct{ label, link string }{
+		{label: "Clear saved prompt icon choice", link: promptLink},
+		{label: "Clear saved ls icon choice", link: lsLink},
+	}
+	if tt.HasExactText("Clear saved icon choice") {
+		t.Fatalf("ambiguous clear button text: %q", tt.Texts())
+	}
+	for _, choice := range choices {
+		if !tt.HasExactText(choice.label) {
+			t.Errorf("missing %q with both choices saved: %q", choice.label, tt.Texts())
+		}
+	}
+	for _, choice := range choices {
+		clickShellControl(t, tt, ui.RoleButton, choice.label)
+		clickShellControl(t, tt, ui.RoleButton, "Turn off")
+		wait()
+		if _, err := os.Lstat(choice.link); !os.IsNotExist(err) {
+			t.Fatalf("%q did not remove its saved icon link: %v", choice.label, err)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, choice.label); ok {
+			t.Fatalf("%q is still offered after clearing its choice", choice.label)
+		}
 	}
 	verifyStartup(t, st.Path, original+st.Line+"\n")
 	for _, sh := range []shellsetup.Shell{shellsetup.Zsh, shellsetup.Fish} {

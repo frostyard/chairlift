@@ -226,8 +226,9 @@ and `26-eza-icons`, on images that provide the snippets, for accounts using the 
 the matching shell tool switched on, and that shell's marked setup line.
 The icon action does not add or remove the line. An unmet prerequisite
 leaves the icon switch inactive and any saved choice clearable. With Lodge,
-Fonts hides both Bash icon switches and only offers to clear saved Bash icon
-links. `SetIcons` rechecks Lodge before enabling a link; Lodge does not affect
+Fonts hides both Bash icon switches. A saved Bash choice can still be removed
+with **Clear saved prompt icon choice** or **Clear saved ls icon choice**.
+`SetIcons` rechecks Lodge before enabling a link; Lodge does not affect
 the desktop font setting or the Zsh and Fish switches. Removing the line leaves
 the icon links saved along with the tool links. The image rechecks conditions in
 new shells and adds icons only to Snow's own Starship fallback and eza alias. It does not

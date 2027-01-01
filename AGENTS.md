@@ -267,9 +267,9 @@ An agent must not break these:
   when a non-comment line ends in `# Snow shell setup` (ignoring trailing spaces
   or tabs), explain manual deletion from `~/.bashrc` followed by `lodge save`.
   `SetTool` on, `RecommendInstalled`, loader adds and `SetIcons` on recheck
-  the marker. The Fonts page hides both Bash icon switches but allows clearing
-  saved icon links. The desktop font and the Zsh and Fish controls do not
-  depend on Lodge.
+  the marker. The Fonts page hides both Bash icon switches but offers separate,
+  named clear buttons for saved prompt and ls icon choices. The desktop font
+  and the Zsh and Fish controls do not depend on Lodge.
 - **First-run mode stays user-level, pure at its gate, and opt-in per image**
   ([ADR-0014](docs/adr/0014-first-run-mode.md)). `cmd/chairlift-first-run`
   imports no UI toolkit (no MyGo, no frostui, no GTK binding;

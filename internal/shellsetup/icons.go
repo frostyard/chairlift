@@ -28,11 +28,21 @@ func (s Setup) InstalledTools() (out [len(Tools)]bool) {
 }
 
 var IconOptions = [...]struct {
-	ID, Name string
-	Tool     int
+	ID, Name, ClearLabel string
+	Tool                 int
 }{
-	{"11-starship-icons", "Show icons in the prompt", 0},
-	{"26-eza-icons", "Show icons in ls", 2},
+	{
+		ID:         "11-starship-icons",
+		Name:       "Show icons in the prompt",
+		ClearLabel: "Clear saved prompt icon choice",
+		Tool:       0,
+	},
+	{
+		ID:         "26-eza-icons",
+		Name:       "Show icons in ls",
+		ClearLabel: "Clear saved ls icon choice",
+		Tool:       2,
+	},
 }
 
 func (s Setup) InspectIcons(sh Shell) (out [len(IconOptions)]ToolState) {

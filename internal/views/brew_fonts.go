@@ -187,7 +187,7 @@ func (b *Brew) drawFontIcons(sh shellsetup.Shell) {
 		}
 		if lodgeBash {
 			if status.On {
-				b.drawClearIcon(icon.Name, target, func() { ask(false) })
+				b.drawClearIcon(icon.ClearLabel, target, func() { ask(false) })
 			}
 			continue
 		}
@@ -217,13 +217,13 @@ func (b *Brew) drawFontIcons(sh shellsetup.Shell) {
 		}
 		b.fontSwitch(icon.Name, detail, active, note != "", target, ask)
 		if status.On && !active {
-			b.drawClearIcon(icon.Name, target, func() { ask(false) })
+			b.drawClearIcon(icon.ClearLabel, target, func() { ask(false) })
 		}
 	}
 }
 
-func (b *Brew) drawClearIcon(name string, target appActionTarget, clear func()) {
-	btn := ui.Button("Clear saved icon choice").Label("Clear saved choice: " + name)
+func (b *Brew) drawClearIcon(label string, target appActionTarget, clear func()) {
+	btn := ui.Button(label)
 	BusyButton(btn, func() bool { return b.bundles.fonts.busy }, clear)
 	b.env.restoreAppActionFocus(btn, target)
 }
