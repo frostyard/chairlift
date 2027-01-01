@@ -28,7 +28,7 @@ type phoneLink struct {
 	read func() (phonelink.State, error)
 	set  func(bool) (phonelink.State, error)
 
-	state                    phonelink.State
+	state, failedState       phonelink.State
 	waitingSince             time.Time
 	cancel                   context.CancelFunc
 	generation               uint64
@@ -58,12 +58,15 @@ func (p *phoneLink) refresh() {
 	last, since := p.state, p.waitingSince
 	go func() {
 		defer cancel()
-		observePhoneLink(ctx, read, last, since, func(state phonelink.State, since time.Time, done bool) {
+		observePhoneLink(ctx, read, last, since, func(state phonelink.State, since time.Time, observed, done bool) {
 			post(func() {
 				if gen != p.generation {
 					return
 				}
 				p.state, p.waitingSince = state, since
+				if observed && state != p.failedState {
+					p.failed = false
+				}
 				if done {
 					p.cancel = nil
 					if p.refreshAgain {
@@ -77,7 +80,7 @@ func (p *phoneLink) refresh() {
 }
 
 func observePhoneLink(ctx context.Context, read func() (phonelink.State, error), last phonelink.State, since time.Time,
-	publish func(phonelink.State, time.Time, bool),
+	publish func(state phonelink.State, since time.Time, observed, done bool),
 ) {
 	for {
 		if ctx.Err() != nil {
@@ -92,7 +95,7 @@ func observePhoneLink(ctx context.Context, read func() (phonelink.State, error),
 			}
 		}
 		if !phoneLinkWaiting(state) {
-			publish(state, time.Time{}, true)
+			publish(state, time.Time{}, err == nil, true)
 			return
 		}
 		changed := state != last || since.IsZero()
@@ -101,11 +104,11 @@ func observePhoneLink(ctx context.Context, read func() (phonelink.State, error),
 		}
 		left := phoneLinkWait - now.Sub(since)
 		if left <= 0 {
-			publish(state, since, true)
+			publish(state, since, err == nil, true)
 			return
 		}
 		if changed {
-			publish(state, since, false)
+			publish(state, since, err == nil, false)
 		}
 		timer := time.NewTimer(min(phoneLinkCheck, left))
 		select {
@@ -257,7 +260,7 @@ func (p *phoneLink) enqueue(on bool) {
 			p.changing = false
 			if ran {
 				p.state, p.waitingSince = state, time.Time{}
-				p.failed = err != nil
+				p.failed, p.failedState = err != nil, state
 				if phoneLinkWaiting(state) {
 					p.waitingSince = time.Now()
 				}

@@ -95,14 +95,22 @@ func TestPhoneLinkRefreshesAfterFailedChange(t *testing.T) {
 	page.phone.set = func(bool) (phonelink.State, error) {
 		return phonelink.Off, errors.New("change could not be verified")
 	}
-	page.phone.read = func() (phonelink.State, error) { return phonelink.On, nil }
+	page.phone.read = func() (phonelink.State, error) { return phonelink.Off, nil }
 	tt := ui.NewTester(pageView(env, page), 900, 640)
 	page.phone.enqueue(true)
 	loop.RunUntil(t, func() bool { return !env.Jobs.Busy() && page.phone.cancel == nil })
 	tt.Frame()
+	if !tt.HasText(phoneLinkFailure) {
+		t.Fatalf("failure line disappeared with unchanged state: %v", tt.Texts())
+	}
+
+	page.phone.read = func() (phonelink.State, error) { return phonelink.On, nil }
+	page.phone.refresh()
+	loop.RunUntil(t, func() bool { return page.phone.cancel == nil })
+	tt.Frame()
 	n, ok := tt.AccessByRole(ui.RoleSwitch, phoneLinkLabel)
-	if !ok || !n.Checked || !tt.HasText(phoneLinkFailure) || !tt.HasText(phoneLinkStatus(phonelink.On, false)) {
-		t.Fatalf("failed change did not display fresh state and the error: %+v, %v", n, tt.Texts())
+	if !ok || !n.Checked || tt.HasText(phoneLinkFailure) || !tt.HasText(phoneLinkStatus(phonelink.On, false)) {
+		t.Fatalf("fresh state did not clear the failure line: %+v, %v", n, tt.Texts())
 	}
 }
 
@@ -183,7 +191,7 @@ func TestPhoneLinkWaitsForReadinessButTimesOut(t *testing.T) {
 						return phonelink.On, nil
 					}
 					return phonelink.Starting, nil
-				}, phonelink.Off, time.Time{}, func(state phonelink.State, _ time.Time, final bool) {
+				}, phonelink.Off, time.Time{}, func(state phonelink.State, _ time.Time, _, final bool) {
 					states = append(states, state)
 					done = append(done, final)
 				})

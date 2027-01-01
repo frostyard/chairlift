@@ -613,9 +613,11 @@ or calls the GSConnect service. Snow retains ownership of the listener guard.
 
 Shell can reply before GSettings sees the new extension selection. After a
 successful Shell reply, the job polls for the requested selection for up to
-one second without repeating the request. It checks that Shell still reports
-Snow's copy before opening the tile's opt-in. A failed change still reads
-back the state and triggers a fresh observation in the view.
+15 seconds in either direction, retrying failed or timed-out reads without
+repeating the request. It checks that Shell still reports Snow's copy before
+opening the tile's opt-in. The tile write has its own 15-second deadline.
+A failed change still reads back the state and triggers a fresh observation in
+the view. The failure line clears when a later check observes a different state.
 
 Readback checks the guard's four settings, Shell's active state and the
 session service owner's listening TCP and UDP sockets via `ss`. A port held

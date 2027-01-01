@@ -1,7 +1,7 @@
 {
   "date": "2027-01-01",
   "scope": "internal/phonelink and internal/views",
-  "correction": "A successful Shell extension-setting reply was treated as proof that the next GSettings read would see the change. On the review session it could still see the old value. Wait briefly for the requested selection without repeating the mutation, and refresh the card after a failed change instead of leaving it at the first readback.",
-  "evidence": "Blocking review of 85d8bf9 in a private GNOME 48 session; TestSetPhoneLinkWaitsForDelayedShellSetting and TestPhoneLinkRefreshesAfterFailedChange fail against that head.",
+  "correction": "A successful Shell extension-setting reply did not mean the next GSettings read would see the change. The one-second readback window could still end too soon. Allow up to 15 seconds for selection readback in either direction without repeating the mutation, and allow 15 seconds for the tile write. Refresh the card after failure and clear the failure line when a later check sees a different state.",
+  "evidence": "Blocking reviews of 85d8bf9 and b82462d; TestSetPhoneLinkWaitsForDelayedShellSetting and TestPhoneLinkRefreshesAfterFailedChange reproduce the second finding against b82462d.",
   "promoted_to": "AGENTS.md; docs/design/overview.md#connect-your-phone"
 }

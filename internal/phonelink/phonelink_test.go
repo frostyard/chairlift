@@ -126,10 +126,21 @@ func TestSetPhoneLinkWaitsForDelayedShellSetting(t *testing.T) {
 				shellSet := b.shellSet
 				var visibleAt time.Time
 				b.shellSet = func(on bool) error {
-					visibleAt = time.Now().Add(700 * time.Millisecond)
+					visibleAt = time.Now().Add(3 * time.Second)
 					return shellSet(on)
 				}
-				b.settings = func(context.Context) (settings, error) {
+				var failedRead bool
+				b.settings = func(ctx context.Context) (settings, error) {
+					if !failedRead && !visibleAt.IsZero() && time.Until(visibleAt) <= 2*time.Second {
+						failedRead = true
+						if tc.on {
+							return settings{}, errors.New("settings read failed")
+						}
+						readCtx, cancel := context.WithTimeout(ctx, time.Second)
+						defer cancel()
+						<-readCtx.Done()
+						return settings{}, readCtx.Err()
+					}
 					s := f.prefs
 					if !visibleAt.IsZero() && time.Now().Before(visibleAt) {
 						s.enabled, s.disabled = !tc.on, false
@@ -137,8 +148,8 @@ func TestSetPhoneLinkWaitsForDelayedShellSetting(t *testing.T) {
 					return s, nil
 				}
 				got, err := b.set(tc.on)
-				if got != tc.want || err != nil || !reflect.DeepEqual(f.writes, tc.writes) {
-					t.Fatalf("set = %v, %v, writes %v; want %v, nil, %v", got, err, f.writes, tc.want, tc.writes)
+				if got != tc.want || err != nil || !failedRead || !reflect.DeepEqual(f.writes, tc.writes) {
+					t.Fatalf("set = %v, %v, writes %v; want %v, nil, %v after a failed read (failedRead = %v)", got, err, f.writes, tc.want, tc.writes, failedRead)
 				}
 			})
 		})
@@ -177,8 +188,8 @@ func TestSetPhoneLinkLimitsSelectionWaitAndReadsBackAfterTimeout(t *testing.T) {
 				if got != On || !errors.Is(err, context.DeadlineExceeded) || !reflect.DeepEqual(f.writes, []string{"enable this UUID"}) {
 					t.Fatalf("set = %v, %v, writes %v; want observed On, deadline error and one Shell call", got, err, f.writes)
 				}
-				if elapsed := time.Since(start); elapsed != shellSelectionWait {
-					t.Fatalf("selection wait took %v, want %v", elapsed, shellSelectionWait)
+				if elapsed := time.Since(start); elapsed != 15*time.Second {
+					t.Fatalf("selection wait took %v, want 15s", elapsed)
 				}
 			})
 		})

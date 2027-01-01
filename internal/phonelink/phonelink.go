@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	shellSelectionWait  = time.Second
+	shellSelectionWait  = 15 * time.Second
 	shellSelectionCheck = 100 * time.Millisecond
 )
 
@@ -156,14 +156,13 @@ func (b backend) waitForSelection(on bool) (settings, error) {
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		state, _, s, err := b.inspect(ctx)
-		if err != nil {
-			return settings{}, err
-		}
-		if state != Off {
-			return settings{}, errors.New("the guarded phone link cannot be changed in this session")
-		}
-		if s.selected() == on {
-			return s, nil
+		if err == nil {
+			if state != Off {
+				return settings{}, errors.New("the guarded phone link cannot be changed in this session")
+			}
+			if s.selected() == on {
+				return s, nil
+			}
 		}
 		select {
 		case <-ctx.Done():

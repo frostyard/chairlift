@@ -26,6 +26,8 @@ const (
 	gsconnect      = shellAPI + ".GSConnect"
 	bus            = "org.freedesktop.DBus"
 	busPath        = "/org/freedesktop/DBus"
+
+	sessionCommandTimeout = 2 * time.Second
 )
 
 func live() backend {
@@ -36,7 +38,7 @@ func live() backend {
 		sockets:   readSockets,
 		shellSet:  setExtension,
 		tileSet: func(on bool) error {
-			_, err := command(context.Background(), "/usr/bin/gsettings", "set", gsconnect, "enabled", strconv.FormatBool(on))
+			_, err := command(context.Background(), shellSelectionWait, "/usr/bin/gsettings", "set", gsconnect, "enabled", strconv.FormatBool(on))
 			return err
 		},
 	}
@@ -87,7 +89,7 @@ func setExtension(on bool) error {
 }
 
 func readSettings(ctx context.Context) (settings, error) {
-	out, err := command(ctx, "/usr/bin/gsettings", "list-recursively", shellSettings)
+	out, err := command(ctx, sessionCommandTimeout, "/usr/bin/gsettings", "list-recursively", shellSettings)
 	if err != nil {
 		return settings{}, err
 	}
@@ -110,7 +112,7 @@ func readSettings(ctx context.Context) (settings, error) {
 	if err != nil {
 		return settings{}, err
 	}
-	tile, err := command(ctx, "/usr/bin/gsettings", "get", gsconnect, "enabled")
+	tile, err := command(ctx, sessionCommandTimeout, "/usr/bin/gsettings", "get", gsconnect, "enabled")
 	if err != nil {
 		return settings{}, err
 	}
@@ -173,7 +175,7 @@ func readSockets() (sockets, error) {
 		}
 		return sockets{}, err
 	}
-	out, err := command(ctx, "/usr/bin/ss", "-H", "-l", "-n", "-p", "-t", "-u", "sport >= :1716 and sport <= :1764")
+	out, err := command(ctx, sessionCommandTimeout, "/usr/bin/ss", "-H", "-l", "-n", "-p", "-t", "-u", "sport >= :1716 and sport <= :1764")
 	if err != nil {
 		return sockets{}, err
 	}
@@ -212,7 +214,7 @@ type dbusReply struct {
 
 func call[T any](ctx context.Context, destination, path, iface, method, signature, arg string) (T, error) {
 	var zero T
-	out, err := command(ctx, "/usr/bin/busctl", "--user", "--auto-start=no", "--json=short", "call",
+	out, err := command(ctx, sessionCommandTimeout, "/usr/bin/busctl", "--user", "--auto-start=no", "--json=short", "call",
 		destination, path, iface, method, signature, arg)
 	if err != nil {
 		return zero, err
@@ -247,8 +249,8 @@ func value[T any](reply dbusReply, kind string) (T, error) {
 	return result, err
 }
 
-func command(ctx context.Context, name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+func command(ctx context.Context, timeout time.Duration, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.WaitDelay = time.Second
