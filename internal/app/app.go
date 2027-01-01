@@ -26,6 +26,7 @@ import (
 	"github.com/frostyard/chairlift/internal/flatpak"
 	"github.com/frostyard/chairlift/internal/fwupd"
 	"github.com/frostyard/chairlift/internal/homebrew"
+	"github.com/frostyard/chairlift/internal/i18n"
 	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/selfreport"
 	"github.com/frostyard/chairlift/internal/sessioninhibit"
@@ -78,10 +79,12 @@ func Run(o Options) error {
 		defer cleanRehearsalCache(cleanup)
 		SetDryRun()
 	}
+	displayName := launchmode.DisplayName
 	if o.FirstRun {
+		displayName = i18n.T(i18n.MsgWelcomeTitle)
 		log.Println("Running in first-run mode")
 	}
-	if err := frostui.SetAppID(o.ID(), launchmode.DisplayName); err != nil {
+	if err := frostui.SetAppID(o.ID(), displayName); err != nil {
 		log.Printf("app: cannot set the app ID: %v", err)
 	}
 	mygo.App.SetName(o.ID())
@@ -108,7 +111,7 @@ func Run(o Options) error {
 		start := time.Now()
 		if o.FirstRun {
 			log.Println("ChairLift first run activated")
-			win = openFirstRun(launch)
+			win = openFirstRun(launch, displayName)
 			return
 		}
 		log.Println("ChairLift activated")
@@ -252,7 +255,7 @@ func attachMain(w mainWindow, p *poster, m *window.Main) {
 	})
 }
 
-func openFirstRun(launch *rehearsalLaunch) *mygo.Window {
+func openFirstRun(launch *rehearsalLaunch, title string) *mygo.Window {
 	p := &poster{}
 	fr := window.NewFirstRun(p.post)
 	if launch != nil {
@@ -261,7 +264,7 @@ func openFirstRun(launch *rehearsalLaunch) *mygo.Window {
 		})
 	}
 	win := mygo.NewWindow(mygo.WindowOptions{
-		Title: launchmode.DisplayName, Width: 760, Height: 680, MinWidth: 640, MinHeight: 560,
+		Title: title, Width: 760, Height: 680, MinWidth: 640, MinHeight: 560,
 		Content: ui.View(fr.View),
 	})
 	p.attach(win)
