@@ -144,8 +144,9 @@ func BrewSearchStatus(searching bool, query string, ran bool, results int, faile
 	return fmt.Sprintf("%s for “%s”", BrewCount(results, "result", "results"), query)
 }
 
-// BrewInstallCommand is the command an install from a search result runs,
-// shown under the result so the user sees which namespace it installs from.
+// BrewInstallCommand is the command an install from a search result runs.
+// The confirmation always shows it; the row shows it until a description is
+// available, and whenever none is returned, so the namespace stays clear.
 func BrewInstallCommand(name string, cask bool) string {
 	if cask {
 		return "brew install --cask " + name

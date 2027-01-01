@@ -48,11 +48,12 @@ type brewBackend struct {
 	otherAccount func() bool
 	dryRun       func() bool
 
-	formulae  func() ([]homebrew.Package, error)
-	casks     func() ([]homebrew.Package, error)
-	outdated  func() ([]homebrew.Package, error)
-	untrusted func() ([]homebrew.UntrustedTap, error)
-	search    func(query string) ([]homebrew.SearchResult, error)
+	formulae     func() ([]homebrew.Package, error)
+	casks        func() ([]homebrew.Package, error)
+	outdated     func() ([]homebrew.Package, error)
+	untrusted    func() ([]homebrew.UntrustedTap, error)
+	search       func(query string) ([]homebrew.SearchResult, error)
+	descriptions func(names []string, kind homebrew.PackageKind) (map[string]string, error)
 
 	install   func(name string, cask bool) error
 	uninstall func(name string, cask bool) error
@@ -85,6 +86,7 @@ func homebrewBackend() brewBackend {
 		outdated:        homebrew.ListOutdated,
 		untrusted:       homebrew.ListUntrustedTaps,
 		search:          homebrew.Search,
+		descriptions:    homebrew.Descriptions,
 		install:         homebrew.Install,
 		uninstall:       homebrew.Uninstall,
 		upgrade:         homebrew.Upgrade,
