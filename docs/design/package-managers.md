@@ -857,12 +857,13 @@ running Flatpak; there is no bare-ID or whole-installation fallback. **Update
 everything** still queues one job per known update row. The existing Flatpak
 authorization and related-ref handling are unchanged.
 
-Action results use `pageview.FlatpakActionName`: updates compare the known
-update rows and enabled installed inventories, while uninstalls compare the
-Apps rows. The captured name supplies the job title, live and dry-run result
-messages (including an unchanged-commit result), and Recent activity title,
-gaining a qualifier only when known copies conflict. Mutation arguments still
-use the ID, branch and installation; Recent activity details and the Updates row's ID line stay
+App-naming action results use `pageview.FlatpakActionName`: updates compare the
+known update rows and enabled installed inventories, while uninstalls compare
+the Apps rows. The captured name supplies the job title, completion and preview
+messages, unchanged-commit and unknown-outcome results and their Updates row
+job errors, and the Recent activity title, gaining a qualifier only when known
+copies conflict. Mutation arguments still use the ID, branch and
+installation; Recent activity details and the Updates row's ID line stay
 unchanged, as do the rows, removal questions and errors from Flatpak itself.
 Homebrew continues to pass its package name to `actionmsg.Uninstall` unchanged.
 `TestFlatpakActionName` covers the qualifier choices, and
@@ -873,13 +874,17 @@ for live and dry-run updates and uninstalls.
 update. A zero exit with an unchanged commit is not success: single Update,
 Update all and Update everything keep the row, write no Recent activity, start
 no reload and say plainly that the app was not updated. If the later commit
-read fails, the row likewise stays and the message says that ChairLift could not
-confirm the outcome, without guessing a cause. Version strings do not decide
-the result: a rebuild with the same version and a new commit is a real update.
-`TestUpdateAndVerifyComparesInstalledCommits`,
-`TestFlatpakNoOpUpdateKeepsRowsForEveryEntryPoint` and
+read fails, the row likewise stays, with no activity or reload.
+`OutcomeUnknownError.DisplayMessage` supplies the captured name to the toast
+and recorded job error. The queue logs the original error before `Done`, and
+`finishUpdate` logs that original error separately from the toast, so both
+diagnostic paths keep the ID; the displayed sentences keep the commit-read
+cause. Version strings do not decide the result: a rebuild with the same
+version and a new commit is a real update. `TestUpdateAndVerifyComparesInstalledCommits`,
+`TestFlatpakNoOpUpdateKeepsRowsForEveryEntryPoint`,
+`TestFlatpakUnknownUpdateOutcomeKeepsRow` and
 `TestFlatpakSameVersionNewCommitIsAnUpdate` cover these outcomes with fake
-backends.
+backends, including single and duplicate copies and the ID-preserving logs.
 
 Unit tests cover row routing and CLI arguments for both scopes. To validate
 against the real CLI, run this as an unprivileged user with Flatpak installed:

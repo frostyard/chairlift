@@ -742,13 +742,21 @@ type fpNotUpdatedError struct{ name string }
 
 func (e *fpNotUpdatedError) Error() string { return e.name + " was not updated" }
 
+type fpUnknownUpdateError struct {
+	name    string
+	outcome *flatpak.OutcomeUnknownError
+}
+
+func (e *fpUnknownUpdateError) Error() string { return e.outcome.DisplayMessage(e.name) }
+func (e *fpUnknownUpdateError) Unwrap() error { return e.outcome }
+
 func (f *Flatpak) updateJob(key string, u flatpak.UpdateInfo) *frostui.Job {
 	appID, branch, user, to := u.ApplicationID, u.Branch, u.Installation == "user", u.NewVersion
 	name := f.updateActionName(u)
 	update, dryRun := f.update, f.dryRun()
 	var changed bool
 	// Unstoppable for the same reason as uninstallJob.
-	return &frostui.Job{
+	job := &frostui.Job{
 		Source:      string(SourceFlatpak),
 		Key:         key,
 		Title:       "Updating " + name,
@@ -766,8 +774,19 @@ func (f *Flatpak) updateJob(key string, u flatpak.UpdateInfo) *frostui.Job {
 			}
 			return nil
 		},
-		Done: func(err error) { f.finishUpdate(key, appID, name, to, changed, err) },
 	}
+	job.Done = func(err error) {
+		var unknown *flatpak.OutcomeUnknownError
+		if errors.As(err, &unknown) {
+			displayErr := &fpUnknownUpdateError{name: name, outcome: unknown}
+			// The queue logs the original error before Done runs. Keep its ID
+			// in that diagnostic, but use the captured name in the row's error.
+			job.Err = displayErr
+			err = displayErr
+		}
+		f.finishUpdate(key, appID, name, to, changed, err)
+	}
+	return job
 }
 
 // finishUpdate applies one update's result on the UI thread. The row must
@@ -786,7 +805,7 @@ func (f *Flatpak) finishUpdate(key, appID, name, to string, changed bool, err er
 		f.env.Toast(notUpdated.Error())
 		return
 	case errors.As(err, &unknown):
-		f.env.ToastError(unknown.Error())
+		f.env.toastError(err.Error(), unknown.Error())
 		return
 	case err != nil:
 		if !errors.Is(err, context.Canceled) {

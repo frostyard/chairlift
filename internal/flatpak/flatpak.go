@@ -82,7 +82,13 @@ type OutcomeUnknownError struct {
 }
 
 func (e *OutcomeUnknownError) Error() string {
-	return fmt.Sprintf("Could not confirm whether %s was updated: %v", e.AppID, e.Err)
+	return e.DisplayMessage(e.AppID)
+}
+
+// DisplayMessage returns the result sentence with the captured app name.
+// Error keeps the application ID for diagnostic logs.
+func (e *OutcomeUnknownError) DisplayMessage(appName string) string {
+	return fmt.Sprintf("Could not confirm whether %s was updated: %v", appName, e.Err)
 }
 
 // Unwrap exposes the commit-read failure.

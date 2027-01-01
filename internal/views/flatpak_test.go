@@ -857,31 +857,75 @@ func TestFlatpakFailedOrDryRunUpdateRestores(t *testing.T) {
 }
 
 func TestFlatpakUnknownUpdateOutcomeKeepsRow(t *testing.T) {
-	fake := fpSample()
-	fake.updateErr = &flatpak.OutcomeUnknownError{
-		AppID: "org.mozilla.firefox",
-		Err:   errors.New("info failed"),
-	}
-	f, env, loop := fpStarted(t, fake, fpConfig(true, true, true), false)
-	env.Activity, _ = activity.Open("", false)
-	before := fpItemKeys(f.Source().Items())
-	apps0, updates0 := fake.counts()
+	const id = "org.example.Calculator"
+	for _, tc := range []struct {
+		name          string
+		installations []string
+		target        string
+		wantName      string
+	}{
+		{name: "single copy", installations: []string{"system"}, target: "system", wantName: "Calculator"},
+		{name: "duplicate copies", installations: []string{"user", "system"}, target: "user", wantName: "Calculator (your account)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fpFake{present: true}
+			for _, installation := range tc.installations {
+				user := installation == "user"
+				if user {
+					fake.user = append(fake.user, fpApp("Calculator", id, "1", "flathub", true))
+					if installation == tc.target {
+						fake.userUpd = append(fake.userUpd, fpUpd("Calculator", id, "2", true))
+					}
+				} else {
+					fake.system = append(fake.system, fpApp("Calculator", id, "1", "flathub", false))
+					if installation == tc.target {
+						fake.systemUpd = append(fake.systemUpd, fpUpd("Calculator", id, "2", false))
+					}
+				}
+			}
+			fake.updateErr = &flatpak.OutcomeUnknownError{AppID: id, Err: errors.New("info failed")}
+			f, env, loop := fpStarted(t, fake, fpConfig(true, true, true), false)
+			env.Activity, _ = activity.Open("", false)
+			var logs strings.Builder
+			previousLog := log.Writer()
+			log.SetOutput(&logs)
+			t.Cleanup(func() { log.SetOutput(previousLog) })
+			before := fpItemKeys(f.Source().Items())
+			apps0, updates0 := fake.counts()
 
-	f.Source().Update("flatpak:system:org.mozilla.firefox")
-	loop.RunUntil(t, func() bool { return !env.Jobs.Busy() })
+			f.Source().Update(fpKey(tc.target == "user", id, "stable"))
+			loop.RunUntil(t, func() bool { return !env.Jobs.Busy() })
 
-	if got := fpItemKeys(f.Source().Items()); !slices.Equal(got, before) {
-		t.Errorf("rows = %v, want %v", got, before)
-	}
-	wantToast := "Could not confirm whether org.mozilla.firefox was updated: info failed"
-	if got := fpToasts(env); !slices.Equal(got, []string{wantToast}) {
-		t.Errorf("toasts = %q, want %q", got, wantToast)
-	}
-	if entries := env.Activity.Recent(10); len(entries) != 0 {
-		t.Errorf("an unknown outcome recorded activity: %+v", entries)
-	}
-	if apps1, updates1 := fake.counts(); apps1 != apps0 || updates1 != updates0 {
-		t.Errorf("an unknown outcome reloaded: apps %d→%d, updates %d→%d", apps0, apps1, updates0, updates1)
+			if got := fpItemKeys(f.Source().Items()); !slices.Equal(got, before) {
+				t.Errorf("rows = %v, want %v", got, before)
+			}
+			wantMessage := "Could not confirm whether " + tc.wantName + " was updated: info failed"
+			if got := fpToasts(env); !slices.Equal(got, []string{wantMessage}) {
+				t.Errorf("toasts = %q, want %q", got, wantMessage)
+			}
+			history := env.Jobs.History()
+			if len(history) != 1 || history[0].State != frostui.JobFailed || history[0].Err == nil || history[0].Err.Error() != wantMessage {
+				t.Errorf("job history = %+v, want one failed job with error %q", history, wantMessage)
+			}
+			diagnostic := "Could not confirm whether " + id + " was updated: info failed"
+			if !strings.Contains(logs.String(), diagnostic) {
+				t.Errorf("diagnostic log = %q, want it to keep %q", logs.String(), diagnostic)
+			}
+			var console strings.Builder
+			for _, line := range env.Console.Lines(nil, "") {
+				console.WriteString(line.Text + "\n")
+			}
+			wantConsole := "Updating " + tc.wantName + " failed: " + diagnostic
+			if !strings.Contains(console.String(), wantConsole) {
+				t.Errorf("console = %q, want it to keep %q", console.String(), wantConsole)
+			}
+			if entries := env.Activity.Recent(10); len(entries) != 0 {
+				t.Errorf("an unknown outcome recorded activity: %+v", entries)
+			}
+			if apps1, updates1 := fake.counts(); apps1 != apps0 || updates1 != updates0 {
+				t.Errorf("an unknown outcome reloaded: apps %d→%d, updates %d→%d", apps0, apps1, updates0, updates1)
+			}
+		})
 	}
 }
 
