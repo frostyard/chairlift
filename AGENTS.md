@@ -329,13 +329,13 @@ An agent must not break these:
   slot. The `/run/snosi` fallback does not establish live absence. Its
   deployment snapshot is a candidate for the Go back offer only; check
   running-image identity, require a strictly older build with known dates, and
-  withdraw contradictory evidence. When the Go back button names a Snow,
-  omit the unknown-version sentence from the Maintenance card; Overview names
-  that same Snow by date when the update check names no earlier one, never a
-  different date from the button, and stops naming it when the offer is
-  withdrawn or a return is queued. A busy stager does not invalidate the
-  selection for the rest of the session. Keep
-  deployment read and refresh errors visible. Only a confirmed live Go back
+  withdraw contradictory evidence. Both pages use `Maintenance.currentRollback`
+  for the Go back offer, not the raw deployment candidate. When the button
+  names a Snow, Maintenance omits the unknown-version sentence and Overview
+  names the offered Snow even if the update check names a different date.
+  When the button is withdrawn, both pages fall back to the shared deployment
+  status. A busy stager does not invalidate the selection for the rest of
+  the session. Keep deployment read and refresh errors visible. Only a confirmed live Go back
   reply records a boot-scoped, per-user display hint. Reopening on the same
   boot with that hint does not offer another Go back or show the unchanged
   discarded stage. While the return is queued, Overview and Maintenance hide

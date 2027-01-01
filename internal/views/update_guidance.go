@@ -29,9 +29,8 @@ func restartGuidance() {
 
 // previousSnowNote is shared by Overview and Maintenance. Put the sentence on
 // its own line so it can wrap rather than squeezing it into a deployment chip.
-// offer is the Snow the Go back button names, if the deployment read found
-// one, and offerButton tells whether this page shows that button. The note
-// never names a different Snow from the button.
+// Both callers pass Maintenance.currentRollback(), not the raw deployment
+// candidate. offerButton tells whether this page draws the button itself.
 func previousSnowNote(info SystemInfo, offer snowRollbackOffer, offerButton bool) {
 	other := sysupdate.VersionTime(info.Rollback.Version)
 	booted := sysupdate.VersionTime(info.Booted.Version)

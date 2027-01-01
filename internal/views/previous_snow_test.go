@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/chairlift/internal/views/pageview"
+	"github.com/frostyard/frostui"
 )
 
 func TestPreviousSnowOnBothPages(t *testing.T) {
@@ -101,6 +103,7 @@ func offerOverviewUI(t *testing.T, f *maintFixture) *ui.Tester {
 	t.Helper()
 	store := NewStore(f.env)
 	store.System = f.store.System
+	store.Maint = f.m
 	return ui.NewTester(pageView(f.env, store.Page(navigation.Overview)), 1360, 900)
 }
 
@@ -178,17 +181,7 @@ func TestPreviousSnowFollowsTheGoBackOffer(t *testing.T) {
 func TestPreviousSnowAgreesWithTheGoBackOffer(t *testing.T) {
 	const goBack = "You can go back to Snow of December 28"
 	f, sys, _ := rollbackFixture(t, false, false)
-	sys.sysupdateStatus = func() sysupdate.Status {
-		return sysupdate.Status{Check: &sysupdate.UpdateCheck{
-			Outcome: sysupdate.OutcomeCurrent, CheckedAt: "2026-12-30T01:00:00Z",
-			Image: "ghcr.io/frostyard/snow:stable", RunningVersion: "20261229070000",
-			RollbackVersion: "20261227070000",
-		}}
-	}
-	sys.applyDeployments(sys.readDeployments(context.Background()))
-	if got := sys.Info().Rollback.Version; got != "20261227070000" {
-		t.Fatalf("fixture should have an update check naming December 27, got %q", got)
-	}
+	addCompetingRollbackDate(t, sys)
 	overview := offerOverviewUI(t, f)
 	defer overview.Close()
 	maint := f.tester()
@@ -204,6 +197,70 @@ func TestPreviousSnowAgreesWithTheGoBackOffer(t *testing.T) {
 		})
 	}
 	ovHas(t, maint, backButton)
+}
+
+func addCompetingRollbackDate(t *testing.T, sys *System) {
+	t.Helper()
+	sys.sysupdateStatus = func() sysupdate.Status {
+		return sysupdate.Status{Check: &sysupdate.UpdateCheck{
+			Outcome: sysupdate.OutcomeCurrent, CheckedAt: "2026-12-30T01:00:00Z",
+			Image: "ghcr.io/frostyard/snow:stable", RunningVersion: "20261229070000",
+			RollbackVersion: "20261227070000",
+		}}
+	}
+	sys.applyDeployments(sys.readDeployments(context.Background()))
+	if got := sys.Info().Rollback.Version; got != "20261227070000" {
+		t.Fatalf("fixture should have an update check naming December 27, got %q", got)
+	}
+}
+
+func TestPreviousSnowFollowsMaintenanceWhileAnImageJobRuns(t *testing.T) {
+	const (
+		offerNote = "You can go back to Snow of December 28"
+		checkNote = "You can go back to Snow of December 27"
+	)
+	f, sys, _ := rollbackFixture(t, false, false)
+	addCompetingRollbackDate(t, sys)
+	overview := offerOverviewUI(t, f)
+	defer overview.Close()
+	maint := f.tester()
+	defer maint.Close()
+	ovHas(t, overview, offerNote)
+	ovHas(t, maint, backButton)
+
+	release := make(chan struct{})
+	finish := sync.OnceFunc(func() { close(release) })
+	defer finish()
+	f.env.Jobs.Enqueue(&frostui.Job{
+		Source: string(SourceImage), Key: imageItemKey, Title: "System image update",
+		Run: func(ctx context.Context, _ *frostui.Progress) error {
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		},
+	})
+	f.loop.RunUntil(t, func() bool {
+		job := f.env.Jobs.Find(string(SourceImage), imageItemKey)
+		return job != nil && job.State == frostui.JobRunning
+	})
+	overview.Frame()
+	maint.Frame()
+	ovHas(t, overview, checkNote)
+	ovHas(t, maint, checkNote)
+	ovHasNot(t, overview, offerNote)
+	ovHasNot(t, maint, backButton, offerNote)
+
+	finish()
+	f.settle()
+	overview.Frame()
+	maint.Frame()
+	ovHas(t, overview, offerNote)
+	ovHas(t, maint, backButton)
+	ovHasNot(t, overview, checkNote)
+	ovHasNot(t, maint, checkNote)
 }
 
 func TestSnapshotOverviewGoBackOffer(t *testing.T) {

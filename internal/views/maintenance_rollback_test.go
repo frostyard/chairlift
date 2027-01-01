@@ -16,7 +16,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/config"
-	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/chairlift/internal/updateattempt"
 	"github.com/frostyard/chairlift/internal/views/pageview"
@@ -235,12 +234,16 @@ func TestMaintenanceGoBackRequiresEachSourceAndKeepsTheGuide(t *testing.T) {
 }
 
 func TestMaintenanceGoBackReturnsWhenTheUpdaterFinishes(t *testing.T) {
+	const available = "You can go back to Snow of December 28"
 	f, sys, _ := rollbackFixture(t, false, false)
 	sys.windowCtx = t.Context()
 	var running atomic.Bool
 	sys.stagerRunning = func() (bool, error) { return running.Load(), nil }
 	tt := f.tester()
 	defer tt.Close()
+	overview := offerOverviewUI(t, f)
+	defer overview.Close()
+	ovHas(t, overview, available)
 
 	running.Store(true) // The lock was taken after the button was drawn.
 	f.click(tt, backButton)
@@ -252,12 +255,17 @@ func TestMaintenanceGoBackReturnsWhenTheUpdaterFinishes(t *testing.T) {
 		t.Fatal("showed a confirmation or queued a rollback during the update")
 	}
 	f.loop.RunUntil(t, func() bool { return sys.imageRunning })
+	overview.Frame()
+	ovHas(t, overview, "Snow Manager can't tell yet which earlier Snow is kept.")
+	ovHasNot(t, overview, available)
 	tt.Frame()
 	if tt.HasText(backButton) {
 		t.Fatal("offered rollback during the observed update")
 	}
 	running.Store(false)
 	f.loop.RunUntil(t, func() bool { return !sys.imageRunning })
+	overview.Frame()
+	ovHas(t, overview, available)
 	f.click(tt, backButton)
 	f.loop.RunUntil(t, f.env.Dialogs.Showing)
 	f.click(tt, "Cancel")
@@ -370,11 +378,6 @@ const rollbackTestBoot = "13579bdf-0246-acea-1357-02468ace9bdf"
 func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 	const available = "You can go back to Snow of December 28"
 	const unknown = "Snow Manager can't tell yet which earlier Snow is kept."
-	overviewUI := func(f *maintFixture) *ui.Tester {
-		store := NewStore(f.env)
-		store.System = f.store.System
-		return ui.NewTester(pageView(f.env, store.Page(navigation.Overview)), 1360, 900)
-	}
 	for _, tc := range []struct {
 		name    string
 		waiting bool
@@ -392,7 +395,7 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			}
 			tt := f.tester()
 			defer tt.Close()
-			overview := overviewUI(f)
+			overview := offerOverviewUI(t, f)
 			defer overview.Close()
 			ovHas(t, overview, available)
 			ovHasNot(t, overview, unknown)
@@ -420,7 +423,7 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			defer maint.Close()
 			ovHas(t, maint, snowRollbackDone, pageview.RollbackGuideLabel)
 			ovHasNot(t, maint, backButton, "You can go back to", "20261230070000")
-			reopenedOverview := overviewUI(reopened)
+			reopenedOverview := offerOverviewUI(t, reopened)
 			defer reopenedOverview.Close()
 			ovHas(t, reopenedOverview, "Booted", "20261229070000", "Staged", "nothing yet")
 			ovHasNot(t, reopenedOverview, available, unknown)
@@ -485,25 +488,46 @@ func TestMaintenanceGoBackWriteFailureKeepsConfirmedResult(t *testing.T) {
 	}
 }
 
-func TestMaintenanceGoBackPreviewDenialAndUnknown(t *testing.T) {
+func TestGoBackReplyKeepsBothPagesInAgreement(t *testing.T) {
+	const (
+		offerNote = "You can go back to Snow of December 28"
+		checkNote = "You can go back to Snow of December 27"
+		unknown   = "Snow Manager can't tell yet which earlier Snow is kept."
+	)
 	for _, tc := range []struct {
 		name, message string
 		dryRun        bool
 		outcome       error
 		calls         int32
 		stillOffered  bool
+		competingDate bool
 	}{
 		{name: "rehearsal", dryRun: true, message: "Dry run: Snow stays as it is.", stillOffered: true},
 		{name: "password canceled", calls: 1, outcome: bootc.ErrRollbackDenied,
 			message: "Administrator permission was not given; nothing was changed.", stillOffered: true},
+		{name: "password window unavailable", calls: 1, outcome: bootc.ErrRollbackNoPassword,
+			message: "An administrator password window could not open; nothing was changed.", stillOffered: true},
+		{name: "busy reply", calls: 1, outcome: bootc.ErrRollbackBusy,
+			message: "A system update or another image change is running. Try again when it finishes.", stillOffered: true},
 		{name: "result unknown", calls: 1, outcome: bootc.ErrRollbackUnknown, message: snowRollbackUnknown},
+		{name: "state changed", calls: 1, outcome: bootc.ErrRollbackStateChange, competingDate: true,
+			message: "The selected Snow or waiting update could not be checked; this request changed nothing."},
+		{name: "service unavailable", calls: 1, outcome: bootc.ErrRollbackUnavailable, competingDate: true,
+			message: "The service for going back is unavailable; nothing was changed."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, sys, _ := rollbackFixture(t, false, tc.dryRun)
+			if tc.competingDate {
+				addCompetingRollbackDate(t, sys)
+			}
 			root := t.TempDir()
 			sys.rollbackStore = rollbackStoreAt(root, rollbackTestBoot)
 			tt := f.tester()
 			defer tt.Close()
+			overview := offerOverviewUI(t, f)
+			defer overview.Close()
+			ovHas(t, overview, offerNote)
+			ovHasNot(t, overview, checkNote, unknown)
 			var calls atomic.Int32
 			got := make(chan [2]string, 1)
 			f.m.rollback.run = func(_ context.Context, target, staged string) (bootc.RollbackResult, error) {
@@ -528,6 +552,21 @@ func TestMaintenanceGoBackPreviewDenialAndUnknown(t *testing.T) {
 			tt.Frame()
 			if calls.Load() != tc.calls || tt.HasText(backButton) != tc.stillOffered {
 				t.Fatalf("calls=%d, page=%q", calls.Load(), tt.Texts())
+			}
+			overview.Frame()
+			switch {
+			case tc.stillOffered:
+				ovHas(t, overview, offerNote)
+				ovHasNot(t, overview, checkNote, unknown)
+			case tc.competingDate:
+				ovHas(t, overview, checkNote)
+				ovHas(t, tt, checkNote)
+				ovHasNot(t, overview, offerNote)
+				ovHasNot(t, tt, offerNote)
+			default:
+				ovHas(t, overview, unknown)
+				ovHas(t, tt, unknown)
+				ovHasNot(t, overview, offerNote)
 			}
 			if tc.calls > 0 {
 				if req := <-got; req != [2]string{previousSnowDigest, ""} {

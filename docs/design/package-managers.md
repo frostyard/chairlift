@@ -468,9 +468,9 @@ Its exported outcomes are:
   version. Overview and Maintenance share the sentence; Maintenance omits
   the unknown-version case when the Go back button names a Snow, and
   Overview names that same Snow by date instead. When the update check and
-  the offer disagree, both pages use the offer's Snow; a withdrawn offer
-  leaves Overview with the update check's answer. Both pages omit the whole
-  sentence while the return is queued.
+  the offer disagree, both pages use the offer's Snow; without an offer,
+  both use the shared deployment status. Both pages omit the whole sentence
+  while the return is queued.
 - `BootcUpdateSubtitle` distinguishes not staged, staged without a version,
   and staged with a version. `BootcStageResultSubtitle` returns that staged
   text after a staged action, otherwise preserves the stage script's final
@@ -1398,11 +1398,11 @@ failed refresh shows the error alongside the last known chain. Maintenance’s
 separate Go back action uses the snapshot described below, not this display
 text or the guide link. When its button names a Snow, the card omits the
 unknown-version sentence. Overview names that same Snow by date when the
-update check names none, and when the update check and the offer disagree both
-pages name the offer’s Snow, so they never show different dates; a withdrawn
-offer or a queued return stops Overview from naming it. A queued return hides
-the previous-Snow sentence on both pages; Maintenance shows the next-restart
-notice instead.
+update check names none. Both pages use the offer’s date rather than a
+disagreeing update check while `Maintenance.currentRollback` supplies the
+button’s offer. When that offer is withdrawn, both fall back to the shared
+deployment status. A queued return hides the previous-Snow sentence on both
+pages; Maintenance shows the next-restart notice instead.
 
 When bootc status needs administrator rights, the shared display reads the
 stager’s world-readable `rollback_version` from `/run/snosi/update-check`
