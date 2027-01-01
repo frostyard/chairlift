@@ -45,13 +45,13 @@ switch that arrives before the window exists waits in `app.launchHandoff`
 until it opens.
 `cmd/chairlift/main.go` passes `os.Args[1:]` to `app.ParseArgs`, which
 delegates to `launchmode.ParseArgs`.
-`app.Run` calls `frostui.SetAppID(o.ID(), launchmode.DisplayName)` and
+`app.Run` gives `frostui.SetAppID` the mode's ID and display name and calls
 `mygo.App.SetName(o.ID())` before opening either window. Live runs request
 MyGo's single-instance lock; rehearsals open separately without taking it.
 On Linux, `frostui.SetAppID` sets GLib's program name and
 its separate display name. GTK derives the Wayland app ID and X11 `WM_CLASS`
-from the program name. The Xvfb E2E tests check the title Snow Manager and the
-mode's `WM_CLASS` instance on the same viewable window.
+from the program name. The Xvfb E2E tests check the mode's title (Snow Manager
+or Welcome) and `WM_CLASS` instance on the same viewable window.
 
 ### The command-center pages and their visibility
 
@@ -234,8 +234,9 @@ Desktop entries and autostart. The GUI package has two desktop entries.
 two right-click actions: **Check for updates** (`chairlift-wrapper
 --check-updates`) and **Features** (`chairlift-wrapper --features`).
 `org.frostyard.ChairLift.FirstRun.desktop` names `chairlift-first-run` as its
-command and has `NoDisplay=true`. Both use `Name=Snow Manager`,
-`Icon=org.frostyard.ChairLift`, and their own app ID for `StartupWMClass`.
+command and has `NoDisplay=true`, `Name=Welcome` and `Icon=computer`. The main
+entry keeps `Name=Snow Manager` and `Icon=org.frostyard.ChairLift`. Each sets
+`StartupWMClass` to its own app ID.
 Neither package installs an autostart entry. `make e2e`'s staged install fails
 on any `autostart` path. The image owns the trigger: snosi ships
 `/etc/xdg/autostart/org.frostyard.ChairLift.FirstRun.desktop` with
@@ -321,7 +322,7 @@ Run these commands from the repository root. The window tests need GTK 4
 | --- | --- |
 | `make build` | Builds `build/chairlift` and `build/chairlift-first-run` pure-Go, with the production MyGo flags |
 | `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestApplicationStartsInDryRun$'` | Dry-run startup of the command center: the four readiness markers, one second of stability, and a viewable window titled Snow Manager whose `WM_CLASS` instance is `org.frostyard.ChairLift`; the pass line names every window instance it read |
-| `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestFirstRunStartsInDryRun$'` | First-run dry-run **Welcome-only startup**: `first-run: window presented`, a viewable window titled Snow Manager whose `WM_CLASS` instance is `org.frostyard.ChairLift.FirstRun`, and — at that moment, before Progress — no marker file and no marker directory under either the given config home or `$HOME/.config`; the pass lines say `startup` and name the instance and both untouched locations. It stops at Welcome, so it does not exercise the completion marker gate |
+| `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestFirstRunStartsInDryRun$'` | First-run dry-run **Welcome-only startup**: `first-run: window presented`, a viewable window titled Welcome whose `WM_CLASS` instance is `org.frostyard.ChairLift.FirstRun`, and — at that moment, before Progress — no marker file and no marker directory under either the given config home or `$HOME/.config`; the pass lines say `startup` and name the instance and both untouched locations. It stops at Welcome, so it does not exercise the completion marker gate |
 | `go test -v -count=1 ./internal/window -run '^TestFirstRunDryRunWritesNoMarkers$'` | **The completion marker gate**: the fixture walks to Done in dry-run; it writes no marker, creates no config home, logs `[DRY-RUN] would write first-run markers: …`, and its pass line names the absent config home |
 | `CHAIRLIFT_E2E_BUILD_DIR="$PWD/build" go test -v -count=1 ./test/e2e -run '^TestFirstRunGateMarkersSkipTheFirstRun$/^mark-done_dry_run_writes_nothing$'` | **The standalone gate binary's dry-run marker guard**: `chairlift-first-run --mark-done --dry-run` against a temporary home (as `nobody` when the test runs as root) exits 0, logs `[DRY-RUN] would write first-run markers: …`, and leaves neither marker behind; it needs `make build`'s `build/chairlift-first-run` |
 | `go test -v -count=1 ./internal/views -run '^TestMaintenanceAsksBeforeRunning$'` | A cancelled confirmation with the fake backend: Cancel leaves no dialog, queues no job and dispatches no backend command; the pass line prints `jobs busy = false, backend commands ran = 0` |

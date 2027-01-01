@@ -366,7 +366,7 @@ func TestShellSetupLodgeBashStates(t *testing.T) {
 			switch {
 			case tc.line:
 				for _, text := range []string{
-					"The Snow shell setup line in ~/.bashrc can still load your saved Snow tools.",
+					"The Snow shell setup line in ~/.bashrc can still load any Snow tools you switched on.",
 					"To leave Bash to Lodge, delete the active line marked # Snow shell setup from ~/.bashrc, then run lodge save. Snow Manager doesn't edit the file.",
 				} {
 					if !tt.HasText(text) {
@@ -378,7 +378,7 @@ func TestShellSetupLodgeBashStates(t *testing.T) {
 					t.Errorf("saved choices without the line need an inactive warning: %q", tt.Texts())
 				}
 			default:
-				if tt.HasText("can still load your saved Snow tools") || tt.HasText("Your saved Snow Manager choices") {
+				if tt.HasText("can still load any Snow tools you switched on") || tt.HasText("Your saved Snow Manager choices") {
 					t.Errorf("empty Bash setup invented Snow line status: %q", tt.Texts())
 				}
 			}

@@ -172,12 +172,13 @@ unreadable path means no Lodge setup. Recognition runs neither `lodge` nor
 
 For Bash with Lodge, both terminal-tool setup pages name Lodge and hide the
 switches, recommendation, line controls and help. If a non-comment line ends
-in `# Snow shell setup` (ignoring trailing spaces and tabs), the panel explains
-how to delete it manually and run `lodge save`. This check is broader than the
-exact-line editing check: Lodge can leave an indented line. Without a marked
-line, the panel reports any saved Snow tool choices as inactive, provided it
-could read the file. `SetTool` on, `RecommendInstalled` and loader adds
-recheck the marker to refuse a new Bash choice from an older page.
+in `# Snow shell setup` (ignoring trailing spaces and tabs), the panel says
+it can still load switched-on Snow tools and explains how to delete it manually
+and run `lodge save`. This check is broader than the exact-line editing check:
+Lodge can leave an indented line. Without a marked line, the panel reports any
+saved Snow tool choices as inactive, provided it could read the file.
+`SetTool` on, `RecommendInstalled` and `ChangeLoader` add recheck the marker
+to refuse a new Bash choice from an older page.
 
 When Snow still offers shell setup, managed, symlinked and unsuitable files
 are copy-only. In that case users

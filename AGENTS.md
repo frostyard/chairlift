@@ -80,9 +80,9 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   The common `underXvfb` launcher forces `GDK_BACKEND=x11` for every test
   window so GTK cannot use the caller's Wayland display.
   Before it stops either window, it reads the X server's windows with
-  `xwininfo -root -tree` and `xwininfo -id … -stats`. It requires the Snow Manager
-  title and the mode's `WM_CLASS` instance on the same viewable window, not
-  GTK's hidden client leader. The instance is the app ID
+  `xwininfo -root -tree` and `xwininfo -id … -stats`. It requires the mode's title
+  (Snow Manager or Welcome) and `WM_CLASS` instance on the same viewable
+  window, not GTK's hidden client leader. The instance is the app ID
   (`org.frostyard.ChairLift`, or `org.frostyard.ChairLift.FirstRun`):
   GTK names it, and the Wayland app ID, after GLib's program name, and GNOME
   matches it with the desktop entry, so a window named after the executable
@@ -210,11 +210,12 @@ control is hand-written Go, YAML, and data assets.
 
 An agent must not break these:
 
-- **Display name is not identity.** Snow Manager is the name the user sees
-  in the launcher and the windows, including first run. Use
-  `launchmode.DisplayName` in Go. About includes ChairLift and the version
-  in its details. Keep the desktop entry filenames and IDs, icon, commands,
-  package names, settings, readiness log markers and problem report data unchanged. Keep
+- **Display name is not identity.** The main window and its launcher use
+  Snow Manager (`launchmode.DisplayName` in Go). The first-run mode uses
+  Welcome (`i18n.MsgWelcomeTitle`) and its `computer` icon. About includes
+  ChairLift and the version in its details. Keep the desktop entry filenames
+  and IDs, icons, commands, package names, settings, readiness log markers
+  and problem report data unchanged. Keep
   `chairlift` as a search keyword so people can still find the app.
 
 - **Privilege boundary.** Snow's `org.frostyard.SystemImage.Upgrade`
@@ -266,10 +267,11 @@ An agent must not break these:
   no Bash switches, recommendation, line copy or edit. They name Lodge and,
   when a non-comment line ends in `# Snow shell setup` (ignoring trailing spaces
   or tabs), explain manual deletion from `~/.bashrc` followed by `lodge save`.
-  `SetTool` on, `RecommendInstalled`, loader adds and `SetIcons` on recheck
-  the marker. The Fonts page hides both Bash icon switches but offers separate,
-  named clear buttons for saved prompt and ls icon choices. The desktop font
-  and the Zsh and Fish controls do not depend on Lodge.
+  `SetTool` on, `RecommendInstalled`, `ChangeLoader` add and `SetIcons` on
+  recheck the marker so a stale page cannot turn on a new Bash choice. The
+  Fonts page hides both Bash icon switches but offers separate, named clear
+  buttons for saved prompt and ls icon choices. The desktop font and the Zsh
+  and Fish controls do not depend on Lodge.
 - **First-run mode stays user-level, pure at its gate, and opt-in per image**
   ([ADR-0014](docs/adr/0014-first-run-mode.md)). `cmd/chairlift-first-run`
   imports no UI toolkit (no MyGo, no frostui, no GTK binding;
@@ -286,8 +288,8 @@ An agent must not break these:
   the legacy marker never ends. The first run uses no pkexec and no sudo, and
   ChairLift ships no autostart entry: the image owns the trigger. The GUI
   package installs `org.frostyard.ChairLift.FirstRun.desktop` under
-  `/usr/share/applications` with `NoDisplay=true` so GNOME identifies the
-  window as Snow Manager without adding a launcher to the app grid. The
+  `/usr/share/applications` with `Name=Welcome` and `NoDisplay=true` so GNOME
+  can match the window without adding a launcher to the app grid. The
   `first-run: window presented` log line is a contract. First-run text goes
   through `internal/i18n`; a new msgid goes into `internal/i18n/msgids.go`.
   No `.po` catalog ships

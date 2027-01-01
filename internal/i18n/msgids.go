@@ -9,9 +9,10 @@ import "github.com/frostyard/chairlift/internal/launchmode"
 // file holds a msgid that is not in Messages. The sentences are ChairLift's
 // own: TestNoMsgidCopiesFirstSetup fails on one of First Setup's (ADR-0018).
 const (
-	// Header bar.
-	MsgBack = "Back"
-	MsgNext = "Next"
+	// Window title and header bar.
+	MsgWelcomeTitle = "Welcome"
+	MsgBack         = "Back"
+	MsgNext         = "Next"
 	// Toasts: the name of the button that closes a toast.
 	MsgClose = "Close"
 
@@ -146,7 +147,7 @@ const (
 
 // Messages lists every translatable msgid.
 var Messages = []string{
-	MsgBack, MsgNext, MsgClose,
+	MsgWelcomeTitle, MsgBack, MsgNext, MsgClose,
 	MsgHello, MsgWelcomeDesc, MsgStart, MsgAccessibility,
 	MsgCheckingConnection, MsgCheckingDesc, MsgOpenSettings, MsgNoInternet,
 	MsgConnectionAvailable, MsgConnectionDesc, MsgOfflineDesc, MsgCheckAgain,
