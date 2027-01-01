@@ -50,7 +50,7 @@ func sameFontValue(a, b *string) bool {
 
 type nerdFontInventory struct {
 	families []string
-	byName   map[string]string
+	names    map[string]struct{}
 }
 
 func installedNerdFonts() (nerdFontInventory, error) {
@@ -70,7 +70,7 @@ func installedNerdFonts() (nerdFontInventory, error) {
 }
 
 func nerdFamilies(output string) nerdFontInventory {
-	fonts := nerdFontInventory{byName: make(map[string]string)}
+	fonts := nerdFontInventory{names: make(map[string]struct{})}
 	for line := range strings.SplitSeq(output, "\n") {
 		var family string
 		for name := range strings.SplitSeq(line, ",") {
@@ -83,15 +83,11 @@ func nerdFamilies(output string) nerdFontInventory {
 				family = name
 				fonts.families = append(fonts.families, family)
 			}
-			// The setting may use a name that the picker does not offer.
-			fonts.byName[name] = family
+			fonts.names[name] = struct{}{}
 		}
 	}
 	slices.Sort(fonts.families)
 	fonts.families = slices.Compact(fonts.families)
-	for _, family := range fonts.families {
-		fonts.byName[family] = family
-	}
 	return fonts
 }
 
@@ -106,8 +102,17 @@ func fontDescription(value string) (family, size string) {
 }
 
 func (fonts nerdFontInventory) currentFamily(value string) string {
-	family, _ := fontDescription(value)
-	return fonts.byName[family]
+	description, _ := fontDescription(value)
+	var longest string
+	for _, family := range fonts.families {
+		if len(family) <= len(longest) {
+			continue
+		}
+		if description == family || strings.HasPrefix(description, family+" ") {
+			longest = family
+		}
+	}
+	return longest
 }
 
 func (s Setup) fontDir(create bool) (*os.File, error) {
@@ -184,7 +189,7 @@ func (s Setup) SetFont(family string) error {
 		if err != nil {
 			return err
 		}
-		if fonts.byName[family] == "" {
+		if _, installed := fonts.names[family]; !installed {
 			return errors.New("that Nerd Font is no longer installed")
 		}
 	}

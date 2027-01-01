@@ -96,8 +96,8 @@ func TestSnapshotBundleRowsAndFonts(t *testing.T) {
 			if a, ok := tt.AccessByRole(ui.RoleSwitch, promptIcons); !ok || a.Disabled || !a.Checked {
 				t.Fatalf("saved icon must be active with the line: %+v", a)
 			}
-			const weight = "FiraCode Nerd Font Mono SemBd"
-			b.bundles.fonts.status.font.Current = weight + " 14"
+			const weight = "FiraCode Nerd Font Mono Semi-Bold"
+			b.bundles.fonts.status.font.Current = weight + " 11"
 			b.bundles.fonts.status.font.On = false
 			h.env.Changed()
 			tt.Frame()

@@ -648,9 +648,12 @@ An agent must not break these:
   with no host schema and changes only the desktop monospace setting, after
   persisting its prior user value or unset state. Off stays available without
   the Fonts Brewfile and restores only while the current value is still
-  Snow Manager's write. Never edit a terminal profile. Optional icon links
-  require the setup line and matching tool choice; font and icon
-  actions never edit the line.
+  Snow Manager's exact write. Never edit a terminal profile. Optional icon
+  links require the setup line and matching tool choice. For icon eligibility,
+  strip the font size and match the longest offered family that equals the
+  remaining text or starts it with a following space. This match is not used
+  to decide whether to restore a saved font. Font and icon actions never
+  edit the line.
 - **Homebrew tap and package trust are separate.** Checks exclude individually
   trusted packages only when their trust matches the tap’s current address. A
   name-based entry does not cover a custom remote, except for a tap with no

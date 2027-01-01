@@ -197,7 +197,10 @@ See [ADR-0032](../adr/0032-keep-bundle-font-setup-separate-from-shell-files.md).
 The Fonts row opens its own detail view. `internal/shellsetup` probes
 Fontconfig for installed monospace Nerd Fonts. The picker uses the first Nerd
 Font name on each `fc-list` line and deduplicates the resulting families.
-Other reported Nerd Font names still match the current setting for icon setup.
+For icon setup, strip the size from the current desktop font setting and
+match the longest offered family that equals the remaining text or prefixes
+it followed by a space. This lets weights such as `Semi-Bold` match without
+adding picker choices.
 It uses GIO on a worker to check Ptyxis and Igloo's desktop entries and
 `use-system-font` settings.
 The offered setting is GNOME's `org.gnome.desktop.interface`
@@ -212,8 +215,8 @@ numbered font size when readable (otherwise uses 11) and saves the previous
 before applying. The receipt outlives the window and bundle installs. If the
 Fonts Brewfile disappears, a setup-only Fonts row keeps Off or Clear saved font
 choice available and also exposes any saved icon links. Off restores or resets
-the setting only when the user and effective values still match Snow Manager's
-write. Otherwise it clears only the receipt. The state lives in a guarded
+the setting only when the user and effective values still exactly match Snow
+Manager's write. Otherwise it clears only the receipt. The state lives in a guarded
 directory beneath the home; malformed or foreign state is
 not replaced. Mutations use the serial jobs queue and are not run in dry run.
 

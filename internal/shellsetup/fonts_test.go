@@ -10,8 +10,8 @@ import (
 func TestFontReceiptRestoresOnlyOwnedValue(t *testing.T) {
 	for _, tt := range []struct{ name, earlier, later string }{
 		{name: "unset"}, {name: "set", earlier: "Personal Mono 14"},
-		{name: "restore prior Nerd Font weight", earlier: "FiraCode Nerd Font Mono Ret 14"},
-		{name: "preserve later Nerd Font weight", earlier: "Personal Mono 14", later: "FiraCode Nerd Font Mono SemBd 18"},
+		{name: "restore prior Nerd Font weight", earlier: "FiraCode Nerd Font Mono Semi-Bold 14"},
+		{name: "preserve later Nerd Font weight", earlier: "Personal Mono 14", later: "FiraCode Nerd Font Mono Bold 14"},
 		{name: "later change", earlier: "Personal Mono 14", later: "Another Mono 18"},
 		{name: "later reset", earlier: "Personal Mono 14", later: "reset"},
 	} {
@@ -110,15 +110,35 @@ func TestNerdFontChoicesFromFontsBundle(t *testing.T) {
 	if !slices.Equal(fonts.families, want) {
 		t.Fatalf("offered families = %q; want %q", fonts.families, want)
 	}
-	for _, tt := range []struct{ setting, want string }{
-		{setting: "FiraCode Nerd Font Mono 13.5", want: "FiraCode Nerd Font Mono"},
-		{setting: "FiraCode Nerd Font Mono SemBd 14", want: "FiraCode Nerd Font Mono"},
-		{setting: "FiraCode Nerd Font Mono Ret 14", want: "FiraCode Nerd Font Mono"},
-		{setting: "FiraCode Nerd Font Mono Missing 11"},
+	for _, tt := range []struct{ name, setting string }{
+		{name: "fractional size", setting: "FiraCode Nerd Font Mono 13.5"},
+		{name: "Fontconfig abbreviation", setting: "FiraCode Nerd Font Mono SemBd 14"},
+		{name: "Fontconfig Retina name", setting: "FiraCode Nerd Font Mono Ret 14"},
+		{name: "Pango Semi-Bold", setting: "FiraCode Nerd Font Mono Semi-Bold 11"},
+		{name: "Pango Bold", setting: "FiraCode Nerd Font Mono Bold 11"},
 	} {
-		if got := fonts.currentFamily(tt.setting); got != tt.want {
-			t.Errorf("current family for %q = %q; want %q", tt.setting, got, tt.want)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			if got, want := fonts.currentFamily(tt.setting), "FiraCode Nerd Font Mono"; got != want {
+				t.Errorf("current family for %q = %q; want %q", tt.setting, got, want)
+			}
+		})
+	}
+}
+
+func TestCurrentFontUsesLongestOfferedFamily(t *testing.T) {
+	fonts := nerdFamilies("X Nerd Font\nX Nerd Font Mono,Other Nerd Font\n")
+	for _, tt := range []struct{ name, setting, want string }{
+		{name: "shorter exact family", setting: "X Nerd Font 11", want: "X Nerd Font"},
+		{name: "longer exact family", setting: "X Nerd Font Mono 11", want: "X Nerd Font Mono"},
+		{name: "longer family with suffix", setting: "X Nerd Font Mono Bold 11", want: "X Nerd Font Mono"},
+		{name: "space required after prefix", setting: "X Nerd Fonts Bold 11"},
+		{name: "name not offered", setting: "Other Nerd Font 11"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := fonts.currentFamily(tt.setting); got != tt.want {
+				t.Errorf("current family for %q = %q; want %q", tt.setting, got, tt.want)
+			}
+		})
 	}
 }
 
