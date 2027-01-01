@@ -13,12 +13,13 @@ import (
 )
 
 type statusSource struct {
+	id    views.SourceID
 	st    views.SourceStatus
 	items []views.UpdateItem
 }
 
-func (s *statusSource) ID() views.SourceID            { return views.SourceFlatpak }
-func (s *statusSource) Title() string                 { return "Flatpak" }
+func (s *statusSource) ID() views.SourceID            { return s.id }
+func (s *statusSource) Title() string                 { return string(s.id) }
 func (s *statusSource) Icon() string                  { return "package-x-generic" }
 func (s *statusSource) Blurb() string                 { return "" }
 func (s *statusSource) Status() views.SourceStatus    { return s.st }
@@ -39,14 +40,21 @@ func TestStatusBarUpdatesWhenImageReady(t *testing.T) {
 	}{
 		{name: "nothing waiting", scenario: "no stage", want: "0 updates"},
 		{name: "ready only", shot: "updates-ready-ready-only", want: "Restart to finish", unwanted: []string{"0 updates"}},
+		{name: "ready plus firmware shutdown", sources: []views.UpdateSource{&statusSource{
+			id: views.SourceFirmware,
+			st: views.SourceStatus{Available: true, Shutdown: true},
+		}}, want: "Shut down to finish", unwanted: []string{"0 updates", "Restart to finish"}},
 		{name: "ready plus apps", shot: "updates-ready-ready-plus-apps", sources: []views.UpdateSource{&statusSource{
+			id:    views.SourceFlatpak,
 			st:    views.SourceStatus{Available: true, CheckedAt: time.Date(2026, 12, 29, 17, 48, 0, 0, time.UTC)},
 			items: []views.UpdateItem{{Key: "a", Title: "A"}, {Key: "b", Title: "B"}},
 		}}, want: "2 updates", unwanted: []string{"0 updates", "3 updates", "Restart to finish"}},
 		{name: "not checked", scenario: "no stage", sources: []views.UpdateSource{&statusSource{
+			id: views.SourceFlatpak,
 			st: views.SourceStatus{Available: true, Unknown: true, NotChecked: true},
 		}}, want: "0 updates"},
 		{name: "failed source", scenario: "no stage", sources: []views.UpdateSource{&statusSource{
+			id: views.SourceFlatpak,
 			st: views.SourceStatus{Available: true, Err: "offline"},
 		}}, want: "0 updates"},
 	} {

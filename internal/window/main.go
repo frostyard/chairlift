@@ -681,6 +681,12 @@ func (m *Main) statusEnd(disk diskStatus) []frostui.StatusItem {
 			tone = frostui.Accent
 		case staged:
 			text, tone = "Restart to finish", frostui.Accent
+			if slices.ContainsFunc(m.Store.Sources(), func(src views.UpdateSource) bool {
+				st := src.Status()
+				return st.Available && !st.Running && st.Shutdown
+			}) {
+				text = "Shut down to finish"
+			}
 		}
 		items = append(items, frostui.StatusItem{Icon: "software-update-available", Text: text, Progress: -1,
 			Tone: tone, OnClick: func() { m.Navigate(navigation.Updates) }, Tooltip: "Open Updates"})

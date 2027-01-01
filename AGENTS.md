@@ -794,9 +794,10 @@ An agent must not break these:
   only on a successful current-generation check. Do not keep a separate
   counter. A restart-ready image stays outside the count. With no counted
   updates, the Overview figure shows Ready without replacing its existing
-  status note, and the status bar says Restart to finish. With counted
-  updates, the figure keeps their count and note; the deployment chain and
-  the separate ready status button describe the image. The announcement for
+  status note, and the status bar says Restart to finish, or Shut down to
+  finish when firmware needs a shutdown. With counted updates, the figure
+  keeps their count and note; the deployment chain and the separate ready
+  status button describe the image. The announcement for
   a user-requested check uses the finished Updates header or the Features
   result, even if the user has moved to another page. All manual update-check
   entry points share this tracker;
