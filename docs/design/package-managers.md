@@ -171,6 +171,14 @@ and checks its type without reading its contents. A link, non-regular file or
 unreadable path means no Lodge setup. Recognition runs neither `lodge` nor
 `chezmoi`; chezmoi without this marker does not withdraw Bash setup.
 
+The Homebrew inventory refresh (`Brew.RefreshApps`) also checks this marker
+on its worker, independently of Bundles. If a Lodge setup was detected,
+Homebrew formula uninstall confirmations explain that **if** the tool is in
+Lodge, it stays in the setup and Lodge can reinstall it. They point to
+`lodge remove` to remove the tool from the setup. The marker does not tell
+Snow Manager which tools are listed: it does not read Lodge's choices. Cask
+confirmations and the Homebrew uninstall job are unchanged.
+
 For Bash with Lodge, both terminal-tool setup pages name Lodge and hide the
 switches, recommendation, line controls and help. If a non-comment line ends
 in `# Snow shell setup` (ignoring trailing spaces and tabs), the panel says

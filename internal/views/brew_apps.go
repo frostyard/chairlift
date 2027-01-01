@@ -16,6 +16,7 @@ import (
 // brewInventory is the installed formulae and casks (brew_group).
 type brewInventory struct {
 	formulae, casks []homebrew.Package
+	lodgeSetup      bool
 	// formulaeErr and casksErr are the last failed list's error, nil after
 	// a list that worked. A failed list keeps the rows it had.
 	formulaeErr, casksErr error
@@ -239,7 +240,7 @@ func (b *Brew) RefreshApps() {
 	b.inv.loading = generation
 	be := b.be
 	type result struct {
-		missing                bool
+		missing, lodgeSetup    bool
 		formulae, casks        []homebrew.Package
 		formulaeErr, casksErrs error
 	}
@@ -250,6 +251,9 @@ func (b *Brew) RefreshApps() {
 		var r result
 		r.formulae, r.formulaeErr = be.formulae()
 		r.casks, r.casksErrs = be.casks()
+		if be.shellSetup != nil {
+			r.lodgeSetup = be.shellSetup().HasLodgeSetup()
+		}
 		return r
 	}, func(r result) {
 		if !b.inv.refresh.IsCurrent(generation) {
@@ -261,6 +265,7 @@ func (b *Brew) RefreshApps() {
 			return
 		}
 		b.have = brewInstalled
+		b.inv.lodgeSetup = r.lodgeSetup
 		if r.formulaeErr != nil {
 			log.Printf("Could not list Homebrew formulae: %v", r.formulaeErr)
 			b.inv.formulaeErr = r.formulaeErr
@@ -381,9 +386,13 @@ func (b *Brew) askUninstall(kind homebrew.PackageKind, name string) {
 	if b.upgradeInUse(name) || !row.take() {
 		return
 	}
+	body := fmt.Sprintf("Homebrew will remove the %s %s and its package-managed files.", strings.ToLower(kind.DisplayName()), name)
+	if kind == homebrew.Formula && b.inv.lodgeSetup {
+		body += "\n\nIf this tool is in your Lodge setup, it stays there and Lodge can reinstall it. Use lodge remove to take it out of your setup."
+	}
 	b.env.askAppAction(installedAppAction(key, ActUninstall), frostui.Confirm{
 		Title:       fmt.Sprintf("Uninstall %s?", name),
-		Body:        fmt.Sprintf("Homebrew will remove the %s %s and its package-managed files.", strings.ToLower(kind.DisplayName()), name),
+		Body:        body,
 		Action:      "Uninstall",
 		Destructive: true,
 		OnCancel:    row.restore,
