@@ -13,6 +13,7 @@
         "config.yml",
         "README.md",
         "LICENSE",
+        "scripts/license-notices.py",
         ".goreleaser.yaml",
         "go.mod",
         "go.sum"

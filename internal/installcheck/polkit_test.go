@@ -200,6 +200,7 @@ func TestExactPoliciesProgramsAndPackageContents(t *testing.T) {
 	equal("archive files", files, []string{
 		"README.md",
 		"LICENSE",
+		"map[src:" + generatedNotices + " strip_parent:true]",
 		"config.yml",
 		"data/chairlift-wrapper.sh",
 		"data/org.frostyard.ChairLift.desktop",
@@ -216,9 +217,14 @@ func TestExactPoliciesProgramsAndPackageContents(t *testing.T) {
 		"./data/org.frostyard.ChairLift.bootc.policy -> " + polkitActionsDir + "/org.frostyard.ChairLift.bootc.policy" + mode0644,
 	}
 	want := map[string][]string{
-		integrationPackageName: append([]string{"meta=true"}, common...),
+		integrationPackageName: append([]string{
+			"meta=true",
+			"./LICENSE -> /usr/share/doc/" + integrationPackageName + "/copyright" + mode0644,
+		}, common...),
 		fullPackageName: append([]string{
 			"ids=[chairlift chairlift-first-run]",
+			"./LICENSE -> /usr/share/doc/" + fullPackageName + "/copyright" + mode0644,
+			generatedNotices + " -> /usr/share/doc/" + fullPackageName + "/THIRD_PARTY_NOTICES.txt" + mode0644,
 			"./data/chairlift-wrapper.sh -> /usr/bin/chairlift-wrapper" + mode0755,
 			"./data/org.frostyard.ChairLift.desktop -> /usr/share/applications/org.frostyard.ChairLift.desktop",
 			"./data/" + firstRunDesktopFile + " -> /usr/share/applications/" + firstRunDesktopFile,
