@@ -321,6 +321,18 @@ func TestLodgeSetupMarkerMustBeReadableOrdinaryFileAtFixedPath(t *testing.T) {
 			}
 		}},
 		{name: "ordinary marker", prepare: addLodgeSetup, want: true},
+		{name: "group writable chezmoi directory", prepare: func(t *testing.T, s Setup) {
+			addLodgeSetup(t, s)
+			if err := os.Chmod(filepath.Dir(s.lodgeMarker()), 0775); err != nil {
+				t.Fatal(err)
+			}
+		}, want: true},
+		{name: "world writable chezmoi directory", prepare: func(t *testing.T, s Setup) {
+			addLodgeSetup(t, s)
+			if err := os.Chmod(filepath.Dir(s.lodgeMarker()), 0777); err != nil {
+				t.Fatal(err)
+			}
+		}},
 		{name: "marker link", prepare: func(t *testing.T, s Setup) {
 			target := filepath.Join(s.home, "marker")
 			put(t, target, "")
@@ -368,6 +380,32 @@ func TestLodgeSetupMarkerMustBeReadableOrdinaryFileAtFixedPath(t *testing.T) {
 				if s.Inspect(sh).HasLodgeSetup {
 					t.Fatalf("%s unexpectedly has Lodge setup", Shells[sh].Name)
 				}
+			}
+		})
+	}
+}
+
+func TestLodgeMarkerLineSkipsCommentsAndAllowsTrailingWhitespace(t *testing.T) {
+	loader := line(Bash)
+	for _, tc := range []struct {
+		name string
+		body string
+		want bool
+	}{
+		{name: "loader", body: loader + "\n", want: true},
+		{name: "indented loader", body: " \t" + loader + "\n", want: true},
+		{name: "commented out loader", body: "# " + loader + "\n"},
+		{name: "indented commented out loader", body: " \t# " + loader + "\n"},
+		{name: "trailing space", body: loader + " \n", want: true},
+		{name: "trailing tab", body: loader + "\t\n", want: true},
+		{name: "trailing space and tab", body: loader + " \t\n", want: true},
+		{name: "commented out loader with trailing whitespace", body: "# " + loader + " \t\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := setup(t)
+			put(t, s.startup(Bash), tc.body)
+			if got := s.Inspect(Bash).HasMarkerLine; got != tc.want {
+				t.Fatalf("HasMarkerLine for %q = %v, want %v", tc.body, got, tc.want)
 			}
 		})
 	}

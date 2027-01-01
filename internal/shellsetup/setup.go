@@ -59,7 +59,7 @@ type State struct {
 	Path, Line         string
 	Available, HasLine bool
 	LineKnown          bool // could inspect the file for the exact line (or the file doesn't exist)
-	HasMarkerLine      bool // a complete line ends in the Snow marker, including an indented loader
+	HasMarkerLine      bool // non-comment Snow marker line; indentation and trailing spaces/tabs allowed
 	HasLodgeSetup      bool // Bash only: the fixed marker is a readable ordinary file
 	CopyOnly           string
 	Tools              [len(Tools)]ToolState

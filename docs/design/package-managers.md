@@ -138,11 +138,11 @@ for the image and symlink contract.
 A readable ordinary file `<home>/.local/share/chezmoi/.lodge.toml` marks a
 [Lodge](https://github.com/frostyard/lodge) setup for Bash. The path is fixed
 from the home directory and ignores `XDG_DATA_HOME`. The probe pins directories
-without following links, opens the marker nonblocking and without following a
-final link, and checks its type without reading its contents. A link,
-non-regular file or unreadable path means no Lodge setup. Recognition runs
-neither `lodge` nor `chezmoi`; chezmoi without this marker keeps the behaviour
-below.
+without following links. Group-writable directories are accepted; world-writable
+ones are not. It opens the marker nonblocking and without following a final link,
+and checks its type without reading its contents. A link, non-regular file or
+unreadable path means no Lodge setup. Recognition runs neither `lodge` nor
+`chezmoi`; chezmoi without this marker keeps the behaviour below.
 
 For Zsh and Fish, and for Bash without a Lodge setup, the selected shell's
 switches write or remove only exact links to Snow snippets, through the serial
@@ -181,13 +181,14 @@ existing controls. Every refresh rereads the marker; `SetTool` on, `Recommend`
 and `ChangeLoader` add inspect again and refuse the change, so a page drawn
 before the setup appeared cannot turn on Snow's Bash tools.
 
-A complete startup line ending in `# Snow shell setup` makes the Bash panel say
-that Snow's tools load as well and instructs the person to delete that line
-from `~/.bashrc` and then run `lodge save`. Snow Manager does not edit the file.
-This marker-suffix check is deliberately broader than the exact-line editing
-check because Lodge can leave an indented loader behind. Without a marked line,
-saved Snow choices are described as inactive when present; the panel offers
-neither Add the line nor Copy line.
+A non-comment startup line ending in `# Snow shell setup` makes the Bash panel
+say that Snow's tools load as well and instructs the person to delete that line
+from `~/.bashrc` and then run `lodge save`. Trailing spaces and tabs after the
+marker are ignored, and commented-out lines do not count. Snow Manager does not
+edit the file. This marker-suffix check is deliberately broader than the
+exact-line editing check because Lodge can leave an indented loader behind.
+Without an active marked line, saved Snow choices are described as inactive when
+present; the panel offers neither Add the line nor Copy line.
 
 ### Typed search and install
 

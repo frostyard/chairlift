@@ -350,7 +350,7 @@ func TestShellSetupLodgeBashStates(t *testing.T) {
 			case tc.line:
 				for _, text := range []string{
 					"Snow's tools load as well from the Snow shell setup line in ~/.bashrc.",
-					"To leave Bash to Lodge, delete the line ending in # Snow shell setup from ~/.bashrc, then run lodge save. Snow Manager doesn't edit the file.",
+					"To leave Bash to Lodge, delete the active line marked # Snow shell setup from ~/.bashrc, then run lodge save. Snow Manager doesn't edit the file.",
 				} {
 					if !tt.HasText(text) {
 						t.Errorf("Lodge Bash panel is missing %q: %q", text, tt.Texts())

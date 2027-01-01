@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "internal/shellsetup Snow loader-line recognition",
+  "correction": "Belief: any line ending in # Snow shell setup proved that Snow's tools load. Reality: commented-out lines do not load, while active lines with trailing spaces or tabs do; recognition now skips comment lines and ignores trailing spaces and tabs.",
+  "evidence": "TestLodgeMarkerLineSkipsCommentsAndAllowsTrailingWhitespace failed in its commented-out and trailing-whitespace cases before the fix and passes after it.",
+  "promoted_to": "docs/design/package-managers.md"
+}

@@ -24,6 +24,17 @@ var errPath = errors.New("this path isn't an ordinary directory inside your home
 // /home can be a system symlink), but never follow a user-controlled directory
 // symlink under it. A confirmed path outside home is copy-only.
 func (s Setup) openDir(path string, create bool) (*os.File, error) {
+	return s.openDirChecked(path, create, 0022)
+}
+
+// Lodge's read-only probe accepts group-writable directories, but retains the
+// ownership check and rejects world-writable directories and directory links
+// below home.
+func (s Setup) openLodgeDir(path string) (*os.File, error) {
+	return s.openDirChecked(path, false, 0002)
+}
+
+func (s Setup) openDirChecked(path string, create bool, rejectedMode uint32) (*os.File, error) {
 	rel, err := filepath.Rel(s.home, path)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
 		return nil, errPath
@@ -55,7 +66,7 @@ func (s Setup) openDir(path string, create bool) (*os.File, error) {
 		}
 	}
 	var st unix.Stat_t
-	if err := unix.Fstat(fd, &st); err != nil || int(st.Uid) != os.Geteuid() || st.Mode&0022 != 0 {
+	if err := unix.Fstat(fd, &st); err != nil || int(st.Uid) != os.Geteuid() || st.Mode&rejectedMode != 0 {
 		_ = unix.Close(fd)
 		return nil, errPath
 	}
@@ -63,12 +74,12 @@ func (s Setup) openDir(path string, create bool) (*os.File, error) {
 }
 
 // hasLodgeSetup reads only the existence and type of Lodge's fixed marker,
-// never its contents. openDir pins each directory without following links;
-// the nonblocking, no-follow open rejects unreadable files and links, and
-// fstat accepts only an ordinary file without reading its contents.
+// never its contents. The directory walk pins each directory without following
+// links; the nonblocking, no-follow open rejects unreadable files and links,
+// and fstat accepts only an ordinary file without reading its contents.
 func (s Setup) hasLodgeSetup() bool {
 	path := s.lodgeMarker()
-	dir, err := s.openDir(filepath.Dir(path), false)
+	dir, err := s.openLodgeDir(filepath.Dir(path))
 	if err != nil {
 		return false
 	}
@@ -177,12 +188,16 @@ func readAt(dir int, name string) ([]byte, fileStamp, string) {
 	return body, fileStamp{true, st.Dev, st.Ino, st.Mode & 0777, st.Gid, st.Ctim, sha256.Sum256(body)}, ""
 }
 
-// hasMarkerLine recognises a Snow setup line by its suffix, without trimming
-// indentation or other content. Lodge can leave an indented loader behind.
+// hasMarkerLine recognises an active Snow setup line by its suffix, allowing
+// indentation and trailing spaces or tabs. Commented-out lines do not load.
 func hasMarkerLine(data []byte) bool {
 	for row := range bytes.Lines(data) {
 		row = bytes.TrimSuffix(row, []byte("\n"))
 		row = bytes.TrimSuffix(row, []byte("\r"))
+		row = bytes.TrimRight(row, " \t")
+		if bytes.HasPrefix(bytes.TrimLeft(row, " \t"), []byte("#")) {
+			continue
+		}
 		if bytes.HasSuffix(row, []byte(marker)) {
 			return true
 		}
