@@ -1772,17 +1772,15 @@ unless the image is held: that one counts. A restart-ready image or queued
 return shows as "Restart to finish" in the header instead. A queued return
 does not supply a check result, and the header still reports any actual check
 error.
-A restart-ready image is not counted either, so a count of 0 can still wait
-for a restart. The Overview's Updates figure shows "Ready" with the note
-"restart to finish" (followed by a Homebrew tap note when one applies) in
-place of 0, and the status bar's Updates button says "Restart to finish"
-instead of "0 updates". When other updates are counted, the figure keeps their
-number and adds "OS restart" after its note, "across N sources" or the
-Homebrew tap note that replaces it. With "OS restart" the source note drops
-"across" so the line fits ("1 source · OS restart", or "N sources · OS
-restart"), and the status bar keeps "N updates" beside the separate "VERSION
-ready" button. A failed or unchecked source beside a ready image keeps the
-figure's warning or neutral tone.
+A restart-ready image is not counted either. If nothing else is counted, the
+Overview's Updates figure shows "Ready" instead of 0, without replacing its
+short status note. With no other status to show, the note says "restart to
+finish". A pending firmware shutdown can still say "shut down to finish";
+a check in progress or a Homebrew tap warning keeps its existing note. A
+failed or unchecked source beside a ready image keeps the figure's warning
+or neutral tone. With counted updates, the figure keeps both the count and
+its usual note about those updates. The Overview's deployment chain shows
+which image is ready separately from the figure.
 A firmware device that fwupd will not flash now is a held item, so it counts.
 
 Each domain keeps its items known. A verified live success removes an item
@@ -1991,7 +1989,7 @@ the update channel, the uptime, a restart-ready image (`<version> ready`,
 which opens Overview), and "Dry run: preview only" under `--dry-run`. At its end: the
 running job with the batch's progress (a click opens the console), the
 Updates button from `Store.UpdateCount` ("N updates", or "Restart to finish"
-when only a restart-ready image waits without counted updates; opens Updates,
+when an image is ready for restart and no updates are counted; opens Updates,
 while Updates is visible), "N problems" from `Problems.Summary` (opens
 Problems, in the warning tone when a problem needs attention), the free space
 of the home folder's file system,

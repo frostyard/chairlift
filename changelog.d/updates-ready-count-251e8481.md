@@ -1,2 +1,2 @@
 ### Fixed
-- Snow Manager no longer says “0 updates” while a prepared system update waits for a restart. When it is the only thing waiting, it says that a restart finishes it instead; beside other updates it keeps their count and notes the system restart separately.
+- When a system image is ready for restart and no other updates are counted, Overview shows “Ready” and the status bar says “Restart to finish” instead of “0 updates”. A ready system image does not change the count of other updates.

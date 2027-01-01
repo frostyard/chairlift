@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "internal/views/overview.go",
+  "correction": "Replacing the whole Overview Updates figure note when a system image is ready overrode a pending firmware shutdown. Change the zero value to Ready without overriding the shutdown note.",
+  "evidence": "Blocking review of 45c03729; TestOverviewUpdatesFigureWhenImageReady/shutdown_beside_ready found restart wording under the shutdown headline before the fix.",
+  "promoted_to": "internal/views/update_count_ready_test.go"
+}

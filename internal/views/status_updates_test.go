@@ -32,16 +32,17 @@ func TestStatusBarUpdatesWhenImageReady(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		scenario string
+		shot     string
 		sources  []views.UpdateSource
 		want     string
 		unwanted []string
 	}{
 		{name: "nothing waiting", scenario: "no stage", want: "0 updates"},
-		{name: "ready only", scenario: "", want: "Restart to finish", unwanted: []string{"0 updates"}},
-		{name: "ready plus apps", scenario: "", sources: []views.UpdateSource{&statusSource{
-			st:    views.SourceStatus{Available: true, CheckedAt: time.Now()},
+		{name: "ready only", shot: "updates-ready-ready-only", want: "Restart to finish", unwanted: []string{"0 updates"}},
+		{name: "ready plus apps", shot: "updates-ready-ready-plus-apps", sources: []views.UpdateSource{&statusSource{
+			st:    views.SourceStatus{Available: true, CheckedAt: time.Date(2026, 12, 29, 17, 48, 0, 0, time.UTC)},
 			items: []views.UpdateItem{{Key: "a", Title: "A"}, {Key: "b", Title: "B"}},
-		}}, want: "2 updates", unwanted: []string{"0 updates", "3 updates"}},
+		}}, want: "2 updates", unwanted: []string{"0 updates", "3 updates", "Restart to finish"}},
 		{name: "not checked", scenario: "no stage", sources: []views.UpdateSource{&statusSource{
 			st: views.SourceStatus{Available: true, Unknown: true, NotChecked: true},
 		}}, want: "0 updates"},
@@ -59,7 +60,7 @@ func TestStatusBarUpdatesWhenImageReady(t *testing.T) {
 				st.SourcesOverride = func() []views.UpdateSource { return tc.sources }
 			}
 			m := window.NewMain(st.Env, st)
-			tt := ui.NewTester(m.View, 1360, 880)
+			tt := ui.NewTester(m.View, 1040, 880)
 			t.Cleanup(tt.Close)
 			q.Flush()
 			tt.Frame()
@@ -74,6 +75,13 @@ func TestStatusBarUpdatesWhenImageReady(t *testing.T) {
 			a, ok := tt.AccessByRole(ui.RoleButton, tc.want)
 			if !ok || a.Description != "Open Updates" {
 				t.Errorf("update button = %+v, found=%v; want Open Updates", a, ok)
+			}
+			if tc.shot != "" {
+				ready := st.System.Info().Staged.Version + " ready"
+				if statusButton(tt, ready) == nil {
+					t.Fatalf("status bar does not show the separate %q button", ready)
+				}
+				whatsNewShot(t, tt, tc.shot)
 			}
 		})
 	}

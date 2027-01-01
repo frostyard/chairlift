@@ -792,9 +792,14 @@ An agent must not break these:
   only `ClassUpdated` outcomes of a successful live run; a failed or dry run
   retires nothing. Their completion markers survive failed checks and reset
   only on a successful current-generation check. Do not keep a separate
-  counter. The announcement for a user-requested check uses the finished
-  Updates header or the Features result, even if the user has moved to
-  another page. All manual update-check entry points share this tracker;
+  counter. A restart-ready image stays outside the count. With no counted
+  updates, the Overview figure shows Ready without replacing its existing
+  status note, and the status bar says Restart to finish. With counted
+  updates, the figure keeps their count and note; the deployment chain and
+  the separate ready status button describe the image. The announcement for
+  a user-requested check uses the finished Updates header or the Features
+  result, even if the user has moved to another page. All manual update-check
+  entry points share this tracker;
   automatic refreshes do not register announcements. **Check now** does not
   queue a download: it re-reads local image status and checks the other update
   sources. When the image has not been checked, the Overview links to the
