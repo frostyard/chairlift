@@ -671,9 +671,19 @@ func (m *Main) statusEnd(disk diskStatus) []frostui.StatusItem {
 	}
 	if _, ok := navigation.Resolve(navigation.Updates, m.Items); ok {
 		n, _ := m.Store.UpdateCount()
-		items = append(items, frostui.StatusItem{Icon: "software-update-available", Text: plural(n, "update", "updates"), Progress: -1,
-			Tone:    map[bool]frostui.Tone{true: frostui.Accent, false: frostui.Neutral}[n > 0],
-			OnClick: func() { m.Navigate(navigation.Updates) }, Tooltip: "Open Updates"})
+		staged := m.Store.System.Info().Staged.Present
+		if src := m.Store.System.Source(); src != nil && src.Status().Running {
+			staged = false
+		}
+		text, tone := plural(n, "update", "updates"), frostui.Neutral
+		switch {
+		case n > 0:
+			tone = frostui.Accent
+		case staged:
+			text, tone = "Restart to finish", frostui.Accent
+		}
+		items = append(items, frostui.StatusItem{Icon: "software-update-available", Text: text, Progress: -1,
+			Tone: tone, OnClick: func() { m.Navigate(navigation.Updates) }, Tooltip: "Open Updates"})
 	}
 	if _, ok := navigation.Resolve(navigation.Problems, m.Items); ok {
 		if p := m.Store.Problems.Summary(); p.Known && (!p.SystemUnavailable || p.Count > 0) {

@@ -608,10 +608,24 @@ func (p *overviewPage) figures(t updateTally) []frostui.Figure {
 	env := p.s.Env
 	var figs []frostui.Figure
 	if p.visible(navigation.Updates) {
+		staged := p.s.System.Info().Staged.Present && !t.facts.running
 		note, tone := t.facts.short(), frostui.Neutral
+		value := strconv.Itoa(t.items)
 		switch {
 		case t.items > 0:
 			note, tone = "across "+overviewPlural(t.sources, "source", "sources"), frostui.Accent
+			if staged {
+				note = "restart to finish · " + note
+			}
+		case staged:
+			value = "Ready"
+			note = "restart to finish"
+			if t.facts.checking {
+				note = "restart to finish · checking…"
+			}
+			if !t.facts.checking {
+				tone = frostui.Accent
+			}
 		case t.facts.current():
 			tone = frostui.Success
 		case !t.facts.checking && len(t.facts.unanswered) > 0:
@@ -620,9 +634,14 @@ func (p *overviewPage) figures(t updateTally) []frostui.Figure {
 		// The value counts known updates, not skipped packages. Say why the
 		// count can be incomplete without painting a trust decision as a failure.
 		if tone != frostui.Warning && t.facts.brewTrustPart() != "" {
-			note, tone = t.facts.brewTrustShort(), frostui.Neutral
+			if staged {
+				note = "restart to finish · " + t.facts.brewTrustShort()
+			} else {
+				note = t.facts.brewTrustShort()
+			}
+			tone = frostui.Neutral
 		}
-		figs = append(figs, frostui.Figure{Label: "Updates", Value: strconv.Itoa(t.items), Note: note, Tone: tone,
+		figs = append(figs, frostui.Figure{Label: "Updates", Value: value, Note: note, Tone: tone,
 			OnClick: func() { env.Navigate(navigation.Updates) }})
 	}
 	if ps := p.s.Problems.Summary(); ps.Known && p.visible(navigation.Problems) {

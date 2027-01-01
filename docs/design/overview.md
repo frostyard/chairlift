@@ -1772,6 +1772,13 @@ unless the image is held: that one counts. A restart-ready image or queued
 return shows as "Restart to finish" in the header instead. A queued return
 does not supply a check result, and the header still reports any actual check
 error.
+A restart-ready image is not counted either, so a count of 0 can still wait
+for a restart. The Overview's Updates figure shows "Ready" with the note
+"restart to finish" in place of 0, and the status bar's Updates button says
+"Restart to finish" instead of "0 updates". When other updates are counted,
+the figure keeps their number and adds "restart to finish" before its "across
+N sources" note, and the status bar keeps "N updates" beside the separate
+"VERSION ready" button.
 A firmware device that fwupd will not flash now is a held item, so it counts.
 
 Each domain keeps its items known. A verified live success removes an item
@@ -1978,10 +1985,12 @@ fixed paths ([ADR-0017](../adr/0017-mygo-command-center-window.md)).
 its start: the running image (`<OS name> <version>` or `Running now <version>`),
 the update channel, the uptime, a restart-ready image (`<version> ready`,
 which opens Overview), and "Dry run: preview only" under `--dry-run`. At its end: the
-running job with the batch's progress (a click opens the console), "N
-updates" from `Store.UpdateCount` (opens Updates, while Updates is visible),
-"N problems" from `Problems.Summary` (opens Problems, in the warning tone when
-a problem needs attention), the free space of the home folder's file system,
+running job with the batch's progress (a click opens the console), the
+Updates button from `Store.UpdateCount` ("N updates", or "Restart to finish"
+when only a restart-ready image waits without counted updates; opens Updates,
+while Updates is visible), "N problems" from `Problems.Summary` (opens
+Problems, in the warning tone when a problem needs attention), the free space
+of the home folder's file system,
 and the shell's own Console item. The uptime and free-space inputs also
 follow Live, through memos that only change when the displayed item changes.
 The disk memo also follows `Jobs.Current`: it holds the previous status item
@@ -2005,8 +2014,8 @@ of the updates button afterward.
 The footer is a non-live group named
 “Status bar”. Screen readers can read its text and reach its buttons during
 ordinary navigation. Buttons are named by their visible text, such as
-“1 update” or “VERSION ready”, and describe their action, such as
-“Open Updates” or “Open Overview for restart instructions”. The running
+“1 update”, “Restart to finish” or “VERSION ready”, and describe their action,
+such as “Open Updates” or “Open Overview for restart instructions”. The running
 job's button also describes its progress. Updating these values no longer
 announces the whole footer, and Orca’s **Present status bar** command no
 longer reads it. Installing selected default apps from Apps still announces
