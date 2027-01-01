@@ -1,6 +1,8 @@
 package views
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"testing/synctest"
@@ -87,6 +89,23 @@ func TestPhoneLinkAsksOnlyToTurnOnAndKeepsKeyboardFocus(t *testing.T) {
 	}
 }
 
+func TestPhoneLinkRefreshesAfterFailedChange(t *testing.T) {
+	page, env, loop := phoneLinkTestPage(t, false, true)
+	page.phone.state = phonelink.Off
+	page.phone.set = func(bool) (phonelink.State, error) {
+		return phonelink.Off, errors.New("change could not be verified")
+	}
+	page.phone.read = func() (phonelink.State, error) { return phonelink.On, nil }
+	tt := ui.NewTester(pageView(env, page), 900, 640)
+	page.phone.enqueue(true)
+	loop.RunUntil(t, func() bool { return !env.Jobs.Busy() && page.phone.cancel == nil })
+	tt.Frame()
+	n, ok := tt.AccessByRole(ui.RoleSwitch, phoneLinkLabel)
+	if !ok || !n.Checked || !tt.HasText(phoneLinkFailure) || !tt.HasText(phoneLinkStatus(phonelink.On, false)) {
+		t.Fatalf("failed change did not display fresh state and the error: %+v, %v", n, tt.Texts())
+	}
+}
+
 func TestPhoneLinkRefreshRereadsAnExternalTileChange(t *testing.T) {
 	page, env, loop := phoneLinkTestPage(t, false, true)
 	page.phone.state = phonelink.On
@@ -141,15 +160,25 @@ func TestPhoneLinkDoesNotReadOrChangeInRehearsalOrWhenDisabled(t *testing.T) {
 
 func TestPhoneLinkWaitsForReadinessButTimesOut(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		ready bool
-	}{{"becomes ready", true}, {"never ready", false}} {
+		name      string
+		ready     bool
+		transient error
+	}{
+		{name: "becomes ready", ready: true},
+		{name: "never ready"},
+		{name: "ready after a failed read", ready: true, transient: errors.New("read failed")},
+		{name: "ready after a timed-out read", ready: true, transient: context.DeadlineExceeded},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				start := time.Now()
 				var states []phonelink.State
 				var done []bool
 				observePhoneLink(t.Context(), func() (phonelink.State, error) {
+					if tc.transient != nil && time.Since(start) == time.Second {
+						time.Sleep(time.Second)
+						return phonelink.Unknown, tc.transient
+					}
 					if tc.ready && time.Since(start) >= 3*time.Second {
 						return phonelink.On, nil
 					}

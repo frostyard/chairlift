@@ -611,13 +611,19 @@ job. Off queues without a dialog. The job uses Shell's `EnableExtension` or
 key. On opt-out it clears the tile first; it never changes the global setting
 or calls the GSConnect service. Snow retains ownership of the listener guard.
 
+Shell can reply before GSettings sees the new extension selection. After a
+successful Shell reply, the job polls for the requested selection for up to
+one second without repeating the request. It checks that Shell still reports
+Snow's copy before opening the tile's opt-in. A failed change still reads
+back the state and triggers a fresh observation in the view.
+
 Readback checks the guard's four settings, Shell's active state and the
 session service owner's listening TCP and UDP sockets via `ss`. A port held
-by another process isn't readiness evidence. Until the results agree, the
-card shows the pending state, not a checked switch. The observation worker
-polls pending changes for about 15 seconds and cannot publish over a newer
-job. Mobile Settings remains a next step in Quick Settings, not a launch
-from this card.
+by another process isn't readiness evidence. The switch isn't checked while
+the link is starting. The observation worker polls pending changes for about
+15 seconds: a failed read within that window doesn't end it or reset its
+deadline. The worker cannot publish over a newer job. Mobile Settings remains
+a next step in Quick Settings, not a launch from this card.
 
 ### Dry-run mode
 

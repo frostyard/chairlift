@@ -84,14 +84,17 @@ func observePhoneLink(ctx context.Context, read func() (phonelink.State, error),
 			return
 		}
 		state, err := read()
+		now := time.Now()
 		if err != nil {
 			log.Printf("phone link: %v", err)
+			if phoneLinkWaiting(last) && !since.IsZero() && now.Sub(since) < phoneLinkWait {
+				state = last
+			}
 		}
 		if !phoneLinkWaiting(state) {
 			publish(state, time.Time{}, true)
 			return
 		}
-		now := time.Now()
 		changed := state != last || since.IsZero()
 		if changed {
 			last, since = state, now
@@ -263,7 +266,7 @@ func (p *phoneLink) enqueue(on bool) {
 					p.env.Toast(phoneLinkFailure)
 				}
 			}
-			if !ran || phoneLinkWaiting(state) {
+			if !ran || err != nil || phoneLinkWaiting(state) {
 				p.refresh()
 			}
 			p.env.Changed()

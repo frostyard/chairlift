@@ -1,9 +1,12 @@
 package phonelink
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 type fakeSession struct {
@@ -17,9 +20,9 @@ type fakeSession struct {
 
 func (f *fakeSession) backend() backend {
 	return backend{
-		available: func() (bool, error) { return f.present, nil },
-		extension: func() (extension, error) { return f.info, nil },
-		settings:  func() (settings, error) { return f.prefs, nil },
+		available: func(context.Context) (bool, error) { return f.present, nil },
+		extension: func(context.Context) (extension, error) { return f.info, nil },
+		settings:  func(context.Context) (settings, error) { return f.prefs, nil },
 		sockets:   func() (sockets, error) { return f.ports, nil },
 		shellSet: func(on bool) error {
 			if on {
@@ -101,6 +104,83 @@ func TestSetPhoneLinkUsesShellAndOnlyTheTileKey(t *testing.T) {
 			if got != tc.want || (err != nil) != tc.fail || !reflect.DeepEqual(f.writes, tc.writes) {
 				t.Fatalf("set = %v, %v, writes %v; want %v, err=%v, %v", got, err, f.writes, tc.want, tc.fail, tc.writes)
 			}
+		})
+	}
+}
+
+func TestSetPhoneLinkWaitsForDelayedShellSetting(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		on     bool
+		want   State
+		writes []string
+	}{
+		{"enable", true, Starting, []string{"enable this UUID", "tile on"}},
+		{"disable", false, Off, []string{"tile off", "disable this UUID"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := fakeSession{present: true, info: extension{imageExtension, !tc.on},
+					prefs: settings{enabled: !tc.on, tileOn: !tc.on}}
+				b := f.backend()
+				shellSet := b.shellSet
+				var visibleAt time.Time
+				b.shellSet = func(on bool) error {
+					visibleAt = time.Now().Add(700 * time.Millisecond)
+					return shellSet(on)
+				}
+				b.settings = func(context.Context) (settings, error) {
+					s := f.prefs
+					if !visibleAt.IsZero() && time.Now().Before(visibleAt) {
+						s.enabled, s.disabled = !tc.on, false
+					}
+					return s, nil
+				}
+				got, err := b.set(tc.on)
+				if got != tc.want || err != nil || !reflect.DeepEqual(f.writes, tc.writes) {
+					t.Fatalf("set = %v, %v, writes %v; want %v, nil, %v", got, err, f.writes, tc.want, tc.writes)
+				}
+			})
+		})
+	}
+}
+
+func TestSetPhoneLinkLimitsSelectionWaitAndReadsBackAfterTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		stall bool
+	}{
+		{name: "selection stays unchanged"},
+		{name: "selection read stalls", stall: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := fakeSession{present: true, info: extension{path: imageExtension}, prefs: settings{tileOn: true}}
+				b := f.backend()
+				b.settings = func(ctx context.Context) (settings, error) {
+					if len(f.writes) == 0 {
+						return f.prefs, nil
+					}
+					if _, bounded := ctx.Deadline(); bounded {
+						if tc.stall {
+							<-ctx.Done()
+							return settings{}, ctx.Err()
+						}
+						return settings{tileOn: true}, nil
+					}
+					// The final read sees the selection and listeners even though verification timed out.
+					f.ports = sockets{tcp: true, udp: true}
+					return f.prefs, nil
+				}
+				start := time.Now()
+				got, err := b.set(true)
+				if got != On || !errors.Is(err, context.DeadlineExceeded) || !reflect.DeepEqual(f.writes, []string{"enable this UUID"}) {
+					t.Fatalf("set = %v, %v, writes %v; want observed On, deadline error and one Shell call", got, err, f.writes)
+				}
+				if elapsed := time.Since(start); elapsed != shellSelectionWait {
+					t.Fatalf("selection wait took %v, want %v", elapsed, shellSelectionWait)
+				}
+			})
 		})
 	}
 }

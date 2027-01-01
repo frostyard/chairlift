@@ -36,13 +36,13 @@ func live() backend {
 		sockets:   readSockets,
 		shellSet:  setExtension,
 		tileSet: func(on bool) error {
-			_, err := command("/usr/bin/gsettings", "set", gsconnect, "enabled", strconv.FormatBool(on))
+			_, err := command(context.Background(), "/usr/bin/gsettings", "set", gsconnect, "enabled", strconv.FormatBool(on))
 			return err
 		},
 	}
 }
 
-func guardedSession() (bool, error) {
+func guardedSession(ctx context.Context) (bool, error) {
 	if os.Geteuid() == 0 || os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
 		return false, nil
 	}
@@ -58,11 +58,11 @@ func guardedSession() (bool, error) {
 	if !info.Mode().IsRegular() {
 		return false, nil
 	}
-	return nameHasOwner(shell)
+	return nameHasOwner(ctx, shell)
 }
 
-func readExtension() (extension, error) {
-	info, err := call[map[string]dbusReply](shell, shellPath, shellAPI, "GetExtensionInfo", "s", uuid)
+func readExtension(ctx context.Context) (extension, error) {
+	info, err := call[map[string]dbusReply](ctx, shell, shellPath, shellAPI, "GetExtensionInfo", "s", uuid)
 	if err != nil || len(info) == 0 {
 		return extension{}, err
 	}
@@ -79,15 +79,15 @@ func setExtension(on bool) error {
 	if on {
 		method = "EnableExtension"
 	}
-	ok, err := call[bool](shell, shellPath, shellAPI, method, "s", uuid)
+	ok, err := call[bool](context.Background(), shell, shellPath, shellAPI, method, "s", uuid)
 	if err == nil && !ok {
 		return fmt.Errorf("shell refused %s", method)
 	}
 	return err
 }
 
-func readSettings() (settings, error) {
-	out, err := command("/usr/bin/gsettings", "list-recursively", shellSettings)
+func readSettings(ctx context.Context) (settings, error) {
+	out, err := command(ctx, "/usr/bin/gsettings", "list-recursively", shellSettings)
 	if err != nil {
 		return settings{}, err
 	}
@@ -110,7 +110,7 @@ func readSettings() (settings, error) {
 	if err != nil {
 		return settings{}, err
 	}
-	tile, err := command("/usr/bin/gsettings", "get", gsconnect, "enabled")
+	tile, err := command(ctx, "/usr/bin/gsettings", "get", gsconnect, "enabled")
 	if err != nil {
 		return settings{}, err
 	}
@@ -160,19 +160,20 @@ func includesUUID(list string) (bool, error) {
 }
 
 func readSockets() (sockets, error) {
-	owned, err := nameHasOwner(gsconnect)
+	ctx := context.Background()
+	owned, err := nameHasOwner(ctx, gsconnect)
 	if err != nil || !owned {
 		return sockets{}, err
 	}
-	pid, err := call[uint32](bus, busPath, bus, "GetConnectionUnixProcessID", "s", gsconnect)
+	pid, err := call[uint32](ctx, bus, busPath, bus, "GetConnectionUnixProcessID", "s", gsconnect)
 	if err != nil {
 		// The service can vanish between the two observations on opt-out.
-		if stillOwned, checkErr := nameHasOwner(gsconnect); checkErr == nil && !stillOwned {
+		if stillOwned, checkErr := nameHasOwner(ctx, gsconnect); checkErr == nil && !stillOwned {
 			return sockets{}, nil
 		}
 		return sockets{}, err
 	}
-	out, err := command("/usr/bin/ss", "-H", "-l", "-n", "-p", "-t", "-u", "sport >= :1716 and sport <= :1764")
+	out, err := command(ctx, "/usr/bin/ss", "-H", "-l", "-n", "-p", "-t", "-u", "sport >= :1716 and sport <= :1764")
 	if err != nil {
 		return sockets{}, err
 	}
@@ -200,8 +201,8 @@ func parseSockets(out string, pid uint32) sockets {
 	return result
 }
 
-func nameHasOwner(name string) (bool, error) {
-	return call[bool](bus, busPath, bus, "NameHasOwner", "s", name)
+func nameHasOwner(ctx context.Context, name string) (bool, error) {
+	return call[bool](ctx, bus, busPath, bus, "NameHasOwner", "s", name)
 }
 
 type dbusReply struct {
@@ -209,9 +210,9 @@ type dbusReply struct {
 	Data json.RawMessage
 }
 
-func call[T any](destination, path, iface, method, signature, arg string) (T, error) {
+func call[T any](ctx context.Context, destination, path, iface, method, signature, arg string) (T, error) {
 	var zero T
-	out, err := command("/usr/bin/busctl", "--user", "--auto-start=no", "--json=short", "call",
+	out, err := command(ctx, "/usr/bin/busctl", "--user", "--auto-start=no", "--json=short", "call",
 		destination, path, iface, method, signature, arg)
 	if err != nil {
 		return zero, err
@@ -246,8 +247,8 @@ func value[T any](reply dbusReply, kind string) (T, error) {
 	return result, err
 }
 
-func command(name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+func command(ctx context.Context, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.WaitDelay = time.Second

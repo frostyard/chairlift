@@ -2,7 +2,17 @@
 // current GNOME session. It does not activate the service directly.
 package phonelink
 
-import "errors"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
+
+const (
+	shellSelectionWait  = time.Second
+	shellSelectionCheck = 100 * time.Millisecond
+)
 
 // State is an observation, not the last requested setting.
 type State uint8
@@ -34,9 +44,9 @@ type extension struct {
 type sockets struct{ tcp, udp bool }
 
 type backend struct {
-	available func() (bool, error)
-	extension func() (extension, error)
-	settings  func() (settings, error)
+	available func(context.Context) (bool, error)
+	extension func(context.Context) (extension, error)
+	settings  func(context.Context) (settings, error)
 	sockets   func() (sockets, error)
 	shellSet  func(bool) error
 	tileSet   func(bool) error
@@ -50,12 +60,12 @@ func Read() (State, error) { return live().read() }
 // A successful enable may still be Starting.
 func Set(on bool) (State, error) { return live().set(on) }
 
-func (b backend) inspect() (State, extension, settings, error) {
-	ok, err := b.available()
+func (b backend) inspect(ctx context.Context) (State, extension, settings, error) {
+	ok, err := b.available(ctx)
 	if err != nil || !ok {
 		return Unavailable, extension{}, settings{}, err
 	}
-	info, err := b.extension()
+	info, err := b.extension(ctx)
 	if err != nil {
 		return Unknown, info, settings{}, err
 	}
@@ -65,7 +75,7 @@ func (b backend) inspect() (State, extension, settings, error) {
 	case info.path != imageExtension:
 		return OwnCopy, info, settings{}, nil
 	}
-	s, err := b.settings()
+	s, err := b.settings(ctx)
 	if err != nil {
 		return Unknown, info, s, err
 	}
@@ -76,7 +86,7 @@ func (b backend) inspect() (State, extension, settings, error) {
 }
 
 func (b backend) read() (State, error) {
-	state, info, s, err := b.inspect()
+	state, info, s, err := b.inspect(context.Background())
 	if err != nil || state != Off {
 		return state, err
 	}
@@ -110,42 +120,55 @@ func (b backend) set(on bool) (State, error) {
 }
 
 func (b backend) change(on bool) error {
-	state, _, s, err := b.inspect()
+	state, _, s, err := b.inspect(context.Background())
 	if err != nil {
 		return err
 	}
 	if state != Off {
 		return errors.New("the guarded phone link cannot be changed in this session")
 	}
-	if !on {
-		// Close the guard's opt-in first, including while Shell is still
-		// applying the extension change.
-		if s.tileOn {
-			if err := b.tileSet(false); err != nil {
-				return err
-			}
-		}
-		if s.selected() {
-			return b.shellSet(false)
-		}
-		return nil
-	}
-	if !s.selected() {
-		if err := b.shellSet(true); err != nil {
+	// Close the guard's opt-in before asking Shell to disable the extension.
+	if !on && s.tileOn {
+		if err := b.tileSet(false); err != nil {
 			return err
 		}
-		// If the session or selected copy changed while waiting on Shell,
-		// do not open the tile's opt-in too.
-		state, _, s, err = b.inspect()
+	}
+	if s.selected() != on {
+		if err := b.shellSet(on); err != nil {
+			return err
+		}
+		s, err = b.waitForSelection(on)
 		if err != nil {
 			return err
 		}
-		if state != Off || !s.selected() {
-			return errors.New("shell did not select the guarded phone link")
-		}
 	}
-	if !s.tileOn {
+	if on && !s.tileOn {
 		return b.tileSet(true)
 	}
 	return nil
+}
+
+// Shell can reply before a separate GSettings reader sees the new selection.
+func (b backend) waitForSelection(on bool) (settings, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), shellSelectionWait)
+	defer cancel()
+	ticker := time.NewTicker(shellSelectionCheck)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		state, _, s, err := b.inspect(ctx)
+		if err != nil {
+			return settings{}, err
+		}
+		if state != Off {
+			return settings{}, errors.New("the guarded phone link cannot be changed in this session")
+		}
+		if s.selected() == on {
+			return s, nil
+		}
+		select {
+		case <-ctx.Done():
+		case <-ticker.C:
+		}
+	}
+	return settings{}, fmt.Errorf("verify shell phone link selection: %w", ctx.Err())
 }

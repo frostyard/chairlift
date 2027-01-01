@@ -671,8 +671,10 @@ An agent must not break these:
   confirmation can opt in; turn-off does not ask. Use Shell's per-extension
   methods and change only the tile's own key.
   Never enable all add-ons, change a home copy, or start the service directly.
-  All four settings must allow it and its own TCP and UDP listeners must be
-  present before the switch says On. Keep the card out of updex's counts.
+  Allow a bounded readback window after Shell replies; don't repeat the
+  mutation. Refresh the card after a failed change. All four settings must
+  allow it and its own TCP and UDP listeners must be present before the
+  switch says On. Keep the card out of updex's counts.
 - **Flatpak row mutations are scoped.** Update and uninstall take the app
   ID, branch (including `stable`), and user/system installation from the row.
   Never use a bare app ID or infer the branch from the row key.
