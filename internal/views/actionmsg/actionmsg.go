@@ -22,8 +22,8 @@
 // precisely so the gated decision — not just the wording of the toast that
 // follows it — is what a table-driven test in actionmsg_test.go asserts.
 // MaintenanceScript decides whether a configured custom script executes at
-// all. BundleInstall decides whether its row becomes permanently installed
-// or resets after a dry-run preview. TapTrust decides whether the Untrusted
+// all. BundleInstall distinguishes a live command completion from a dry-run
+// preview. TapTrust decides whether the Untrusted
 // Homebrew Taps view removes a row, changes group visibility, and refreshes.
 // FeatureToggle decides the toast, whether to record the saved setting in
 // Recent activity, and whether to recheck. The switch follows the listing.
@@ -65,16 +65,15 @@ func BundleDump(dryRun bool, path string) string {
 
 // BundleInstallDecision is the result of installing one configured Brew
 // bundle. Complete is false under dry-run because homebrew.BundleInstall
-// skipped the command; the row must become clickable again instead of
-// claiming the bundle is installed.
+// skipped the command.
 type BundleInstallDecision struct {
 	Complete bool
 	Toast    string
 }
 
 // BundleInstall decides whether a successful wrapper return represents a real
-// completed install and supplies the corresponding toast. The caller must use
-// Complete for both its InstallGate transition and button state.
+// completed command and supplies the corresponding toast. Bundle inventory
+// independently determines the row status.
 func BundleInstall(dryRun bool, name string) BundleInstallDecision {
 	if dryRun {
 		return BundleInstallDecision{
@@ -84,7 +83,7 @@ func BundleInstall(dryRun bool, name string) BundleInstallDecision {
 	}
 	return BundleInstallDecision{
 		Complete: true,
-		Toast:    fmt.Sprintf("Brew bundle %s installed", name),
+		Toast:    fmt.Sprintf("Homebrew finished the %s bundle install", name),
 	}
 }
 

@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "internal/shellsetup font eligibility for icon setup",
+  "correction": "An exact Fontconfig name lookup was expected to recognize the current Nerd Font, but a setting with a Pango weight such as Semi-Bold or Bold can miss that lookup. Strip the size and match the longest offered family at a space boundary or by equality. Keep exact values for restoration and ownership checks.",
+  "evidence": "Blocking review of b5a426d; the Pango cases in TestNerdFontChoicesFromFontsBundle and the longer-family-with-suffix case in TestCurrentFontUsesLongestOfferedFamily fail before the fix and pass after it.",
+  "promoted_to": "docs/design/package-managers.md#fonts-bundle-setup"
+}

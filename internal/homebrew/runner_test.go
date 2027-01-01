@@ -8,9 +8,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/frostyard/chairlift/internal/cmdlog"
 )
 
 // fakeBrew writes an executable shell script standing in for the brew
@@ -107,6 +110,57 @@ func TestRunBrewCommandAtKeepsTapInfoOffTheGitHubAPI(t *testing.T) {
 		if out != tc.want {
 			t.Errorf("runBrewCommandAt(%v) saw env %q, want %q", tc.args, out, tc.want)
 		}
+	}
+}
+
+func TestBrewInstalledInfoKeepsJSONOutOfConsole(t *testing.T) {
+	const inventory = "{\n  \"formulae\": [],\n  \"casks\": []\n}\n"
+	const diagnostic = "Error: could not read inventory"
+	script := fakeBrew(t, `printf '%s' '`+inventory+`'
+if [ "$4" = --cask ]; then
+    echo '`+diagnostic+`' >&2
+    exit 1
+fi`)
+
+	for _, flag := range []string{"--formula", "--cask"} {
+		t.Run(flag, func(t *testing.T) {
+			var mu sync.Mutex
+			var events []cmdlog.Event
+			cmdlog.SetSink(func(event cmdlog.Event) {
+				mu.Lock()
+				defer mu.Unlock()
+				events = append(events, event)
+			})
+			t.Cleanup(func() { cmdlog.SetSink(nil) })
+
+			out, err := runBrewCommandAt(t.Context(), script, "info", "--installed", "--json=v2", flag)
+			wantFailure := flag == "--cask"
+			if wantFailure {
+				if err == nil || !strings.Contains(err.Error(), diagnostic) {
+					t.Fatalf("failed inventory error = %v, want %q", err, diagnostic)
+				}
+			} else if err != nil || out != inventory {
+				t.Fatalf("inventory = %q, err = %v; want the captured JSON", out, err)
+			}
+
+			wantEvents := 2
+			if wantFailure {
+				wantEvents++
+			}
+			if len(events) != wantEvents {
+				t.Fatalf("trace emitted %d events, want %d without inventory JSON: %+v", len(events), wantEvents, events)
+			}
+			start, end := events[0], events[len(events)-1]
+			if start.Kind != cmdlog.KindStart || end.Kind != cmdlog.KindEnd || (end.Err != nil) != wantFailure {
+				t.Errorf("unexpected start/end trace: %+v / %+v", start, end)
+			}
+			if wantFailure {
+				line := events[1]
+				if line.Kind != cmdlog.KindLine || line.Stream != cmdlog.Stderr || line.Text != diagnostic {
+					t.Errorf("diagnostic trace = %+v, want stderr line %q", line, diagnostic)
+				}
+			}
+		})
 	}
 }
 

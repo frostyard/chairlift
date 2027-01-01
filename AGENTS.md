@@ -271,13 +271,15 @@ An agent must not break these:
   at that fixed home-relative path rather than through `XDG_DATA_HOME`;
   group-writable folders are accepted, while links, non-regular files and
   unreadable paths mean no Lodge. Never run `lodge` or `chezmoi`, read the
-  marker's choices or write their files. With a setup, Bash offers no Snow
-  switches, recommendation, line copy or edit: it names Lodge's ownership and,
+  marker's choices or write their files. With a setup, the terminal-tool rows offer
+  no Bash switches, recommendation, line copy or edit. They name Lodge and,
   when a non-comment line ends in `# Snow shell setup` (ignoring trailing spaces
-  or tabs), explains manual deletion from `~/.bashrc` followed by `lodge save`.
-  `SetTool` on, `Recommend` and `ChangeLoader` add recheck the marker so a stale
-  page cannot enable Snow tools. Zsh, Fish and accounts without the marker keep
-  their existing behavior.
+  or tabs), explain manual deletion from `~/.bashrc` followed by `lodge save`.
+  `SetTool` on, `RecommendInstalled`, `ChangeLoader` add and `SetIcons` on
+  recheck the marker so a stale page cannot turn on a new Bash choice. The
+  Fonts page hides both Bash icon switches but offers separate, named clear
+  buttons for saved prompt and ls icon choices. The desktop font and the Zsh
+  and Fish controls do not depend on Lodge.
 - **First-run mode stays user-level, pure at its gate, and opt-in per image**
   ([ADR-0014](docs/adr/0014-first-run-mode.md)). `cmd/chairlift-first-run`
   imports no UI toolkit (no MyGo, no frostui, no GTK binding;
@@ -460,7 +462,9 @@ An agent must not break these:
   external command and its end through `internal/cmdlog`
   (`Start`/`End`, `DryRun` for previews) and tee its output when it is
   human-readable (`Stdout`/`Stderr`); machine output such as journal records
-  and lsblk's JSON is not teed. A new `exec.Command` under `internal/` must do
+  and lsblk's JSON is not teed. Homebrew's installed inventory JSON stays
+  out of the console, but the command trace and stderr remain. A new
+  `exec.Command` under `internal/` must do
   the same (`internal/installcheck.TestEveryCommandIsTraced` parses each
   file and counts `cmdlog.Start` calls per function, closures included). The
   frostui module is outside that walk, and its `LaunchDesktopApp` runs no
@@ -649,6 +653,22 @@ An agent must not break these:
   shortcuts, About) close the normal way first, then the page opens. A switch
   that arrives before the main window exists is kept and applied when it
   opens.
+- **Terminal and font setup are opt-in.** Shell setup belongs on the
+  corresponding Bundles row and uses the existing marked line in Bash,
+  Zsh or Fish. Only a confirmed Add or Remove edits a suitable startup
+  file; managed files stay copy-only. Consent to add the line names the
+  installed saved and newly selected shell tools it can activate. Never add
+  it with no choice to activate or present a saved link without the line or
+  an installed tool as active. Fonts setup ignores terminal launcher IDs
+  with no host schema and changes only the desktop monospace setting, after
+  persisting its prior user value or unset state. Off stays available without
+  the Fonts Brewfile and restores only while the current value is still
+  Snow Manager's exact write. Never edit a terminal profile. Optional icon
+  links require the setup line and matching tool choice. For icon eligibility,
+  strip the font size and match the longest offered family that equals the
+  remaining text or starts it with a following space. This match is not used
+  to decide whether to restore a saved font. Font and icon actions never
+  edit the line.
 - **Homebrew tap and package trust are separate.** Checks exclude individually
   trusted packages only when their trust matches the tap’s current address. A
   name-based entry does not cover a custom remote, except for a tap with no

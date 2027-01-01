@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Homebrew bundle inventory",
+  "correction": "The bundle inventory reread is not quiet just because it is read-only. Keep its JSON stdout available for parsing but out of the console buffer, where it could evict the install error; keep command traces and diagnostics.",
+  "evidence": "TestBrewInstalledInfoKeepsJSONOutOfConsole checks that neither installed inventory invocation emits JSON lines and that a failed cask read still reports its stderr and error.",
+  "promoted_to": "docs/design/package-managers.md"
+}

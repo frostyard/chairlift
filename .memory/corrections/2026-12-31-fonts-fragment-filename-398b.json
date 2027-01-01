@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "changelog.d/",
+  "correction": "A descriptive slug alone is not a release-note fragment name. Include the required eight hexadecimal digits before .md.",
+  "evidence": "make changelog-check BASE=origin/main validates changelog.d/bundle-font-setup-2de6a5a1.md.",
+  "promoted_to": "changelog.d/README.md"
+}

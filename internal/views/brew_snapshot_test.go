@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/homebrew"
+	"github.com/frostyard/chairlift/internal/views/bundleview"
 	"github.com/frostyard/frostui"
 )
 
@@ -50,7 +51,7 @@ func TestSnapshotBrew(t *testing.T) {
 	a := brewActionFor(b.search.rows, "formula:lazygit")
 	a.take()
 	a.running = "Installing…"
-	b.bundles.items[0].installed = true
+	b.bundles.items[0].coverage = bundleview.Coverage{Installed: 21, Total: 21, Known: true}
 
 	views := []struct {
 		name  string
@@ -59,7 +60,7 @@ func TestSnapshotBrew(t *testing.T) {
 		texts []string
 	}{
 		{"brew-search", 1150, 720, func() { b.DrawSearch(nil) }, []string{"7 results for “git”", "brew install --cask github", "Installing…", "Installed"}},
-		{"brew-bundles", 1150, 560, b.DrawBundles, []string{"Install sets of command-line tools and fonts together for your account.", "cli", "Recommended CLI Tools", "21 packages", "10 packages", "+13 more", "Export to ~/Brewfile"}},
+		{"brew-bundles", 1150, 560, b.DrawBundles, []string{"Install a set of tools, then choose how you want to use them.", "cli", "Recommended CLI Tools", "Installed", "Install status unknown", "+13 more", "Export to ~/Brewfile"}},
 		{"brew-extra", 1150, 300, func() {
 			src := b.Source()
 			frostui.Card().Children(func() {

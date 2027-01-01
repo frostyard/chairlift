@@ -59,9 +59,9 @@ func TestBundleInstallDecision(t *testing.T) {
 		wantContains []string
 	}{
 		{
-			name:         "live install completes the row",
+			name:         "live install reports command completion",
 			wantComplete: true,
-			wantExact:    "Brew bundle cli installed",
+			wantExact:    "Homebrew finished the cli bundle install",
 		},
 		{
 			name:         "dry-run resets the row after a preview",
