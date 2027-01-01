@@ -404,7 +404,8 @@ An agent must not break these:
   is a `frostui.Job` on `Env.Jobs`: one runs at a time, `Run` on a goroutine,
   `Done` on the UI thread. Only problem dismissals and report sends stay off
   the queue (ADR-0015's own lock and pacing); the first-run wizard keeps
-  ADR-0014's own sequence of steps. Pages ask first through `Env.Dialogs`. A
+  ADR-0014's own sequence of steps. Pages use `Env.Dialogs` when confirmation
+  is required. A
   job whose `Run` does not end with its context is `Unstoppable`: Stop
   drops the jobs queued after it and lets it finish, and its `Done` gets its
   real result. The pkexec, firmware and updex jobs have no deadline, because
@@ -664,6 +665,14 @@ An agent must not break these:
   Only an explicit turn-on confirmation can clear Bazaar's opt-out; reset
   the key, never set Bazaar to Automatic. Do not start the updater directly,
   add authorization, or change manual updates.
+- **The phone link is a separate per-account opt-in.** Features offers a switch only
+  for Snow's guarded copy in a live GNOME session, not in rehearsal or first
+  run. A different copy is shown without a switch. Only an explicit turn-on
+  confirmation can opt in; turn-off does not ask. Use Shell's per-extension
+  methods and change only the tile's own key.
+  Never enable all add-ons, change a home copy, or start the service directly.
+  All four settings must allow it and its own TCP and UDP listeners must be
+  present before the switch says On. Keep the card out of updex's counts.
 - **Flatpak row mutations are scoped.** Update and uninstall take the app
   ID, branch (including `stable`), and user/system installation from the row.
   Never use a bare app ID or infer the branch from the row key.

@@ -339,7 +339,7 @@ Help is not a page, and neither is the first-run wizard
 | Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run with per-step status, and a card per available source. The Flatpak card can also show the per-account automatic update switch                                                                                                                                              | `updates_page`: `bootc_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
 | What's new  | `whatsnew.go` (with `system.go` and `internal/whatsnew`) | Running notes, new notes in an applicable staged image, and local package comparisons ([What's new](#whats-new)) | None: requires a readable running notes file |
 | Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles; Search Homebrew: Homebrew search and install; Not installed: offer to install missing core or starter apps (see [Default apps after setup](#default-apps-after-setup)); the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Search Homebrew), `brew_bundles_group` (Bundles), `flatpak_system_group` (core offer); both Flatpak groups and `first_run_page`'s `first_run_apps_group` (starter offer) |
-| Features    | `features_page.go` (with `features.go`)                    | Wrapping On now chips that open and focus the matching row; one list with expandable details, version, update line and separate switch for each entry; Check for updates and Update features; switches ask first                                                                                  | `features_page`: `features_group`                                                                                                                                |
+| Features    | `features_page.go` (with `features.go`)                    | Wrapping On now chips that open and focus the matching row; one list with expandable details, version, update line and separate switch for each entry; Check for updates and Update features; updex switches ask first. The per-account phone link is separate                                                                                  | `features_page`: `features_group`                                                                                                                                |
 | Problems    | `problems_view.go` (with `problems.go`, `problems_reporting.go`) | The system and apps problem lists as expandable cards, and the reporting card ([Problems page](#problems-page))                                                                                                                                                                    | `problems_page`: `problems_system_group`, `problems_apps_group`, `problems_reporting_group`                                                                      |
 | Maintenance | `maintenance_view.go` (with `maintenance.go`)              | The Clean up card (configured actions, Homebrew cleanup, unused Flatpak runtimes; Clean everything), the free space and the deployment chain with a Go back action on supported Snow images                                                                                                                                  | `maintenance_page`: `maintenance_cleanup_group`, `maintenance_brew_group`, `maintenance_flatpak_group`                                                          |
 
@@ -595,6 +595,29 @@ read and none is linked for the next boot; with a link still present (older
 updex leaves it) or an unreadable link it says only `It keeps running.` The
 listing does not say whether a feature adds a desktop app, so the sign-out
 hint is conditional.
+
+#### Connect your phone
+
+`internal/phonelink` checks for Snow's `snow-opt-in.mjs` before looking up
+GSConnect on the session bus. It uses Shell's reported extension path, not
+just the existence of a package, and does not offer a switch for a different
+copy. The card follows `features_group` but is independent of the updex
+listing. It is absent in rehearsal and in the first-run window.
+
+`internal/views/phone_link.go` reads on Features entry and window focus. The
+turn-on dialog gives the network warning before submitting an `Unstoppable`
+job. Off queues without a dialog. The job uses Shell's `EnableExtension` or
+`DisableExtension` for the one UUID and GSettings for the tile's `enabled`
+key. On opt-out it clears the tile first; it never changes the global setting
+or calls the GSConnect service. Snow retains ownership of the listener guard.
+
+Readback checks the guard's four settings, Shell's active state and the
+session service owner's listening TCP and UDP sockets via `ss`. A port held
+by another process isn't readiness evidence. Until the results agree, the
+card shows the pending state, not a checked switch. The observation worker
+polls pending changes for about 15 seconds and cannot publish over a newer
+job. Mobile Settings remains a next step in Quick Settings, not a launch
+from this card.
 
 ### Dry-run mode
 
@@ -3044,7 +3067,7 @@ the configuration page, not always the page of the window that shows it (see
 | `maintenance_page`  | `maintenance_brew_group`         | The Homebrew cleanup row (shown once Homebrew is found)                                                                                                                                                 |
 | `maintenance_page`  | `maintenance_flatpak_group`      | The unused Flatpak runtimes row (shown once Flatpak is found)                                                                                                                                           |
 | `maintenance_page`  | `maintenance_optimization_group` | Deprecated: renders nothing and is in no navigation item; kept in the schema so files that name it still load                                                                                           |
-| `features_page`     | `features_group`                 | The Features page and the Updates page's features source: updex feature toggles and updates                                                                                                            |
+| `features_page`     | `features_group`                 | The Features page, including the separate phone link; also the Updates page’s updex features source                                                                                                            |
 | `help_page`         | `help_resources_group`           | The Help dialog's links (website, issues, chat)                                                                                                                                                         |
 | `problems_page`     | `problems_system_group`          | Problems page: snosi-health's system problems; "No system check results yet" without `/var/lib/snosi-health/problems.json` ([ADR-0015](../adr/0015-problems-page-and-opt-in-reporting.md)) |
 | `problems_page`     | `problems_apps_group`            | Problems page: the user's crashes (coredumpctl) and frostyard app problem records (user journal) |

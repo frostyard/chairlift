@@ -119,7 +119,7 @@ func (m *Main) ApplyLaunch(o launchmode.Options) {
 }
 
 // WindowFocused refreshes image status, outstanding feature work, and
-// external state on the visible Apps or Updates page when the window receives focus.
+// external settings on the visible page when the window receives focus.
 func (m *Main) WindowFocused() {
 	m.Store.System.RefreshImageOnFocus()
 	m.Store.Features.RefreshUnansweredOnFocus()
@@ -128,6 +128,8 @@ func (m *Main) WindowFocused() {
 		m.Store.RefreshAppShellChoices()
 	case navigation.Updates:
 		m.Store.RefreshAppAutoUpdate()
+	case navigation.Features:
+		m.Store.RefreshPhoneLink()
 	}
 }
 
@@ -269,6 +271,8 @@ func (m *Main) View() {
 					m.Store.RefreshAppShellChoices()
 				case navigation.Updates:
 					m.Store.RefreshAppAutoUpdate()
+				case navigation.Features:
+					m.Store.RefreshPhoneLink()
 				}
 				region := ui.Column().Style(s.Gap(18), s.Align(s.Stretch)).
 					Role(ui.RoleGroup).Label(item.Title + " content").TabStop(false)
