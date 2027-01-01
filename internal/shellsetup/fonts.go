@@ -23,7 +23,7 @@ const fontStateFile = "state.json"
 type FontStatus struct {
 	Families                     []string
 	Current                      string
-	Family                       string // installed Nerd Font in the effective system setting
+	Family                       string // offered Nerd Font family matching the effective system setting
 	Follows, Writable, Saved, On bool
 	Err                          error
 }
@@ -48,7 +48,12 @@ func sameFontValue(a, b *string) bool {
 	return *a == *b
 }
 
-func installedNerdFonts() ([]string, error) {
+type nerdFontInventory struct {
+	families []string
+	byName   map[string]string
+}
+
+func installedNerdFonts() (nerdFontInventory, error) {
 	const exe = "/usr/bin/fc-list"
 	args := []string{"--format=%{family}\\n", ":spacing=100"}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -59,24 +64,35 @@ func installedNerdFonts() ([]string, error) {
 	data, err := cmd.Output()
 	trace.End(err)
 	if err != nil {
-		return nil, err
+		return nerdFontInventory{}, err
 	}
 	return nerdFamilies(string(data)), nil
 }
 
-func nerdFamilies(output string) []string {
-	var families []string
+func nerdFamilies(output string) nerdFontInventory {
+	fonts := nerdFontInventory{byName: make(map[string]string)}
 	for line := range strings.SplitSeq(output, "\n") {
-		// Fontconfig can report several names for a single face.
+		var family string
 		for name := range strings.SplitSeq(line, ",") {
 			name = strings.TrimSpace(name)
-			if strings.Contains(name, " Nerd Font") && !strings.ContainsAny(name, "\x00\r") && utf8.ValidString(name) && len(name) <= 256 {
-				families = append(families, name)
+			valid := !strings.ContainsAny(name, "\x00\r") && utf8.ValidString(name) && len(name) <= 256
+			if !valid || !strings.Contains(name, " Nerd Font") {
+				continue
 			}
+			if family == "" {
+				family = name
+				fonts.families = append(fonts.families, family)
+			}
+			// The setting may use a name that the picker does not offer.
+			fonts.byName[name] = family
 		}
 	}
-	slices.Sort(families)
-	return slices.Compact(families)
+	slices.Sort(fonts.families)
+	fonts.families = slices.Compact(fonts.families)
+	for _, family := range fonts.families {
+		fonts.byName[family] = family
+	}
+	return fonts
 }
 
 func fontDescription(value string) (family, size string) {
@@ -89,12 +105,9 @@ func fontDescription(value string) (family, size string) {
 	return value, ""
 }
 
-func currentNerdFont(value string, families []string) string {
+func (fonts nerdFontInventory) currentFamily(value string) string {
 	family, _ := fontDescription(value)
-	if slices.Contains(families, family) {
-		return family
-	}
-	return ""
+	return fonts.byName[family]
 }
 
 func (s Setup) fontDir(create bool) (*os.File, error) {
@@ -144,8 +157,9 @@ func (s Setup) InspectFont() FontStatus {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		st.Err = err
 	}
-	st.Families, err = installedNerdFonts()
-	st.Family = currentNerdFont(st.Current, st.Families)
+	fonts, err := installedNerdFonts()
+	st.Families = fonts.families
+	st.Family = fonts.currentFamily(st.Current)
 	st.Err = errors.Join(st.Err, err)
 	return st
 }
@@ -166,11 +180,11 @@ func (s Setup) SetFont(family string) error {
 		if !g.followsDesktop() || !key.writable() {
 			return errors.New("a supported terminal must follow a writable desktop font setting")
 		}
-		families, err := installedNerdFonts()
+		fonts, err := installedNerdFonts()
 		if err != nil {
 			return err
 		}
-		if !slices.Contains(families, family) {
+		if fonts.byName[family] == "" {
 			return errors.New("that Nerd Font is no longer installed")
 		}
 	}

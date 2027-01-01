@@ -105,12 +105,12 @@ func (s Setup) SetIcons(sh Shell, index int, on bool) error {
 			return err
 		}
 		defer key.close()
-		families, err := installedNerdFonts()
+		fonts, err := installedNerdFonts()
 		if err != nil {
 			return err
 		}
 		if !status.Available || status.Conflict != "" || !tool.Available || !tool.On || tool.Conflict != "" ||
-			!s.InstalledTools()[icon.Tool] || !g.followsDesktop() || currentNerdFont(key.effective(), families) == "" {
+			!s.InstalledTools()[icon.Tool] || !g.followsDesktop() || fonts.currentFamily(key.effective()) == "" {
 			return errors.New("use an installed Nerd Font and turn on the matching shell switch first")
 		}
 	}

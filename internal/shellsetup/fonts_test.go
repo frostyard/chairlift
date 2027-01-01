@@ -3,12 +3,15 @@ package shellsetup
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
 func TestFontReceiptRestoresOnlyOwnedValue(t *testing.T) {
 	for _, tt := range []struct{ name, earlier, later string }{
 		{name: "unset"}, {name: "set", earlier: "Personal Mono 14"},
+		{name: "restore prior Nerd Font weight", earlier: "FiraCode Nerd Font Mono Ret 14"},
+		{name: "preserve later Nerd Font weight", earlier: "Personal Mono 14", later: "FiraCode Nerd Font Mono SemBd 18"},
 		{name: "later change", earlier: "Personal Mono 14", later: "Another Mono 18"},
 		{name: "later reset", earlier: "Personal Mono 14", later: "reset"},
 	} {
@@ -91,16 +94,38 @@ func TestFontReceiptRefusesForeignLink(t *testing.T) {
 	}
 }
 
-func TestNerdFontFamilyRequiresExactMatch(t *testing.T) {
-	families := nerdFamilies("FiraCode Nerd Font,FiraCode Nerd Font Mono\nFiraCode Nerd Font Mono\nOther Font\n")
-	if len(families) != 2 {
-		t.Fatalf("families = %q", families)
+func TestNerdFontChoicesFromFontsBundle(t *testing.T) {
+	// Sorted output of fc-list --format='%{family}\n' ':spacing=100' (Fontconfig 2.15.0)
+	// with only the 3.5.1 0xProto, CaskaydiaMono and FiraCode cask font files.
+	data, err := os.ReadFile("testdata/fonts-bundle-fc-list.txt")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := currentNerdFont("FiraCode Nerd Font Mono 13.5", families); got != "FiraCode Nerd Font Mono" {
-		t.Fatalf("matched %q", got)
+	fonts := nerdFamilies(string(data))
+	want := []string{
+		"0xProto Nerd Font", "0xProto Nerd Font Mono",
+		"CaskaydiaMono Nerd Font", "CaskaydiaMono Nerd Font Mono",
+		"FiraCode Nerd Font", "FiraCode Nerd Font Mono",
 	}
-	if got := currentNerdFont("FiraCode Nerd Font Missing 11", families); got != "" {
-		t.Fatalf("unknown font matched %q", got)
+	if !slices.Equal(fonts.families, want) {
+		t.Fatalf("offered families = %q; want %q", fonts.families, want)
+	}
+	for _, tt := range []struct{ setting, want string }{
+		{setting: "FiraCode Nerd Font Mono 13.5", want: "FiraCode Nerd Font Mono"},
+		{setting: "FiraCode Nerd Font Mono SemBd 14", want: "FiraCode Nerd Font Mono"},
+		{setting: "FiraCode Nerd Font Mono Ret 14", want: "FiraCode Nerd Font Mono"},
+		{setting: "FiraCode Nerd Font Mono Missing 11"},
+	} {
+		if got := fonts.currentFamily(tt.setting); got != tt.want {
+			t.Errorf("current family for %q = %q; want %q", tt.setting, got, tt.want)
+		}
+	}
+}
+
+func TestNerdFontChoiceSkipsLeadingShortName(t *testing.T) {
+	fonts := nerdFamilies("CaskaydiaMono NFM,CaskaydiaMono Nerd Font Mono,CaskaydiaMono NFM SemiBold\nOther Font\n")
+	if want := []string{"CaskaydiaMono Nerd Font Mono"}; !slices.Equal(fonts.families, want) {
+		t.Fatalf("offered families = %q; want %q", fonts.families, want)
 	}
 }
 

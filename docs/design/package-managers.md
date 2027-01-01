@@ -195,8 +195,11 @@ Rehearsal writes nothing.
 
 See [ADR-0032](../adr/0032-keep-bundle-font-setup-separate-from-shell-files.md).
 The Fonts row opens its own detail view. `internal/shellsetup` probes
-Fontconfig for installed monospace Nerd Font families and uses GIO on a worker
-to check Ptyxis and Igloo's desktop entries and `use-system-font` settings.
+Fontconfig for installed monospace Nerd Fonts. The picker uses the first Nerd
+Font name on each `fc-list` line and deduplicates the resulting families.
+Other reported Nerd Font names still match the current setting for icon setup.
+It uses GIO on a worker to check Ptyxis and Igloo's desktop entries and
+`use-system-font` settings.
 The offered setting is GNOME's `org.gnome.desktop.interface`
 `monospace-font-name`, not a terminal profile; other apps following it change
 too. At least one resolvable terminal entry must have a host schema, and all

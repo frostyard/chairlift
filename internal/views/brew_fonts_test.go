@@ -96,6 +96,20 @@ func TestSnapshotBundleRowsAndFonts(t *testing.T) {
 			if a, ok := tt.AccessByRole(ui.RoleSwitch, promptIcons); !ok || a.Disabled || !a.Checked {
 				t.Fatalf("saved icon must be active with the line: %+v", a)
 			}
+			const weight = "FiraCode Nerd Font Mono SemBd"
+			b.bundles.fonts.status.font.Current = weight + " 14"
+			b.bundles.fonts.status.font.On = false
+			h.env.Changed()
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleButton, weight); ok {
+				t.Fatal("an externally selected weight must not become a font choice")
+			}
+			if a, ok := tt.AccessByRole(ui.RoleSwitch, promptIcons); !ok || a.Disabled || !a.Checked {
+				t.Fatalf("icon switch with an externally selected weight: %+v", a)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Clear saved font choice"); !ok {
+				t.Fatal("the superseded choice must still be clearable")
+			}
 			clickShellControl(t, tt, ui.RoleButton, "Back to bundles")
 			if !tt.HasText("System checks") {
 				t.Fatal("Back didn't restore the rows")
