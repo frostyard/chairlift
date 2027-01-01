@@ -280,6 +280,16 @@ func (s Setup) editBlock(sh Shell, body []byte, loader string) string {
 // ChangeLoader applies precisely the previewed edit. It refuses if the target
 // or safety decision has changed. Enabling a link never calls this function.
 func (s Setup) ChangeLoader(preview State, add bool) error {
+	return s.changeLoader(preview, add, nil)
+}
+
+// AddLoaderWithChoices checks the startup-file preview before saving choices,
+// and does not add the line if preparing those choices fails.
+func (s Setup) AddLoaderWithChoices(preview State, prepare func() error) error {
+	return s.changeLoader(preview, true, prepare)
+}
+
+func (s Setup) changeLoader(preview State, add bool, prepare func() error) error {
 	st := s.Inspect(preview.Shell)
 	if add && st.HasLodgeSetup {
 		return ErrLodge
@@ -308,6 +318,11 @@ func (s Setup) ChangeLoader(preview State, add bool) error {
 		return errChanged
 	}
 	if add {
+		if prepare != nil {
+			if err := prepare(); err != nil {
+				return err
+			}
+		}
 		data = append(data, st.Line...)
 		data = append(data, '\n')
 	} else {

@@ -151,6 +151,9 @@ are listed in [org-adrs.md](org-adrs.md).
 - [adr/0031-show-authored-programs-in-feature-details.md](adr/0031-show-authored-programs-in-feature-details.md)
   — show the image's optional list of main programs only in open feature rows
 
+- [adr/0032-keep-bundle-font-setup-separate-from-shell-files.md](adr/0032-keep-bundle-font-setup-separate-from-shell-files.md)
+  — keep font and icon changes separate from shell files
+
 ### Design
 
 - [design/overview.md](design/overview.md) — architecture entry point:

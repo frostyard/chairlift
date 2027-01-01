@@ -189,8 +189,9 @@ func runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, 
 
 	var stdout, stderr bytes.Buffer
 	trace := cmdlog.Start(exe, args...)
-	if isTrustList(args) {
-		cmd.Stdout = &stdout // Machine-readable trust entries, not console output.
+	installedInfo := len(args) >= 3 && slices.Equal(args[:3], []string{"info", "--installed", "--json=v2"})
+	if isTrustList(args) || installedInfo {
+		cmd.Stdout = &stdout // Keep machine-readable stdout out of the console.
 	} else {
 		cmd.Stdout = trace.Stdout(&stdout)
 	}

@@ -459,7 +459,7 @@ func TestLodgeSetupBlocksNewBashChangesAfterAPreview(t *testing.T) {
 			if err := s.SetTool(Bash, 1, true); !errors.Is(err, ErrLodge) {
 				t.Fatalf("SetTool on error = %v, want ErrLodge", err)
 			}
-			if err := s.Recommend(Bash); !errors.Is(err, ErrLodge) {
+			if err := s.RecommendInstalled(Bash, [len(Tools)]bool{true}); !errors.Is(err, ErrLodge) {
 				t.Fatalf("Recommend error = %v, want ErrLodge", err)
 			}
 			if err := s.ChangeLoader(preview, true); !errors.Is(err, ErrLodge) {
@@ -494,7 +494,7 @@ func TestLodgeSetupDoesNotBlockOtherShells(t *testing.T) {
 			if err := s.SetTool(sh, 2, true); err != nil {
 				t.Fatalf("SetTool: %v", err)
 			}
-			if err := s.Recommend(sh); err != nil {
+			if err := s.RecommendInstalled(sh, [len(Tools)]bool{true}); err != nil {
 				t.Fatalf("Recommend: %v", err)
 			}
 			if err := s.ChangeLoader(st, true); errors.Is(err, ErrLodge) {
@@ -508,7 +508,7 @@ func TestRecommendedAndIndividualLinksRespectOwnership(t *testing.T) {
 	s := setup(t)
 	const before = "alias cat='bat --paging=never'\neval \"$(tv init bash)\"\n"
 	put(t, s.startup(Bash), before)
-	if err := s.Recommend(Bash); err != nil {
+	if err := s.RecommendInstalled(Bash, [len(Tools)]bool{true, true, true, true, true, true, true}); err != nil {
 		t.Fatal(err)
 	}
 	bash := s.Inspect(Bash)
@@ -557,7 +557,7 @@ func TestRecommendedAndIndividualLinksRespectOwnership(t *testing.T) {
 
 func TestShellSetupRequiresInstalledLoader(t *testing.T) {
 	s := At(t.TempDir(), "", "", "", t.TempDir())
-	if s.Inspect(Bash).Available || s.Recommend(Bash) == nil || s.SetTool(Bash, 0, true) == nil {
+	if s.Inspect(Bash).Available || s.RecommendInstalled(Bash, [len(Tools)]bool{true, true, true, true, true, true, true}) == nil || s.SetTool(Bash, 0, true) == nil {
 		t.Fatal("old image would change shell setup")
 	}
 }
@@ -628,5 +628,15 @@ func TestRealSnowShellContract(t *testing.T) {
 			}
 			run(false)
 		})
+	}
+}
+
+func TestRecommendInstalledRejectsEmptySelection(t *testing.T) {
+	s := setup(t)
+	if err := s.RecommendInstalled(Bash, [len(Tools)]bool{}); err == nil {
+		t.Fatal("an empty recommendation reported success")
+	}
+	if st := s.Inspect(Bash); st.HasChoices() || st.HasLine {
+		t.Fatalf("empty recommendation changed setup: %+v", st)
 	}
 }

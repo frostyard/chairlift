@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "internal/shellsetup/font_settings.go",
+  "correction": "A resolvable terminal desktop ID does not imply a host schema. Forky exposes two IDs for Igloo, including a visible Ptyxis alias with no Ptyxis schema; evaluate only entries with a present host schema and require at least one.",
+  "evidence": "TestTerminalFontLookupWithForkyLaunchers resolves both GIO IDs and covers a missing Ptyxis schema, a custom font and no available host schemas.",
+  "promoted_to": "docs/design/package-managers.md"
+}

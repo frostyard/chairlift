@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -16,7 +17,7 @@ import (
 type shellPanel struct {
 	backend        shellsetup.Setup
 	states         shellsetup.States
-	open           *ui.Signal[bool]
+	tools          [len(shellsetup.Tools)]bool
 	help           *ui.Signal[bool]
 	selected       *ui.Signal[int]
 	busy           bool
@@ -24,7 +25,7 @@ type shellPanel struct {
 }
 
 func newShellPanel() shellPanel {
-	return shellPanel{open: ui.NewSignal(false), help: ui.NewSignal(false), selected: ui.NewSignal(0)}
+	return shellPanel{help: ui.NewSignal(false), selected: ui.NewSignal(0)}
 }
 
 func (p *shellPanel) available() bool {
@@ -36,56 +37,48 @@ func (p *shellPanel) available() bool {
 	return false
 }
 
-func (b *Brew) drawShellSetup() {
-	p := &b.bundles.shell
-	if !p.available() {
-		return
+func availableShellTools(probe func(shellsetup.Setup) [len(shellsetup.Tools)]bool, backend shellsetup.Setup) (tools [len(shellsetup.Tools)]bool) {
+	if probe != nil {
+		return probe(backend)
 	}
+	for i := range tools {
+		tools[i] = true
+	}
+	return tools
+}
+
+func (b *Brew) drawShellSetup(section bundleSetup) {
+	p := &b.bundles.shell
 	ctx := ui.Current()
-	frostui.Card().Key("snow-shell-setup").Style(s.Gap(0), s.Padding(frostui.SpaceS, frostui.SpaceL)).Children(func() {
-		var disclosure *ui.CollapsibleParts
-		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
-			disclosure = ui.CollapsibleBase(p.open)
-			shellDisclosure(disclosure, p.open, "A nicer terminal", "Prompt, shortcuts and project environments.", "utilities-terminal")
-			disclosure.Trigger.OnChange(func() {
-				if p.open.Peek() {
-					b.refreshShellStatus()
-				}
-			})
-			ui.Dynamic(func() {
-				st := p.states[p.selected.Get()]
-				if st.Available && !st.HasLodgeSetup {
-					btn := frostui.PrimaryButton("Use recommended").Label("Use recommended shell setup")
-					target := shellActionTarget(st.Shell, "recommended")
-					BusyButton(btn, func() bool { return p.busy }, func() {
-						p.open.Set(true)
-						b.requestShellEnable(ctx, st.Shell, target, "Recommended choices", func(backend shellsetup.Setup) error {
-							return backend.Recommend(st.Shell)
-						})
-					})
-					b.env.restoreAppActionFocus(btn, target)
-				}
-			})
-		})
-		disclosure.Panel(func(panel ui.Element) {
-			panel.Style(s.Padding(frostui.SpaceS, 0), s.Gap(frostui.SpaceS))
-			b.drawShellTabs()
-			ui.Dynamic(func() { b.drawShellOptions(p.states[p.selected.Get()]) })
-			ui.Dynamic(func() {
-				if p.states[p.selected.Get()].HasLodgeSetup {
-					return
-				}
-				parts := ui.CollapsibleBase(p.help)
-				shellDisclosure(parts, p.help, "How this works", "", "")
-				parts.Trigger.Style(s.MarginTop(frostui.SpaceM))
-				parts.Panel(func(help ui.Element) {
-					help.Style(s.Gap(frostui.SpaceXS), s.Padding(0, frostui.SpaceL, frostui.SpaceS, frostui.SpaceL))
-					frostui.Muted("The recommended set changes your prompt, Ctrl+R and Ctrl+T. It leaves cat, ls, Tab and cd alone.").Style(s.Wrap(true))
-					frostui.Muted("In Bash, fzf uses Ctrl+Z to switch editing modes. In Bash and Zsh vi command mode, Atuin uses / to search history.").Style(s.Wrap(true))
-					frostui.Muted("Use one setup per shortcut. If you use Television, full fzf bindings, Bash preexec or a custom prompt, keep overlapping switches off.").Style(s.Wrap(true))
-					frostui.Muted("Reopen your terminal after a change. Turn off a switch to stop using that tool in new terminals, or remove the line to turn off this whole setup. No tools are uninstalled.").Style(s.Wrap(true))
-					frostui.Muted("Use a dotfile manager? Copy the line into its source template instead of the generated file.").Style(s.Wrap(true))
+	frostui.Card().Key("snow-shell-setup").Children(func() {
+		frostui.Title("A nicer terminal")
+		b.drawShellTabs()
+		ui.Dynamic(func() {
+			st := p.states[p.selected.Get()]
+			if st.Available && !st.HasLodgeSetup && section != everydaySetup {
+				btn := frostui.PrimaryButton("Use recommended").Label("Use recommended shell setup").
+					Disabled(st.RecommendedTools(p.tools) == [len(shellsetup.Tools)]bool{})
+				target := shellActionTarget(st.Shell, "recommended")
+				BusyButton(btn, func() bool { return p.busy }, func() {
+					b.requestShellEnable(ctx, st.Shell, target, recommendedShellChoices)
 				})
+				b.env.restoreAppActionFocus(btn, target)
+			}
+			b.drawShellOptions(st, section)
+		})
+		ui.Dynamic(func() {
+			if p.states[p.selected.Get()].HasLodgeSetup {
+				return
+			}
+			parts := ui.CollapsibleBase(p.help)
+			shellDisclosure(parts, p.help, "How this works", "", "")
+			parts.Panel(func(help ui.Element) {
+				help.Style(s.Gap(frostui.SpaceXS))
+				frostui.Muted("The recommended set can change your prompt, Ctrl+R and Ctrl+T when the matching tools are installed. It does not select cat or ls aliases or change Tab or cd.").Style(s.Wrap(true))
+				frostui.Muted("In Bash, fzf uses Ctrl+Z to switch editing modes. In Bash and Zsh vi command mode, Atuin uses / to search history.").Style(s.Wrap(true))
+				frostui.Muted("Use one setup per shortcut. If you use Television, full fzf bindings, Bash preexec or a custom prompt, keep overlapping switches off.").Style(s.Wrap(true))
+				frostui.Muted("Turn off a switch to stop using that tool in new terminals, or remove the line to stop loading all of these choices. No tools are uninstalled.").Style(s.Wrap(true))
+				frostui.Muted("Use a dotfile manager? Copy the line into its source template instead of the generated file.").Style(s.Wrap(true))
 			})
 		})
 	})
@@ -126,7 +119,7 @@ func (b *Brew) drawShellTabs() {
 	})
 }
 
-func (b *Brew) drawShellOptions(st shellsetup.State) {
+func (b *Brew) drawShellOptions(st shellsetup.State, section bundleSetup) {
 	if !st.Available {
 		frostui.Muted("This image doesn't provide setup for this shell.").Style(s.Wrap(true))
 		return
@@ -135,6 +128,58 @@ func (b *Brew) drawShellOptions(st shellsetup.State) {
 		drawLodgeBashOptions(st)
 		return
 	}
+	ctx := ui.Current()
+	p := &b.bundles.shell
+	frostui.Muted("Starship replaces your prompt, Atuin takes Ctrl+R, and fzf takes Ctrl+T. Leave overlapping switches off to keep your own setup. Changes apply the next time a shell loads your choices.").Style(s.Wrap(true))
+	b.drawShellLine(st)
+	for i, tool := range shellsetup.Tools {
+		everyday := i >= 1 && i <= 3
+		if section == everydaySetup && !everyday || section == workflowSetup && everyday {
+			continue
+		}
+		state := st.Tools[i]
+		installed := p.tools[i]
+		frostui.RowDivider()
+		ui.Row().Key(tool.ID).Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(2)).Children(func() {
+				frostui.Strong(tool.Name).Style(s.Wrap(true))
+				frostui.Caption(tool.Detail).Style(s.Wrap(true))
+				if !installed {
+					frostui.Caption(shellsetup.ToolCommands[i] + " is not installed.")
+				} else if state.Conflict != "" {
+					frostui.Toned(state.Conflict, frostui.Warning).Style(s.Wrap(true))
+				} else if !state.Available {
+					frostui.Caption("Snippet not available.").Style(s.Wrap(true))
+				}
+			})
+			active := installed && state.On && state.Available && st.HasLine
+			on := ui.NewSignal(active)
+			target := shellActionTarget(st.Shell, tool.ID)
+			sw := ui.Switch(on, "").Label(tool.Name).Disabled(!active && (!installed || !state.Available || state.Conflict != ""))
+			sw.Busy(func() bool { return p.busy }).OnChange(func() {
+				want := on.Peek()
+				on.Set(active)
+				change := func(backend shellsetup.Setup) error { return backend.SetTool(st.Shell, i, false) }
+				if want {
+					b.requestShellEnable(ctx, st.Shell, target, i)
+				} else {
+					b.changeShellSetup("Turn off "+tool.Name, change)
+				}
+			})
+			b.env.restoreAppActionFocus(sw, target)
+			if state.On && !active {
+				btn := ui.Button("Clear saved choice").Label("Clear saved choice: " + tool.Name)
+				BusyButton(btn, func() bool { return p.busy }, func() {
+					b.changeShellSetup("Clear saved choice", func(backend shellsetup.Setup) error {
+						return backend.SetTool(st.Shell, i, false)
+					})
+				})
+			}
+		})
+	}
+}
+
+func (b *Brew) drawShellLine(st shellsetup.State) {
 	ctx := ui.Current()
 	p := &b.bundles.shell
 	ui.Row().Style(s.Align(s.Center), s.Gap(frostui.SpaceS), s.Wrap(true)).Children(func() {
@@ -156,8 +201,8 @@ func (b *Brew) drawShellOptions(st shellsetup.State) {
 				label = "Remove the line"
 			}
 			target := shellActionTarget(st.Shell, "line")
-			btn := ui.Button(label)
-			BusyButton(btn, func() bool { return p.busy }, func() { b.askShellLine(st, target, "", nil) })
+			btn := ui.Button(label).Disabled(!st.HasLine && shellChoicesWithLine(st, p.tools, noNewShellChoice) == "")
+			BusyButton(btn, func() bool { return p.busy }, func() { b.askShellLine(st, target, noNewShellChoice, nil) })
 			b.env.restoreAppActionFocus(btn, target)
 		}
 		frostui.LabeledButton("edit-copy", "Copy line", false).OnClick(func() {
@@ -169,38 +214,6 @@ func (b *Brew) drawShellOptions(st shellsetup.State) {
 		frostui.Caption(st.CopyOnly).Style(s.Wrap(true))
 		frostui.Mono(st.Path).Style(s.Wrap(true))
 	}
-	for i, tool := range shellsetup.Tools {
-		state := st.Tools[i]
-		frostui.RowDivider()
-		ui.Row().Key(tool.ID).Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
-			ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(2)).Children(func() {
-				frostui.Strong(tool.Name).Style(s.Wrap(true))
-				frostui.Caption(tool.Detail).Style(s.Wrap(true))
-				if state.Conflict != "" {
-					frostui.Toned(state.Conflict, frostui.Warning).Style(s.Wrap(true))
-				} else if !state.Available {
-					frostui.Caption("Snippet not available.").Style(s.Wrap(true))
-				}
-			})
-			on := ui.NewSignal(state.On)
-			target := shellActionTarget(st.Shell, tool.ID)
-			sw := ui.Switch(on, "").Label(tool.Name).Disabled(!state.On && (!state.Available || state.Conflict != ""))
-			if state.On && !st.HasLine {
-				sw.Style(s.Opacity(0.60))
-			}
-			sw.Busy(func() bool { return p.busy }).OnChange(func() {
-				want := on.Peek()
-				on.Set(state.On)
-				change := func(backend shellsetup.Setup) error { return backend.SetTool(st.Shell, i, want) }
-				if want {
-					b.requestShellEnable(ctx, st.Shell, target, tool.Name, change)
-				} else {
-					b.changeShellSetup("Turn off "+tool.Name, change)
-				}
-			})
-			b.env.restoreAppActionFocus(sw, target)
-		})
-	}
 }
 
 func drawLodgeBashOptions(st shellsetup.State) {
@@ -210,7 +223,7 @@ func drawLodgeBashOptions(st shellsetup.State) {
 		switch {
 		case st.HasMarkerLine:
 			frostui.RowDivider()
-			frostui.Muted("Snow's tools load as well from the Snow shell setup line in ~/.bashrc.").Style(s.Wrap(true))
+			frostui.Muted("The Snow shell setup line in ~/.bashrc can still load your saved Snow tools.").Style(s.Wrap(true))
 			frostui.Muted("To leave Bash to Lodge, delete the active line marked # Snow shell setup from ~/.bashrc, then run lodge save. Snow Manager doesn't edit the file.").Style(s.Wrap(true))
 		case !st.LineKnown:
 			frostui.Muted("Snow Manager couldn't check ~/.bashrc for the Snow shell setup line.").Style(s.Wrap(true))
@@ -250,9 +263,13 @@ func (b *Brew) refreshShellSetup(done func()) {
 		return
 	}
 	p.busy = true
-	backend := p.backend
-	Go(b.env, backend.InspectAll, func(states shellsetup.States) {
-		p.states, p.busy = states, false
+	backend, probe := p.backend, b.be.shellTools
+	type read struct {
+		states shellsetup.States
+		tools  [len(shellsetup.Tools)]bool
+	}
+	Go(b.env, func() read { return read{backend.InspectAll(), availableShellTools(probe, backend)} }, func(r read) {
+		p.states, p.tools, p.busy = r.states, r.tools, false
 		defer b.finishShellRefresh()
 		if done != nil {
 			done()
@@ -260,20 +277,43 @@ func (b *Brew) refreshShellSetup(done func()) {
 	})
 }
 
-func (b *Brew) requestShellEnable(ctx *ui.Context, sh shellsetup.Shell, target appActionTarget, choice string, change func(shellsetup.Setup) error) {
+const (
+	recommendedShellChoices = -1
+	noNewShellChoice        = -2
+)
+
+func (b *Brew) requestShellEnable(ctx *ui.Context, sh shellsetup.Shell, target appActionTarget, requested int) {
+	probe := b.be.shellTools
 	b.refreshShellSetup(func() {
-		st := b.bundles.shell.states[sh]
-		if !st.Available || st.HasLodgeSetup {
+		st, installed := b.bundles.shell.states[sh], b.bundles.shell.tools
+		if st.HasLodgeSetup {
 			return
+		}
+		selected := shellToolsToEnable(st, installed, requested)
+		if !st.Available || selected == [len(shellsetup.Tools)]bool{} {
+			b.env.Toast("No new shell choices can be turned on.")
+			return
+		}
+		choice := shellToolNames(selected)
+		change := func(backend shellsetup.Setup) error {
+			current, tools := backend.Inspect(sh), availableShellTools(probe, backend)
+			if shellToolsToEnable(current, tools, requested) != selected {
+				return errors.New("available shell choices changed; try again to review setup")
+			}
+			if requested == recommendedShellChoices {
+				return backend.RecommendInstalled(sh, selected)
+			}
+			return backend.SetTool(sh, requested, true)
+		}
+		apply := func(backend shellsetup.Setup) error {
+			if current := backend.Inspect(sh); !current.HasLine {
+				return errors.New("this shell no longer loads your choices; try again to review setup")
+			}
+			return change(backend)
 		}
 		switch {
 		case st.HasLine:
-			b.changeShellSetup("Apply shell choices", func(backend shellsetup.Setup) error {
-				if !backend.Inspect(sh).HasLine {
-					return errors.New("the line is no longer in your shell file; try again to review it")
-				}
-				return change(backend)
-			})
+			b.changeShellSetup("Apply shell choices", apply)
 		case st.CopyOnly != "":
 			b.env.askAppAction(target, frostui.Confirm{
 				Title:   "Copy one line for your shell file?",
@@ -286,7 +326,7 @@ func (b *Brew) requestShellEnable(ctx *ui.Context, sh shellsetup.Shell, target a
 				},
 			})
 		default:
-			b.askShellLine(st, target, choice, change)
+			b.askShellLine(st, target, requested, change)
 		}
 	})
 }
@@ -298,7 +338,37 @@ func shellLineDetails(st shellsetup.State) []frostui.KeyValue {
 	}
 }
 
-func (b *Brew) askShellLine(st shellsetup.State, target appActionTarget, choice string, enable func(shellsetup.Setup) error) {
+func shellToolsToEnable(st shellsetup.State, installed [len(shellsetup.Tools)]bool, requested int) (out [len(shellsetup.Tools)]bool) {
+	if requested == recommendedShellChoices {
+		return st.RecommendedTools(installed)
+	}
+	if requested >= 0 {
+		t := st.Tools[requested]
+		out[requested] = installed[requested] && t.Available && (t.On || t.Conflict == "")
+	}
+	return out
+}
+
+func shellToolNames(selected [len(shellsetup.Tools)]bool) string {
+	var names []string
+	for i, on := range selected {
+		if on {
+			names = append(names, shellsetup.Tools[i].Name)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// Adding the line activates named, installed choices, including saved links.
+func shellChoicesWithLine(st shellsetup.State, installed [len(shellsetup.Tools)]bool, requested int) string {
+	selected := shellToolsToEnable(st, installed, requested)
+	for i, state := range st.Tools {
+		selected[i] = selected[i] || installed[i] && state.Available && state.On
+	}
+	return shellToolNames(selected)
+}
+
+func (b *Brew) askShellLine(st shellsetup.State, target appActionTarget, requested int, enable func(shellsetup.Setup) error) {
 	if b.bundles.shell.busy || !st.Available || st.HasLodgeSetup || st.CopyOnly != "" {
 		return
 	}
@@ -311,20 +381,39 @@ func (b *Brew) askShellLine(st shellsetup.State, target appActionTarget, choice 
 		verb, title, action = "Remove", "Remove this line from your shell file?", "Remove line"
 		details = "Snow Manager removes only this line. Your other settings stay as they are."
 	case enable != nil:
-		details += " Also turns on: " + choice + "."
 		action = "Add line and turn on"
 	}
+	choices := shellChoicesWithLine(st, b.bundles.shell.tools, requested)
+	if add {
+		if choices == "" {
+			return
+		}
+		details += "\nChoices this line can load: " + choices + "."
+	}
+	probe := b.be.shellTools
 	b.env.askAppAction(target, frostui.Confirm{
 		Title: title, Body: details, Action: action, Details: shellLineDetails(st),
 		OnConfirm: func() {
 			b.changeShellSetup(verb+" the shell setup line", func(backend shellsetup.Setup) error {
-				if err := backend.ChangeLoader(st, add); err != nil {
-					return err
+				if !add {
+					return backend.ChangeLoader(st, false)
 				}
-				if enable != nil {
-					return enable(backend)
-				}
-				return nil
+				return backend.AddLoaderWithChoices(st, func() error {
+					current, installed := backend.Inspect(st.Shell), availableShellTools(probe, backend)
+					if shellChoicesWithLine(current, installed, requested) != choices {
+						return errors.New("saved shell choices changed; try again to review setup")
+					}
+					if enable != nil {
+						if err := enable(backend); err != nil {
+							return err
+						}
+						current, installed = backend.Inspect(st.Shell), availableShellTools(probe, backend)
+						if shellChoicesWithLine(current, installed, noNewShellChoice) != choices {
+							return errors.New("saved shell choices changed; try again to review setup")
+						}
+					}
+					return nil
+				})
 			})
 		},
 	})
@@ -355,6 +444,7 @@ func (b *Brew) changeShellSetup(title string, change func(shellsetup.Setup) erro
 			defer b.finishShellRefresh()
 			if checked {
 				p.states = states
+				b.refreshFonts()
 			}
 			switch {
 			case brewCanceled(err):

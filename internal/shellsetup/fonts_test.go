@@ -1,0 +1,125 @@
+package shellsetup
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestFontReceiptRestoresOnlyOwnedValue(t *testing.T) {
+	for _, tt := range []struct{ name, earlier, later string }{
+		{name: "unset"}, {name: "set", earlier: "Personal Mono 14"},
+		{name: "later change", earlier: "Personal Mono 14", later: "Another Mono 18"},
+		{name: "later reset", earlier: "Personal Mono 14", later: "reset"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := t.TempDir()
+			var current *string
+			if tt.earlier != "" {
+				current = &tt.earlier
+			}
+			effective := func() string {
+				if current != nil {
+					return *current
+				}
+				return "Image Default 12"
+			}
+			writes := 0
+			key := fontKeyAccess{user: func() *string { return current }, effective: effective, write: func(value *string) error { current = value; writes++; return nil }}
+			change := func(family string) error {
+				// Reopen the directory as a fresh GUI would.
+				dir, err := os.Open(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = dir.Close() }()
+				return setFont(int(dir.Fd()), key, family)
+			}
+			if err := change("FiraCode Nerd Font Mono"); err != nil {
+				t.Fatal(err)
+			}
+			size := "14"
+			if tt.earlier == "" {
+				size = "12"
+			}
+			if current == nil || *current != "FiraCode Nerd Font Mono "+size {
+				t.Fatalf("what was written: %v", effective())
+			}
+			if err := change("Different Nerd Font"); err == nil {
+				t.Fatal("overwrote the sole restoration receipt")
+			}
+			if tt.later == "reset" {
+				current = nil
+			} else if tt.later != "" {
+				current = &tt.later
+			}
+			want := current
+			if tt.later == "" {
+				want = nil
+				if tt.earlier != "" {
+					want = &tt.earlier
+				}
+			}
+			if err := change(""); err != nil {
+				t.Fatal(err)
+			}
+			if !sameFontValue(current, want) {
+				t.Fatalf("Off left %q", effective())
+			}
+			if tt.later != "" && writes != 1 {
+				t.Fatalf("Off wrote over a later change (%d writes)", writes)
+			}
+			if _, err := os.Stat(filepath.Join(path, fontStateFile)); !os.IsNotExist(err) {
+				t.Fatalf("receipt still present: %v", err)
+			}
+		})
+	}
+}
+
+func TestFontReceiptRefusesForeignLink(t *testing.T) {
+	path := t.TempDir()
+	dir, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	if err := os.Symlink("elsewhere", filepath.Join(path, fontStateFile)); err != nil {
+		t.Fatal(err)
+	}
+	if err := setFont(int(dir.Fd()), fontKeyAccess{}, "FiraCode Nerd Font Mono"); err == nil {
+		t.Fatal("replaced foreign link")
+	}
+}
+
+func TestNerdFontFamilyRequiresExactMatch(t *testing.T) {
+	families := nerdFamilies("FiraCode Nerd Font,FiraCode Nerd Font Mono\nFiraCode Nerd Font Mono\nOther Font\n")
+	if len(families) != 2 {
+		t.Fatalf("families = %q", families)
+	}
+	if got := currentNerdFont("FiraCode Nerd Font Mono 13.5", families); got != "FiraCode Nerd Font Mono" {
+		t.Fatalf("matched %q", got)
+	}
+	if got := currentNerdFont("FiraCode Nerd Font Missing 11", families); got != "" {
+		t.Fatalf("unknown font matched %q", got)
+	}
+}
+
+func TestFontReceiptUsesStandardSnowConfig(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("font setup is available only in a user session")
+	}
+	home := t.TempDir()
+	custom := filepath.Join(home, "xdg")
+	s := At(home, custom, "", "", t.TempDir())
+	dir, err := s.fontDir(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	if want := filepath.Join(home, ".config", "snow", "fonts"); dir.Name() != want {
+		t.Fatalf("font receipt directory = %q; want %q", dir.Name(), want)
+	}
+	if _, err := os.Lstat(custom); !os.IsNotExist(err) {
+		t.Fatalf("custom config directory was touched: %v", err)
+	}
+}

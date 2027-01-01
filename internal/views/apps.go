@@ -239,6 +239,8 @@ func (e *Env) restoreAppActionFocus(el ui.Element, target appActionTarget) {
 func (p *appsPage) refreshShellChoices() {
 	if p.tab == appsTabBundles && p.s != nil && p.s.Brew != nil {
 		p.s.Brew.refreshShellStatus()
+		p.s.Brew.refreshBundleInventory()
+		p.s.Brew.refreshFonts()
 	}
 }
 

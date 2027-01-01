@@ -16,6 +16,7 @@ import (
 	"github.com/frostyard/chairlift/internal/shellsetup"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/chairlift/internal/views/actionstate"
+	"github.com/frostyard/chairlift/internal/views/bundleview"
 	"github.com/frostyard/frostui"
 )
 
@@ -62,38 +63,44 @@ type brewBackend struct {
 	// trust runs `brew trust` for a tap's packages: per user, never pkexec.
 	trust func(tap homebrew.UntrustedTap) error
 
-	bundles       func(paths []string) ([]homebrew.Bundle, error)
-	bundleInstall func(path string) error
-	bundleDump    func(path string, force bool) error
+	bundles         func(paths []string) ([]homebrew.Bundle, error)
+	bundleInventory func() bundleview.Inventory
+	bundleInstall   func(path string) error
+	bundleDump      func(path string, force bool) error
 	// readBrewfile reads a bundle's Brewfile to list its packages.
 	readBrewfile func(path string) (string, error)
 	home         func() (string, error)
 	shellSetup   func() shellsetup.Setup
+	shellTools   func(shellsetup.Setup) [len(shellsetup.Tools)]bool
+	fonts        func(shellsetup.Setup) shellsetup.FontStatus
 }
 
 func homebrewBackend() brewBackend {
 	return brewBackend{
-		installed:     homebrew.IsInstalledCached,
-		otherAccount:  homebrew.OtherAccountCached,
-		dryRun:        homebrew.IsDryRun,
-		formulae:      homebrew.ListInstalledFormulae,
-		casks:         homebrew.ListInstalledCasks,
-		outdated:      homebrew.ListOutdated,
-		untrusted:     homebrew.ListUntrustedTaps,
-		search:        homebrew.Search,
-		install:       homebrew.Install,
-		uninstall:     homebrew.Uninstall,
-		upgrade:       homebrew.Upgrade,
-		update:        homebrew.Update,
-		pin:           homebrew.Pin,
-		unpin:         homebrew.Unpin,
-		trust:         homebrew.TrustPackages,
-		bundles:       homebrew.AvailableBundles,
-		bundleInstall: homebrew.BundleInstall,
-		bundleDump:    homebrew.BundleDump,
-		readBrewfile:  readBrewfile,
-		home:          os.UserHomeDir,
-		shellSetup:    shellsetup.New,
+		installed:       homebrew.IsInstalledCached,
+		otherAccount:    homebrew.OtherAccountCached,
+		dryRun:          homebrew.IsDryRun,
+		formulae:        homebrew.ListInstalledFormulae,
+		casks:           homebrew.ListInstalledCasks,
+		outdated:        homebrew.ListOutdated,
+		untrusted:       homebrew.ListUntrustedTaps,
+		search:          homebrew.Search,
+		install:         homebrew.Install,
+		uninstall:       homebrew.Uninstall,
+		upgrade:         homebrew.Upgrade,
+		update:          homebrew.Update,
+		pin:             homebrew.Pin,
+		unpin:           homebrew.Unpin,
+		trust:           homebrew.TrustPackages,
+		bundles:         homebrew.AvailableBundles,
+		bundleInstall:   homebrew.BundleInstall,
+		bundleInventory: readBundleInventory,
+		bundleDump:      homebrew.BundleDump,
+		readBrewfile:    readBrewfile,
+		home:            os.UserHomeDir,
+		shellSetup:      shellsetup.New,
+		shellTools:      shellsetup.Setup.InstalledTools,
+		fonts:           shellsetup.Setup.InspectFont,
 	}
 }
 
@@ -107,7 +114,10 @@ func readBrewfile(path string) (string, error) {
 		return "", err
 	}
 	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(io.LimitReader(f, maxBrewfileBytes))
+	data, err := io.ReadAll(io.LimitReader(f, maxBrewfileBytes+1))
+	if len(data) > maxBrewfileBytes {
+		return "", fmt.Errorf("file exceeds %d bytes", maxBrewfileBytes)
+	}
 	return string(data), err
 }
 
@@ -466,7 +476,7 @@ func (b *Brew) Commands() []frostui.Command {
 		for _, bd := range b.bundles.items {
 			c := frostui.Command{ID: "brew.bundle." + bd.Path, Title: "Install the " + bd.Name + " bundle", Group: group,
 				Icon: "system-software-install", Hint: "brew bundle Brewfile " + bd.Description, Run: func() { b.AskBundle(bd.Path) }}
-			if bd.running || bd.installed {
+			if bd.running || bd.installed() {
 				c.Disabled, c.Reason = true, "installed"
 				if bd.running {
 					c.Reason = "running"
