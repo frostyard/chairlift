@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Overview and Maintenance rollback offer",
+  "correction": "The deployment candidate was treated as the current Go back offer. Maintenance can withdraw the button even while that candidate is still loaded. Both pages must use Maintenance.currentRollback before naming a Snow from the offer.",
+  "evidence": "Blocking review of 51bd8f68; TestGoBackReplyKeepsBothPagesInAgreement, TestMaintenanceGoBackReturnsWhenTheUpdaterFinishes and TestPreviousSnowFollowsMaintenanceWhileAnImageJobRuns all reproduced the stale Overview date before the fix.",
+  "promoted_to": "AGENTS.md"
+}

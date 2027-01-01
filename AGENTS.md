@@ -337,15 +337,18 @@ An agent must not break these:
 - **Rollback absence needs evidence.** Overview and Maintenance say “No
   previous version” only when readable bootc status reports an empty rollback
   slot. The `/run/snosi` fallback does not establish live absence. Its
-  deployment snapshot is a candidate for the Go back action only; check
+  deployment snapshot is a candidate for the Go back offer only; check
   running-image identity, require a strictly older build with known dates, and
-  withdraw contradictory evidence. When the Go back button names a Snow,
-  omit the unknown-version sentence from the Maintenance card. A busy stager
-  does not invalidate the selection for the rest of the session. Keep
-  deployment read and refresh errors visible. Only a confirmed live Go back
-  reply records a boot-scoped, per-user display hint. Reopening on the same
-  boot with that hint does not offer another Go back or show the unchanged
-  discarded stage. While the return is queued, Overview and Maintenance hide
+  withdraw contradictory evidence. Both pages use `Maintenance.currentRollback`
+  for the Go back offer, not the raw deployment candidate. When the button
+  names a Snow, Maintenance omits the unknown-version sentence and Overview
+  names the offered Snow even if the update check names a different date.
+  When the button is withdrawn, both pages fall back to the shared deployment
+  status. A busy stager does not invalidate the selection for the rest of
+  the session. Keep deployment read and refresh errors visible. Only a
+  confirmed live Go back reply records a boot-scoped, per-user display hint.
+  Reopening on the same boot with that hint does not offer another Go back
+  or show the unchanged discarded stage. While the return is queued, Overview and Maintenance hide
   the previous-Snow availability sentence. Maintenance shows the
   next-restart notice and guide, not another offer.
   Updates does not count the queued return as a check failure, but still
@@ -364,10 +367,10 @@ An agent must not break these:
   record supersedes the notice without deleting the marker. On the System
   image card, staged restart text, a queued Go back, an unconfirmed manual
   run and a held-rollback explanation win over the deferral note. In the
-  Updates header and Overview update summary, a staged image or queued
-  Go back suppresses the deferral part. The marker is not a live connection
-  reading and does not change update controls. Show a downloaded system
-  image as ready only when it can apply on restart. A live
+  Updates header and Overview update summary, a restart-ready image or
+  queued Go back suppresses the deferral part. The marker is not a live
+  connection reading and does not change update controls. Show a downloaded
+  system image as ready only when it can apply on restart. A live
   download-only slot overrides stale stage records for display but does not
   remove the discard consent or digest check for Go back. The read-only
   observer checks at startup, on window focus, and after a busy

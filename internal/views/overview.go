@@ -443,7 +443,7 @@ func (p *overviewPage) deploymentChain(info SystemInfo) {
 		frostui.Muted(pageview.StagedNote(info.Staged.Version)).Style(s.Wrap(true))
 	}
 	if !sys.deps.returnPending() {
-		previousSnowNote(info, false)
+		previousSnowNote(info, p.s.Maint.currentRollback(), false)
 	}
 	if e := sys.DeploymentsRefreshError(); e != "" {
 		frostui.Problem("Showing the last known deployments: " + e)

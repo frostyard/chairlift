@@ -1768,9 +1768,10 @@ The update counts have one owner per source: each `UpdateSource` owns its
 items, and nothing keeps a separate counter. `Store.UpdateCount` sums the items
 of every available source, held ones included, and counts the sources that have
 any. The system image's item only looks for an update, so it adds nothing,
-unless the image is held: that one counts. A staged image or queued return
-shows as "Restart to finish" in the header instead. A queued return does not
-supply a check result, and the header still reports any actual check error.
+unless the image is held: that one counts. A restart-ready image or queued
+return shows as "Restart to finish" in the header instead. A queued return
+does not supply a check result, and the header still reports any actual check
+error.
 A firmware device that fwupd will not flash now is a held item, so it counts.
 
 Each domain keeps its items known. A verified live success removes an item
@@ -2169,8 +2170,15 @@ usable previous identity and Snow’s rollback socket. The candidate must have a
 strictly older build time than the running Snow; the same rule informs the
 deployment note on both pages. If only the deployment snapshot names the
 previous Snow, Maintenance shows the button without the unknown-version
-note. The existing guide stays even without a working button. The button
-wraps and names the candidate by date, adding the time for same-day builds.
+note and Overview names the same Snow by date. Both pages take the offer from
+`Maintenance.currentRollback`, so a disagreeing update check does not give
+Overview a different date from the button. After an unknown reply, a
+state-change refusal, or an unavailable-service reply, both pages stop using
+that offer and fall back to the shared deployment status. They also use that
+fallback while an image update runs here or is observed running elsewhere.
+A queued return hides the sentence on both pages. The existing guide stays
+even without a working button. The button wraps and names the candidate by
+date, adding the time for same-day builds.
 The confirmation uses the same name and shows the short digest below the
 warning text. The display names a candidate, not the live boot order.
 `maintenance_rollback.go` checks the same selection before asking and before
