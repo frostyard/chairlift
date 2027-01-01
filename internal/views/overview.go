@@ -435,10 +435,13 @@ func (p *overviewPage) deploymentChain(info SystemInfo) {
 		return
 	}
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Role(ui.RoleList).Label("Deployments").Children(func() {
-		deploymentChip("Booted", "object-select", info.Booted, true, "unknown").Key("booted")
+		deploymentChip("Running now", "object-select", info.Booted, true, "unknown").Key("booted")
 		frostui.Icon("go-next").Style(s.TextColor(s.Palette.TextMuted)).Key("arrow2")
-		deploymentChip("Staged", "folder-download", info.Staged, false, "nothing yet").Key("staged")
+		deploymentChip("Ready for restart", "folder-download", info.Staged, false, "nothing yet").Key("staged")
 	})
+	if info.Staged.Present {
+		frostui.Muted(pageview.StagedNote(info.Staged.Version)).Style(s.Wrap(true))
+	}
 	if !sys.deps.returnPending() {
 		previousSnowNote(info, p.s.Maint.currentRollback(), false)
 	}
@@ -973,7 +976,7 @@ func (p *overviewPage) Commands() []frostui.Command {
 		cmd := frostui.Command{ID: "stage-system-image", Title: "Check and download the system image", Group: "Actions", Icon: "drive-harddisk-system",
 			Hint: "bootc image upgrade", Run: func() { src.Update(imageItemKey) }}
 		if env.Jobs.Pending(string(SourceImage), imageItemKey) {
-			cmd.Disabled, cmd.Reason = true, "staging"
+			cmd.Disabled, cmd.Reason = true, "preparing an update"
 		}
 		cmds = append(cmds, cmd)
 	}

@@ -68,9 +68,9 @@ dialog (F1), not a page: it is always reachable, and with
   model, kernel, Secure Boot, uptime, image) and the operating system from
   `/etc/os-release`, with named links and technical metadata under **More**.
 - `bootc_status_group`: The system image hero and Maintenance’s Deployments card:
-  running and staged versions, and the date of the other Snow when known,
-  unless a return is queued. Maintenance offers a Go back action when a
-  strictly older build is identified on supported images.
+  running and restart-ready versions, and the date of the other Snow when
+  known, unless a return is queued. When Maintenance offers Go back to a
+  strictly older build on supported images, Overview names the same Snow.
 - `health_group`: The live processor and memory chart and the button that
   opens the system monitor
   - `app_id`: A desktop application ID or an ordered list. The default tries
@@ -141,9 +141,9 @@ Each group is a row of the Clean up card; every cleanup asks first, and
 
 ### Features Page (`features_page`): the Features page
 
-- `features_group`: System features managed by updex: the Features page and
-  the Updates page's features source (requires features configured for
-  updex)
+- `features_group`: The Features page, including the phone link where it is
+  available, and the Updates page’s features source when updex has features
+  configured.
 
 ### Problems Page (`problems_page`): the Problems page
 

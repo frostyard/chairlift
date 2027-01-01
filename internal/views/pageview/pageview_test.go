@@ -122,13 +122,13 @@ func TestBootcUpdateSubtitlesCoverEveryState(t *testing.T) {
 		{
 			name:   "staged without version",
 			staged: true,
-			want:   "Update staged — restart to apply",
+			want:   "Update ready — restart to apply",
 		},
 		{
 			name:    "staged with version",
 			staged:  true,
 			version: "42.1",
-			want:    "Update 42.1 staged — restart to apply",
+			want:    "Update 42.1 ready — restart to apply",
 		},
 	}
 	for _, tt := range tests {
@@ -149,12 +149,12 @@ func TestBootcUpdateSubtitlesCoverEveryState(t *testing.T) {
 		{
 			name:   "staged with version",
 			staged: true, version: "42.1", lastMessage: "ignored",
-			want: "Update 42.1 staged — restart to apply",
+			want: "Update 42.1 ready — restart to apply",
 		},
 		{
 			name:   "staged without version",
 			staged: true, lastMessage: "ignored",
-			want: "Update staged — restart to apply",
+			want: "Update ready — restart to apply",
 		},
 		{
 			name:        "current with script message",
@@ -204,12 +204,12 @@ func TestSysupdateSubtitlesCoverEveryOutcome(t *testing.T) {
 		{
 			name:    "staged with version",
 			outcome: "staged", version: "20260810200801",
-			want: "Update 20260810200801 staged — restart to apply",
+			want: "Update 20260810200801 ready — restart to apply",
 		},
 		{
 			name:    "staged without version",
 			outcome: "staged",
-			want:    "Update staged — restart to apply",
+			want:    "Update ready — restart to apply",
 		},
 		{
 			name:    "current with check time",
@@ -224,7 +224,7 @@ func TestSysupdateSubtitlesCoverEveryOutcome(t *testing.T) {
 		{
 			name:    "failed",
 			outcome: "failed", checkedAt: checkedAt,
-			want: "Last update check failed — Check and download tries again",
+			want: "Update check failed. It didn't prepare an update.",
 		},
 		{
 			name: "idle fresh boot",
@@ -248,12 +248,12 @@ func TestSysupdateSubtitlesCoverEveryOutcome(t *testing.T) {
 			name:    "held rollback wins over the deferral marker",
 			outcome: "held-rollback", checkedAt: checkedAt,
 			deferred: true,
-			want:     "Held — the published image matches another deployment, so nothing was staged (last known check " + checkedClock + ")",
+			want:     "At the last check (" + checkedClock + "), the published update matched another installed version. This check didn't prepare an update for restart.",
 		},
 		{
 			name:    "staged wins over the deferral marker",
 			outcome: "staged", version: "20260810200801",
-			deferred: true, want: "Update 20260810200801 staged — restart to apply",
+			deferred: true, want: "Update 20260810200801 ready — restart to apply",
 		},
 	}
 	for _, tt := range tests {
@@ -602,13 +602,13 @@ func TestFirmwareInstallConfirmation(t *testing.T) {
 
 func TestHeldAndUnconfirmedSubtitlesAreNeutral(t *testing.T) {
 	held := HeldRollbackSubtitle("2026-11-10T11:00:57-05:00")
-	if !strings.HasPrefix(held, "Held — the published image matches another deployment") || !strings.Contains(held, "last known check") {
+	if !strings.HasPrefix(held, "At the last check (") || !strings.Contains(held, "matched another installed version") {
 		t.Errorf("HeldRollbackSubtitle = %q", held)
 	}
-	if got := HeldRollbackSubtitle("garbage"); strings.Contains(got, "last known") {
+	if got := HeldRollbackSubtitle("garbage"); strings.Contains(got, "(") {
 		t.Errorf("an unparseable time is shown: %q", got)
 	}
-	if got := SysupdateUpdateSubtitle("held-rollback", "", "", false, time.Now()); !strings.HasPrefix(got, "Held") {
+	if got := SysupdateUpdateSubtitle("held-rollback", "", "", false, time.Now()); !strings.HasPrefix(got, "At the last check,") {
 		t.Errorf("SysupdateUpdateSubtitle(held-rollback) = %q", got)
 	}
 	for _, bad := range []string{"you are", "now on", "connection is metered"} {
@@ -623,7 +623,7 @@ func TestHeldAndUnconfirmedSubtitlesAreNeutral(t *testing.T) {
 			}
 		}
 	}
-	if got := UnconfirmedSubtitle(true, ""); !strings.Contains(got, "last known up to date") {
+	if got := UnconfirmedSubtitle(true, ""); !strings.Contains(got, "Last known up to date") {
 		t.Errorf("UnconfirmedSubtitle = %q", got)
 	}
 }

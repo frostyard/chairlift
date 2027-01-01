@@ -96,7 +96,7 @@ func (m *Maintenance) askRollback(shown snowRollbackOffer) {
 			m.finishRollback(shown, nil, bootc.ErrRollbackStateChange)
 			return
 		}
-		body, note := pageview.GoBackConfirmation(shown.staged != "", m.env.DryRun)
+		body, note := pageview.GoBackConfirmation(shown.staged != "", shown.stagedLocked, m.env.DryRun)
 		m.env.Dialogs.Ask(frostui.Confirm{
 			Title: shown.label() + "?", Body: body, Note: note,
 			Details: []frostui.KeyValue{{Key: "Snow image", Value: pageview.ShortDigest(shown.target), Mono: true}},

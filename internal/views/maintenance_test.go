@@ -534,7 +534,7 @@ func TestMaintenanceDeploymentsCardFollowsItsGroup(t *testing.T) {
 			if !tc.want {
 				return
 			}
-			for _, want := range []string{"Booted · running now", "20261105101952", "Staged · next boot", "nothing yet", "You can go back to Snow of October 29", "Pinned in the boot menu", pageview.ShortDigest(booted.Booted.Digest)} {
+			for _, want := range []string{"Running now", "20261105101952", "Ready for restart", "nothing yet", "You can go back to Snow of October 29", "Pinned in the boot menu", pageview.ShortDigest(booted.Booted.Digest)} {
 				if !tt.HasText(want) {
 					t.Errorf("the deployments lack %q: %q", want, tt.Texts())
 				}

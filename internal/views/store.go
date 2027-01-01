@@ -88,6 +88,13 @@ func (s *Store) RefreshAppShellChoices() {
 // RefreshAppAutoUpdate rechecks the Flatpak setting on Updates entry or focus.
 func (s *Store) RefreshAppAutoUpdate() { s.Flatpak.refreshAutoUpdate() }
 
+// RefreshPhoneLink rechecks this account’s phone link on Features entry or focus.
+func (s *Store) RefreshPhoneLink() {
+	if p, ok := s.pages[navigation.Features].(*featuresView); ok {
+		p.phone.refresh()
+	}
+}
+
 // Sources are the update sources that apply here, in run order: the
 // system image, features, Flatpak, Homebrew, firmware.
 func (s *Store) Sources() []UpdateSource {

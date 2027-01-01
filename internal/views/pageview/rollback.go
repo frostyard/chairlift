@@ -16,9 +16,12 @@ func GoBackLabel(booted, previous time.Time) string {
 }
 
 // GoBackConfirmation describes the effect before any authentication is asked.
-func GoBackConfirmation(waitingUpdate, dryRun bool) (body, note string) {
+func GoBackConfirmation(hasDownload, downloadOnly, dryRun bool) (body, note string) {
 	body = "You’ll need to restart to start the previous Snow."
-	if waitingUpdate {
+	switch {
+	case hasDownload && downloadOnly:
+		body += " The downloaded system update will be lost."
+	case hasDownload:
 		body += " The system update waiting to install will be lost."
 	}
 	if dryRun {

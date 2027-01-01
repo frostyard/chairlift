@@ -66,7 +66,7 @@ func TestSystemCardSaysWhatTheRecordSays(t *testing.T) {
 		{"no record", "", "Not checked yet"},
 		{"no readable time", sysRecBadTime, "Not checked yet"},
 		{"unknown outcome", sysRecFuture, "Not checked yet"},
-		{"failed", sysRecFailed, "Last update check failed — Check and download tries again"},
+		{"failed", sysRecFailed, "Update check failed. It didn't prepare an update."},
 	}
 	for _, path := range sysPaths {
 		for _, c := range cases {
@@ -164,10 +164,10 @@ func TestSystemCardSaysWhenScheduledUpdateWasPutOff(t *testing.T) {
 				if st.Note != pageview.DeferredUpdateNote {
 					t.Errorf("Note = %q, want %q", st.Note, pageview.DeferredUpdateNote)
 				}
-				if st.Err != "The last update check failed" {
+				if st.Err != "Update check failed. It didn't prepare an update." {
 					t.Errorf("Err = %q, want the failed check still reported", st.Err)
 				}
-				if !tt.HasExactText("The last update check failed") {
+				if !tt.HasExactText("Update check failed. It didn't prepare an update.") {
 					t.Errorf("failed check not reported on Updates: %q", tt.Texts())
 				}
 				sysCheckButton(t, tt)
@@ -179,7 +179,7 @@ func TestSystemCardSaysWhenScheduledUpdateWasPutOff(t *testing.T) {
 				s, _, _, tt := sysCard(t, f)
 				defer tt.Close()
 				got := s.System.Source().Status().Note
-				if !strings.HasPrefix(got, "Held") || !strings.Contains(got, "matches another deployment") {
+				if !strings.HasPrefix(got, "At the last check") || !strings.Contains(got, "matched another installed version") {
 					t.Errorf("Note = %q, want the held-rollback explanation", got)
 				}
 				if strings.Contains(got, "metered") {
@@ -221,7 +221,7 @@ func TestSystemCardSaysWhenScheduledUpdateWasPutOff(t *testing.T) {
 				src := s.Source()
 				sysRunJobs(t, env, q, src.Jobs(imageItemKey))
 				st := src.Status()
-				want := "Not confirmed — the last run left no result; last known up to date (checked " + sysClock(sysRecCurrent1) + ")"
+				want := "Couldn't confirm the update check. Check again later. Last known up to date (checked " + sysClock(sysRecCurrent1) + ")."
 				if !st.Deferred || st.Note != want {
 					t.Fatalf("note = %q, marker = %t; want %q with marker present", st.Note, st.Deferred, want)
 				}
@@ -419,7 +419,11 @@ func TestSystemLookIsAStepOnlyWhilePending(t *testing.T) {
 					t.Helper()
 					tt.Frame()
 					for _, state := range []string{"ready", "queued", "running", "done", "failed", "held", "skipped"} {
-						if _, ok := tt.AccessByRole(ui.RoleListItem, imageCheckLabel+", "+state); ok != (state == want) {
+						title := imageCheckLabel
+						if state == "running" {
+							title = "Preparing"
+						}
+						if _, ok := tt.AccessByRole(ui.RoleListItem, title+", "+state); ok != (state == want) {
 							t.Errorf("step %q drawn = %v, want the state %q", state, ok, want)
 						}
 					}
@@ -513,9 +517,9 @@ func TestSystemCardFollowsAnUpdateStartedOutsideTheWindow(t *testing.T) {
 	f.bootcScript = true // Snow, where bootc status itself needs root.
 	f.stagerActive = true
 	s, p, q, tt := sysCard(t, f)
-	ovHas(t, tt, "An update is running")
+	ovHas(t, tt, "Preparing an update")
 	ovHasNot(t, tt, "Not checked yet", "Restart to finish")
-	ovHas(t, ui.NewTester(ovView(p), 1360, 1500), "An update is running")
+	ovHas(t, ui.NewTester(ovView(p), 1360, 1500), "Preparing an update")
 	button, ok := tt.AccessByRole(ui.RoleButton, imageCheckLabel)
 	if !ok || !button.Busy {
 		t.Fatalf("the check and download button is not busy: %+v", button)
@@ -538,7 +542,7 @@ func TestSystemCardFollowsAnUpdateStartedOutsideTheWindow(t *testing.T) {
 	})
 	tt.Frame()
 	ovHas(t, tt, "Restart to finish")
-	ovHasNot(t, tt, "An update is running", "Not checked yet")
+	ovHasNot(t, tt, "Preparing an update", "Not checked yet")
 	ovHas(t, ui.NewTester(ovView(p), 1360, 1500), "Restart to finish")
 	if checks, stages := f.counts(); checks != 0 || stages != 0 || len(s.Env.Activity.Recent(1)) != 0 {
 		t.Fatalf("observing the stager called bootc status %d times, staged %d times, or recorded activity", checks, stages)
@@ -568,6 +572,75 @@ func TestCheckNowReadsSystemImageStatusWithoutStaging(t *testing.T) {
 			if !s.System.Source().Status().NotChecked {
 				t.Fatal("re-reading status should not make an unchecked image checked")
 			}
+		})
+	}
+}
+
+func TestSystemDownloadOnlyBecomesReadyOnRefresh(t *testing.T) {
+	const version = "20261230070000"
+	for _, record := range []struct {
+		name string
+		data sysupdate.Status
+	}{
+		{name: "no record"},
+		{name: "older check", data: sysupdate.Status{Check: &sysupdate.UpdateCheck{
+			Outcome: sysupdate.OutcomeStaged, RemoteVersion: "older", CheckedAt: "2026-12-29T18:00:00Z",
+		}}},
+		{name: "older semaphore", data: sysupdate.Status{Staged: &sysupdate.StagedUpdate{
+			Version: "20261229190000", Digest: sysDigestStaged,
+		}}},
+	} {
+		t.Run(record.name, func(t *testing.T) {
+			f := ovBootc(version)
+			f.status.Status.Staged.DownloadOnly = true
+			f.suStatus = record.data
+			s, p, q, updates := sysCard(t, f)
+			defer updates.Close()
+			overview := ui.NewTester(ovView(p), 1360, 1500)
+			defer overview.Close()
+			maintenance := ui.NewTester(pageView(s.Env, s.Page(navigation.Maintenance)), 1128, 1000)
+			defer maintenance.Close()
+			src := s.System.Source()
+			if s.System.Info().Staged.Present || src.Status().Restart {
+				t.Error("download-only image appeared ready for restart")
+			}
+			for _, view := range []*ui.Tester{overview, maintenance} {
+				ovHas(t, view, "nothing yet")
+				ovHasNot(t, view, version)
+			}
+			for _, view := range []*ui.Tester{overview, updates, maintenance} {
+				ovHasNot(t, view, "Restart to finish", "restart to apply", "applies on restart")
+			}
+			sysCheckButton(t, updates)
+			sysCounts(t, s, p, updates, 0)
+
+			f.mu.Lock()
+			f.statusErr = errors.New("status unavailable")
+			f.mu.Unlock()
+			sysReload(t, q, s.System)
+			if src.Status().Restart || !strings.Contains(src.Status().Err, "status unavailable") {
+				t.Fatalf("failed refresh did not preserve the last known lock: %+v", src.Status())
+			}
+
+			// Unlock the same digest in the next run; leave the old files alone.
+			f.mu.Lock()
+			f.statusErr = nil
+			f.after = sysBootcStatus("2026.11.05", version, "2026.10.29")
+			f.mu.Unlock()
+			updates.Frame()
+			if err := updates.Click(imageCheckLabel); err != nil {
+				t.Fatal(err)
+			}
+			q.until(t, "check and download after unlock", func() bool { return !s.Env.Jobs.Busy() })
+			if !s.System.Info().Staged.Present || !src.Status().Restart {
+				t.Fatal("refresh did not see the now-applicable image")
+			}
+			updates.Frame()
+			overview.Frame()
+			maintenance.Frame()
+			ovHas(t, updates, "Update "+version+" ready — restart to apply")
+			ovHas(t, overview, version+" is ready · applies on restart")
+			ovHas(t, maintenance, "Ready for restart", version)
 		})
 	}
 }

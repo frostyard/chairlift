@@ -150,10 +150,10 @@ func maintFreeSpaceCard(d sysinfo.Disk) {
 // maintDeploymentsCard draws the deployment status, rollback action and guide.
 func maintDeploymentsCard(m *Maintenance, info SystemInfo) {
 	frostui.Card().Children(func() {
-		frostui.CardHeader("Deployments", "Running, staged and other versions", nil)
+		frostui.CardHeader("Deployments", "Running, ready for restart and other versions", nil)
 		ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {
-			maintDeploymentRow("Staged · next boot", "nothing yet", "folder-download", info.Staged, false)
-			maintDeploymentRow("Booted · running now", "", "object-select", info.Booted, true)
+			maintDeploymentRow("Ready for restart", "nothing yet", "folder-download", info.Staged, false)
+			maintDeploymentRow("Running now", "", "object-select", info.Booted, true)
 			offer := m.currentRollback()
 			queued := m.rollbackQueued()
 			if !queued {

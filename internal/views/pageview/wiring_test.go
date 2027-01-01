@@ -17,7 +17,7 @@ var viewDomains = map[string][]string{
 	"updates":     {"updates.go", "update_header.go", "firmware.go", "flatpak_auto_update.go"},
 	"whats-new":   {"whatsnew.go"},
 	"overview":    {"overview.go", "system.go", "system_watch.go", "snow_rollback_state.go", "live.go"},
-	"features":    {"features.go", "features_page.go", "update_start.go"},
+	"features":    {"features.go", "features_page.go", "phone_link.go", "update_start.go"},
 	"problems":    {"problems.go", "problems_dismiss_shown.go", "problems_reporting.go", "problems_view.go", "problems_watch.go"},
 	"maintenance": {"maintenance.go", "maintenance_view.go", "maintenance_rollback.go"},
 }

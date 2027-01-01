@@ -405,7 +405,7 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			f.settle()
 			f.loop.RunUntil(t, func() bool { return !sys.checking })
 			overview.Frame()
-			ovHas(t, overview, "Booted", "20261229070000", "Staged", "nothing yet")
+			ovHas(t, overview, "Running now", "20261229070000", "Ready for restart", "nothing yet")
 			ovHasNot(t, overview, available, unknown)
 
 			// Reopen with no in-memory result and exactly the same root-owned
@@ -425,14 +425,14 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			ovHasNot(t, maint, backButton, "You can go back to", "20261230070000")
 			reopenedOverview := offerOverviewUI(t, reopened)
 			defer reopenedOverview.Close()
-			ovHas(t, reopenedOverview, "Booted", "20261229070000", "Staged", "nothing yet")
+			ovHas(t, reopenedOverview, "Running now", "20261229070000", "Ready for restart", "nothing yet")
 			ovHasNot(t, reopenedOverview, available, unknown)
 			features := &ovSource{id: SourceFeatures, title: "Features", st: SourceStatus{Available: true, Err: "features check failed"}}
 			updates := newUpdatesPage(reopened.env, func() []UpdateSource { return []UpdateSource{next.Source(), features} })
 			updatesUI := ui.NewTester(pageView(reopened.env, updates), 1360, 900)
 			defer updatesUI.Close()
 			ovHas(t, updatesUI, snowRollbackDone, "Restart to finish · could not check Features")
-			ovHasNot(t, updatesUI, pageview.StagedNote("20261230070000"), "could not check System image", "not checked yet: System image")
+			ovHasNot(t, updatesUI, "Update 20261230070000 ready — restart to apply", "could not check System image", "not checked yet: System image")
 			if next.Source().Status().Restart || next.Info().Staged.Present {
 				t.Fatal("a reopened app reported an update waiting to apply")
 			}
@@ -446,7 +446,7 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			next.loadDeployments()
 			reopened.loop.RunUntil(t, func() bool { return !next.checking })
 			updatesUI.Frame()
-			ovHas(t, updatesUI, "could not check System image, Features", "The last update check failed")
+			ovHas(t, updatesUI, "could not check System image, Features", "Update check failed. It didn't prepare an update.")
 			next.sysupdateStatus = record
 
 			// A different kernel boot ID makes the same local file irrelevant.
@@ -670,5 +670,42 @@ func TestRollbackReceiptDoesNotHideANewStage(t *testing.T) {
 	sys.applyDeployments(sys.readDeploymentsAfterRollback(t.Context()))
 	if !sys.Info().Staged.Present {
 		t.Fatal("discard receipt hid a newly staged update")
+	}
+}
+
+func TestMaintenanceGoBackWarnsAboutTheDownloadWithoutSayingItIsReady(t *testing.T) {
+	f, sys, _ := rollbackFixture(t, true, false)
+	sys.bootcBooted = func() bool { return true }
+	sys.bootcStatus = func(context.Context) (*bootc.Status, error) {
+		staged := sysDeployment("20261230070000", waitingSnowDigest, false)
+		staged.DownloadOnly = true
+		return &bootc.Status{Status: bootc.StatusInfo{
+			Booted:   sysDeployment("20261229070000", runningSnowDigest, false),
+			Rollback: sysDeployment("20261228070000", previousSnowDigest, false),
+			Staged:   staged,
+		}}, nil
+	}
+	sys.applyDeployments(sys.readDeployments(t.Context()))
+	called := make(chan [2]string, 1)
+	f.m.rollback.run = func(_ context.Context, target, staged string) (bootc.RollbackResult, error) {
+		called <- [2]string{target, staged}
+		return bootc.RollbackResult{Changed: true}, nil
+	}
+	tt := f.tester()
+	defer tt.Close()
+	f.click(tt, backButton)
+	f.loop.RunUntil(t, f.env.Dialogs.Showing)
+	tt.Frame()
+	ovHas(t, tt, "The downloaded system update will be lost.")
+	ovHasNot(t, tt, "waiting to install will be lost")
+	f.click(tt, "Go back")
+	f.loop.RunUntil(t, func() bool { return !f.m.rollback.pending })
+	select {
+	case got := <-called:
+		if got != [2]string{previousSnowDigest, waitingSnowDigest} {
+			t.Errorf("rollback called with %v, want exact confirmed digests", got)
+		}
+	default:
+		t.Fatal("confirmed rollback was not sent")
 	}
 }

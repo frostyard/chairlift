@@ -22,10 +22,10 @@ func TestChannelFromImageReference(t *testing.T) {
 }
 
 func TestStagedNoteNamesTheVersion(t *testing.T) {
-	if got := StagedNote("2026.11.08"); got != "Staged 2026.11.08 · applies on restart" {
+	if got := StagedNote("2026.11.08"); got != "2026.11.08 is ready · applies on restart" {
 		t.Errorf("StagedNote = %q", got)
 	}
-	if got := StagedNote(""); got != "An update is staged · applies on restart" {
+	if got := StagedNote(""); got != "An update is ready · applies on restart" {
 		t.Errorf("StagedNote(\"\") = %q", got)
 	}
 }
