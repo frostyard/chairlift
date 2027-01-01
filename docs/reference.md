@@ -60,7 +60,7 @@ dialog, not a page, and is always reachable.
 | Group | Key | Description |
 |-------|-----|-------------|
 | System details | `system_info_group` | The System details card: this computer (host name, model, kernel, Secure Boot, uptime, image, build time, digest) and the operating system from `/etc/os-release`, with named links and technical metadata under **More** |
-| Image status | `bootc_status_group` | The system image hero: OS name, channel, Secure Boot and the running and staged deployments and the date of the other Snow, when known; also Maintenance’s Deployments card and supported Go back action |
+| Image status | `bootc_status_group` | The system image hero: OS name, channel, Secure Boot and **Running now**, **Ready for restart** and the date of the other Snow when known; also Maintenance’s Deployments card and supported Go back action |
 | Health | `health_group` | The live processor and memory chart (sampled each second) and the button that launches a system monitor application |
 
 `health_group` supports:
@@ -77,7 +77,7 @@ follows `features_page`'s `features_group`.
 
 | Group | Key | Description |
 |-------|-----|-------------|
-| bootc Updates | `bootc_updates_group` | Download and stage the next bootc system image update (applies on restart); shown on a bootc host with Snow’s SystemImage service or a trusted legacy `/usr/libexec/bootc-update-stage` helper. ChairLift’s system-integration package supplies neither. |
+| bootc Updates | `bootc_updates_group` | **Check and download** looks for a new system image. An image that can apply on restart is shown as ready; a live download-only image is not. Shown on a bootc host with Snow’s SystemImage service or a trusted legacy `/usr/libexec/bootc-update-stage` helper. ChairLift’s system-integration package supplies neither. |
 | Flatpak Updates | `flatpak_updates_group` | Pending Flatpak application updates and, when supported, the per-account automatic update switch |
 | Homebrew Updates | `brew_updates_group` | Outdated Homebrew packages with upgrade buttons, Update all, and the update of Homebrew itself; pinned formulae and packages flagged by the tap trust check are held |
 | Untrusted Taps | `brew_trust_group` | Shows a banner when the Homebrew 6 trust check finds installed packages still to trust. The button names one package or counts several and trusts only those packages. Trust for a custom tap address does not carry over to a different address. If the trust check fails, Snow Manager reports the failed check instead of offering a trust button |
@@ -164,7 +164,7 @@ Each action has:
 
 | Group | Key | Description |
 |-------|-----|-------------|
-| Features | `features_group` | Toggle and update system features managed by updex; also the Updates page's features source |
+| Features | `features_group` | Show the Features page (including the phone link where available) and the Updates page’s updex features source |
 
 **On now** shows the features included in the on count. If a completed check
 finds no version for this Snow and the feature is not installed or running,

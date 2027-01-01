@@ -198,9 +198,9 @@ func BootcUpdateSubtitle(staged bool, version string) string {
 		return "Check for and download the latest system image"
 	}
 	if version == "" {
-		return "Update staged — restart to apply"
+		return "Update ready — restart to apply"
 	}
-	return fmt.Sprintf("Update %s staged — restart to apply", version)
+	return fmt.Sprintf("Update %s ready — restart to apply", version)
 }
 
 // BootcStageResultSubtitle returns the subtitle after a staging action completes.
@@ -230,10 +230,7 @@ const DeferredUpdateNote = "Last scheduled update was put off because the connec
 func SysupdateUpdateSubtitle(outcome, version, checkedAt string, deferred bool, now time.Time) string {
 	switch {
 	case outcome == "staged":
-		if version == "" {
-			return "Update staged — restart to apply"
-		}
-		return fmt.Sprintf("Update %s staged — restart to apply", version)
+		return BootcUpdateSubtitle(true, version)
 	case outcome == "held-rollback":
 		return HeldRollbackSubtitle(checkedAt)
 	case deferred:
@@ -246,24 +243,30 @@ func SysupdateUpdateSubtitle(outcome, version, checkedAt string, deferred bool, 
 			return "Up to date · checked " + strings.TrimPrefix(whenText(at, now, time.Local), "today at ")
 		}
 	case "failed":
-		return "Last update check failed — Check and download tries again"
+		return FailedImageCheck
 	}
 	return "Not checked yet"
 }
 
 // HeldRollbackWhy is the few-word reason of the held system image item.
-const HeldRollbackWhy = "matches another deployment"
+const HeldRollbackWhy = "matches another installed version"
+
+// FailedImageCheck is the result of a check recorded as failed.
+const FailedImageCheck = "Update check failed. It didn't prepare an update."
+
+// UnconfirmedImageCheck carries no claim about the result of the latest check.
+const UnconfirmedImageCheck = "Couldn't confirm the update check. Check again later."
 
 // HeldRollbackSubtitle is the note of a system image whose published digest
 // equals the rollback deployment. The wording is neutral on purpose: the
 // match proves neither direction of version movement nor who started it,
 // and the check time is the last known one, not now.
 func HeldRollbackSubtitle(checkedAt string) string {
-	text := "Held — the published image matches another deployment, so nothing was staged"
+	text := "At the last check, the published update matched another installed version."
 	if formatted := formatCheckedAt(checkedAt); formatted != "" {
-		text += fmt.Sprintf(" (last known check %s)", formatted)
+		text = fmt.Sprintf("At the last check (%s), the published update matched another installed version.", formatted)
 	}
-	return text
+	return text + " This check didn't prepare an update for restart."
 }
 
 // UnconfirmedSubtitle is the note after a stage run that staged nothing and
@@ -271,14 +274,13 @@ func HeldRollbackSubtitle(checkedAt string) string {
 // as current nor as failed. When an earlier record said current, that stays
 // visible as the last known state, with its own check time.
 func UnconfirmedSubtitle(lastKnownCurrent bool, checkedAt string) string {
-	text := "Not confirmed — the last run left no result"
 	if lastKnownCurrent {
 		if formatted := formatCheckedAt(checkedAt); formatted != "" {
-			return text + fmt.Sprintf("; last known up to date (checked %s)", formatted)
+			return UnconfirmedImageCheck + fmt.Sprintf(" Last known up to date (checked %s).", formatted)
 		}
-		return text + "; last known up to date"
+		return UnconfirmedImageCheck + " Last known up to date."
 	}
-	return text + "; Check and download tries again"
+	return UnconfirmedImageCheck
 }
 
 // formatCheckedAt renders a stager ISO-8601 timestamp as a local wall-clock

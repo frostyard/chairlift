@@ -141,9 +141,9 @@ Each group is a row of the Clean up card; every cleanup asks first, and
 
 ### Features Page (`features_page`): the Features page
 
-- `features_group`: System features managed by updex: the Features page and
-  the Updates page's features source (requires features configured for
-  updex)
+- `features_group`: The Features page, including the phone link where it is
+  available, and the Updates page’s features source when updex has features
+  configured.
 
 ### Problems Page (`problems_page`): the Problems page
 

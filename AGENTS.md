@@ -52,15 +52,17 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   when it is set (`make ci BASE=origin/main`; `make corrections-base` fails
   when `BASE` does not resolve to a commit, and skips only a base that
   predates `scripts/check-corrections.mjs`), the changelog fixtures
-  (`make test-changelog`), the race detector, the build, and `make e2e` when
-  the local runtime dependencies are present, in fail-fast order. A missing
+  (`make test-changelog`), the race detector, the build and licence notice
+  checks, and `make e2e` when the local runtime dependencies are present, in
+  fail-fast order. A missing
   E2E prerequisite gets one skip line. With `GITHUB_ACTIONS=true`, the skip
   line says the workflow runs `make e2e` separately; every workflow that runs
   `make ci` must also run `make e2e` (see
   [ADR-0029](docs/adr/0029-run-isolated-window-tests-in-local-ci.md)).
   The build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into
-  `build/ci-linux-<arch>/`, then rebuilds natively, so a cross-arch-only
-  compile failure cannot pass locally and break CI. Run it before pushing;
+  `build/ci-linux-<arch>/`, checks the notices for both targets with Python 3,
+  then rebuilds natively, so a cross-arch-only compile failure cannot pass
+  locally and break CI. Run it before pushing;
   the Verify job of `.github/workflows/ci.yml` runs it. Codecov's remote project status
   additionally rejects coverage regressions greater than one percentage point;
   it has no fixed coverage target and cannot be mirrored locally.
@@ -80,9 +82,9 @@ The app builds pure-Go (`CGO_ENABLED=0`); the race detector needs CGO.
   The common `underXvfb` launcher forces `GDK_BACKEND=x11` for every test
   window so GTK cannot use the caller's Wayland display.
   Before it stops either window, it reads the X server's windows with
-  `xwininfo -root -tree` and `xwininfo -id … -stats`. It requires the Snow Manager
-  title and the mode's `WM_CLASS` instance on the same viewable window, not
-  GTK's hidden client leader. The instance is the app ID
+  `xwininfo -root -tree` and `xwininfo -id … -stats`. It requires the mode's title
+  (Snow Manager or Welcome) and `WM_CLASS` instance on the same viewable
+  window, not GTK's hidden client leader. The instance is the app ID
   (`org.frostyard.ChairLift`, or `org.frostyard.ChairLift.FirstRun`):
   GTK names it, and the Wayland app ID, after GLib's program name, and GNOME
   matches it with the desktop entry, so a window named after the executable
@@ -137,8 +139,8 @@ by `make ci` on a host with the prerequisites and separately by the hosted
 workflows. Do not assume adding a test outside
 `internal/` is enough without that dedicated gate.
 
-There are no generated files and no codegen step; everything under version
-control is hand-written Go, YAML, and data assets.
+No generated release artifacts are committed, and there is no source
+codegen step.
 
 ## Releases and dependencies
 
@@ -161,6 +163,11 @@ control is hand-written Go, YAML, and data assets.
   GoReleaser Pro (`release --clean`), build-provenance attestation, then a
   `publish-deb` dispatch to `frostyard/apt-publisher`. See the APT-publishing
   invariant above. `snapshot.yml` only refreshes the rolling `dev` prerelease.
+- **Release licences.** Both debs carry the project `LICENSE` as
+  `/usr/share/doc/<package>/copyright`. The full deb and the release archive
+  also include `THIRD_PARTY_NOTICES.txt`, generated per target from both
+  binaries by `scripts/license-notices.py`
+  ([ADR-0032](docs/adr/0032-generate-release-licence-notices.md)).
 - **Release notes.** On a `vMAJOR.MINOR.PATCH` tag, `scripts/release-notes.sh`
   passes GoReleaser the notes rendered from `changelog.d/`. When it renders
   nothing, the generated commit list is used. A change that users can notice
@@ -189,8 +196,8 @@ control is hand-written Go, YAML, and data assets.
   `https://repository.frostyard.org/debian/` (README.md); apt-publisher
   dispatches the image rebuilds. The Homebrew cask (`frostyard/homebrew-tap`,
   `Casks/chairlift.rb`) installs from the release archive and names files in
-  it by path, so a change to the archive's contents needs a matching cask
-  change. It runs on the host's libraries, so its users need GTK 4 (4.14 or
+  it by path, so moving or removing any of those files needs a matching
+  cask change. It runs on the host's libraries, so its users need GTK 4 (4.14 or
   later) and Pango, which the deb declares and the cask cannot.
 - **Debian codenames.** apt-publisher publishes the 1 unmarked build of each
   `.deb` to every codename it registers for chairlift: `trixie` and `forky`
@@ -210,11 +217,12 @@ control is hand-written Go, YAML, and data assets.
 
 An agent must not break these:
 
-- **Display name is not identity.** Snow Manager is the name the user sees
-  in the launcher and the windows, including first run. Use
-  `launchmode.DisplayName` in Go. About includes ChairLift and the version
-  in its details. Keep the desktop entry filenames and IDs, icon, commands,
-  package names, settings, readiness log markers and problem report data unchanged. Keep
+- **Display name is not identity.** The main window and its launcher use
+  Snow Manager (`launchmode.DisplayName` in Go). The first-run mode uses
+  Welcome (`i18n.MsgWelcomeTitle`) and its `computer` icon. About includes
+  ChairLift and the version in its details. Keep the desktop entry filenames
+  and IDs, icons, commands, package names, settings, readiness log markers
+  and problem report data unchanged. Keep
   `chairlift` as a search keyword so people can still find the app.
 
 - **Privilege boundary.** Snow's `org.frostyard.SystemImage.Upgrade`
@@ -230,8 +238,9 @@ An agent must not break these:
   previous image through Snow’s separate `org.frostyard.SystemImage.RollBack`
   method ([ADR-0030](docs/adr/0030-go-back-to-snow-through-its-system-image-service.md)),
   without `pkexec`. Send the confirmed previous digest, and send a staged
-  digest only after warning that its waiting update would be lost. Never
-  repeat a mutation after a lost connection.
+  digest only after warning that the download would be lost; a live
+  download-only slot is not waiting to install. Never repeat a mutation after
+  a lost connection.
   Only Enable sends `now: true`, so the same authorization covers saving,
   installing and refreshing the named feature. Disable omits `now`; updex
   2.8.0 and later still remove the feature's own sysext links. Read the
@@ -257,6 +266,18 @@ An agent must not break these:
   to report status 126 as cancellation, not a failure. Do not apply that
   convention to direct scripts or to status 127. The config loader skips
   the retired `/usr/libexec/bls-gc` maintenance action.
+- **Lodge setup withdraws Snow Manager's Bash controls.** Recognition reads only
+  whether `<home>/.local/share/chezmoi/.lodge.toml` is a readable ordinary file,
+  at that fixed home-relative path rather than through `XDG_DATA_HOME`;
+  group-writable folders are accepted, while links, non-regular files and
+  unreadable paths mean no Lodge. Never run `lodge` or `chezmoi`, read the
+  marker's choices or write their files. With a setup, Bash offers no Snow
+  switches, recommendation, line copy or edit: it names Lodge's ownership and,
+  when a non-comment line ends in `# Snow shell setup` (ignoring trailing spaces
+  or tabs), explains manual deletion from `~/.bashrc` followed by `lodge save`.
+  `SetTool` on, `Recommend` and `ChangeLoader` add recheck the marker so a stale
+  page cannot enable Snow tools. Zsh, Fish and accounts without the marker keep
+  their existing behavior.
 - **First-run mode stays user-level, pure at its gate, and opt-in per image**
   ([ADR-0014](docs/adr/0014-first-run-mode.md)). `cmd/chairlift-first-run`
   imports no UI toolkit (no MyGo, no frostui, no GTK binding;
@@ -273,8 +294,8 @@ An agent must not break these:
   the legacy marker never ends. The first run uses no pkexec and no sudo, and
   ChairLift ships no autostart entry: the image owns the trigger. The GUI
   package installs `org.frostyard.ChairLift.FirstRun.desktop` under
-  `/usr/share/applications` with `NoDisplay=true` so GNOME identifies the
-  window as Snow Manager without adding a launcher to the app grid. The
+  `/usr/share/applications` with `Name=Welcome` and `NoDisplay=true` so GNOME
+  can match the window without adding a launcher to the app grid. The
   `first-run: window presented` log line is a contract. First-run text goes
   through `internal/i18n`; a new msgid goes into `internal/i18n/msgids.go`.
   No `.po` catalog ships
@@ -343,8 +364,11 @@ An agent must not break these:
   run and a held-rollback explanation win over the deferral note. In the
   Updates header and Overview update summary, a staged image or queued
   Go back suppresses the deferral part. The marker is not a live connection
-  reading and does not change update controls. The
-  read-only observer checks at startup, on window focus, and after a busy
+  reading and does not change update controls. Show a downloaded system
+  image as ready only when it can apply on restart. A live
+  download-only slot overrides stale stage records for display but does not
+  remove the discard consent or digest check for Go back. The read-only
+  observer checks at startup, on window focus, and after a busy
   Go back attempt, without polling for new runs. Queuing a stage or rollback
   request cancels the current observation; refocusing skips pending requests
   and leaves their errors alone, except for reconciling an unanswered update.
@@ -361,8 +385,9 @@ An agent must not break these:
   hide an offer, establish a failure or start a request.
 - **System-integration split.** The
   `frostyard-chairlift-system-integration` nFPM package contains the legacy
-  bootc PolicyKit policy and package-maintainer config, but no binary: not
-  the GUI, the service or the legacy stager. Never make a privileged socket,
+  bootc PolicyKit policy, package-maintainer config and project copyright,
+  but no binary: not the GUI, the service or the legacy stager. Never make a
+  privileged socket,
   method or helper path configurable from ChairLift's user-writable config.
 - **UI-thread safety.** Views and every state struct in `internal/views`
   and `internal/window` belong to the UI thread. All external tool calls run
@@ -404,7 +429,8 @@ An agent must not break these:
   is a `frostui.Job` on `Env.Jobs`: one runs at a time, `Run` on a goroutine,
   `Done` on the UI thread. Only problem dismissals and report sends stay off
   the queue (ADR-0015's own lock and pacing); the first-run wizard keeps
-  ADR-0014's own sequence of steps. Pages ask first through `Env.Dialogs`. A
+  ADR-0014's own sequence of steps. Pages use `Env.Dialogs` when confirmation
+  is required. A
   job whose `Run` does not end with its context is `Unstoppable`: Stop
   drops the jobs queued after it and lets it finish, and its `Done` gets its
   real result. The pkexec, firmware and updex jobs have no deadline, because
@@ -664,6 +690,18 @@ An agent must not break these:
   Only an explicit turn-on confirmation can clear Bazaar's opt-out; reset
   the key, never set Bazaar to Automatic. Do not start the updater directly,
   add authorization, or change manual updates.
+- **The phone link is a separate per-account opt-in.** Features offers a switch only
+  for Snow's guarded copy in a live GNOME session, not in rehearsal or first
+  run. A different copy is shown without a switch. Only an explicit turn-on
+  confirmation can opt in; turn-off does not ask. Use Shell's per-extension
+  methods and change only the tile's own key.
+  Never enable all add-ons, change a home copy, or start the service directly.
+  Allow up to 15 seconds each for the Shell selection readback and the tile
+  write; don't repeat the mutation. Retry failed selection reads within the
+  window. Refresh the card after a failed change and clear its failure line
+  when a check observes a different state. All four settings must
+  allow it and its own TCP and UDP listeners must be present before the
+  switch says On. Keep the card out of updex's counts.
 - **Flatpak row mutations are scoped.** Update and uninstall take the app
   ID, branch (including `stable`), and user/system installation from the row.
   Never use a bare app ID or infer the branch from the row key. When Snow
@@ -876,7 +914,8 @@ secrets or personal data because the directory is version-controlled.
   `default_level` (L3) covers a path that no glob matches. The governance files
   (`Makefile`, workflows, the template gate, the risk list) are L2; the tool
   pins, `.svu.yml`, `.goreleaser.yaml`, the release-notes scripts
-  (`scripts/changelog.mjs`, `scripts/release-notes.sh`), the PolicyKit policy
+  (`scripts/changelog.mjs`, `scripts/release-notes.sh`), the licence notice
+  generator (`scripts/license-notices.py`), the PolicyKit policy
   (`data/*.policy`) and the installed wrapper script are L1. The
   `risk-paths.yml` caller, workflow name `PR triage`, runs core's
   `pr-triage.yml` on every pull request (core ADR-0077, ADR-0078). It adds one

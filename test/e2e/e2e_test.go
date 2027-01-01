@@ -157,14 +157,14 @@ func TestApplicationStartsInDryRun(t *testing.T) {
 				continue
 			}
 			if time.Since(readyAt) >= stabilityWindow {
-				instances, identityProblem := windowIdentityProblem(xwininfo, output.String(), mainWindowClass)
+				instances, identityProblem := windowIdentityProblem(xwininfo, output.String(), mainWindowClass, mainWindowTitle)
 				stopProcessGroup(t, cmd, done)
 				logLinesWith(t, output.String(), "problems: ")
 				if identityProblem != "" {
 					t.Error(identityProblem)
 					return
 				}
-				t.Logf("e2e: startup: viewable main window has title %q and WM_CLASS instance %q; every window instance: %q", windowTitle, mainWindowClass, instances)
+				t.Logf("e2e: startup: viewable main window has title %q and WM_CLASS instance %q; every window instance: %q", mainWindowTitle, mainWindowClass, instances)
 				return
 			}
 		case <-timer.C:
@@ -333,7 +333,7 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 				continue
 			}
 			if time.Since(readyAt) >= stabilityWindow {
-				instances, problem := windowIdentityProblem(xwininfo, output.String(), firstRunWindowClass)
+				instances, problem := windowIdentityProblem(xwininfo, output.String(), firstRunWindowClass, firstRunWindowTitle)
 				identityProblem, firstRunInstances = problem, instances
 				stopProcessGroup(t, cmd, done)
 				ready = true
@@ -349,7 +349,7 @@ func TestFirstRunStartsInDryRun(t *testing.T) {
 		t.Error(identityProblem)
 	} else {
 		// A passed run names the second app ID it found, not only the test.
-		t.Logf("e2e: startup (Welcome step only): viewable first-run window has title %q and WM_CLASS instance %q; every window instance: %q", windowTitle, firstRunWindowClass, firstRunInstances)
+		t.Logf("e2e: startup (Welcome step only): viewable first-run window has title %q and WM_CLASS instance %q; every window instance: %q", firstRunWindowTitle, firstRunWindowClass, firstRunInstances)
 	}
 
 	for _, marker := range []string{
@@ -676,7 +676,8 @@ func requireExecutable(t *testing.T, path string) {
 const (
 	mainWindowClass     = "org.frostyard.ChairLift"
 	firstRunWindowClass = "org.frostyard.ChairLift.FirstRun"
-	windowTitle         = "Snow Manager"
+	mainWindowTitle     = "Snow Manager"
+	firstRunWindowTitle = "Welcome"
 )
 
 // xDisplayMarker starts the line the shell under xvfb-run prints before it
@@ -716,7 +717,7 @@ var xwininfoWindow = regexp.MustCompile(`(?m)^[ \t]*(0x[0-9a-f]+) ([^\n]*): \("(
 // window: GTK's unmapped client leader can have both the expected instance
 // and the display name even when the real window has the wrong title.
 // Return the problem instead of failing so the caller stops the app first.
-func windowIdentityProblem(xwininfo, output, want string) ([]string, string) {
+func windowIdentityProblem(xwininfo, output, wantClass, wantTitle string) ([]string, string) {
 	display, xauthority, ok := xDisplay(output)
 	if !ok {
 		return nil, fmt.Sprintf("the shell under xvfb-run printed no %q line\noutput:\n%s", xDisplayMarker, output)
@@ -737,7 +738,7 @@ func windowIdentityProblem(xwininfo, output, want string) ([]string, string) {
 	}
 	for _, w := range windows {
 		id, title, instance := w[1], w[2], w[3]
-		if instance != want {
+		if instance != wantClass {
 			continue
 		}
 		stats, err := query("-id", id, "-stats")
@@ -747,12 +748,12 @@ func windowIdentityProblem(xwininfo, output, want string) ([]string, string) {
 		if !bytes.Contains(stats, []byte("\n  Map State: IsViewable\n")) {
 			continue
 		}
-		if title != fmt.Sprintf("%q", windowTitle) {
-			return instances, fmt.Sprintf("viewable window %s with WM_CLASS instance %q has title %s, want %q\nX window tree:\n%s", id, want, title, windowTitle, tree)
+		if title != fmt.Sprintf("%q", wantTitle) {
+			return instances, fmt.Sprintf("viewable window %s with WM_CLASS instance %q has title %s, want %q\nX window tree:\n%s", id, wantClass, title, wantTitle, tree)
 		}
 		return instances, ""
 	}
-	return instances, fmt.Sprintf("no viewable window has WM_CLASS instance %q; X window tree:\n%s", want, tree)
+	return instances, fmt.Sprintf("no viewable window has WM_CLASS instance %q; X window tree:\n%s", wantClass, tree)
 }
 
 func TestXwininfoWindowReadsIdentity(t *testing.T) {
@@ -765,14 +766,14 @@ xwininfo: Window id: 0x1e8 (the root window) (has no name)
      0x800012 "ChairLift": ("mutter-x11-frames" "mutter-x11-frames")  882x839+1279+341  +1279+341
         1 child:
         0x60000c "ChairLift": ("org.frostyard.ChairLift.FirstRun" "Chairlift")  760x680+61+92  +1340+433
-     0x600001 "Snow Manager": ("org.frostyard.ChairLift.FirstRun" "Chairlift")  1x1+0+0  +0+0
+     0x600001 "Welcome": ("org.frostyard.ChairLift.FirstRun" "Chairlift")  1x1+0+0  +0+0
      0x400001 (has no name): ()  1x1+-1+-1  +-1+-1
 `
 	windows := xwininfoWindow.FindAllStringSubmatch(tree, -1)
 	want := [][]string{
 		{"0x800012", `"ChairLift"`, "mutter-x11-frames"},
 		{"0x60000c", `"ChairLift"`, firstRunWindowClass},
-		{"0x600001", `"Snow Manager"`, firstRunWindowClass},
+		{"0x600001", `"Welcome"`, firstRunWindowClass},
 	}
 	if len(windows) != len(want) {
 		t.Fatalf("parsed %d windows with identity, want %d", len(windows), len(want))

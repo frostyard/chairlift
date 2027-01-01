@@ -16,6 +16,9 @@ import (
 const assetPath = "/usr/share/snow/shell"
 const marker = "# Snow shell setup"
 
+// ErrLodge reports that Lodge owns Bash setup on this account.
+var ErrLodge = errors.New("lodge sets up bash on this account")
+
 // Shell is an index in Shells. The path and filename are never user input.
 type Shell int
 
@@ -56,6 +59,8 @@ type State struct {
 	Path, Line         string
 	Available, HasLine bool
 	LineKnown          bool // could inspect the file for the exact line (or the file doesn't exist)
+	HasMarkerLine      bool // non-comment Snow marker line; indentation and trailing spaces/tabs allowed
+	HasLodgeSetup      bool // Bash only: the fixed marker is a readable ordinary file
 	CopyOnly           string
 	Tools              [len(Tools)]ToolState
 	stamp              fileStamp
@@ -114,6 +119,10 @@ func (s Setup) startup(sh Shell) string {
 	}
 }
 
+func (s Setup) lodgeMarker() string {
+	return filepath.Join(s.home, ".local", "share", "chezmoi", ".lodge.toml")
+}
+
 func (s Setup) snippet(sh Shell, id string) string {
 	name := Shells[sh].ID
 	return filepath.Join(s.assets, name, id+"."+name)
@@ -157,6 +166,7 @@ func (s Setup) Inspect(sh Shell) State {
 	if !st.Available {
 		return st
 	}
+	st.HasLodgeSetup = sh == Bash && s.hasLodgeSetup()
 	body, stamp, why := s.readStartup(st.Path)
 	st.stamp = stamp
 	st.CopyOnly = why
@@ -166,6 +176,7 @@ func (s Setup) Inspect(sh Shell) State {
 	}
 	if st.LineKnown {
 		st.HasLine, _ = loaderOffset(body, st.Line)
+		st.HasMarkerLine = hasMarkerLine(body)
 	}
 	if st.CopyOnly == "" {
 		st.CopyOnly = s.editBlock(sh, body, st.Line)
@@ -262,6 +273,9 @@ func (s Setup) SetTool(sh Shell, index int, on bool) error {
 	if !st.Available {
 		return errors.New("this image doesn't provide shell setup")
 	}
+	if on && st.HasLodgeSetup {
+		return ErrLodge
+	}
 	tool := st.Tools[index]
 	if on && !tool.On && (!tool.Available || tool.Conflict != "") {
 		return fmt.Errorf("cannot enable %s; check its switch for details", Tools[index].Name)
@@ -275,6 +289,9 @@ func (s Setup) Recommend(sh Shell) error {
 	st := s.Inspect(sh)
 	if !st.Available {
 		return errors.New("this image doesn't provide shell setup")
+	}
+	if st.HasLodgeSetup {
+		return ErrLodge
 	}
 	var issues []error
 	for i, tool := range Tools {

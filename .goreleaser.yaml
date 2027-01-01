@@ -52,6 +52,9 @@ builds:
     ldflags:
       - -s -w -X main.buildVersion={{ .Version }} -X main.buildCommit={{ .Commit }} -X main.buildDate={{ .CommitDate }} -X main.buildBy=goreleaser -X github.com/egoist/mygo.production=1
     main: ./cmd/chairlift
+    hooks:
+      post:
+        - python3 scripts/license-notices.py --after-build "{{ dir (dir .Path) }}/license-notices/{{ .Target }}" "{{ .Path }}"
 
   # Pure-Go first-run gate (ADR-0014). It ships only in the GUI package; the
   # image that wants a first run ships its own autostart entry.
@@ -70,11 +73,16 @@ builds:
     ldflags:
       - -s -w
     main: ./cmd/chairlift-first-run/main.go
+    hooks:
+      post:
+        - python3 scripts/license-notices.py --after-build "{{ dir (dir .Path) }}/license-notices/{{ .Target }}" "{{ .Path }}"
 
 archives:
   - files:
       - README.md
       - LICENSE
+      - src: '{{ dir (dir .ArtifactPath) }}/license-notices/{{ .Target }}/THIRD_PARTY_NOTICES.txt'
+        strip_parent: true
       - config.yml
       - data/chairlift-wrapper.sh
       - data/org.frostyard.ChairLift.desktop
@@ -150,6 +158,14 @@ nfpms:
           - pkexec
           - frostyard-updex (>= 2.6.1)
     contents:
+      - src: ./LICENSE
+        dst: /usr/share/doc/frostyard-chairlift/copyright
+        file_info:
+          mode: 0644
+      - src: '{{ dir (dir .ArtifactPath) }}/license-notices/{{ .Target }}/THIRD_PARTY_NOTICES.txt'
+        dst: /usr/share/doc/frostyard-chairlift/THIRD_PARTY_NOTICES.txt
+        file_info:
+          mode: 0644
       # Wrapper script
       - src: ./data/chairlift-wrapper.sh
         dst: /usr/bin/chairlift-wrapper
@@ -200,6 +216,10 @@ nfpms:
           - pkexec
           - frostyard-updex (>= 2.6.1)
     contents:
+      - src: ./LICENSE
+        dst: /usr/share/doc/frostyard-chairlift-system-integration/copyright
+        file_info:
+          mode: 0644
       - src: ./config.yml
         dst: /usr/share/chairlift/config.yml
         file_info:

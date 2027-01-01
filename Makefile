@@ -1,4 +1,4 @@
-.PHONY: all build build-app build-automation build-first-run run clean deps tidy test e2e dev install-deps fmt lint lint-version-check check verify verify-static verify-template corrections-base changelog-advisory changelog-check test-changelog ci build-linux-amd64 build-linux-arm64 install uninstall bump-guard bump
+.PHONY: all build build-app build-automation build-first-run run clean deps tidy test e2e dev install-deps fmt lint lint-version-check check verify verify-static verify-template corrections-base changelog-advisory changelog-check test-changelog ci ci-cross-build build-linux-amd64 build-linux-arm64 install uninstall bump-guard bump
 
 # Binary names
 BINARY_NAME=chairlift
@@ -246,7 +246,7 @@ test-changelog:
 # template gate and the unit tests), then the corrections check against BASE
 # (corrections-base), then the changelog fragment advice, which cannot fail it,
 # then the changelog fixtures, which can, then the race detector, then the
-# build matrix, in fail-fast order. Locally it also runs the end-to-end
+# build matrix and licence notices, in fail-fast order. Locally it also runs the end-to-end
 # window tests when their runtime dependencies are available.
 #
 # The build step reproduces CI's GOOS/GOARCH matrix (linux/amd64 and
@@ -261,9 +261,7 @@ ci: verify
 	$(MAKE) --no-print-directory test-changelog
 	@echo "==> race detector"
 	CGO_ENABLED=1 $(GOTEST) -race -short ./internal/... -run "^Test[^I]" -skip "Integration"
-	@echo "==> build"
-	GOOS=linux GOARCH=amd64 $(MAKE) build BUILD_DIR=$(BUILD_DIR)/ci-linux-amd64
-	GOOS=linux GOARCH=arm64 $(MAKE) build BUILD_DIR=$(BUILD_DIR)/ci-linux-arm64
+	$(MAKE) --no-print-directory ci-cross-build
 	$(MAKE) build
 # A GitHub Actions workflow that runs make ci must also run make e2e.
 	@if [ "$$GITHUB_ACTIONS" = true ]; then \
@@ -289,6 +287,16 @@ ci: verify
 	echo '==> E2E window tests'; \
 	$(MAKE) --no-print-directory e2e
 	@echo "==> CI mirror passed"
+
+ci-cross-build:
+	@echo "==> cross-build and licence notices"
+	GO="$(GOCMD)" ./scripts/test-license-notices.sh
+	@set -e; for arch in amd64 arm64; do \
+		dir="$(BUILD_DIR)/ci-linux-$$arch"; \
+		GOOS=linux GOARCH=$$arch $(MAKE) build BUILD_DIR="$$dir"; \
+		GO="$(GOCMD)" python3 scripts/license-notices.py \
+			"$$dir/THIRD_PARTY_NOTICES.txt" "$$dir/$(BINARY_NAME)" "$$dir/$(FIRSTRUN_NAME)"; \
+	done
 
 # The corrections check compares the record files in .memory/corrections/ with
 # BASE: no record is removed, renamed or changed, except that an empty

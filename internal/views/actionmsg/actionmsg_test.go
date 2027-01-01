@@ -8,6 +8,7 @@ import (
 
 	"github.com/frostyard/chairlift/internal/fwupd"
 	"github.com/frostyard/chairlift/internal/updex"
+	"github.com/frostyard/chairlift/internal/views/pageview"
 )
 
 // TestBundleDump covers both dry-run states for the Brewfile-dump toast text.
@@ -386,7 +387,7 @@ func TestSelfUpdate(t *testing.T) {
 // report as staged — the dryRun=true cases must NOT contain either
 // non-dry-run completion string verbatim.
 func TestBootcStage(t *testing.T) {
-	const stagedMsg = "System update staged. Restart to apply."
+	const stagedMsg = "System update ready. Restart to apply."
 	const upToDateMsg = "Already up to date"
 
 	tests := []struct {
@@ -410,7 +411,7 @@ func TestBootcStage(t *testing.T) {
 			name:      "live run, not staged claims nothing",
 			dryRun:    false,
 			staged:    false,
-			wantExact: unconfirmedStageToast,
+			wantExact: pageview.UnconfirmedImageCheck,
 		},
 		{
 			name:         "dry-run, staged previews without claiming completion",
@@ -1177,13 +1178,13 @@ func TestStageDecisionForImage(t *testing.T) {
 		wantSuccess bool
 		wantToast   string
 	}{
-		{"nothing proven", ImageStageEvidence{}, false, false, unconfirmedStageToast},
+		{"nothing proven", ImageStageEvidence{}, false, false, pageview.UnconfirmedImageCheck},
 		{"fresh current", ImageStageEvidence{FreshCurrent: true}, true, false, currentStageToast},
-		{"fresh failed", ImageStageEvidence{FreshFailed: true}, false, false, failedStageToast},
-		{"held", ImageStageEvidence{Held: true}, false, false, heldStageToast},
-		{"staged over held", ImageStageEvidence{Staged: true, Held: true}, false, true, stagedStageToast},
-		{"staged over current", ImageStageEvidence{Staged: true, FreshCurrent: true}, false, true, stagedStageToast},
-		{"held over current", ImageStageEvidence{Held: true, FreshCurrent: true}, false, false, heldStageToast},
+		{"fresh failed", ImageStageEvidence{FreshFailed: true}, false, false, pageview.FailedImageCheck},
+		{"held", ImageStageEvidence{Held: true}, false, false, pageview.HeldRollbackSubtitle("")},
+		{"staged over held", ImageStageEvidence{Staged: true, Held: true}, false, true, readyStageToast},
+		{"staged over current", ImageStageEvidence{Staged: true, FreshCurrent: true}, false, true, readyStageToast},
+		{"held over current", ImageStageEvidence{Held: true, FreshCurrent: true}, false, false, pageview.HeldRollbackSubtitle("")},
 		{"dry run over everything", ImageStageEvidence{DryRun: true, Staged: true, FreshCurrent: true}, false, false, BootcStage(true, false)},
 	}
 	for _, tt := range tests {
@@ -1194,8 +1195,8 @@ func TestStageDecisionForImage(t *testing.T) {
 			}
 		})
 	}
-	for _, msg := range []string{heldStageToast, unconfirmedStageToast} {
-		if strings.Contains(msg, "up to date") || strings.Contains(strings.ToLower(msg), "roll") && msg == unconfirmedStageToast {
+	for _, msg := range []string{pageview.HeldRollbackSubtitle(""), pageview.UnconfirmedImageCheck} {
+		if strings.Contains(msg, "up to date") || strings.Contains(strings.ToLower(msg), "roll") && msg == pageview.UnconfirmedImageCheck {
 			t.Errorf("%q claims too much", msg)
 		}
 	}

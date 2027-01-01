@@ -31,6 +31,7 @@ const wantHomepage = "https://github.com/frostyard/chairlift"
 const (
 	fullPackageName        = "frostyard-chairlift"
 	integrationPackageName = "frostyard-chairlift-system-integration"
+	generatedNotices       = "{{ dir (dir .ArtifactPath) }}/license-notices/{{ .Target }}/THIRD_PARTY_NOTICES.txt"
 )
 
 // loadGoreleaserConfig parses the real, repo-root .goreleaser.yaml — not a
@@ -172,6 +173,7 @@ func TestGoreleaserPublishesSystemPackage(t *testing.T) {
 	}
 
 	wantIntegrationContents := map[string]string{
+		"./LICENSE":                            "/usr/share/doc/" + integrationPackageName + "/copyright",
 		"config.yml":                           "/usr/share/chairlift/config.yml",
 		"org.frostyard.ChairLift.bootc.policy": filepath.Join(polkitActionsDir, "org.frostyard.ChairLift.bootc.policy"),
 	}

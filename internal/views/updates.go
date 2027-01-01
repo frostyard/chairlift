@@ -447,6 +447,8 @@ func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, 
 	case status.Running, status.Checking:
 	case status.Err != "":
 		st.Empty = "Check failed"
+	case src.ID() == SourceImage && status.Restart:
+		st.Empty = "Ready"
 	case updatesUnchecked(status) && !status.Restart && !status.RollbackQueued:
 		st.Empty = "Not checked yet"
 	case src.ID() == SourceFirmware && facts.current() && status.Note != "":
@@ -477,6 +479,9 @@ func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, 
 		spent += d
 		if p.env.Jobs.Pending(string(SourceImage), imageItemKey) {
 			step := frostui.Step{Title: imageCheckLabel, State: frostui.StateOf(job)}
+			if step.State == frostui.StepRunning {
+				step.Title = updatesDoing("Stage")
+			}
 			if ok {
 				step.Note, running = frostui.Duration(d), true
 			}
@@ -519,6 +524,7 @@ func (p *updatesPage) sourceCard(src UpdateSource, reveal bool) {
 	status := src.Status()
 	items := p.shown[src.ID()]
 	current := updateFactsOf([]UpdateSource{src}).current()
+	noteRepeatsError := src.ID() == SourceImage && !status.Checking && status.Note == status.Err
 	noteIsCurrent := current && status.Note != "" &&
 		(src.ID() == SourceImage || (len(items) == 0 && (src.ID() == SourceBrew || src.ID() == SourceFlatpak)))
 	frostui.Card().Key(src.ID()).Style(s.Gap(frostui.SpaceS)).Children(func() {
@@ -551,7 +557,7 @@ func (p *updatesPage) sourceCard(src UpdateSource, reveal bool) {
 		}
 		if noteIsCurrent {
 			updatesCurrent(status.Note)
-		} else if status.Note != "" {
+		} else if status.Note != "" && !noteRepeatsError {
 			frostui.Muted(status.Note).Style(s.Wrap(true))
 		}
 		if image, ok := src.(*imageSource); ok {
@@ -647,6 +653,10 @@ func (p *updatesPage) itemAction(src UpdateSource, it UpdateItem, job *frostui.J
 		}
 		frostui.JobStatus(frostui.RowStatus{State: frostui.StepFailed, Text: "Failed", Tooltip: msg, Compact: true})
 	}
+	if src.ID() == SourceImage && it.Held {
+		frostui.Muted(it.HeldWhy).Style(s.Wrap(true))
+		return
+	}
 	label := strings.TrimSuffix(it.Action, "…") + " " + it.Title
 	if it.Held {
 		frostui.Icon("changes-prevent").Style(s.TextColor(s.Palette.TextMuted)).Tooltip(it.HeldWhy)
@@ -665,7 +675,7 @@ func (p *updatesPage) itemAction(src UpdateSource, it UpdateItem, job *frostui.J
 func updatesDoing(action string) string {
 	switch strings.TrimSuffix(action, "…") {
 	case "Stage":
-		return "Staging"
+		return "Preparing"
 	case "Install":
 		return "Installing"
 	}
@@ -678,7 +688,7 @@ func updatesDoing(action string) string {
 func updatesDone(action string) string {
 	switch strings.TrimSuffix(action, "…") {
 	case "Stage":
-		return "Staged"
+		return "Ready"
 	case "Install":
 		return "Installed"
 	case "Update", "":

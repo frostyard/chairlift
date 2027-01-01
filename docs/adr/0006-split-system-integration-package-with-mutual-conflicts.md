@@ -1,6 +1,6 @@
 # 0006 — Publish a GUI-less system-integration package that conflicts with the full package
 
-- **Status:** Accepted; amended in part by [0021](0021-change-features-through-updexs-varlink-service.md) (neither package has the updex helper or its policy) and [0022](0022-publish-only-debian-packages.md) (Debian is the only package format)
+- **Status:** Accepted; amended in part by [0021](0021-change-features-through-updexs-varlink-service.md) (neither package has the updex helper or its policy) and [0022](0022-publish-only-debian-packages.md) (Debian is the only package format), and [0032](0032-generate-release-licence-notices.md) (licence texts)
 - **Date:** 2026-08-12
 
 ## Context

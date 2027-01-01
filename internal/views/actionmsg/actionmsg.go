@@ -48,6 +48,7 @@ import (
 	"github.com/frostyard/chairlift/internal/launchmode"
 	"github.com/frostyard/chairlift/internal/updex"
 	"github.com/frostyard/chairlift/internal/views/featurestatus"
+	"github.com/frostyard/chairlift/internal/views/pageview"
 )
 
 // BundleDump returns the toast text for a Homebrew Brewfile dump. When dryRun
@@ -316,18 +317,15 @@ func BootcStage(dryRun bool, staged bool) string {
 		return "[DRY-RUN] Preview: no changes made — system state was not checked or modified by this click"
 	}
 	if staged {
-		return "System update staged. Restart to apply."
+		return readyStageToast
 	}
 	// Nothing staged is not proof of "up to date": see ImageStage.
-	return unconfirmedStageToast
+	return pageview.UnconfirmedImageCheck
 }
 
 const (
-	stagedStageToast      = "System update staged. Restart to apply."
-	currentStageToast     = "Already up to date"
-	unconfirmedStageToast = "Update check not confirmed — nothing was staged. Check again later."
-	heldStageToast        = "Nothing staged — the published image matches another deployment. This shows neither which way the version moved nor who started it."
-	failedStageToast      = "Update check failed — nothing was staged"
+	readyStageToast   = "System update ready. Restart to apply."
+	currentStageToast = "Already up to date"
 )
 
 // ImageStageEvidence separates the service's answer about this run from
@@ -336,10 +334,14 @@ type ImageStageEvidence struct {
 	DryRun   bool
 	Outcomes []string
 	Message  string
-	// Staged: the re-read status shows a staged deployment.
+	// Staged: the re-read status shows a deployment that can apply on restart.
 	Staged bool
-	// Held: the status reads a known held-rollback outcome (no staged).
+	// DownloadOnly: live bootc says the downloaded image cannot apply yet.
+	DownloadOnly bool
+	// Held: the status records a held-rollback outcome (no applicable stage).
 	Held bool
+	// CheckedAt is the timestamp of that recorded check.
+	CheckedAt string
 	// FreshCurrent: this run left an outcome=current record that differs
 	// from the one before it (sysupdate.UpdateCheck.FreshSince).
 	FreshCurrent bool
@@ -370,28 +372,32 @@ func ImageStage(e ImageStageEvidence) ImageStageDecision {
 	if n := len(e.Outcomes); n > 0 {
 		switch e.Outcomes[n-1] {
 		case "unlocked":
-			if e.Outcomes[0] == "new" {
-				return ImageStageDecision{Toast: stagedStageToast, Success: true, RecordStage: true}
+			if e.DownloadOnly {
+				break // Live evidence takes precedence over the service reply.
 			}
-			return ImageStageDecision{Toast: "System image unlocked. Restart to apply.", Success: true}
+			return ImageStageDecision{Toast: readyStageToast, Success: true, RecordStage: e.Outcomes[0] == "new"}
 		case "nothing-new":
-			if e.FreshCurrent && !e.Staged {
+			if e.FreshCurrent && !e.Staged && !e.DownloadOnly {
 				return ImageStageDecision{Current: true, Toast: currentStageToast}
 			}
+			return ImageStageDecision{Toast: "This check didn't prepare a new update for restart."}
+		case "held":
+			return ImageStageDecision{Toast: pageview.HeldRollbackSubtitle(e.CheckedAt)}
+		default:
+			return ImageStageDecision{Toast: e.Message}
 		}
-		return ImageStageDecision{Toast: e.Message}
 	}
 	switch {
 	case e.Staged:
-		return ImageStageDecision{Toast: stagedStageToast, Success: true, RecordStage: true}
+		return ImageStageDecision{Toast: readyStageToast, Success: true, RecordStage: true}
 	case e.Held:
-		return ImageStageDecision{Toast: heldStageToast}
+		return ImageStageDecision{Toast: pageview.HeldRollbackSubtitle(e.CheckedAt)}
 	case e.FreshFailed:
-		return ImageStageDecision{Toast: failedStageToast}
-	case e.FreshCurrent:
+		return ImageStageDecision{Toast: pageview.FailedImageCheck}
+	case e.FreshCurrent && !e.DownloadOnly:
 		return ImageStageDecision{Current: true, Toast: currentStageToast}
 	}
-	return ImageStageDecision{Toast: unconfirmedStageToast}
+	return ImageStageDecision{Toast: pageview.UnconfirmedImageCheck}
 }
 
 // TapTrustDecision is the result of deciding whether trusting a Homebrew tap

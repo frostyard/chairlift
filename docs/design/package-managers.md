@@ -135,25 +135,35 @@ not run a shell or a dotfile manager. See
 [Snosi ADR-0064](https://github.com/frostyard/snosi/blob/main/docs/adr/0064-opt-in-to-shell-setup-with-links.md)
 for the image and symlink contract.
 
-The selected shell's switches write or remove only exact links to Snow
-snippets, through the serial local job queue. When enabling choices without
-the line in an editable startup file, the app first shows the absolute
-file and exact marked line. Confirming adds the line and then applies the
-choices; canceling does neither. Removing or adding just the line also
-requires confirmation. Entering Apps → Bundles or returning keyboard focus
-to its native window refreshes the startup files on a worker. An event that
-arrives during a read or write queues one more read rather than losing the
-refresh. The app marks any saved choices as ineffective without the line
-and offers Add the line or Copy line beside that status.
+A readable ordinary file `<home>/.local/share/chezmoi/.lodge.toml` marks a
+[Lodge](https://github.com/frostyard/lodge) setup for Bash. The path is fixed
+from the home directory and ignores `XDG_DATA_HOME`. The probe pins directories
+without following links. Group-writable directories are accepted; world-writable
+ones are not. It opens the marker nonblocking and without following a final link,
+and checks its type without reading its contents. A link, non-regular file or
+unreadable path means no Lodge setup. Recognition runs neither `lodge` nor
+`chezmoi`; chezmoi without this marker keeps the behaviour below.
 
-Managed, symlinked and unsuitable files are copy-only. In that case users
+For Zsh and Fish, and for Bash without a Lodge setup, the selected shell's
+switches write or remove only exact links to Snow snippets, through the serial
+local job queue. In those cases, enabling choices without the line in an
+editable startup file first shows the absolute file and exact marked line.
+Confirming adds the line and then applies the choices; canceling does neither.
+Removing or adding just the line also requires confirmation. Entering
+Apps → Bundles or returning keyboard focus to its native window refreshes the
+startup files on a worker. An event that arrives during a read or write queues
+one more read rather than losing the refresh. In those cases, the app marks any
+saved choices as ineffective without the line and offers Add the line or Copy
+line beside that status.
+
+In those cases, managed, symlinked and unsuitable files are copy-only. Users
 can explicitly save their choices and copy the line to add themselves. A
 read-only probe follows symlinks to readable regular files to recognise a
 pasted line and report conflicting settings; it cannot supply a target for
 the writer, and non-regular targets are never opened for I/O. The app
 recognises common managers and conflicting startup lines without evaluating
-arbitrary shell code. This is necessarily best-effort; people
-can always choose Copy line for their own workflow.
+arbitrary shell code. This is necessarily best-effort; people using those
+controls can always choose Copy line for their own workflow.
 
 `internal/shellsetup` holds the path and byte-level rules. It resolves the
 account's home itself, pins ordinary directories beneath it without
@@ -163,6 +173,23 @@ regular owned startup file only after rechecking it. New files are mode
 0600 and never replace another file. Dry run writes nothing. Removing the
 loader doesn't affect the links or install state; a new terminal sees the
 change.
+
+For Bash with the Lodge marker, the panel replaces Snow's switches, Use
+recommended, line status, Copy line and switch help with the statement that
+Lodge sets up Bash and owns its prompt and shortcuts. Zsh and Fish keep their
+existing controls. Every refresh rereads the marker; `SetTool` on, `Recommend`
+and `ChangeLoader` add inspect again and refuse the change, so a page drawn
+before the setup appeared cannot turn on Snow's Bash tools.
+
+A non-comment startup line ending in `# Snow shell setup` makes the Bash panel
+say that any Snow tools switched on load as well from the line still in
+`~/.bashrc`, and instructs the person to delete that line and then run
+`lodge save`. Trailing spaces and tabs after the
+marker are ignored, and commented-out lines do not count. Snow Manager does not
+edit the file. This marker-suffix check is deliberately broader than the
+exact-line editing check because Lodge can leave an indented loader behind.
+Without an active marked line, saved Snow choices are described as inactive when
+present; the panel offers neither Add the line nor Copy line.
 
 ### Typed search and install
 
@@ -470,8 +497,8 @@ Its exported outcomes are:
   bar: `ImageChannel` is the update channel an image reference names (its
   tag, looked for in the last path element only, so a registry port is not
   one; a reference by digest or without a tag names none), `StagedNote` is
-  the system image source's note while an image is staged ("Staged <version>
-  · applies on restart"), and `AppDisplayName` names a desktop application by
+  the Overview line for a restart-ready image ("VERSION is ready · applies
+  on restart"), and `AppDisplayName` names a desktop application by
   its ID only until the Overview's desktop lookup supplies the installed
   entry's localized name ("Mission Center" of
   `io.missioncenter.MissionCenter`; an ID with no capitals stays as it is).
@@ -584,7 +611,7 @@ app passes to `views.NewEnv`.
   - `Update(dryRun bool, name string) string` — the Flatpak per-app update toast (`Flatpak.finishUpdate`) (c3)
   - `SelfUpdate(dryRun bool, tool string) string` — the `brew update` metadata toast (`Brew.UpdateMetadata`) (c3)
   - `TapTrustDecision{MutateUI bool; Toast string}` + `TapTrust(dryRun bool, tapName string) TapTrustDecision` — `Brew.runTrust`: gates whether the tap leaves the untrusted list (and its banner goes), its gate completes, and the outdated and installed packages reload (c3)
-  - `ImageStage(ImageStageEvidence) ImageStageDecision` — the one decision of a finished system image run: its toast and `Current` (whether the host may be treated as current) both come from it, in the order dry run, staged, held-rollback, fresh failure, fresh current, else unconfirmed. `BootcStage(dryRun bool, staged bool) string` and `SysupdateStage(dryRun bool, staged bool) string` are string-only previews/staged toasts and never claim "up to date"; formerly `System.finishStage`'s completion toast; string-only since the system image's note stays live in both modes and there is no mutation left to gate (c4)
+  - `ImageStage(ImageStageEvidence) ImageStageDecision` — the one decision of a finished system image run: dry run previews, a service result describes that run unless live download-only status contradicts unlock, and the legacy decision uses the deployment readback. Only affirmative evidence from a fresh current record can make `Current` true.
   - `FirmwareInstallDecision{Toast, ToastLog string; IsError bool; RestoreControl bool; PublishList bool; CompletedLabel string}` + `FirmwareInstall(dryRun bool, installErr error, report fwupd.InstallReport, name string, needsReboot, needsShutdown bool) FirmwareInstallDecision` — `Firmware.installJob` builds it on the job's goroutine and `Firmware.finishInstall` applies it, from the device's own report rather than from an exit status or the shape of the update offer. Decision table: an install error gives `Firmware install failed: <err>` with an error toast and the button restored; dry-run gives the `[DRY-RUN] Preview: firmware for <device> would be installed — no changes made` preview with the button restored; a flashed install gives the completion text naming the restart, the shutdown, or nothing afterwards; a staged install gives `Firmware for <name> is ready. Restart the computer to finish.`; a not-applied install gives `Firmware for <name> was not installed: <reason>` with an error toast; an unverified install gives `fwupdmgr finished for <name>, but Snow Manager could not check the result: <reason>` with an error toast. `PublishList` is true for every live result whose `report.ListErr` is nil. With a failed list the old items stay, so a flashed or staged install sets `CompletedLabel` (`Installed` or `Restart required`), which holds its item and keeps the install from being offered again, while a not-applied or unverified result restores the button
   - `ProblemDismissDecision{Persist bool; Hide bool; Toast string; Log string}` + `ProblemDismiss(dryRun bool, id, title string) ProblemDismissDecision` — `Problems.dismiss`: under dry-run nothing is written or hidden, the toast is `[DRY-RUN] Preview: dismiss <title> — no changes made` and the log line `[DRY-RUN] would dismiss problem <id>`; live, the page writes the dismissal and hides the card only after the write succeeds (`Dismissed: <title>`). `ProblemDismissFailed(title, err)` is the error toast of a failed write, which keeps the card, and `ProblemDetailsCopied(title)` the toast of "Copy details" (ADR-0015)
   - `ReportDecision` + `Report(dryRun bool, kind string)`, `ReportFailed(kind string, err error)`, and `ConsentDecision` + `ReportingConsent(dryRun, enabled bool, mode string)` — the Report dialog's send (`Problems.sendDialogReport`) and the consent switch (`Problems.applyReportingConsent` and the first-run Reporting step); see [specs/problem-reporting.md](../specs/problem-reporting.md)
@@ -1379,8 +1406,9 @@ status evidence. The service answer describes this invocation; the deployment
 read describes what is there now. Only the legacy path decides the toast from
 deployment records alone. The source marks the image current for this session
 only if a live run found nothing newer, left a fresh current record and no
-image is staged. A staged image offers no item, so it does not count as an
-update. A job the queue dropped before it ran changes nothing.
+image is ready for restart or reported as download-only by live bootc. A
+restart-ready image offers no item; a download-only image is not counted as
+ready. A job the queue dropped before it ran changes nothing.
 
 Overview and Maintenance share the deployment state and use
 `pageview.PreviousSnow` for the other Snow. If its build time is known, they
@@ -1429,8 +1457,9 @@ success or failure. A canceled/refused password does not start the rollback.
 adding the time when the running Snow shares the date. The confirmation
 shows a `pageview.ShortDigest` detail below the warnings; the exact digest
 still goes to the service. `pageview.GoBackConfirmation` gives the restart
-warning, adds the discard warning only for a waiting update, and chooses the
-password or dry-run note.
+warning, adds the discard warning when a stage would be lost, and chooses
+the password or dry-run note. If live bootc marks the stage as download-only,
+the warning says the download will be lost without calling it ready.
 `snow_rollback_state.go` derives the candidate from `ParseDeployments` of
 `/run/snosi/deployments`. An explicit empty slot differs from a missing or
 malformed record, but neither authorizes a call. The previous digest must
@@ -1790,8 +1819,8 @@ administrator and must survive package installation and upgrades unchanged.
 GoReleaser has two nFPM entries. `frostyard-chairlift` is self-contained and
 selects the `chairlift` and `chairlift-first-run` builds.
 `frostyard-chairlift-system-integration` has no build (`meta: true`)
-and packages only maintainer config plus the bootc policy, for pairing with a
-user-scoped app installation. The two package names conflict to prevent
+and packages maintainer config, the bootc policy and project copyright, for
+pairing with a user-scoped app installation. The two package names conflict to prevent
 simultaneous ownership of the same fixed system files. The companion does not
 ship the SystemImage service or `/usr/libexec/bootc-update-stage`. This split is decision
 record [ADR-0006](../adr/0006-split-system-integration-package-with-mutual-conflicts.md).
@@ -1803,6 +1832,19 @@ frostyard/apt-publisher's `config/producers.tsv`: apt-publisher publishes every
 unregistered name.
 `TestGoreleaserDebPackagesAreRegisteredForApt` fails when a deb-producing
 `nfpms[]` entry is added or renamed, so the registration changes first.
+
+Both packages install `LICENSE` under their own `/usr/share/doc/<package>/copyright`.
+For the full deb and the release archive, both GoReleaser post-build hooks
+register the finished binary in the target's directory under `dist/license-notices/`.
+The second hook collects and combines the dependency texts for that target
+as `THIRD_PARTY_NOTICES.txt` (see [ADR-0032](../adr/0032-generate-release-licence-notices.md)).
+The generator uses the build info and local Go package graph, including
+embedded asset directories; frostui's Inter and Lucide/Feather notices are
+there too. GTK and Pango are external system libraries, not bundled in the debs.
+`make ci` exercises a missing module licence and checks collection for both
+architectures. `TestExactPoliciesProgramsAndPackageContents` pins the archive
+and package mappings. `scripts/check-deb-licenses.sh PACKAGE.deb` checks
+an assembled package for its required non-empty, mode-0644 files.
 
 `internal/installcheck` holds regression tests, not production code, that turn
 "verified by inspection" into real, gated checks. The first two guard the
@@ -1843,7 +1885,7 @@ installed layout itself:
   `/etc/chairlift/config.yml`.
 - **`TestGoreleaserPublishesSystemPackage`** requires exactly one
   full package and one integration package, verifies their build filters,
-  mutual conflicts, unique IDs, and the integration package's exact two
+  mutual conflicts, unique IDs, and the integration package's exact three
   content mappings. This prevents the companion from accidentally acquiring
   the GUI binary or losing one of the root-owned integration files. The test
   also requires every nFPM entry to build only `.deb`.
