@@ -108,6 +108,110 @@ func TestUpdateRowsCoverEveryPresentation(t *testing.T) {
 	}
 }
 
+func TestFlatpakActionName(t *testing.T) {
+	app := func(name, id, branch, installation string) FlatpakApp {
+		return FlatpakApp{Name: name, ApplicationID: id, Branch: branch, Installation: installation}
+	}
+	stableUser := app("Calculator", "org.example.Calculator", "stable", "user")
+	stableSystem := app("Calculator", "org.example.Calculator", "stable", "system")
+	betaUser := app("Calculator", "org.example.Calculator", "beta", "user")
+
+	tests := []struct {
+		name   string
+		target FlatpakApp
+		others []FlatpakApp
+		want   string
+	}{
+		{
+			name:   "single copy",
+			target: stableUser,
+			others: []FlatpakApp{stableUser},
+			want:   "Calculator",
+		},
+		{
+			name:   "unrelated app",
+			target: stableUser,
+			others: []FlatpakApp{stableUser, app("Calendar", "org.example.Calendar", "stable", "user")},
+			want:   "Calculator",
+		},
+		{
+			name:   "missing name",
+			target: app(" ", "org.example.Calculator", "stable", "user"),
+			want:   "org.example.Calculator",
+		},
+		{
+			name:   "user of two scopes",
+			target: stableUser,
+			others: []FlatpakApp{stableUser, stableSystem},
+			want:   "Calculator (your account)",
+		},
+		{
+			name:   "system of two scopes",
+			target: stableSystem,
+			others: []FlatpakApp{stableUser, stableSystem},
+			want:   "Calculator (system installation)",
+		},
+		{
+			name:   "stable of two branches",
+			target: stableUser,
+			others: []FlatpakApp{stableUser, betaUser},
+			want:   "Calculator (stable)",
+		},
+		{
+			name:   "beta of two branches",
+			target: betaUser,
+			others: []FlatpakApp{stableUser, betaUser},
+			want:   "Calculator (beta)",
+		},
+		{
+			name:   "missing name with two branches",
+			target: app("", "org.example.Calculator", "beta", "user"),
+			others: []FlatpakApp{stableUser, app("", "org.example.Calculator", "beta", "user")},
+			want:   "org.example.Calculator (beta)",
+		},
+		{
+			name:   "first of two apps with one name",
+			target: app("Calculator", "org.example.One", "stable", "user"),
+			others: []FlatpakApp{
+				app("Calculator", "org.example.One", "stable", "user"),
+				app("Calculator", "org.example.Two", "stable", "user"),
+			},
+			want: "Calculator (org.example.One)",
+		},
+		{
+			name:   "second of two apps with one name",
+			target: app("Calculator", "org.example.Two", "stable", "user"),
+			others: []FlatpakApp{
+				app("Calculator", "org.example.One", "stable", "user"),
+				app("Calculator", "org.example.Two", "stable", "user"),
+			},
+			want: "Calculator (org.example.Two)",
+		},
+		{
+			name:   "branch distinguishes apps with one name",
+			target: app("Calculator", "org.example.One", "beta", "user"),
+			others: []FlatpakApp{
+				app("Calculator", "org.example.One", "beta", "user"),
+				app("Calculator", "org.example.Two", "stable", "user"),
+			},
+			want: "Calculator (beta)",
+		},
+		{
+			name:   "combination distinguishes three copies",
+			target: stableUser,
+			others: []FlatpakApp{stableUser, betaUser, stableSystem},
+			want:   "Calculator (stable, your account)",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := FlatpakActionName(tt.target, tt.others); got != tt.want {
+				t.Errorf("FlatpakActionName() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestBootcUpdateSubtitlesCoverEveryState(t *testing.T) {
 	tests := []struct {
 		name    string

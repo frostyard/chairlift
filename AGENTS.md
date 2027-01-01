@@ -666,7 +666,12 @@ An agent must not break these:
   add authorization, or change manual updates.
 - **Flatpak row mutations are scoped.** Update and uninstall take the app
   ID, branch (including `stable`), and user/system installation from the row.
-  Never use a bare app ID or infer the branch from the row key.
+  Never use a bare app ID or infer the branch from the row key. Result messages,
+  job titles and Recent activity titles use the reported app name (or its ID
+  when no name is known), adding only the branch, installation, ID or combination
+  needed to distinguish known copies. Rows, removal questions, activity details
+  and errors from Flatpak itself keep their existing identity text; Homebrew
+  messages do not change.
 - **Flatpak update reloads are generation-guarded and preserve known
   state.** `Flatpak.loadUpdates` (`internal/views/flatpak.go`) takes an
   `actionstate.RefreshGate` generation on the main thread and every publication

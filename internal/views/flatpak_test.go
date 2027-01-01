@@ -382,6 +382,150 @@ func TestFlatpakRowActionsKeepBranchAndInstallation(t *testing.T) {
 	}
 }
 
+func TestFlatpakActionMessagesUseAppNames(t *testing.T) {
+	app := func(name, id, branch, installation string) flatpak.Application {
+		return flatpak.Application{Name: name, ApplicationID: id, Branch: branch, Installation: installation}
+	}
+	tests := []struct {
+		name      string
+		apps      []flatpak.Application
+		wantNames []string
+	}{
+		{
+			name:      "single copy",
+			apps:      []flatpak.Application{app("Calculator", "org.example.Calculator", "stable", "user")},
+			wantNames: []string{"Calculator"},
+		},
+		{
+			name:      "missing name",
+			apps:      []flatpak.Application{app("", "org.example.Calculator", "stable", "user")},
+			wantNames: []string{"org.example.Calculator"},
+		},
+		{
+			name: "two scopes",
+			apps: []flatpak.Application{
+				app("Calculator", "org.example.Calculator", "stable", "user"),
+				app("Calculator", "org.example.Calculator", "stable", "system"),
+			},
+			wantNames: []string{"Calculator (your account)", "Calculator (system installation)"},
+		},
+		{
+			name: "two branches",
+			apps: []flatpak.Application{
+				app("Calculator", "org.example.Calculator", "stable", "user"),
+				app("Calculator", "org.example.Calculator", "beta", "user"),
+			},
+			wantNames: []string{"Calculator (stable)", "Calculator (beta)"},
+		},
+		{
+			name: "two apps with the same name",
+			apps: []flatpak.Application{
+				app("Calculator", "org.example.One", "stable", "user"),
+				app("Calculator", "org.example.Two", "stable", "user"),
+			},
+			wantNames: []string{"Calculator (org.example.One)", "Calculator (org.example.Two)"},
+		},
+	}
+	actions := []struct {
+		name      string
+		uninstall bool
+	}{
+		{name: "update"},
+		{name: "uninstall", uninstall: true},
+	}
+	modes := []struct {
+		name   string
+		dryRun bool
+	}{
+		{name: "live"},
+		{name: "dry run", dryRun: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, action := range actions {
+				for _, mode := range modes {
+					t.Run(action.name+"/"+mode.name, func(t *testing.T) {
+						fake := &fpFake{present: true}
+						keys := make([]string, 0, len(tc.apps))
+						for _, a := range tc.apps {
+							keys = append(keys, fpKey(a.Installation == "user", a.ApplicationID, a.Branch))
+							u := flatpak.UpdateInfo{
+								Name: a.Name, ApplicationID: a.ApplicationID, NewVersion: "2",
+								Branch: a.Branch, Installation: a.Installation,
+							}
+							if a.Installation == "user" {
+								fake.user = append(fake.user, a)
+								fake.userUpd = append(fake.userUpd, u)
+							} else {
+								fake.system = append(fake.system, a)
+								fake.systemUpd = append(fake.systemUpd, u)
+							}
+						}
+						f, env, loop := fpStarted(t, fake, fpConfig(true, true, true), mode.dryRun)
+						fake.set(func(k *fpFake) { k.userUpd, k.systemUpd = nil, nil })
+
+						if action.uninstall {
+							for _, key := range keys {
+								f.Act(key, ActUninstall)
+								fpConfirm(t, env, "Uninstall")
+								loop.RunUntil(t, func() bool {
+									return !env.Jobs.Busy() && !f.appsLoading && !f.updatesChecking
+								})
+							}
+						} else {
+							jobs := f.Source().Jobs(keys...)
+							if len(jobs) != len(keys) {
+								t.Fatalf("jobs = %d, want %d", len(jobs), len(keys))
+							}
+							env.enqueueSoftwareChange(jobs...)
+							loop.RunUntil(t, func() bool {
+								return !env.Jobs.Busy() && !f.appsLoading && !f.updatesChecking
+							})
+						}
+
+						past, preview := "updated", "would be updated"
+						if action.uninstall {
+							past, preview = "uninstalled", "would be uninstalled"
+						}
+						want := make([]string, 0, len(tc.wantNames))
+						for _, name := range tc.wantNames {
+							if mode.dryRun {
+								want = append(want, "[DRY-RUN] Preview: "+name+" "+preview+" — no changes made")
+							} else {
+								want = append(want, name+" "+past)
+							}
+						}
+						if got := fpToasts(env); !slices.Equal(got, want) {
+							t.Errorf("toasts = %q, want %q", got, want)
+						}
+					})
+				}
+			}
+		})
+	}
+}
+
+func TestFlatpakUpdateMessageKnowsAnInstalledCopyWithoutAnUpdate(t *testing.T) {
+	const id = "org.example.Calculator"
+	user := fpApp("Calculator", id, "1", "flathub", true)
+	system := fpApp("Calculator", id, "1", "flathub", false)
+	fake := &fpFake{
+		present: true,
+		user:    []flatpak.Application{user},
+		system:  []flatpak.Application{system},
+		userUpd: []flatpak.UpdateInfo{fpUpd("Calculator", id, "2", true)},
+	}
+	f, env, loop := fpStarted(t, fake, fpConfig(true, true, true), false)
+	fake.set(func(k *fpFake) { k.userUpd = nil })
+
+	f.Source().Update(fpKey(true, id, "stable"))
+	loop.RunUntil(t, func() bool { return !env.Jobs.Busy() && !f.appsLoading && !f.updatesChecking })
+	want := []string{"Calculator (your account) updated"}
+	if got := fpToasts(env); !slices.Equal(got, want) {
+		t.Errorf("toasts = %q, want %q", got, want)
+	}
+}
+
 func TestFlatpakPartialFailureKeepsHealthyRows(t *testing.T) {
 	fake := fpSample()
 	fake.updUserErr = &flatpak.RemoteError{Remote: "gnome-nightly", Installation: "user", Err: errors.New("unreachable")}
@@ -648,7 +792,7 @@ func TestFlatpakLiveUpdateRemovesRowBeforeTheReload(t *testing.T) {
 	if !slices.Equal(fake.updated, []string{"system:org.mozilla.firefox//stable"}) {
 		t.Errorf("updated = %v", fake.updated)
 	}
-	if toasts := fpToasts(env); !slices.Equal(toasts, []string{"org.mozilla.firefox updated"}) {
+	if toasts := fpToasts(env); !slices.Equal(toasts, []string{"Firefox updated"}) {
 		t.Errorf("toasts = %v", toasts)
 	}
 
@@ -677,7 +821,7 @@ func TestFlatpakFailedOrDryRunUpdateRestores(t *testing.T) {
 		toast  string
 	}{
 		{"failure", false, errors.New("boom"), "Update failed: boom"},
-		{"dry run", true, nil, "[DRY-RUN] Preview: org.mozilla.firefox would be updated — no changes made"},
+		{"dry run", true, nil, "[DRY-RUN] Preview: Firefox would be updated — no changes made"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := fpSample()
@@ -752,7 +896,7 @@ func TestFlatpakNoOpUpdateKeepsRowsForEveryEntryPoint(t *testing.T) {
 			run: func(f *Flatpak, _ *updatesPage, key string) {
 				f.Source().Update(key)
 			},
-			wantToasts: []string{"org.mozilla.firefox was not updated"},
+			wantToasts: []string{"Firefox was not updated"},
 		},
 		{
 			name: "update all",
@@ -760,8 +904,8 @@ func TestFlatpakNoOpUpdateKeepsRowsForEveryEntryPoint(t *testing.T) {
 				page.updateSource(f.Source())
 			},
 			wantToasts: []string{
-				"org.mozilla.firefox was not updated",
-				"io.github.kolunmi.Bazaar was not updated",
+				"Firefox was not updated",
+				"Bazaar was not updated",
 			},
 		},
 		{
@@ -770,8 +914,8 @@ func TestFlatpakNoOpUpdateKeepsRowsForEveryEntryPoint(t *testing.T) {
 				page.updateEverything()
 			},
 			wantToasts: []string{
-				"org.mozilla.firefox was not updated",
-				"io.github.kolunmi.Bazaar was not updated",
+				"Firefox was not updated",
+				"Bazaar was not updated",
 			},
 		},
 	} {
@@ -827,12 +971,13 @@ func TestFlatpakSameVersionNewCommitIsAnUpdate(t *testing.T) {
 	if got := fpItemKeys(f.Source().Items()); len(got) != 0 {
 		t.Errorf("rows after a new commit with the same version = %v, want none", got)
 	}
-	if got := fpToasts(env); !slices.Equal(got, []string{"org.mozilla.firefox updated"}) {
+	if got := fpToasts(env); !slices.Equal(got, []string{"Firefox updated"}) {
 		t.Errorf("toasts = %q", got)
 	}
 	entries := env.Activity.Recent(10)
-	if len(entries) != 1 || entries[0].Title != "Updated Firefox" {
-		t.Errorf("activity = %+v, want one real update", entries)
+	if len(entries) != 1 || entries[0].Title != "Updated Firefox" ||
+		entries[0].Detail != "org.mozilla.firefox → 144.0.2" {
+		t.Errorf("activity = %+v, want one real update with its ID and version", entries)
 	}
 }
 
@@ -952,6 +1097,7 @@ func fpConfirm(t *testing.T, env *Env, label string) {
 func TestFlatpakUninstallAsksThenRemoves(t *testing.T) {
 	fake := fpSample()
 	f, env, p := fpStarted(t, fake, fpConfig(true, true, true), false)
+	env.Activity, _ = activity.Open("", false)
 	apps0, _ := fake.counts()
 	const key = "flatpak:system:org.mozilla.firefox"
 
@@ -970,7 +1116,7 @@ func TestFlatpakUninstallAsksThenRemoves(t *testing.T) {
 	if !slices.Equal(fake.removed, []string{"system:org.mozilla.firefox//stable"}) {
 		t.Errorf("removed = %v", fake.removed)
 	}
-	if toasts := fpToasts(env); !slices.Equal(toasts, []string{"org.mozilla.firefox uninstalled"}) {
+	if toasts := fpToasts(env); !slices.Equal(toasts, []string{"Firefox uninstalled"}) {
 		t.Errorf("toasts = %v", toasts)
 	}
 	if apps1, _ := fake.counts(); apps1 != apps0+2 {
@@ -978,6 +1124,10 @@ func TestFlatpakUninstallAsksThenRemoves(t *testing.T) {
 	}
 	if got := fpItemKeys(f.Source().Items()); slices.Contains(got, key) {
 		t.Error("the uninstalled app still offers an update")
+	}
+	entries := env.Activity.Recent(10)
+	if len(entries) != 1 || entries[0].Title != "Uninstalled Firefox" || entries[0].Detail != "org.mozilla.firefox" {
+		t.Errorf("activity = %+v, want one removal with its ID", entries)
 	}
 }
 
@@ -1105,7 +1255,7 @@ func TestFlatpakUninstallDryRunAndFailureChangeNothing(t *testing.T) {
 		err    error
 		toast  string
 	}{
-		{"dry run", true, nil, "[DRY-RUN] Preview: org.blender.Blender would be uninstalled — no changes made"},
+		{"dry run", true, nil, "[DRY-RUN] Preview: Blender would be uninstalled — no changes made"},
 		{"failure", false, errors.New("in use"), "Uninstall failed: in use"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1227,9 +1377,6 @@ func TestFlatpakKeys(t *testing.T) {
 		if got := fpKey(tc.user, tc.id, tc.branch); got != tc.to {
 			t.Errorf("fpKey(%v, %q, %q) = %q, want %q", tc.user, tc.id, tc.branch, got, tc.to)
 		}
-	}
-	if fpName("", "org.a.B") != "org.a.B" || fpName("B", "org.a.B") != "B" {
-		t.Error("fpName")
 	}
 }
 

@@ -371,7 +371,7 @@ func (f *Flatpak) Apps() []AppEntry {
 			seen[key] = true
 			display := presentation[key]
 			if display.name == "" {
-				display.name = fpName(a.Name, a.ApplicationID)
+				display.name = pageview.FlatpakName(a.Name, a.ApplicationID)
 			}
 			e := AppEntry{
 				Key:     key,
@@ -484,7 +484,8 @@ func fpConfirmDetails(e AppEntry) []frostui.KeyValue {
 }
 
 func (f *Flatpak) uninstallJob(e AppEntry) *frostui.Job {
-	key, appID, branch, name, user := e.Key, e.ID, e.Branch, e.Name, e.Kind == AppFlatpakUser
+	key, appID, branch, user := e.Key, e.ID, e.Branch, e.Kind == AppFlatpakUser
+	name := f.uninstallActionName(e)
 	uninstall := f.uninstall
 	// The backend runs flatpak from its own context with the 30-minute
 	// mutation timeout and never sees the job's, so a stop could not end
@@ -522,10 +523,10 @@ func (f *Flatpak) finishUninstall(key, appID, name string, err error) {
 		return
 	}
 	if !decision.Refresh {
-		f.env.Toast(actionmsg.Uninstall(dryRun, appID))
+		f.env.Toast(actionmsg.Uninstall(dryRun, name))
 		return
 	}
-	f.env.ToastSuccess(actionmsg.Uninstall(dryRun, appID))
+	f.env.ToastSuccess(actionmsg.Uninstall(dryRun, name))
 	f.env.Record(string(SourceFlatpak), "Uninstalled "+name, appID)
 	// An app that is gone has nothing to update.
 	f.removeUpdate(key)
@@ -691,7 +692,7 @@ func (f *Flatpak) items() []UpdateItem {
 		}
 		item := UpdateItem{
 			Key:    key,
-			Title:  fpName(row.Title, u.ApplicationID),
+			Title:  row.Title,
 			Detail: detail,
 			From:   installed[key],
 			To:     u.NewVersion,
@@ -737,13 +738,13 @@ func (f *Flatpak) queueUpdate(key string) {
 	}
 }
 
-type fpNotUpdatedError struct{ appID string }
+type fpNotUpdatedError struct{ name string }
 
-func (e *fpNotUpdatedError) Error() string { return e.appID + " was not updated" }
+func (e *fpNotUpdatedError) Error() string { return e.name + " was not updated" }
 
 func (f *Flatpak) updateJob(key string, u flatpak.UpdateInfo) *frostui.Job {
 	appID, branch, user, to := u.ApplicationID, u.Branch, u.Installation == "user", u.NewVersion
-	name := fpName(u.Name, appID)
+	name := f.updateActionName(u)
 	update, dryRun := f.update, f.dryRun()
 	var changed bool
 	// Unstoppable for the same reason as uninstallJob.
@@ -761,7 +762,7 @@ func (f *Flatpak) updateJob(key string, u flatpak.UpdateInfo) *frostui.Job {
 			if !dryRun && !changed {
 				// A zero-exit no-op must not become a done job: the Updates
 				// page would label its retained row "Updated".
-				return &fpNotUpdatedError{appID: appID}
+				return &fpNotUpdatedError{name: name}
 			}
 			return nil
 		},
@@ -800,11 +801,11 @@ func (f *Flatpak) finishUpdate(key, appID, name, to string, changed bool, err er
 			detail += " → " + to
 		}
 		f.env.Record(string(SourceFlatpak), "Updated "+name, detail)
-		f.env.ToastSuccess(actionmsg.Update(dryRun, appID))
+		f.env.ToastSuccess(actionmsg.Update(dryRun, name))
 	} else if dryRun {
-		f.env.Toast(actionmsg.Update(dryRun, appID))
+		f.env.Toast(actionmsg.Update(dryRun, name))
 	} else {
-		f.env.Toast(appID + " was not updated")
+		f.env.Toast(name + " was not updated")
 	}
 	// Reload on the UI thread, so concurrent completions take
 	// generations in the order they finished. The installed apps reload
@@ -866,10 +867,49 @@ func fpUpdateKey(u flatpak.UpdateInfo) string {
 	return fpKey(u.Installation == "user", u.ApplicationID, u.Branch)
 }
 
-// fpName is an app's name, or its ID when flatpak lists none.
-func fpName(name, appID string) string {
-	if strings.TrimSpace(name) == "" {
-		return appID
+func fpMessageApp(name, appID, branch, installation string) pageview.FlatpakApp {
+	return pageview.FlatpakApp{
+		Name:          name,
+		ApplicationID: appID,
+		Branch:        branch,
+		Installation:  installation,
 	}
-	return name
+}
+
+func (f *Flatpak) updateActionName(u flatpak.UpdateInfo) string {
+	others := make([]pageview.FlatpakApp, 0, len(f.updates)+len(f.userApps)+len(f.systemApps))
+	for _, other := range f.updates {
+		others = append(others, fpMessageApp(other.Name, other.ApplicationID, other.Branch, other.Installation))
+	}
+	addInstalled := func(apps []flatpak.Application) {
+		for _, other := range apps {
+			others = append(others, fpMessageApp(other.Name, other.ApplicationID, other.Branch, other.Installation))
+		}
+	}
+	if f.userOn() {
+		addInstalled(f.userApps)
+	}
+	if f.systemOn() {
+		addInstalled(f.systemApps)
+	}
+	target := fpMessageApp(u.Name, u.ApplicationID, u.Branch, u.Installation)
+	return pageview.FlatpakActionName(target, others)
+}
+
+func (f *Flatpak) uninstallActionName(e AppEntry) string {
+	installation := "system"
+	if e.Kind == AppFlatpakUser {
+		installation = "user"
+	}
+	apps := f.Apps()
+	others := make([]pageview.FlatpakApp, 0, len(apps))
+	for _, other := range apps {
+		otherInstallation := "system"
+		if other.Kind == AppFlatpakUser {
+			otherInstallation = "user"
+		}
+		others = append(others, fpMessageApp(other.Name, other.ID, other.Branch, otherInstallation))
+	}
+	target := fpMessageApp(e.Name, e.ID, e.Branch, installation)
+	return pageview.FlatpakActionName(target, others)
 }

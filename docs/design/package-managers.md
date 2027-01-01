@@ -387,10 +387,18 @@ Its exported outcomes are:
   GTK rows' `FlatpakApplication` and `HomebrewPackage` are gone.
 - `UntrustedTap` combines formulae and casks in that order, strips each
   tap-qualified package prefix for display, and includes the installed count;
-  the trust confirmation lists it. `FlatpakUpdate` always includes the
-  application ID, adds the version arrow only when a new version exists, and
-  adds the user-installation suffix only for user updates; the Flatpak source
-  takes its title.
+  the trust confirmation lists it.
+- `FlatpakName` returns the reported app name or, for a blank name, the
+  application ID. `FlatpakUpdate` uses that title, always includes the
+  application ID in its subtitle, adds the version arrow only when a new
+  version exists, and adds the user-installation suffix only for user updates;
+  the Flatpak source takes its title and keeps the ID detail. `FlatpakActionName`
+  starts with the same name and, when another known copy has the same ID or
+  name, adds the fewest fields that distinguish the target from every
+  conflicting copy. It tries one field
+  before a combination, in branch/installation/ID order; an empty branch means
+  `stable` for this comparison, and the installation labels are `your account`
+  and `system installation`. With no conflicting copy it adds nothing.
 - `brew_text.go` holds the Homebrew text of the command center:
   `BrewfileEntries` lists the packages a Brewfile installs (every `brew`,
   `cask`, `mas`, `vscode`, `flatpak`, `whalebrew`, `go` and `cargo` line, in
@@ -573,7 +581,7 @@ app passes to `views.NewEnv`.
   - `Uninstall(dryRun bool, name string) string` — the Homebrew (`Brew.runUninstall`) and Flatpak (`Flatpak.finishUninstall`) uninstall toast (c2)
   - `Pin(dryRun bool, name string, pin bool) string` — the Homebrew formula pin/unpin toast (`Brew.runPin`) (c2)
   - `Upgrade(dryRun bool, pkgName string) string` — the Homebrew per-package upgrade toast (`Brew.finishUpgrade`) (c3)
-  - `Update(dryRun bool, appID string) string` — the Flatpak per-app update toast (`Flatpak.finishUpdate`) (c3)
+  - `Update(dryRun bool, name string) string` — the Flatpak per-app update toast (`Flatpak.finishUpdate`) (c3)
   - `SelfUpdate(dryRun bool, tool string) string` — the `brew update` metadata toast (`Brew.UpdateMetadata`) (c3)
   - `TapTrustDecision{MutateUI bool; Toast string}` + `TapTrust(dryRun bool, tapName string) TapTrustDecision` — `Brew.runTrust`: gates whether the tap leaves the untrusted list (and its banner goes), its gate completes, and the outdated and installed packages reload (c3)
   - `ImageStage(ImageStageEvidence) ImageStageDecision` — the one decision of a finished system image run: its toast and `Current` (whether the host may be treated as current) both come from it, in the order dry run, staged, held-rollback, fresh failure, fresh current, else unconfirmed. `BootcStage(dryRun bool, staged bool) string` and `SysupdateStage(dryRun bool, staged bool) string` are string-only previews/staged toasts and never claim "up to date"; formerly `System.finishStage`'s completion toast; string-only since the system image's note stays live in both modes and there is no mutation left to gate (c4)
@@ -848,6 +856,18 @@ and the row's `--user` or `--system` flag. Missing ID or branch fails before
 running Flatpak; there is no bare-ID or whole-installation fallback. **Update
 everything** still queues one job per known update row. The existing Flatpak
 authorization and related-ref handling are unchanged.
+
+Action results use `pageview.FlatpakActionName`: updates compare the known
+update rows and enabled installed inventories, while uninstalls compare the
+Apps rows. The captured name supplies the job title, live and dry-run result
+messages (including an unchanged-commit result), and Recent activity title,
+gaining a qualifier only when known copies conflict. Mutation arguments still
+use the ID, branch and installation; Recent activity details and the Updates row's ID line stay
+unchanged, as do the rows, removal questions and errors from Flatpak itself.
+Homebrew continues to pass its package name to `actionmsg.Uninstall` unchanged.
+`TestFlatpakActionName` covers the qualifier choices, and
+`TestFlatpakActionMessagesUseAppNames` exercises single and duplicate copies
+for live and dry-run updates and uninstalls.
 
 `UpdateAndVerify` reads the installed active commit before and after the
 update. A zero exit with an unchanged commit is not success: single Update,

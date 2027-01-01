@@ -75,6 +75,111 @@ func UntrustedTap(name string, formulae, casks []string) Row {
 	}
 }
 
+// FlatpakApp identifies one installed copy for action-message presentation.
+type FlatpakApp struct {
+	Name          string
+	ApplicationID string
+	Branch        string
+	Installation  string
+}
+
+// FlatpakName returns an app's reported name, or its ID when the name is blank.
+func FlatpakName(name, applicationID string) string {
+	if strings.TrimSpace(name) == "" {
+		return applicationID
+	}
+	return name
+}
+
+// FlatpakActionName names an app in an action result. When another known copy
+// has the same ID or name, it adds the fewest fields that distinguish this
+// copy: branch, installation, ID, then a combination. A single copy keeps just
+// its name.
+func FlatpakActionName(app FlatpakApp, others []FlatpakApp) string {
+	name := FlatpakName(app.Name, app.ApplicationID)
+	conflicts := make([]FlatpakApp, 0, len(others))
+	for _, other := range others {
+		if flatpakSameCopy(app, other) {
+			continue
+		}
+		otherName := FlatpakName(other.Name, other.ApplicationID)
+		if other.ApplicationID == app.ApplicationID || otherName == name {
+			conflicts = append(conflicts, other)
+		}
+	}
+	if len(conflicts) == 0 {
+		return name
+	}
+
+	qualifiers := [][]string{
+		{"branch"},
+		{"installation"},
+		{"applicationID"},
+		{"branch", "installation"},
+		{"branch", "applicationID"},
+		{"installation", "applicationID"},
+		{"branch", "installation", "applicationID"},
+	}
+	for _, fields := range qualifiers {
+		parts := make([]string, 0, len(fields))
+		for _, field := range fields {
+			if value := flatpakActionField(app, field); value != "" {
+				parts = append(parts, value)
+			}
+		}
+		if len(parts) == 0 || !flatpakActionFieldsDistinguish(app, conflicts, fields) {
+			continue
+		}
+		return fmt.Sprintf("%s (%s)", name, strings.Join(parts, ", "))
+	}
+	return name
+}
+
+func flatpakSameCopy(a, b FlatpakApp) bool {
+	return a.ApplicationID == b.ApplicationID &&
+		flatpakActionField(a, "branch") == flatpakActionField(b, "branch") &&
+		a.Installation == b.Installation
+}
+
+func flatpakActionFieldsDistinguish(app FlatpakApp, conflicts []FlatpakApp, fields []string) bool {
+	for _, other := range conflicts {
+		same := true
+		for _, field := range fields {
+			if flatpakActionField(app, field) != flatpakActionField(other, field) {
+				same = false
+				break
+			}
+		}
+		if same {
+			return false
+		}
+	}
+	return true
+}
+
+func flatpakActionField(app FlatpakApp, field string) string {
+	switch field {
+	case "branch":
+		if app.Branch == "" {
+			return "stable"
+		}
+		return app.Branch
+	case "installation":
+		switch app.Installation {
+		case "user":
+			return "your account"
+		case "system":
+			return "system installation"
+		default:
+			return app.Installation
+		}
+	case "applicationID":
+		return app.ApplicationID
+	default:
+		return ""
+	}
+}
+
 // FlatpakUpdate returns the row text for an available Flatpak update.
 func FlatpakUpdate(name, applicationID, newVersion, installation string) Row {
 	subtitle := applicationID
@@ -84,7 +189,7 @@ func FlatpakUpdate(name, applicationID, newVersion, installation string) Row {
 	if installation == "user" {
 		subtitle += " (user)"
 	}
-	return Row{Title: name, Subtitle: subtitle}
+	return Row{Title: FlatpakName(name, applicationID), Subtitle: subtitle}
 }
 
 // BootcUpdateSubtitle returns the system-update expander subtitle.

@@ -186,34 +186,34 @@ func TestUninstall(t *testing.T) {
 	tests := []struct {
 		name         string
 		dryRun       bool
-		appID        string
+		appName      string
 		wantExact    string
 		wantContains []string
 	}{
 		{
 			name:      "live run reports the app as uninstalled",
 			dryRun:    false,
-			appID:     "org.mozilla.firefox",
-			wantExact: "org.mozilla.firefox uninstalled",
+			appName:   "Firefox",
+			wantExact: "Firefox uninstalled",
 		},
 		{
 			name:         "dry-run previews without claiming an uninstall happened",
 			dryRun:       true,
-			appID:        "org.mozilla.firefox",
-			wantContains: []string{"[DRY-RUN]", "org.mozilla.firefox", "no changes made"},
+			appName:      "Firefox",
+			wantContains: []string{"[DRY-RUN]", "Firefox", "no changes made"},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Uninstall(tt.dryRun, tt.appID)
+			got := Uninstall(tt.dryRun, tt.appName)
 
 			if tt.wantExact != "" && got != tt.wantExact {
-				t.Errorf("Uninstall(%v, %q) = %q, want %q", tt.dryRun, tt.appID, got, tt.wantExact)
+				t.Errorf("Uninstall(%v, %q) = %q, want %q", tt.dryRun, tt.appName, got, tt.wantExact)
 			}
 			for _, want := range tt.wantContains {
 				if !strings.Contains(got, want) {
-					t.Errorf("Uninstall(%v, %q) = %q, want it to contain %q", tt.dryRun, tt.appID, got, want)
+					t.Errorf("Uninstall(%v, %q) = %q, want it to contain %q", tt.dryRun, tt.appName, got, want)
 				}
 			}
 		})
@@ -304,34 +304,34 @@ func TestUpdate(t *testing.T) {
 	tests := []struct {
 		name         string
 		dryRun       bool
-		appID        string
+		appName      string
 		wantExact    string
 		wantContains []string
 	}{
 		{
 			name:      "live run reports the app as updated",
 			dryRun:    false,
-			appID:     "org.mozilla.firefox",
-			wantExact: "org.mozilla.firefox updated",
+			appName:   "Firefox",
+			wantExact: "Firefox updated",
 		},
 		{
 			name:         "dry-run previews without claiming an update happened",
 			dryRun:       true,
-			appID:        "org.mozilla.firefox",
-			wantContains: []string{"[DRY-RUN]", "org.mozilla.firefox", "no changes made"},
+			appName:      "Firefox",
+			wantContains: []string{"[DRY-RUN]", "Firefox", "no changes made"},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Update(tt.dryRun, tt.appID)
+			got := Update(tt.dryRun, tt.appName)
 
 			if tt.wantExact != "" && got != tt.wantExact {
-				t.Errorf("Update(%v, %q) = %q, want %q", tt.dryRun, tt.appID, got, tt.wantExact)
+				t.Errorf("Update(%v, %q) = %q, want %q", tt.dryRun, tt.appName, got, tt.wantExact)
 			}
 			for _, want := range tt.wantContains {
 				if !strings.Contains(got, want) {
-					t.Errorf("Update(%v, %q) = %q, want it to contain %q", tt.dryRun, tt.appID, got, want)
+					t.Errorf("Update(%v, %q) = %q, want it to contain %q", tt.dryRun, tt.appName, got, want)
 				}
 			}
 		})

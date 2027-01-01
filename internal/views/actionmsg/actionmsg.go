@@ -152,11 +152,11 @@ func Upgrade(dryRun bool, pkgName string) string {
 // package (internal/flatpak) already skips the state-changing
 // `flatpak update` command under dry-run. For a live run, the caller uses this
 // completion text only after verifying that the installed commit changed.
-func Update(dryRun bool, appID string) string {
+func Update(dryRun bool, name string) string {
 	if dryRun {
-		return fmt.Sprintf("[DRY-RUN] Preview: %s would be updated — no changes made", appID)
+		return fmt.Sprintf("[DRY-RUN] Preview: %s would be updated — no changes made", name)
 	}
-	return fmt.Sprintf("%s updated", appID)
+	return fmt.Sprintf("%s updated", name)
 }
 
 // SelfUpdate returns the toast text for a package manager self-update (e.g.
