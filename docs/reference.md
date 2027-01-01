@@ -164,7 +164,7 @@ Each action has:
 
 | Group | Key | Description |
 |-------|-----|-------------|
-| Features | `features_group` | Toggle and update system features managed by updex; also the Updates page's features source |
+| Features | `features_group` | Show the Features page (including the phone link where available) and the Updates page’s updex features source |
 
 **On now** shows the features included in the on count. If a completed check
 finds no version for this Snow and the feature is not installed or running,
