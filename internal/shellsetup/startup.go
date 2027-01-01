@@ -62,6 +62,26 @@ func (s Setup) openDir(path string, create bool) (*os.File, error) {
 	return os.NewFile(uintptr(fd), path), nil
 }
 
+// hasLodgeSetup reads only the existence and type of Lodge's fixed marker,
+// never its contents. openDir pins each directory without following links;
+// the nonblocking, no-follow open rejects unreadable files and links, and
+// fstat accepts only an ordinary file without reading its contents.
+func (s Setup) hasLodgeSetup() bool {
+	path := s.lodgeMarker()
+	dir, err := s.openDir(filepath.Dir(path), false)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = dir.Close() }()
+	fd, err := unix.Openat(int(dir.Fd()), filepath.Base(path), unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = unix.Close(fd) }()
+	var st unix.Stat_t
+	return unix.Fstat(fd, &st) == nil && st.Mode&unix.S_IFMT == unix.S_IFREG
+}
+
 type fileStamp struct {
 	exists     bool
 	dev, inode uint64
@@ -157,6 +177,19 @@ func readAt(dir int, name string) ([]byte, fileStamp, string) {
 	return body, fileStamp{true, st.Dev, st.Ino, st.Mode & 0777, st.Gid, st.Ctim, sha256.Sum256(body)}, ""
 }
 
+// hasMarkerLine recognises a Snow setup line by its suffix, without trimming
+// indentation or other content. Lodge can leave an indented loader behind.
+func hasMarkerLine(data []byte) bool {
+	for row := range bytes.Lines(data) {
+		row = bytes.TrimSuffix(row, []byte("\n"))
+		row = bytes.TrimSuffix(row, []byte("\r"))
+		if bytes.HasSuffix(row, []byte(marker)) {
+			return true
+		}
+	}
+	return false
+}
+
 // loaderOffset returns the first exact complete line's byte offset and count.
 // No whitespace trimming: a person's changed line is not ours to remove.
 func loaderOffset(data []byte, line string) (bool, int) {
@@ -233,8 +266,12 @@ func (s Setup) editBlock(sh Shell, body []byte, loader string) string {
 // or safety decision has changed. Enabling a link never calls this function.
 func (s Setup) ChangeLoader(preview State, add bool) error {
 	st := s.Inspect(preview.Shell)
+	if add && st.HasLodgeSetup {
+		return ErrLodge
+	}
 	if !st.Available || st.CopyOnly != "" || preview.CopyOnly != "" || !preview.Available ||
-		st.Path != preview.Path || st.Line != preview.Line || st.stamp != preview.stamp || st.HasLine != preview.HasLine {
+		st.Path != preview.Path || st.Line != preview.Line || st.stamp != preview.stamp || st.HasLine != preview.HasLine ||
+		st.HasLodgeSetup != preview.HasLodgeSetup {
 		return errChanged
 	}
 	if st.HasLine == add {

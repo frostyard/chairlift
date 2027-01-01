@@ -45,6 +45,11 @@ func setup(t *testing.T) Setup {
 	return s
 }
 
+func addLodgeSetup(t *testing.T, s Setup) {
+	t.Helper()
+	put(t, s.lodgeMarker(), "")
+}
+
 func TestLoaderAddsAndRemovesOnlyItsLine(t *testing.T) {
 	for i, sh := range Shells {
 		t.Run(sh.Name, func(t *testing.T) {
@@ -300,6 +305,164 @@ func TestLoaderRequiresNewPreviewAfterEdit(t *testing.T) {
 	put(t, path, "# After\n")
 	if err := s.ChangeLoader(st, true); !errors.Is(err, errChanged) || get(t, path) != "# After\n" {
 		t.Fatalf("replaced another edit: %v", err)
+	}
+}
+
+func TestLodgeSetupMarkerMustBeReadableOrdinaryFileAtFixedPath(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		prepare func(*testing.T, Setup)
+		want    bool
+	}{
+		{name: "no chezmoi"},
+		{name: "chezmoi without lodge", prepare: func(t *testing.T, s Setup) {
+			if err := os.MkdirAll(filepath.Dir(s.lodgeMarker()), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "ordinary marker", prepare: addLodgeSetup, want: true},
+		{name: "marker link", prepare: func(t *testing.T, s Setup) {
+			target := filepath.Join(s.home, "marker")
+			put(t, target, "")
+			if err := os.MkdirAll(filepath.Dir(s.lodgeMarker()), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, s.lodgeMarker()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "marker directory", prepare: func(t *testing.T, s Setup) {
+			if err := os.MkdirAll(s.lodgeMarker(), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "unreadable marker", prepare: func(t *testing.T, s Setup) {
+			addLodgeSetup(t, s)
+			if err := os.Chmod(s.lodgeMarker(), 0); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "chezmoi directory link", prepare: func(t *testing.T, s Setup) {
+			actual := filepath.Join(s.home, "actual-chezmoi")
+			if err := os.MkdirAll(actual, 0700); err != nil {
+				t.Fatal(err)
+			}
+			put(t, filepath.Join(actual, ".lodge.toml"), "")
+			if err := os.MkdirAll(filepath.Dir(filepath.Dir(s.lodgeMarker())), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(actual, filepath.Dir(s.lodgeMarker())); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := setup(t)
+			if tc.prepare != nil {
+				tc.prepare(t, s)
+			}
+			if got := s.Inspect(Bash).HasLodgeSetup; got != tc.want {
+				t.Fatalf("Bash HasLodgeSetup = %v, want %v", got, tc.want)
+			}
+			for _, sh := range []Shell{Zsh, Fish} {
+				if s.Inspect(sh).HasLodgeSetup {
+					t.Fatalf("%s unexpectedly has Lodge setup", Shells[sh].Name)
+				}
+			}
+		})
+	}
+}
+
+func TestLodgeSetupIgnoresXDGDataHome(t *testing.T) {
+	s := setup(t)
+	s.data = filepath.Join(s.home, "custom-data")
+	put(t, filepath.Join(s.data, "chezmoi", ".lodge.toml"), "")
+	if s.Inspect(Bash).HasLodgeSetup {
+		t.Fatal("a marker below XDG_DATA_HOME counted as Lodge")
+	}
+	addLodgeSetup(t, s)
+	if !s.Inspect(Bash).HasLodgeSetup {
+		t.Fatal("the fixed home-relative marker was not recognised with a custom XDG_DATA_HOME")
+	}
+}
+
+func TestLodgeSetupBlocksNewBashChangesAfterAPreview(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		line, choices, indent bool
+	}{
+		{name: "no line or choices"},
+		{name: "saved choices without line", choices: true},
+		{name: "line without choices", line: true},
+		{name: "saved choices with line", line: true, choices: true},
+		{name: "indented line", line: true, indent: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := setup(t)
+			path := s.startup(Bash)
+			const original = "# My settings\n"
+			put(t, path, original)
+			if tc.choices {
+				if err := s.SetTool(Bash, 2, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.indent {
+				put(t, path, original+"  "+line(Bash)+"\n")
+			} else if tc.line {
+				if err := s.ChangeLoader(s.Inspect(Bash), true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			preview := s.Inspect(Bash)
+			before := get(t, path)
+			addLodgeSetup(t, s)
+
+			if err := s.SetTool(Bash, 1, true); !errors.Is(err, ErrLodge) {
+				t.Fatalf("SetTool on error = %v, want ErrLodge", err)
+			}
+			if err := s.Recommend(Bash); !errors.Is(err, ErrLodge) {
+				t.Fatalf("Recommend error = %v, want ErrLodge", err)
+			}
+			if err := s.ChangeLoader(preview, true); !errors.Is(err, ErrLodge) {
+				t.Fatalf("ChangeLoader add error = %v, want ErrLodge", err)
+			}
+
+			after := s.Inspect(Bash)
+			if !after.HasLodgeSetup || after.HasLine != (tc.line && !tc.indent) || after.HasMarkerLine != tc.line || after.HasChoices() != tc.choices {
+				t.Fatalf("Lodge changed the saved state: before %+v, after %+v", preview, after)
+			}
+			for i := range Tools {
+				if after.Tools[i].On != preview.Tools[i].On {
+					t.Errorf("%s changed from %v to %v", Tools[i].ID, preview.Tools[i].On, after.Tools[i].On)
+				}
+			}
+			if got := get(t, path); got != before {
+				t.Fatalf("startup file changed from %q to %q", before, got)
+			}
+		})
+	}
+}
+
+func TestLodgeSetupDoesNotBlockOtherShells(t *testing.T) {
+	s := setup(t)
+	addLodgeSetup(t, s)
+	for _, sh := range []Shell{Zsh, Fish} {
+		t.Run(Shells[sh].Name, func(t *testing.T) {
+			st := s.Inspect(sh)
+			if st.HasLodgeSetup {
+				t.Fatal("Lodge's Bash marker applied to another shell")
+			}
+			if err := s.SetTool(sh, 2, true); err != nil {
+				t.Fatalf("SetTool: %v", err)
+			}
+			if err := s.Recommend(sh); err != nil {
+				t.Fatalf("Recommend: %v", err)
+			}
+			if err := s.ChangeLoader(st, true); errors.Is(err, ErrLodge) {
+				t.Fatalf("ChangeLoader applied Lodge's Bash guard: %v", err)
+			}
+		})
 	}
 }
 
