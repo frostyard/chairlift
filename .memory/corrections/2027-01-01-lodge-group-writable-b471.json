@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "internal/shellsetup Lodge marker probe",
+  "correction": "Belief: the writer's rejection of group-writable directories was appropriate for Lodge's read-only marker probe. Reality: the probe must accept the 0775 directory reported for Lodge while continuing to reject directory links and world-writable directories.",
+  "evidence": "The review of 2c1819a reports Lodge's 0775 directory under umask 0002; TestLodgeSetupMarkerMustBeReadableOrdinaryFileAtFixedPath/group_writable_chezmoi_directory reproduces that mode and failed before the fix. Directory-link and world-writable cases pass after it.",
+  "promoted_to": "docs/design/package-managers.md"
+}

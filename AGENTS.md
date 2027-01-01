@@ -258,6 +258,18 @@ An agent must not break these:
   to report status 126 as cancellation, not a failure. Do not apply that
   convention to direct scripts or to status 127. The config loader skips
   the retired `/usr/libexec/bls-gc` maintenance action.
+- **Lodge setup withdraws Snow Manager's Bash controls.** Recognition reads only
+  whether `<home>/.local/share/chezmoi/.lodge.toml` is a readable ordinary file,
+  at that fixed home-relative path rather than through `XDG_DATA_HOME`;
+  group-writable folders are accepted, while links, non-regular files and
+  unreadable paths mean no Lodge. Never run `lodge` or `chezmoi`, read the
+  marker's choices or write their files. With a setup, Bash offers no Snow
+  switches, recommendation, line copy or edit: it names Lodge's ownership and,
+  when a non-comment line ends in `# Snow shell setup` (ignoring trailing spaces
+  or tabs), explains manual deletion from `~/.bashrc` followed by `lodge save`.
+  `SetTool` on, `Recommend` and `ChangeLoader` add recheck the marker so a stale
+  page cannot enable Snow tools. Zsh, Fish and accounts without the marker keep
+  their existing behavior.
 - **First-run mode stays user-level, pure at its gate, and opt-in per image**
   ([ADR-0014](docs/adr/0014-first-run-mode.md)). `cmd/chairlift-first-run`
   imports no UI toolkit (no MyGo, no frostui, no GTK binding;
