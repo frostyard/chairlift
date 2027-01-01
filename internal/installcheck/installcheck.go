@@ -13,6 +13,8 @@ package installcheck
 import (
 	"path/filepath"
 	"runtime"
+
+	"gopkg.in/yaml.v3"
 )
 
 // RepoRoot returns the absolute path to the repository root. It is computed
@@ -35,7 +37,7 @@ type GoreleaserConfig struct {
 	Release  ReleaseConfig  `yaml:"release"`
 	Nfpms    []NfpmConfig   `yaml:"nfpms"`
 	Archives []struct {
-		Files []string `yaml:"files"`
+		Files []ArchiveFile `yaml:"files"`
 	} `yaml:"archives"`
 }
 
@@ -84,4 +86,18 @@ type NfpmContent struct {
 
 type NfpmFileInfo struct {
 	Mode uint32 `yaml:"mode"`
+}
+
+// ArchiveFile reads the source in either the short or mapping form of an
+// archives[].files entry.
+type ArchiveFile struct {
+	Src string `yaml:"src"`
+}
+
+func (f *ArchiveFile) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		return n.Decode(&f.Src)
+	}
+	type plain ArchiveFile
+	return n.Decode((*plain)(f))
 }

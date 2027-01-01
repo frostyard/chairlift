@@ -1,6 +1,6 @@
 # 0022 — Publish only Debian packages
 
-- **Status:** Accepted
+- **Status:** Accepted; package and archive contents amended by [0032](0032-generate-release-licence-notices.md) (licence texts)
 - **Date:** 2026-12-28
 
 ## Context

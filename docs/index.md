@@ -141,6 +141,10 @@ the integration package supplies neither updater. Updating features needs updex'
 2.5.0 or later, and turning them on and off from 2.6.0 or later, both on systemd 262
 or later. The debs do not require that version of systemd.
 
+Both debs carry the project licence at `/usr/share/doc/<package>/copyright`.
+The full deb keeps `THIRD_PARTY_NOTICES.txt` beside it. The release archives
+also include that file and `LICENSE`.
+
 ### From source
 
 ```bash

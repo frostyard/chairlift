@@ -1792,8 +1792,8 @@ administrator and must survive package installation and upgrades unchanged.
 GoReleaser has two nFPM entries. `frostyard-chairlift` is self-contained and
 selects the `chairlift` and `chairlift-first-run` builds.
 `frostyard-chairlift-system-integration` has no build (`meta: true`)
-and packages only maintainer config plus the bootc policy, for pairing with a
-user-scoped app installation. The two package names conflict to prevent
+and packages maintainer config, the bootc policy and project copyright, for
+pairing with a user-scoped app installation. The two package names conflict to prevent
 simultaneous ownership of the same fixed system files. The companion does not
 ship the SystemImage service or `/usr/libexec/bootc-update-stage`. This split is decision
 record [ADR-0006](../adr/0006-split-system-integration-package-with-mutual-conflicts.md).
@@ -1805,6 +1805,19 @@ frostyard/apt-publisher's `config/producers.tsv`: apt-publisher publishes every
 unregistered name.
 `TestGoreleaserDebPackagesAreRegisteredForApt` fails when a deb-producing
 `nfpms[]` entry is added or renamed, so the registration changes first.
+
+Both packages install `LICENSE` under their own `/usr/share/doc/<package>/copyright`.
+For the full deb and the release archive, both GoReleaser post-build hooks
+register the finished binary in the target's directory under `dist/license-notices/`.
+The second hook collects and combines the dependency texts for that target
+as `THIRD_PARTY_NOTICES.txt` (see [ADR-0032](../adr/0032-generate-release-licence-notices.md)).
+The generator uses the build info and local Go package graph, including
+embedded asset directories; frostui's Inter and Lucide/Feather notices are
+there too. GTK and Pango are external system libraries, not bundled in the debs.
+`make ci` exercises a missing module licence and checks collection for both
+architectures. `TestExactPoliciesProgramsAndPackageContents` pins the archive
+and package mappings. `scripts/check-deb-licenses.sh PACKAGE.deb` checks
+an assembled package for its required non-empty, mode-0644 files.
 
 `internal/installcheck` holds regression tests, not production code, that turn
 "verified by inspection" into real, gated checks. The first two guard the
@@ -1845,7 +1858,7 @@ installed layout itself:
   `/etc/chairlift/config.yml`.
 - **`TestGoreleaserPublishesSystemPackage`** requires exactly one
   full package and one integration package, verifies their build filters,
-  mutual conflicts, unique IDs, and the integration package's exact two
+  mutual conflicts, unique IDs, and the integration package's exact three
   content mappings. This prevents the companion from accidentally acquiring
   the GUI binary or losing one of the root-owned integration files. The test
   also requires every nFPM entry to build only `.deb`.

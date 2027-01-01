@@ -84,7 +84,7 @@ func changelogCovers(t *testing.T, paths []string) []string {
 func releasePaths(t *testing.T) []string {
 	t.Helper()
 	root := RepoRoot()
-	paths := []string{"go.mod", "go.sum", ".goreleaser.yaml"}
+	paths := []string{"go.mod", "go.sum", ".goreleaser.yaml", "scripts/license-notices.py"}
 
 	// add appends name, or every file below it when it is a directory, without
 	// what skip leaves out.
@@ -128,6 +128,9 @@ func releasePaths(t *testing.T) []string {
 	// A trailing /**/* names every file below the directory. Any other glob
 	// fails the walk: no file has that name.
 	packaged := func(pattern string) {
+		if pattern == generatedNotices {
+			return // release output; the generator is in paths above
+		}
 		add(strings.TrimSuffix(pattern, "/**/*"), func(fs.DirEntry) bool { return false })
 	}
 	cfg := loadGoreleaserConfig(t)
@@ -138,7 +141,7 @@ func releasePaths(t *testing.T) []string {
 	}
 	for _, archive := range cfg.Archives {
 		for _, file := range archive.Files {
-			packaged(file)
+			packaged(file.Src)
 		}
 	}
 	slices.Sort(paths)
