@@ -335,11 +335,11 @@ Help is not a page, and neither is the first-run wizard
 
 | Page        | Files (`internal/views/`)                                  | Purpose                                                                                                                                                                                                                                                                                  | Configuration groups                                                                                                                                             |
 | ----------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview    | `overview.go` (with `system.go`, `live.go`)                | The system image hero (OS name, channel, Secure Boot, the booted and staged deployments and the date of the other Snow when known, the update state and its main action: Check now, Update everything or Review), a strip of figures (Updates, Problems, Features on, Free space), the live chart and the disk card, System details and Recent activity | `system_page`: `bootc_status_group` (the hero), `system_info_group` (System details), `health_group` (the live chart and the system monitor button). Always shown |
+| Overview    | `overview.go` (with `system.go`, `live.go`)                | The system image hero (OS name, channel, Secure Boot, the running and restart-ready deployments and the date of the other Snow when known, the update state and its main action: Check now, Update everything or Review), a strip of figures (Updates, Problems, Features on, Free space), the live chart and the disk card, System details and Recent activity | `system_page`: `bootc_status_group` (the hero), `system_info_group` (System details), `health_group` (the live chart and the system monitor button). Always shown |
 | Updates     | `updates.go` (with `firmware.go` and each domain's source) | Check now and Update everything, the update run with per-step status, and a card per available source. The Flatpak card can also show the per-account automatic update switch                                                                                                                                              | `updates_page`: `bootc_updates_group`, `firmware_updates_group`, `flatpak_updates_group`, `brew_updates_group`, `brew_trust_group`; the Features card follows `features_page`'s `features_group` |
 | What's new  | `whatsnew.go` (with `system.go` and `internal/whatsnew`) | Running notes, new notes in an applicable staged image, and local package comparisons ([What's new](#whats-new)) | None: requires a readable running notes file |
 | Apps        | `apps.go` (with `flatpak.go`, `brew*.go`)                  | Installed: one sortable, filterable table of Flatpak apps and Homebrew formulae and casks with an inspector (Update, Open, Pin/Unpin, Uninstall); Bundles: the configured Brewfiles with install status and setup for the terminal and Fonts rows; Search Homebrew: Homebrew search and install; Not installed: offer to install missing core or starter apps (see [Default apps after setup](#default-apps-after-setup)); the button that opens the configured software center         | `applications_page`: `applications_installed_group` (the software center button), `flatpak_user_group`, `flatpak_system_group`, `brew_group`, `brew_search_group` (Search Homebrew), `brew_bundles_group` (Bundles), `flatpak_system_group` (core offer); both Flatpak groups and `first_run_page`'s `first_run_apps_group` (starter offer) |
-| Features    | `features_page.go` (with `features.go`)                    | Wrapping On now chips that open and focus the matching row; one list with expandable details, version, update line and separate switch for each entry; Check for updates and Update features; switches ask first                                                                                  | `features_page`: `features_group`                                                                                                                                |
+| Features    | `features_page.go` (with `features.go`)                    | Wrapping On now chips that open and focus the matching row; one list with expandable details, version, update line and separate switch for each entry; Check for updates and Update features; updex switches ask first. The per-account phone link is separate                                                                                  | `features_page`: `features_group`                                                                                                                                |
 | Problems    | `problems_view.go` (with `problems.go`, `problems_reporting.go`) | The system and apps problem lists as expandable cards, and the reporting card ([Problems page](#problems-page))                                                                                                                                                                    | `problems_page`: `problems_system_group`, `problems_apps_group`, `problems_reporting_group`                                                                      |
 | Maintenance | `maintenance_view.go` (with `maintenance.go`)              | The Clean up card (configured actions, Homebrew cleanup, unused Flatpak runtimes; Clean everything), the free space and the deployment chain with a Go back action on supported Snow images                                                                                                                                  | `maintenance_page`: `maintenance_cleanup_group`, `maintenance_brew_group`, `maintenance_flatpak_group`                                                          |
 
@@ -595,6 +595,37 @@ read and none is linked for the next boot; with a link still present (older
 updex leaves it) or an unreadable link it says only `It keeps running.` The
 listing does not say whether a feature adds a desktop app, so the sign-out
 hint is conditional.
+
+#### Connect your phone
+
+`internal/phonelink` checks for Snow's `snow-opt-in.mjs` before looking up
+GSConnect on the session bus. It uses Shell's reported extension path, not
+just the existence of a package, and does not offer a switch for a different
+copy. The card follows `features_group` but is independent of the updex
+listing. It is absent in rehearsal and in the first-run window.
+
+`internal/views/phone_link.go` reads on Features entry and window focus. The
+turn-on dialog gives the network warning before submitting an `Unstoppable`
+job. Off queues without a dialog. The job uses Shell's `EnableExtension` or
+`DisableExtension` for the one UUID and GSettings for the tile's `enabled`
+key. On opt-out it clears the tile first; it never changes the global setting
+or calls the GSConnect service. Snow retains ownership of the listener guard.
+
+Shell can reply before GSettings sees the new extension selection. After a
+successful Shell reply, the job polls for the requested selection for up to
+15 seconds in either direction, retrying failed or timed-out reads without
+repeating the request. It checks that Shell still reports Snow's copy before
+opening the tile's opt-in. The tile write has its own 15-second deadline.
+A failed change still reads back the state and triggers a fresh observation in
+the view. The failure line clears when a later check observes a different state.
+
+Readback checks the guard's four settings, Shell's active state and the
+session service owner's listening TCP and UDP sockets via `ss`. A port held
+by another process isn't readiness evidence. The switch isn't checked while
+the link is starting. The observation worker polls pending changes for about
+15 seconds: a failed read within that window doesn't end it or reset its
+deadline. The worker cannot publish over a newer job. Mobile Settings remains
+a next step in Quick Settings, not a launch from this card.
 
 ### Dry-run mode
 
@@ -1549,6 +1580,10 @@ stay empty. For an explicit check,
 `System.loadDeployments` guards the read with a `RefreshGate` generation.
 `System.compose` turns them, with the host facts, into `SystemInfo`, which
 the Overview hero, the status bar, the rail's host card and Maintenance read.
+When readable bootc marks the stage `downloadOnly`, that slot is not ready,
+even if a stager file still reports a stage. A later successful read can
+show the same version as ready after unlock. The state-file fallback on
+root-only bootc remains separate.
 Opening the window or regaining native window focus reads the staging lock
 and deployments without prompting. Only if the lock is held does the observer
 poll until release, then read deployments again. Focus does not start another
@@ -1584,11 +1619,12 @@ does not indicate one exists.
 It runs with Update
 everything, but the Updates page draws no row for it. Only a held image has a row. While the source is available, `imageSource.Extra`
 draws the "Check and download" button. When the observer reports a
-held lock, the header and source card say "An update is running" and the
-button cannot start another run. A staged image is the source's note
-(`pageview.StagedNote`) and the Overview's "Restart to finish" state;
-the restart instruction is keyboard-reachable text that names the desktop's
-system menu at the top right. The staged status bar button opens Overview;
+held lock, the header and source card say "Preparing an update" and the
+button cannot start another run. For a restart-ready image, the System image
+card says "Update VERSION ready — restart to apply", and Overview adds
+"VERSION is ready · applies on restart" below the deployment chips. The restart
+instruction is keyboard-reachable text that names the desktop's system menu
+at the top right. The "VERSION ready" status bar button opens Overview;
 it does not restart the computer. The Deployments card and the pending notes
 on What's new also show the instruction when they show a staged update.
 
@@ -1602,7 +1638,7 @@ error (a cancel is a plain toast), or the dry-run-aware toast
 (`actionmsg.ImageStage`); after a live run that left a fresh current record and nothing staged,
 the source's note begins with "Already up to date" unless a newer deferral
 or queued return takes precedence. After a live run that staged a new image
-it records the activity.
+it records "Update ready: NAME VERSION" without rewriting earlier entries.
 For the system image, "Check now" re-reads local status only; it does not
 query the registry, prompt for permission or queue downloads. If the image
 has not been checked, the Overview's link opens the System image card and
@@ -1936,9 +1972,9 @@ fixed paths ([ADR-0017](../adr/0017-mygo-command-center-window.md)).
 ### The status bar
 
 `Main.statusStart` and `Main.statusEnd` build the status bar. At
-its start: the running image (`<OS name> <booted version>`), the update
-channel, the uptime, a staged image (`<version> staged`, which opens the
-Overview), and "Dry run: preview only" under `--dry-run`. At its end: the
+its start: the running image (`<OS name> <version>` or `Running now <version>`),
+the update channel, the uptime, a restart-ready image (`<version> ready`,
+which opens Overview), and "Dry run: preview only" under `--dry-run`. At its end: the
 running job with the batch's progress (a click opens the console), "N
 updates" from `Store.UpdateCount` (opens Updates, while Updates is visible),
 "N problems" from `Problems.Summary` (opens Problems, in the warning tone when
@@ -1956,7 +1992,7 @@ The pinned frostui `Frame.Status` and `Frame.StatusEnd` accept plain items.
 notifications from `Env.Version` and the job queue that leave those values
 unchanged do not replace any status controls. A change to displayed uptime
 (about once a minute while sampling) still rebuilds the start group,
-including the staged image button. A change to displayed free space rebuilds
+including the restart-ready image button. A change to displayed free space rebuilds
 the end group, including the updates button. Replacing a focused status
 button may make a screen reader announce that button again.
 `TestLiveSamplesRefreshOnlyTheChangedStatusGroup` exercises both groups in
@@ -1966,7 +2002,7 @@ of the updates button afterward.
 The footer is a non-live group named
 “Status bar”. Screen readers can read its text and reach its buttons during
 ordinary navigation. Buttons are named by their visible text, such as
-“1 update” or the staged image version, and describe their action, such as
+“1 update” or “VERSION ready”, and describe their action, such as
 “Open Updates” or “Open Overview for restart instructions”. The running
 job's button also describes its progress. Updating these values no longer
 announces the whole footer, and Orca’s **Present status bar** command no
@@ -2039,7 +2075,7 @@ free space waits for a running job to end.
 ### Recent activity (`internal/activity`)
 
 `internal/activity` is ChairLift's own record of what it changed on this
-computer for this user ("Staged Snow Linux 2026.11.08", "Updated Firefox",
+computer for this user ("Update ready: Snow Linux 2026.11.08", "Updated Firefox",
 "Turned on Docker"): only what ChairLift itself did and saw succeed, not a
 history of the system. It is a JSON Lines file,
 `$XDG_STATE_HOME/chairlift/activity.jsonl` (else
@@ -2116,8 +2152,8 @@ package shapes. `frostyard-chairlift` is the existing self-contained package
 with both binaries, desktop assets, maintainer config, and
 the bootc policy. `frostyard-chairlift-system-integration` is the root-owned companion
 for a user-scoped GUI delivery such as the Homebrew cask: it has no binary
-(`meta: true`), and its contents are the bootc policy plus
-`/usr/share/chairlift/config.yml`. The packages declare conflicts
+(`meta: true`), and ships the bootc policy, `/usr/share/chairlift/config.yml`,
+and its project copyright file. The packages declare conflicts
 because they intentionally own the same files.
 
 The integration package does **not** ship the service or the legacy
@@ -3044,7 +3080,7 @@ the configuration page, not always the page of the window that shows it (see
 | `maintenance_page`  | `maintenance_brew_group`         | The Homebrew cleanup row (shown once Homebrew is found)                                                                                                                                                 |
 | `maintenance_page`  | `maintenance_flatpak_group`      | The unused Flatpak runtimes row (shown once Flatpak is found)                                                                                                                                           |
 | `maintenance_page`  | `maintenance_optimization_group` | Deprecated: renders nothing and is in no navigation item; kept in the schema so files that name it still load                                                                                           |
-| `features_page`     | `features_group`                 | The Features page and the Updates page's features source: updex feature toggles and updates                                                                                                            |
+| `features_page`     | `features_group`                 | The Features page, including the separate phone link; also the Updates page’s updex features source                                                                                                            |
 | `help_page`         | `help_resources_group`           | The Help dialog's links (website, issues, chat)                                                                                                                                                         |
 | `problems_page`     | `problems_system_group`          | Problems page: snosi-health's system problems; "No system check results yet" without `/var/lib/snosi-health/problems.json` ([ADR-0015](../adr/0015-problems-page-and-opt-in-reporting.md)) |
 | `problems_page`     | `problems_apps_group`            | Problems page: the user's crashes (coredumpctl) and frostyard app problem records (user journal) |
@@ -3056,7 +3092,7 @@ the configuration page, not always the page of the window that shows it (see
 - **Build**: `make build` builds two binaries: `build/chairlift` (main app) and `build/chairlift-first-run` (pure-Go first-run gate), both with `CGO_ENABLED=0`. The window is a MyGo production build (`-tags mygo_noinspector`, `-X github.com/egoist/mygo.production=1`, in the Makefile's `APP_TAGS`/`APP_LDFLAGS` and in `.goreleaser.yaml`): no inspector and no automation plugin. `make build-automation` builds `build/chairlift-automation` (`-tags automation`), a development window that `mygo-automation` can drive and capture (`MYGO_AUTOMATION=<socket>`); it is never shipped.
 - **Tests**: `make test` runs `go test ./...`. The views, the window, the kit and the app are tested headless with MyGo's `ui.NewTester`, which renders on the CPU and needs Pango and cairo but no GTK and no display (the CI unit-test jobs install `libpangocairo-1.0-0` and a font). Set `CHAIRLIFT_SNAPSHOT_DIR` to make the snapshot tests write PNGs of the pages.
 - **Make gate** ([ADR-0016](../adr/0016-adopt-the-repository-baseline.md); core ADR-0043, ADR-0044): `make verify` runs the non-mutating checks — `go mod tidy -diff`, `go vet`, the gofmt check, `golangci-lint` at the `mise.toml` pin (`make lint-version-check` refuses another release), the template gate (`scripts/check-template.mjs` and `test/check-template.test.mjs`: instruction aliases, the `docs/README.md` index, `.github/risk-paths.json`, `.memory/corrections/`, vendored hashes) — and then the unit tests (`./internal/...` under `-run "^Test[^I]" -skip "Integration"`). `make check` formats first and then runs `verify`. `mise install` provisions the pinned golangci-lint and Node (22 or later is required); Go comes from go.mod. `mise.lock` also records Go (mise reads go.mod's go line), and no CI step installs Go through mise, so `internal/installcheck.TestMiseLockGoMatchesGoMod` fails `make verify` when the lock's Go version or a platform's artifact URL differs from go.mod (run `mise lock` after a Go bump; issue #351). It reads both files and writes nothing; it cannot check the checksums offline, only that each is a sha256 digest.
-- **CI mirror**: `make ci` runs `make verify`, then the corrections check against `BASE` when set (`node scripts/check-corrections.mjs --base`), the changelog fragment check (which reports without failing the run), the changelog fixtures, the race detector, the build, and the local E2E gate, in fail-fast order. The Verify job of `.github/workflows/ci.yml` runs `make ci` with the PR base. Its build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into `build/ci-linux-<arch>/` before rebuilding natively, so a compile failure on the non-host architecture cannot pass locally. Codecov's remote project status additionally rejects coverage regressions greater than one percentage point, with no fixed project or patch target; it cannot be mirrored locally. Local `make ci` calls `make e2e` after the native build when the runtime prerequisites are present. The Makefile checks the D-Bus and Xvfb tools on `PATH` and looks for the GTK 4 and PangoCairo shared libraries in the system linker cache. A missing prerequisite gets a one-line skip notice; a failed `make e2e` fails the gate. With exactly `GITHUB_ACTIONS=true`, the local invocation is skipped with a notice instead: `ci.yml` and `nightly-compliance.yml` invoke `make e2e` separately.
+- **CI mirror**: `make ci` runs `make verify`, then the corrections check against `BASE` when set (`node scripts/check-corrections.mjs --base`), the changelog fragment check (which reports without failing the run), the changelog fixtures, the race detector, the build and licence notice checks, and the local E2E gate, in fail-fast order. The Verify job of `.github/workflows/ci.yml` runs `make ci` with the PR base. Its build step reproduces CI's `linux/amd64` + `linux/arm64` matrix into `build/ci-linux-<arch>/` before rebuilding natively, so a compile failure on the non-host architecture cannot pass locally. Codecov's remote project status additionally rejects coverage regressions greater than one percentage point, with no fixed project or patch target; it cannot be mirrored locally. Local `make ci` calls `make e2e` after the native build when the runtime prerequisites are present. The Makefile checks the D-Bus and Xvfb tools on `PATH` and looks for the GTK 4 and PangoCairo shared libraries in the system linker cache. A missing prerequisite gets a one-line skip notice; a failed `make e2e` fails the gate. With exactly `GITHUB_ACTIONS=true`, the local invocation is skipped with a notice instead: `ci.yml` and `nightly-compliance.yml` invoke `make e2e` separately.
 - **E2E**: `make e2e` builds the two binaries and runs the smoke suite uncached. It executes the application's `--help` path (which must list `--first-run`, `--check-updates` and `--features`), boots the dry-run window under a private D-Bus/Xvfb session (with no GPU there, GTK draws with its Cairo renderer on the CPU) with `CHAIRLIFT_PROBLEMS_FIXTURES` set to the fixtures of `test/e2e/testdata/problems/`, polls all four readiness markers (`Running in dry-run mode`, `ChairLift activated`, `app: window presented`, and `problems: page built system=16 apps=7 source=ok`) for at most 30 seconds, requires one second of post-readiness stability, then terminates its private process group, and stages the real `make install` layout under a temporary `DESTDIR` (which must hold an executable `usr/bin/chairlift-first-run` and its applications-directory desktop entry, no autostart path and none of the former updex helper). For the first run it also checks `chairlift-first-run --help`, runs `--mark-done` and the gate against temporary homes (as `nobody` when the test runs as root), and boots `chairlift --first-run --dry-run` until it logs `first-run: window presented`, then checks that no marker exists. Before it stops either mode, it checks that the same viewable X11 window has the mode's title (Snow Manager or Welcome) and its app ID as its `WM_CLASS` instance (`xwininfo -root -tree` and per-window `xwininfo -id … -stats` on the display chosen by xvfb-run). A hidden client leader cannot satisfy the check; the wrong instance would give GNOME a generic icon. All window launches go through `underXvfb`, which forces `GDK_BACKEND=x11` so an inherited Wayland display cannot take the test off Xvfb. Its Go test package lives at `test/e2e`, imports no UI package, and is enforced by that explicit target rather than the `./internal/...` unit-test filter. The readiness markers are a log-line contract — decision record [ADR-0008](../adr/0008-e2e-readiness-is-a-log-marker-contract.md).
 - **Dev build**: `make dev` builds with `CGO_ENABLED=1` and `-race` flag for race detection
 - **Version**: Set via ldflags by goreleaser (`buildVersion`, `buildCommit`, `buildDate`, `buildBy`)

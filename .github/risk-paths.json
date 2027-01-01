@@ -58,6 +58,11 @@
       "why": "publication: release archives and the nFPM packages, with the install layout of the PolicyKit policies"
     },
     {
+      "glob": "scripts/license-notices.py",
+      "level": "L1",
+      "why": "publication: collects the licence texts included in release archives and Debian packages"
+    },
+    {
       "glob": "scripts/changelog.mjs",
       "level": "L1",
       "why": "publication: the renderer of the release notes that the release job passes to GoReleaser"

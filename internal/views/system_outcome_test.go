@@ -145,7 +145,7 @@ func TestSystemPreviousCurrentThenBusyStagerProvesNothing(t *testing.T) {
 				t.Errorf("toast = %+v", got[0])
 			}
 			note := src.Status().Note
-			if !strings.HasPrefix(note, "Not confirmed") || !strings.Contains(note, "last known up to date") {
+			if !strings.HasPrefix(note, "Couldn't confirm the update check") || !strings.Contains(note, "Last known up to date") {
 				t.Errorf("Note = %q", note)
 			}
 			if strings.Contains(note, "Another update job") {
@@ -185,10 +185,10 @@ func TestSystemNoRecordOrBadRecordIsNotEvidence(t *testing.T) {
 				if items := src.Items(); len(items) != 1 || items[0].Held {
 					t.Errorf("items = %+v", items)
 				}
-				if note := src.Status().Note; !strings.HasPrefix(note, "Not confirmed") {
+				if note := src.Status().Note; !strings.HasPrefix(note, "Couldn't confirm the update check") {
 					t.Errorf("Note = %q", note)
 				}
-				if rec == sysRecBadTime && strings.Contains(src.Status().Note, "last known up to date") {
+				if rec == sysRecBadTime && strings.Contains(src.Status().Note, "Last known up to date") {
 					t.Errorf("a malformed record became last known: %q", src.Status().Note)
 				}
 				sysAssertNotCurrent(t, env, s)
@@ -284,7 +284,7 @@ func TestSystemHeldRollbackIsAHeldItem(t *testing.T) {
 				t.Errorf("Update everything would stage: %+v", jobs)
 			}
 			note := src.Status().Note
-			if !strings.HasPrefix(note, "Held") || !strings.Contains(note, "last known check") || !strings.Contains(note, "matches another deployment") {
+			if !strings.HasPrefix(note, "At the last check (") || !strings.Contains(note, "matched another installed version") {
 				t.Errorf("Note = %q", note)
 			}
 			for _, bad := range []string{"up to date", "rolled back", "rollback", "downgrad", "you "} {
@@ -328,7 +328,7 @@ func TestSystemHeldRollbackIsAHeldItem(t *testing.T) {
 			sysHeldAt("Stage")
 			got := sysToasts(env)
 			if len(got) != 1 || strings.Contains(got[0].title, "up to date") || got[0].kind == "success" ||
-				!strings.Contains(got[0].title, "neither which way the version moved nor who started it") {
+				!strings.Contains(got[0].title, "This check didn't prepare an update for restart.") {
 				t.Errorf("toasts = %+v", got)
 			}
 			// A fresh held record is still a hold.
@@ -357,7 +357,7 @@ func TestSystemStagedBeatsHold(t *testing.T) {
 			if !s.Info().Staged.Present {
 				t.Error("staged deployment hidden by the hold")
 			}
-			if note := src.Status().Note; !strings.Contains(note, "Staged") || strings.Contains(note, "Held") {
+			if note := src.Status().Note; !strings.Contains(note, "ready — restart to apply") {
 				t.Errorf("Note = %q", note)
 			}
 		})
@@ -408,7 +408,7 @@ func TestSystemUnknownOutcomeIsNotAHold(t *testing.T) {
 			if len(items) != 1 || items[0].Held {
 				t.Errorf("an unknown outcome gives %+v", items)
 			}
-			if note := s.Source().Status().Note; strings.Contains(note, "Held") || strings.Contains(note, "up to date") {
+			if note := s.Source().Status().Note; strings.Contains(note, "matched another installed version") || strings.Contains(note, "up to date") {
 				t.Errorf("Note = %q", note)
 			}
 		})
@@ -422,7 +422,7 @@ func TestSystemFailedRecordDoesNotMaskStagedOrErrors(t *testing.T) {
 			f := newSysFake()
 			path.setup(f, sysRecord(sysRecFailed), true)
 			s := sysStart(t, env, q, f)
-			if st := s.Source().Status(); st.Err != "" || !strings.Contains(st.Note, "Staged") {
+			if st := s.Source().Status(); st.Err != "" || !strings.Contains(st.Note, "ready — restart to apply") {
 				t.Errorf("status = %+v", st)
 			}
 		})
@@ -453,7 +453,7 @@ func TestSystemMalformedCurrentAfterBusyRunStaysUnconfirmed(t *testing.T) {
 			if items := src.Items(); len(items) != 1 || items[0].Held {
 				t.Errorf("items = %+v", items)
 			}
-			if note := src.Status().Note; strings.Contains(note, "up to date") && !strings.HasPrefix(note, "Not confirmed") {
+			if note := src.Status().Note; strings.Contains(note, "up to date") && !strings.HasPrefix(note, "Couldn't confirm the update check") {
 				t.Errorf("Note = %q", note)
 			}
 			sysAssertNotCurrent(t, env, s)
@@ -491,7 +491,7 @@ func TestSystemSemaphoreStagedBeatsHoldOnBootc(t *testing.T) {
 					t.Errorf("a staged image shows as held: %+v", it)
 				}
 			}
-			if strings.HasPrefix(src.Status().Note, "Held") {
+			if strings.HasPrefix(src.Status().Note, "At the last check") {
 				t.Errorf("Note = %q", src.Status().Note)
 			}
 			if jobs := src.Jobs(); len(jobs) != 0 {

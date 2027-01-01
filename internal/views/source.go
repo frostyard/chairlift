@@ -73,8 +73,8 @@ type SourceStatus struct {
 	// Features it is the last check that answered for every feature;
 	// Homebrew gives none while a part has no answer.
 	CheckedAt time.Time
-	// Note is one line under the source's title, as "Staged 2026.11.08 ·
-	// applies on restart". It may be empty.
+	// Note is one line under the source's title, as "Update 2026.11.08 ready —
+	// restart to apply". It may be empty.
 	Note string
 	// Restart and Shutdown are true when something waits for a restart, or
 	// for a shutdown, to take effect.

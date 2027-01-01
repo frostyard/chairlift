@@ -1,4 +1,4 @@
-# 0032 — Keep bundle font setup separate from shell files
+# 0033 — Keep bundle font setup separate from shell files
 
 - **Status:** Accepted
 - **Date:** 2026-12-31

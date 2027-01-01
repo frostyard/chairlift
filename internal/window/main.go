@@ -119,7 +119,7 @@ func (m *Main) ApplyLaunch(o launchmode.Options) {
 }
 
 // WindowFocused refreshes image status, outstanding feature work, and
-// external state on the visible Apps or Updates page when the window receives focus.
+// external settings on the visible page when the window receives focus.
 func (m *Main) WindowFocused() {
 	m.Store.System.RefreshImageOnFocus()
 	m.Store.Features.RefreshUnansweredOnFocus()
@@ -128,6 +128,8 @@ func (m *Main) WindowFocused() {
 		m.Store.RefreshAppShellChoices()
 	case navigation.Updates:
 		m.Store.RefreshAppAutoUpdate()
+	case navigation.Features:
+		m.Store.RefreshPhoneLink()
 	}
 }
 
@@ -269,6 +271,8 @@ func (m *Main) View() {
 					m.Store.RefreshAppShellChoices()
 				case navigation.Updates:
 					m.Store.RefreshAppAutoUpdate()
+				case navigation.Features:
+					m.Store.RefreshPhoneLink()
 				}
 				region := ui.Column().Style(s.Gap(18), s.Align(s.Stretch)).
 					Role(ui.RoleGroup).Label(item.Title + " content").TabStop(false)
@@ -632,7 +636,7 @@ func (m *Main) statusStart(uptime string) []frostui.StatusItem {
 	if info.Booted.Present {
 		name := info.OSName
 		if name == "" {
-			name = "Booted"
+			name = "Running now"
 		}
 		items = append(items, frostui.StatusItem{Icon: "security-high", Text: name + " " + info.Booted.Version, Tooltip: "The running system image", Progress: -1})
 	}
@@ -643,7 +647,11 @@ func (m *Main) statusStart(uptime string) []frostui.StatusItem {
 		items = append(items, frostui.StatusItem{Icon: "preferences-system-time", Text: uptime, Progress: -1})
 	}
 	if info.Staged.Present {
-		items = append(items, frostui.StatusItem{Icon: "system-reboot", Text: info.Staged.Version + " staged", Tone: frostui.Accent,
+		text := "Update ready"
+		if info.Staged.Version != "" {
+			text = info.Staged.Version + " ready"
+		}
+		items = append(items, frostui.StatusItem{Icon: "system-reboot", Text: text, Tone: frostui.Accent,
 			Tooltip: "Open Overview for restart instructions", Progress: -1, OnClick: func() { m.Navigate(navigation.Overview) }})
 	}
 	if m.Env.DryRun {

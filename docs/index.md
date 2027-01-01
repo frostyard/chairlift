@@ -24,8 +24,8 @@ when you click them.
 
 | Page | Description |
 |------|-------------|
-| **Overview** | The system image with its running and staged versions and the date of the other Snow, when known and its one main action (Check now, Update everything, or Review), figures for updates, problems, features and free space, live processor and memory use, the disk, the system details, and what Snow Manager changed recently. Always shown. |
-| **Updates** | One update run across every source — the system image (staged with bootc, applies on restart), features, Flatpak, Homebrew and firmware — drawn as a pipeline, then a card per source. "Update everything" leaves out held packages and firmware, which installs device by device after a confirmation. Homebrew trust banners offer to trust one named package or a count of packages, not a whole tap. If Snow Manager cannot check trust, it says so instead of showing those banners. On Snow images with the timer, **Update apps automatically** controls Snow’s background Flatpak checks for this account, without changing manual updates. |
+| **Overview** | The system image with **Running now** and **Ready for restart**, the date of the other Snow when known, and its one main action (Check now, Update everything, or Review), figures for updates, problems, features and free space, live processor and memory use, the disk, the system details, and what Snow Manager changed recently. Always shown. |
+| **Updates** | One update run across every source — the system image (shown as ready when a restart will apply it), features, Flatpak, Homebrew and firmware — drawn as a pipeline, then a card per source. "Update everything" leaves out held packages and firmware, which installs device by device after a confirmation. Homebrew trust banners offer to trust one named package or a count of packages, not a whole tap. If Snow Manager cannot check trust, it says so instead of showing those banners. On Snow images with the timer, **Update apps automatically** controls Snow’s background Flatpak checks for this account, without changing manual updates. |
 | **What's new** | Read Snow or Snowfield release notes offline, by day. If an applicable staged image has new notes, the System image card links to this page. Package changes are shown when the image provides the comparison data. The page is hidden on images that do not have readable notes. |
 | **Apps** | Installed: Flatpak apps and Homebrew formulae and casks in one sortable, filterable table, with an inspector to update, open, pin or unpin, and uninstall. Homebrew update badges match formulae by name and tap, and casks by name. Bundles: curated Brewfiles to install, with **Set it up** for supported terminal and Fonts choices; a saved font choice can be turned off even if its Brewfile is missing. Search Homebrew: Homebrew search and install, pointing to Bazaar for apps with a window whenever the Apps page shows **Open Bazaar**. If Homebrew cannot list installed packages or complete a search, Apps shows plain words instead of the full error text while the log keeps the full diagnostic for a report. If Homebrew skips installed packages that still need trust, the Installed tab links to the Homebrew warning on Updates. Once you confirm and trust those packages, Snow Manager reloads the Homebrew list. Trust refusals and another account's Homebrew keep their own explanations. Not installed: missing defaults from the image’s core list and the first-run starter list, when available. Check the ones you want and select Install selected apps. Core apps install for everyone if allowed, otherwise for your account only when the user Flatpak group is enabled. Starter apps install for your account only. If you are offline, connect and try again. The software center (Bazaar by default) is for finding other Flatpak apps. |
 | **Features** | Turn extra apps and tools on or off, and check for updates. After a change, Snow Manager checks the switch setting. A switched-on feature that is not installed or running is left out of the on count if a completed check finds no version for this Snow. |
@@ -100,7 +100,7 @@ configuration enables, not on runtime tool availability.
 | Homebrew | Package management (formulae, casks, bundles) |
 | Flatpak | List, update and uninstall installed apps. Install missing core and starter apps in **Apps → Not installed**; use the configured software center for other Flatpak apps. |
 | fwupd (`fwupdmgr`) | Firmware updates |
-| bootc + Snow’s SystemImage service (or the legacy stager) | Staged bootc system updates |
+| bootc + Snow’s SystemImage service (or the legacy stager) | System image updates that apply on restart |
 | Updex | System feature toggles and updates |
 | System monitor | Overview opens the first installed configured monitor: GNOME System Monitor or KDE System Monitor by default |
 
@@ -140,6 +140,10 @@ the service it can use a trusted `/usr/libexec/bootc-update-stage` helper;
 the integration package supplies neither updater. Updating features needs updex's service from updex
 2.5.0 or later, and turning them on and off from 2.6.0 or later, both on systemd 262
 or later. The debs do not require that version of systemd.
+
+Both debs carry the project licence at `/usr/share/doc/<package>/copyright`.
+The full deb keeps `THIRD_PARTY_NOTICES.txt` beside it. The release archives
+also include that file and `LICENSE`.
 
 ### From source
 

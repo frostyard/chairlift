@@ -194,7 +194,7 @@ Rehearsal writes nothing.
 
 ### Fonts bundle setup
 
-See [ADR-0032](../adr/0032-keep-bundle-font-setup-separate-from-shell-files.md).
+See [ADR-0033](../adr/0033-keep-bundle-font-setup-separate-from-shell-files.md).
 The Fonts row opens its own detail view. `internal/shellsetup` probes
 Fontconfig for installed monospace Nerd Fonts. The picker uses the first Nerd
 Font name on each `fc-list` line and deduplicates the resulting families.
@@ -536,8 +536,8 @@ Its exported outcomes are:
   bar: `ImageChannel` is the update channel an image reference names (its
   tag, looked for in the last path element only, so a registry port is not
   one; a reference by digest or without a tag names none), `StagedNote` is
-  the system image source's note while an image is staged ("Staged <version>
-  · applies on restart"), and `AppDisplayName` names a desktop application by
+  the Overview line for a restart-ready image ("VERSION is ready · applies
+  on restart"), and `AppDisplayName` names a desktop application by
   its ID only until the Overview's desktop lookup supplies the installed
   entry's localized name ("Mission Center" of
   `io.missioncenter.MissionCenter`; an ID with no capitals stays as it is).
@@ -650,7 +650,7 @@ app passes to `views.NewEnv`.
   - `Update(dryRun bool, appID string) string` — the Flatpak per-app update toast (`Flatpak.finishUpdate`) (c3)
   - `SelfUpdate(dryRun bool, tool string) string` — the `brew update` metadata toast (`Brew.UpdateMetadata`) (c3)
   - `TapTrustDecision{MutateUI bool; Toast string}` + `TapTrust(dryRun bool, tapName string) TapTrustDecision` — `Brew.runTrust`: gates whether the tap leaves the untrusted list (and its banner goes), its gate completes, and the outdated and installed packages reload (c3)
-  - `ImageStage(ImageStageEvidence) ImageStageDecision` — the one decision of a finished system image run: its toast and `Current` (whether the host may be treated as current) both come from it, in the order dry run, staged, held-rollback, fresh failure, fresh current, else unconfirmed. `BootcStage(dryRun bool, staged bool) string` and `SysupdateStage(dryRun bool, staged bool) string` are string-only previews/staged toasts and never claim "up to date"; formerly `System.finishStage`'s completion toast; string-only since the system image's note stays live in both modes and there is no mutation left to gate (c4)
+  - `ImageStage(ImageStageEvidence) ImageStageDecision` — the one decision of a finished system image run: dry run previews, a service result describes that run unless live download-only status contradicts unlock, and the legacy decision uses the deployment readback. Only affirmative evidence from a fresh current record can make `Current` true.
   - `FirmwareInstallDecision{Toast, ToastLog string; IsError bool; RestoreControl bool; PublishList bool; CompletedLabel string}` + `FirmwareInstall(dryRun bool, installErr error, report fwupd.InstallReport, name string, needsReboot, needsShutdown bool) FirmwareInstallDecision` — `Firmware.installJob` builds it on the job's goroutine and `Firmware.finishInstall` applies it, from the device's own report rather than from an exit status or the shape of the update offer. Decision table: an install error gives `Firmware install failed: <err>` with an error toast and the button restored; dry-run gives the `[DRY-RUN] Preview: firmware for <device> would be installed — no changes made` preview with the button restored; a flashed install gives the completion text naming the restart, the shutdown, or nothing afterwards; a staged install gives `Firmware for <name> is ready. Restart the computer to finish.`; a not-applied install gives `Firmware for <name> was not installed: <reason>` with an error toast; an unverified install gives `fwupdmgr finished for <name>, but Snow Manager could not check the result: <reason>` with an error toast. `PublishList` is true for every live result whose `report.ListErr` is nil. With a failed list the old items stay, so a flashed or staged install sets `CompletedLabel` (`Installed` or `Restart required`), which holds its item and keeps the install from being offered again, while a not-applied or unverified result restores the button
   - `ProblemDismissDecision{Persist bool; Hide bool; Toast string; Log string}` + `ProblemDismiss(dryRun bool, id, title string) ProblemDismissDecision` — `Problems.dismiss`: under dry-run nothing is written or hidden, the toast is `[DRY-RUN] Preview: dismiss <title> — no changes made` and the log line `[DRY-RUN] would dismiss problem <id>`; live, the page writes the dismissal and hides the card only after the write succeeds (`Dismissed: <title>`). `ProblemDismissFailed(title, err)` is the error toast of a failed write, which keeps the card, and `ProblemDetailsCopied(title)` the toast of "Copy details" (ADR-0015)
   - `ReportDecision` + `Report(dryRun bool, kind string)`, `ReportFailed(kind string, err error)`, and `ConsentDecision` + `ReportingConsent(dryRun, enabled bool, mode string)` — the Report dialog's send (`Problems.sendDialogReport`) and the consent switch (`Problems.applyReportingConsent` and the first-run Reporting step); see [specs/problem-reporting.md](../specs/problem-reporting.md)
@@ -1428,8 +1428,9 @@ status evidence. The service answer describes this invocation; the deployment
 read describes what is there now. Only the legacy path decides the toast from
 deployment records alone. The source marks the image current for this session
 only if a live run found nothing newer, left a fresh current record and no
-image is staged. A staged image offers no item, so it does not count as an
-update. A job the queue dropped before it ran changes nothing.
+image is ready for restart or reported as download-only by live bootc. A
+restart-ready image offers no item; a download-only image is not counted as
+ready. A job the queue dropped before it ran changes nothing.
 
 Overview and Maintenance share the deployment state and use
 `pageview.PreviousSnow` for the other Snow. If its build time is known, they
@@ -1478,8 +1479,9 @@ success or failure. A canceled/refused password does not start the rollback.
 adding the time when the running Snow shares the date. The confirmation
 shows a `pageview.ShortDigest` detail below the warnings; the exact digest
 still goes to the service. `pageview.GoBackConfirmation` gives the restart
-warning, adds the discard warning only for a waiting update, and chooses the
-password or dry-run note.
+warning, adds the discard warning when a stage would be lost, and chooses
+the password or dry-run note. If live bootc marks the stage as download-only,
+the warning says the download will be lost without calling it ready.
 `snow_rollback_state.go` derives the candidate from `ParseDeployments` of
 `/run/snosi/deployments`. An explicit empty slot differs from a missing or
 malformed record, but neither authorizes a call. The previous digest must
@@ -1838,8 +1840,8 @@ administrator and must survive package installation and upgrades unchanged.
 GoReleaser has two nFPM entries. `frostyard-chairlift` is self-contained and
 selects the `chairlift` and `chairlift-first-run` builds.
 `frostyard-chairlift-system-integration` has no build (`meta: true`)
-and packages only maintainer config plus the bootc policy, for pairing with a
-user-scoped app installation. The two package names conflict to prevent
+and packages maintainer config, the bootc policy and project copyright, for
+pairing with a user-scoped app installation. The two package names conflict to prevent
 simultaneous ownership of the same fixed system files. The companion does not
 ship the SystemImage service or `/usr/libexec/bootc-update-stage`. This split is decision
 record [ADR-0006](../adr/0006-split-system-integration-package-with-mutual-conflicts.md).
@@ -1851,6 +1853,19 @@ frostyard/apt-publisher's `config/producers.tsv`: apt-publisher publishes every
 unregistered name.
 `TestGoreleaserDebPackagesAreRegisteredForApt` fails when a deb-producing
 `nfpms[]` entry is added or renamed, so the registration changes first.
+
+Both packages install `LICENSE` under their own `/usr/share/doc/<package>/copyright`.
+For the full deb and the release archive, both GoReleaser post-build hooks
+register the finished binary in the target's directory under `dist/license-notices/`.
+The second hook collects and combines the dependency texts for that target
+as `THIRD_PARTY_NOTICES.txt` (see [ADR-0032](../adr/0032-generate-release-licence-notices.md)).
+The generator uses the build info and local Go package graph, including
+embedded asset directories; frostui's Inter and Lucide/Feather notices are
+there too. GTK and Pango are external system libraries, not bundled in the debs.
+`make ci` exercises a missing module licence and checks collection for both
+architectures. `TestExactPoliciesProgramsAndPackageContents` pins the archive
+and package mappings. `scripts/check-deb-licenses.sh PACKAGE.deb` checks
+an assembled package for its required non-empty, mode-0644 files.
 
 `internal/installcheck` holds regression tests, not production code, that turn
 "verified by inspection" into real, gated checks. The first two guard the
@@ -1891,7 +1906,7 @@ installed layout itself:
   `/etc/chairlift/config.yml`.
 - **`TestGoreleaserPublishesSystemPackage`** requires exactly one
   full package and one integration package, verifies their build filters,
-  mutual conflicts, unique IDs, and the integration package's exact two
+  mutual conflicts, unique IDs, and the integration package's exact three
   content mappings. This prevents the companion from accidentally acquiring
   the GUI binary or losing one of the root-owned integration files. The test
   also requires every nFPM entry to build only `.deb`.

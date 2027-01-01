@@ -13,6 +13,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/frostyard/chairlift/internal/phonelink"
 	"github.com/frostyard/chairlift/internal/views/featurestatus"
 	"github.com/frostyard/chairlift/internal/views/pageview"
 	"github.com/frostyard/frostui"
@@ -136,6 +137,7 @@ func featureLine(name, subtitle string) (line, version string) {
 type featuresView struct {
 	f       *Features
 	system  *System
+	phone   phoneLink
 	details map[string]*featureDetails
 	// Rebuilds can move rows, and a confirmation can outlive the switch
 	// that opened it. Track focus by feature and control, not position.
@@ -189,7 +191,10 @@ func (p *featuresView) detailsOf(name string) *featureDetails {
 }
 
 // NewFeaturesPage returns the Features page.
-func NewFeaturesPage(s *Store) Page { return &featuresView{f: s.Features, system: s.System} }
+func NewFeaturesPage(s *Store) Page {
+	return &featuresView{f: s.Features, system: s.System,
+		phone: phoneLink{env: s.Env, read: phonelink.Read, set: phonelink.Set}}
+}
 
 // View makes the page.
 func (p *featuresView) View(entry EntryFocus) {
@@ -239,6 +244,8 @@ func (p *featuresView) View(entry EntryFocus) {
 			softwareGuideLink(p.f.env, guide).Style(s.FontSize(textSize(12.5)), s.AlignSelf(s.Start))
 		}
 	})
+
+	p.phone.view()
 
 	switch {
 	case !f.enabled():

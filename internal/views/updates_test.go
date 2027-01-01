@@ -307,7 +307,7 @@ func TestUpdatesPipelineShowsAFailure(t *testing.T) {
 
 func TestUpdatesWords(t *testing.T) {
 	for action, want := range map[string][2]string{
-		"Update": {"Updating", "Updated"}, "Stage": {"Staging", "Staged"}, "Install…": {"Installing", "Installed"},
+		"Update": {"Updating", "Updated"}, "Stage": {"Preparing", "Ready"}, "Install…": {"Installing", "Installed"},
 		"Restart required": {"Updating", "Restart required"},
 	} {
 		if got := [2]string{updatesDoing(action), updatesDone(action)}; got != want {

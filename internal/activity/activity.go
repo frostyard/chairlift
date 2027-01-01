@@ -1,5 +1,5 @@
 // Package activity keeps ChairLift's own record of what it changed on this
-// computer for this user: "Updated Firefox", "Staged Snow 2026.11.08",
+// computer for this user: "Updated Firefox", "Update ready: Snow 2026.11.08",
 // "Turned on Docker". The Overview page lists the newest entries.
 //
 // It records only what ChairLift itself did and saw succeed; it is not a
