@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Flatpak unknown update outcome messages",
+  "correction": "The first app-name change was believed to cover every Snow Manager Flatpak result message. A blocking review found that an unreadable installed-commit read after an update still put the application ID in the toast and Updates row error. The captured, qualified app name now supplies both, while the cause remains visible and diagnostic logs retain the ID.",
+  "evidence": "TestFlatpakUnknownUpdateOutcomeKeepsRow failed on 8d1ab41 for single and duplicate copies with the ID in the toast and job error; after the fix, TMPDIR=/dev/shm/1213 go test -p 4 -count=1 ./internal/views -run '^TestFlatpakUnknownUpdateOutcomeKeepsRow$' passed.",
+  "promoted_to": "AGENTS.md; docs/design/package-managers.md#per-row-flatpak-mutations; internal/views/flatpak_test.go"
+}

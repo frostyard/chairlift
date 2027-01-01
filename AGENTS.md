@@ -724,7 +724,15 @@ An agent must not break these:
   switch says On. Keep the card out of updex's counts.
 - **Flatpak row mutations are scoped.** Update and uninstall take the app
   ID, branch (including `stable`), and user/system installation from the row.
-  Never use a bare app ID or infer the branch from the row key.
+  Never use a bare app ID or infer the branch from the row key. When Snow
+  Manager names an app in its own result messages, job titles, Updates row job
+  errors or Recent activity titles, it uses the reported app name (or its ID
+  when no name is known), adding only the branch, installation, ID or combination
+  needed to distinguish known copies. An unreadable post-update commit read uses
+  that captured name in the toast and row error and keeps its cause; diagnostic
+  logs keep the ID. Rows, removal questions, activity details
+  and errors from Flatpak itself keep their existing identity text; Homebrew
+  messages do not change.
 - **Flatpak update reloads are generation-guarded and preserve known
   state.** `Flatpak.loadUpdates` (`internal/views/flatpak.go`) takes an
   `actionstate.RefreshGate` generation on the main thread and every publication

@@ -1779,7 +1779,9 @@ and Features' `updated` retires only `updex.ClassUpdated` outcomes after a live
 run with no error. A failure or a dry run keeps the item. Flatpak's
 `finishUpdate` also requires the installed commit to have changed; a zero-exit
 command that changed nothing keeps its row, records no activity and says that
-the app was not updated.
+the app was not updated. An unreadable later commit also keeps the row, with no
+activity or reload: its toast and Updates row error use the captured, qualified
+app name and keep the cause, while diagnostic logs keep the ID.
 
 A failed reload keeps the last known items. Homebrew and a Flatpak load that
 learned nothing use `actionstate.OutdatedRefresh`; firmware uses
