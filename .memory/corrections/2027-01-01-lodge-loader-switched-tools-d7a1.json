@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "internal/views Lodge Bash panel",
+  "correction": "Belief: an active Snow shell setup line meant that Snow's tools load as well even when no tool was switched on. Reality: Snow's loader loads only switched-on tools, so the panel says that any Snow tools you switched on load as well.",
+  "evidence": "The review of e0bcdc5 states the switched-on loader rule. TMPDIR=/dev/shm/1194 go test ./internal/views -run '^TestShellSetupLodgeBashStates$' -count=1 passed after the active-line and no-choices rendering assertions were updated.",
+  "promoted_to": "docs/design/package-managers.md"
+}

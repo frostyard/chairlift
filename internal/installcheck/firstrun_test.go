@@ -14,6 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/frostyard/chairlift/internal/i18n"
 	"github.com/frostyard/chairlift/internal/launchmode"
 )
 
@@ -178,8 +179,8 @@ func TestFirstRunDesktopIdentity(t *testing.T) {
 	got := strings.Split(strings.TrimSpace(entry), "\n")
 	want := []string{
 		"Type=Application",
-		"Name=" + launchmode.DisplayName,
-		"Icon=" + launchmode.AppID,
+		"Name=" + i18n.MsgWelcomeTitle,
+		"Icon=computer",
 		"Exec=chairlift-first-run",
 		"Terminal=false",
 		"NoDisplay=true",

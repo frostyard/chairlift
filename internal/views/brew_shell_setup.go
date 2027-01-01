@@ -54,7 +54,7 @@ func (b *Brew) drawShellSetup() {
 			})
 			ui.Dynamic(func() {
 				st := p.states[p.selected.Get()]
-				if st.Available {
+				if st.Available && !st.HasLodgeSetup {
 					btn := frostui.PrimaryButton("Use recommended").Label("Use recommended shell setup")
 					target := shellActionTarget(st.Shell, "recommended")
 					BusyButton(btn, func() bool { return p.busy }, func() {
@@ -71,16 +71,21 @@ func (b *Brew) drawShellSetup() {
 			panel.Style(s.Padding(frostui.SpaceS, 0), s.Gap(frostui.SpaceS))
 			b.drawShellTabs()
 			ui.Dynamic(func() { b.drawShellOptions(p.states[p.selected.Get()]) })
-			parts := ui.CollapsibleBase(p.help)
-			shellDisclosure(parts, p.help, "How this works", "", "")
-			parts.Trigger.Style(s.MarginTop(frostui.SpaceM))
-			parts.Panel(func(help ui.Element) {
-				help.Style(s.Gap(frostui.SpaceXS), s.Padding(0, frostui.SpaceL, frostui.SpaceS, frostui.SpaceL))
-				frostui.Muted("The recommended set changes your prompt, Ctrl+R and Ctrl+T. It leaves cat, ls, Tab and cd alone.").Style(s.Wrap(true))
-				frostui.Muted("In Bash, fzf uses Ctrl+Z to switch editing modes. In Bash and Zsh vi command mode, Atuin uses / to search history.").Style(s.Wrap(true))
-				frostui.Muted("Use one setup per shortcut. If you use Television, full fzf bindings, Bash preexec or a custom prompt, keep overlapping switches off.").Style(s.Wrap(true))
-				frostui.Muted("Reopen your terminal after a change. Turn off a switch to stop using that tool in new terminals, or remove the line to turn off this whole setup. No tools are uninstalled.").Style(s.Wrap(true))
-				frostui.Muted("Use a dotfile manager? Copy the line into its source template instead of the generated file.").Style(s.Wrap(true))
+			ui.Dynamic(func() {
+				if p.states[p.selected.Get()].HasLodgeSetup {
+					return
+				}
+				parts := ui.CollapsibleBase(p.help)
+				shellDisclosure(parts, p.help, "How this works", "", "")
+				parts.Trigger.Style(s.MarginTop(frostui.SpaceM))
+				parts.Panel(func(help ui.Element) {
+					help.Style(s.Gap(frostui.SpaceXS), s.Padding(0, frostui.SpaceL, frostui.SpaceS, frostui.SpaceL))
+					frostui.Muted("The recommended set changes your prompt, Ctrl+R and Ctrl+T. It leaves cat, ls, Tab and cd alone.").Style(s.Wrap(true))
+					frostui.Muted("In Bash, fzf uses Ctrl+Z to switch editing modes. In Bash and Zsh vi command mode, Atuin uses / to search history.").Style(s.Wrap(true))
+					frostui.Muted("Use one setup per shortcut. If you use Television, full fzf bindings, Bash preexec or a custom prompt, keep overlapping switches off.").Style(s.Wrap(true))
+					frostui.Muted("Reopen your terminal after a change. Turn off a switch to stop using that tool in new terminals, or remove the line to turn off this whole setup. No tools are uninstalled.").Style(s.Wrap(true))
+					frostui.Muted("Use a dotfile manager? Copy the line into its source template instead of the generated file.").Style(s.Wrap(true))
+				})
 			})
 		})
 	})
@@ -124,6 +129,10 @@ func (b *Brew) drawShellTabs() {
 func (b *Brew) drawShellOptions(st shellsetup.State) {
 	if !st.Available {
 		frostui.Muted("This image doesn't provide setup for this shell.").Style(s.Wrap(true))
+		return
+	}
+	if st.HasLodgeSetup {
+		drawLodgeBashOptions(st)
 		return
 	}
 	ctx := ui.Current()
@@ -194,6 +203,23 @@ func (b *Brew) drawShellOptions(st shellsetup.State) {
 	}
 }
 
+func drawLodgeBashOptions(st shellsetup.State) {
+	ui.Column().Style(s.Gap(frostui.SpaceXS)).Children(func() {
+		frostui.Strong("Lodge sets up Bash on this account.").Style(s.Wrap(true))
+		frostui.Muted("Change the prompt and shortcuts in Lodge.").Style(s.Wrap(true))
+		switch {
+		case st.HasMarkerLine:
+			frostui.RowDivider()
+			frostui.Muted("The Snow shell setup line is still in ~/.bashrc, so any Snow tools you switched on load as well.").Style(s.Wrap(true))
+			frostui.Muted("To leave Bash to Lodge, delete the active line marked # Snow shell setup from ~/.bashrc, then run lodge save. Snow Manager doesn't edit the file.").Style(s.Wrap(true))
+		case !st.LineKnown:
+			frostui.Muted("Snow Manager couldn't check ~/.bashrc for the Snow shell setup line.").Style(s.Wrap(true))
+		case st.HasChoices():
+			frostui.Toned("Your saved Snow Manager choices have no effect without the Snow shell setup line in ~/.bashrc.", frostui.Warning).Style(s.Wrap(true))
+		}
+	})
+}
+
 func shellActionTarget(sh shellsetup.Shell, key string) appActionTarget {
 	return appActionTarget{tab: appsTabBundles, key: fmt.Sprintf("shell:%d:%s", sh, key)}
 }
@@ -237,7 +263,7 @@ func (b *Brew) refreshShellSetup(done func()) {
 func (b *Brew) requestShellEnable(ctx *ui.Context, sh shellsetup.Shell, target appActionTarget, choice string, change func(shellsetup.Setup) error) {
 	b.refreshShellSetup(func() {
 		st := b.bundles.shell.states[sh]
-		if !st.Available {
+		if !st.Available || st.HasLodgeSetup {
 			return
 		}
 		switch {
@@ -273,7 +299,7 @@ func shellLineDetails(st shellsetup.State) []frostui.KeyValue {
 }
 
 func (b *Brew) askShellLine(st shellsetup.State, target appActionTarget, choice string, enable func(shellsetup.Setup) error) {
-	if b.bundles.shell.busy || !st.Available || st.CopyOnly != "" {
+	if b.bundles.shell.busy || !st.Available || st.HasLodgeSetup || st.CopyOnly != "" {
 		return
 	}
 	add := !st.HasLine
@@ -332,6 +358,8 @@ func (b *Brew) changeShellSetup(title string, change func(shellsetup.Setup) erro
 			}
 			switch {
 			case brewCanceled(err):
+			case errors.Is(err, shellsetup.ErrLodge):
+				b.env.ToastError("Lodge sets up Bash on this account.")
 			case err != nil:
 				b.env.ToastError("Couldn't change all shell settings: " + err.Error())
 			default:

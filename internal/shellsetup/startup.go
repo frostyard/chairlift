@@ -24,6 +24,17 @@ var errPath = errors.New("this path isn't an ordinary directory inside your home
 // /home can be a system symlink), but never follow a user-controlled directory
 // symlink under it. A confirmed path outside home is copy-only.
 func (s Setup) openDir(path string, create bool) (*os.File, error) {
+	return s.openDirChecked(path, create, 0022)
+}
+
+// Lodge's read-only probe accepts group-writable directories, but retains the
+// ownership check and rejects world-writable directories and directory links
+// below home.
+func (s Setup) openLodgeDir(path string) (*os.File, error) {
+	return s.openDirChecked(path, false, 0002)
+}
+
+func (s Setup) openDirChecked(path string, create bool, rejectedMode uint32) (*os.File, error) {
 	rel, err := filepath.Rel(s.home, path)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
 		return nil, errPath
@@ -55,11 +66,31 @@ func (s Setup) openDir(path string, create bool) (*os.File, error) {
 		}
 	}
 	var st unix.Stat_t
-	if err := unix.Fstat(fd, &st); err != nil || int(st.Uid) != os.Geteuid() || st.Mode&0022 != 0 {
+	if err := unix.Fstat(fd, &st); err != nil || int(st.Uid) != os.Geteuid() || st.Mode&rejectedMode != 0 {
 		_ = unix.Close(fd)
 		return nil, errPath
 	}
 	return os.NewFile(uintptr(fd), path), nil
+}
+
+// hasLodgeSetup reads only the existence and type of Lodge's fixed marker,
+// never its contents. The directory walk pins each directory without following
+// links; the nonblocking, no-follow open rejects unreadable files and links,
+// and fstat accepts only an ordinary file without reading its contents.
+func (s Setup) hasLodgeSetup() bool {
+	path := s.lodgeMarker()
+	dir, err := s.openLodgeDir(filepath.Dir(path))
+	if err != nil {
+		return false
+	}
+	defer func() { _ = dir.Close() }()
+	fd, err := unix.Openat(int(dir.Fd()), filepath.Base(path), unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = unix.Close(fd) }()
+	var st unix.Stat_t
+	return unix.Fstat(fd, &st) == nil && st.Mode&unix.S_IFMT == unix.S_IFREG
 }
 
 type fileStamp struct {
@@ -157,6 +188,23 @@ func readAt(dir int, name string) ([]byte, fileStamp, string) {
 	return body, fileStamp{true, st.Dev, st.Ino, st.Mode & 0777, st.Gid, st.Ctim, sha256.Sum256(body)}, ""
 }
 
+// hasMarkerLine recognises an active Snow setup line by its suffix, allowing
+// indentation and trailing spaces or tabs. Commented-out lines do not load.
+func hasMarkerLine(data []byte) bool {
+	for row := range bytes.Lines(data) {
+		row = bytes.TrimSuffix(row, []byte("\n"))
+		row = bytes.TrimSuffix(row, []byte("\r"))
+		row = bytes.TrimRight(row, " \t")
+		if bytes.HasPrefix(bytes.TrimLeft(row, " \t"), []byte("#")) {
+			continue
+		}
+		if bytes.HasSuffix(row, []byte(marker)) {
+			return true
+		}
+	}
+	return false
+}
+
 // loaderOffset returns the first exact complete line's byte offset and count.
 // No whitespace trimming: a person's changed line is not ours to remove.
 func loaderOffset(data []byte, line string) (bool, int) {
@@ -233,8 +281,12 @@ func (s Setup) editBlock(sh Shell, body []byte, loader string) string {
 // or safety decision has changed. Enabling a link never calls this function.
 func (s Setup) ChangeLoader(preview State, add bool) error {
 	st := s.Inspect(preview.Shell)
+	if add && st.HasLodgeSetup {
+		return ErrLodge
+	}
 	if !st.Available || st.CopyOnly != "" || preview.CopyOnly != "" || !preview.Available ||
-		st.Path != preview.Path || st.Line != preview.Line || st.stamp != preview.stamp || st.HasLine != preview.HasLine {
+		st.Path != preview.Path || st.Line != preview.Line || st.stamp != preview.stamp || st.HasLine != preview.HasLine ||
+		st.HasLodgeSetup != preview.HasLodgeSetup {
 		return errChanged
 	}
 	if st.HasLine == add {
