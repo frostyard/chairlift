@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "internal/views/overview.go",
+  "correction": "In the Overview's Updates figure, handling the ready image before the failed-check case painted a ready image beside a failed source as Accent “Ready” instead of main's Warning tone. A failed source keeps the Warning tone and an unchecked source keeps Neutral beside a ready image.",
+  "evidence": "Blocking review of e637591c; TestOverviewUpdatesFigureWhenImageReady cases failed source beside ready and not checked beside ready.",
+  "promoted_to": "docs/design/overview.md"
+}

@@ -615,15 +615,19 @@ func (p *overviewPage) figures(t updateTally) []frostui.Figure {
 		case t.items > 0:
 			note, tone = "across "+overviewPlural(t.sources, "source", "sources"), frostui.Accent
 			if staged {
-				note = "restart to finish · " + note
+				note = overviewPlural(t.sources, "source", "sources") + " · OS restart"
 			}
 		case staged:
-			value = "Ready"
-			note = "restart to finish"
+			value, note = "Ready", "restart to finish"
 			if t.facts.checking {
 				note = "restart to finish · checking…"
 			}
-			if !t.facts.checking {
+			switch {
+			case !t.facts.checking && len(t.facts.unanswered) > 0:
+				tone = frostui.Warning
+			case t.facts.checking || len(t.facts.notChecked) > 0:
+				tone = frostui.Neutral
+			default:
 				tone = frostui.Accent
 			}
 		case t.facts.current():
@@ -634,9 +638,12 @@ func (p *overviewPage) figures(t updateTally) []frostui.Figure {
 		// The value counts known updates, not skipped packages. Say why the
 		// count can be incomplete without painting a trust decision as a failure.
 		if tone != frostui.Warning && t.facts.brewTrustPart() != "" {
-			if staged {
+			switch {
+			case staged && t.items > 0:
+				note = t.facts.brewTrustShort() + " · OS restart"
+			case staged:
 				note = "restart to finish · " + t.facts.brewTrustShort()
-			} else {
+			default:
 				note = t.facts.brewTrustShort()
 			}
 			tone = frostui.Neutral

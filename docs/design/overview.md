@@ -1774,11 +1774,15 @@ does not supply a check result, and the header still reports any actual check
 error.
 A restart-ready image is not counted either, so a count of 0 can still wait
 for a restart. The Overview's Updates figure shows "Ready" with the note
-"restart to finish" in place of 0, and the status bar's Updates button says
-"Restart to finish" instead of "0 updates". When other updates are counted,
-the figure keeps their number and adds "restart to finish" before its "across
-N sources" note, and the status bar keeps "N updates" beside the separate
-"VERSION ready" button.
+"restart to finish" (followed by a Homebrew tap note when one applies) in
+place of 0, and the status bar's Updates button says "Restart to finish"
+instead of "0 updates". When other updates are counted, the figure keeps their
+number and adds "OS restart" after its note, "across N sources" or the
+Homebrew tap note that replaces it. With "OS restart" the source note drops
+"across" so the line fits ("1 source · OS restart", or "N sources · OS
+restart"), and the status bar keeps "N updates" beside the separate "VERSION
+ready" button. A failed or unchecked source beside a ready image keeps the
+figure's warning or neutral tone.
 A firmware device that fwupd will not flash now is a held item, so it counts.
 
 Each domain keeps its items known. A verified live success removes an item

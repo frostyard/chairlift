@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "internal/views/overview.go",
+  "correction": "The Overview's Updates note for a ready image beside counted updates said “restart to finish · across 1 source”, which implied the restart finishes those updates and was clipped in a 1000 px wide window. The note keeps the note about the counted updates, names the OS restart separately, and fits at 1000 px (“1 source · OS restart”).",
+  "evidence": "Blocking review of e637591c; TestOverviewUpdatesFigureWhenImageReady and the 1000 px demo pictures.",
+  "promoted_to": "docs/design/overview.md"
+}

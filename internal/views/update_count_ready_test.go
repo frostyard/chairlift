@@ -34,15 +34,32 @@ func TestOverviewUpdatesFigureWhenImageReady(t *testing.T) {
 			wantValue: "0", wantNote: "preparing an update", wantTone: frostui.Neutral},
 		{name: "ready plus apps", stage: "2026.11.08",
 			srcs:      []UpdateSource{ovFake(SourceFlatpak, at, apps(2)...)},
-			wantValue: "2", wantNote: "restart to finish · across 1 source", wantTone: frostui.Accent},
+			wantValue: "2", wantNote: "1 source · OS restart", wantTone: frostui.Accent},
 		{name: "failed source", srcs: []UpdateSource{ovFail(SourceFlatpak, at)},
 			wantValue: "0", wantNote: "could not check", wantTone: frostui.Warning},
+		{name: "failed source beside ready", stage: "2026.11.08",
+			srcs:      []UpdateSource{ovFail(SourceFlatpak, at)},
+			wantValue: "Ready", wantNote: "restart to finish", wantTone: frostui.Warning},
 		{name: "not checked", srcs: []UpdateSource{func() UpdateSource {
 			s := ovFake(SourceFlatpak, time.Time{})
 			s.st.Unknown, s.st.NotChecked = true, true
 			return s
 		}()},
 			wantValue: "0", wantNote: "not checked yet", wantTone: frostui.Neutral},
+		{name: "not checked beside ready", stage: "2026.11.08",
+			srcs: []UpdateSource{func() UpdateSource {
+				s := ovFake(SourceFlatpak, time.Time{})
+				s.st.Unknown, s.st.NotChecked = true, true
+				return s
+			}()},
+			wantValue: "Ready", wantNote: "restart to finish", wantTone: frostui.Neutral},
+		{name: "ready plus apps and untrusted tap", stage: "2026.11.08",
+			srcs: []UpdateSource{func() UpdateSource {
+				s := ovFake(SourceFlatpak, at, apps(2)...)
+				s.st.BrewUntrustedTaps = []string{"example/tap"}
+				return s
+			}()},
+			wantValue: "2", wantNote: "1 untrusted tap · OS restart", wantTone: frostui.Neutral},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, p, _ := ovStore(t, sysConfig(sysAllGroups...), false, staged(tc.stage))
