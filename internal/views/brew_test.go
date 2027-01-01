@@ -2,6 +2,7 @@ package views
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -37,9 +38,10 @@ type fakeBrew struct {
 	search                             map[string][]homebrew.SearchResult
 
 	// hooks replace a list call when set, to block it or count it.
-	outdatedHook func() ([]homebrew.Package, error)
-	formulaeHook func() ([]homebrew.Package, error)
-	searchHook   func(query string) ([]homebrew.SearchResult, error)
+	outdatedHook     func() ([]homebrew.Package, error)
+	formulaeHook     func() ([]homebrew.Package, error)
+	searchHook       func(query string) ([]homebrew.SearchResult, error)
+	descriptionsHook func(names []string, kind homebrew.PackageKind) (map[string]string, error)
 
 	// errs fails a mutation by its call text, as "upgrade gh".
 	errs  map[string]error
@@ -143,6 +145,16 @@ func (f *fakeBrew) backend() brewBackend {
 				return h(q)
 			}
 			return r, nil
+		},
+		descriptions: func(names []string, kind homebrew.PackageKind) (map[string]string, error) {
+			_ = f.call("desc " + string(kind) + " " + strings.Join(names, " "))
+			f.mu.Lock()
+			h := f.descriptionsHook
+			f.mu.Unlock()
+			if h != nil {
+				return h(names, kind)
+			}
+			return map[string]string{}, nil
 		},
 		install: func(name string, cask bool) error {
 			if cask {
@@ -286,7 +298,8 @@ func (h *brewHarness) idle() {
 	bundles := b.BundlesAvailable()
 	h.loop.until(h.t, "the loads", func() bool {
 		return b.have != brewUnknown && b.inv.loading == 0 && b.updates.loading == 0 &&
-			b.updates.tapsLoading == 0 && b.search.loading == 0 && (!bundles || b.bundles.loaded)
+			b.updates.tapsLoading == 0 && b.search.loading == 0 && b.search.descriptionLoads == 0 &&
+			(!bundles || b.bundles.loaded)
 	})
 }
 
@@ -737,6 +750,265 @@ func TestBrewStaleGenerationsAreIgnored(t *testing.T) {
 	if r := h.b.search.results; len(r) != 1 || r[0].Name != "new" || h.b.search.searched != "new" {
 		t.Errorf("results = %+v, want the newer search's", r)
 	}
+}
+
+func TestBrewSearchDescriptionsAreTypedAndOptional(t *testing.T) {
+	f := newFakeBrew()
+	f.search["docker"] = []homebrew.SearchResult{
+		{Name: "docker", Kind: homebrew.Formula},
+		{Name: "other", Kind: homebrew.Formula},
+		{Name: "docker", Kind: homebrew.Cask},
+	}
+	gate := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(gate) }) }
+	t.Cleanup(release)
+	f.set(func(f *fakeBrew) {
+		f.descriptionsHook = func(names []string, kind homebrew.PackageKind) (map[string]string, error) {
+			<-gate
+			if kind == homebrew.Formula {
+				return map[string]string{"docker": "Formula description"}, nil
+			}
+			return map[string]string{"docker": "Cask description"}, nil
+		}
+	})
+	h := startBrew(t, f, allBrewGroups...)
+	var logs bytes.Buffer
+	previousLog := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(previousLog) })
+	h.b.Search("docker")
+	h.loop.until(t, "both description lookups", func() bool {
+		return len(h.b.search.results) == 3 && h.b.search.descriptionLoads == 2
+	})
+	tt := ui.NewTester(h.view(func() { h.b.DrawSearch(nil) }), 1000, 700)
+	tt.Frame()
+	for _, command := range []string{"brew install docker", "brew install other", "brew install --cask docker"} {
+		if !tt.HasText(command) {
+			t.Errorf("before the lookups, missing fallback %q in %q", command, tt.Texts())
+		}
+	}
+
+	release()
+	h.idle()
+	tt.Frame()
+	for _, want := range []string{"Formula description", "Cask description", "brew install other"} {
+		if !tt.HasText(want) {
+			t.Errorf("after the lookups, missing %q in %q", want, tt.Texts())
+		}
+	}
+	for _, replaced := range []string{"brew install docker", "brew install --cask docker"} {
+		if tt.HasText(replaced) {
+			t.Errorf("a returned description did not replace %q: %q", replaced, tt.Texts())
+		}
+	}
+	if f.count("desc formula docker other") != 1 || f.count("desc cask docker") != 1 {
+		t.Errorf("description calls = %v, want one per kind", f.calls)
+	}
+	if !strings.Contains(logs.String(), "descriptions were not returned for: other") {
+		t.Errorf("the missing description is absent from the log: %q", logs.String())
+	}
+	if tt.HasText(appsBrewSearchErrorMessage) {
+		t.Errorf("an optional description lookup became a page error: %q", tt.Texts())
+	}
+
+	h.b.askInstall(h.b.search.results[0])
+	if texts := h.dialogTexts(); !slices.Contains(texts, "brew install docker") {
+		t.Errorf("the install question lost its command after a description arrived: %q", texts)
+	}
+	h.confirm("Cancel")
+}
+
+func TestBrewSearchDescriptionsFromAnOldSearchNeverLand(t *testing.T) {
+	f := newFakeBrew()
+	for _, query := range []string{"old", "new"} {
+		f.search[query] = []homebrew.SearchResult{{Name: "shared", Kind: homebrew.Formula}}
+	}
+	gate := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(gate) }) }
+	t.Cleanup(release)
+	calls := 0
+	f.set(func(f *fakeBrew) {
+		f.descriptionsHook = func(names []string, kind homebrew.PackageKind) (map[string]string, error) {
+			f.mu.Lock()
+			calls++
+			call := calls
+			f.mu.Unlock()
+			if call == 1 {
+				<-gate
+				return map[string]string{"shared": "old description"}, nil
+			}
+			return map[string]string{"shared": "new description"}, nil
+		}
+	})
+	h := startBrew(t, f, "brew_search_group")
+	h.b.Search("old")
+	h.loop.until(t, "the old description lookup", func() bool {
+		return len(h.b.search.results) == 1 && h.b.search.descriptionLoads == 1 && f.count("desc formula shared") == 1
+	})
+	h.b.Search("new")
+	h.idle()
+	if got := h.b.search.descriptions["formula:shared"]; got != "new description" {
+		t.Fatalf("the new search has description %q", got)
+	}
+	release()
+	h.loop.settle()
+	if got := h.b.search.descriptions["formula:shared"]; got != "new description" {
+		t.Errorf("the old answer replaced the new one with %q", got)
+	}
+	if h.b.search.descriptionLoads != 0 {
+		t.Errorf("a stale answer changed the current load count to %d", h.b.search.descriptionLoads)
+	}
+}
+
+func TestBrewSearchDescriptionFailuresKeepResultsUsable(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{name: "failure", err: errors.New("description lookup failed")},
+		{name: "timeout", err: context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeBrew()
+			f.search["demo"] = []homebrew.SearchResult{{Name: "demo", Kind: homebrew.Formula}}
+			f.set(func(f *fakeBrew) {
+				f.descriptionsHook = func(names []string, kind homebrew.PackageKind) (map[string]string, error) {
+					return nil, tc.err
+				}
+			})
+			h := startBrew(t, f, "brew_search_group")
+			var logs bytes.Buffer
+			previousLog := log.Writer()
+			log.SetOutput(&logs)
+			t.Cleanup(func() { log.SetOutput(previousLog) })
+			h.b.Search("demo")
+			h.idle()
+			tt := ui.NewTester(h.view(func() { h.b.DrawSearch(nil) }), 1000, 700)
+			tt.Frame()
+			if !tt.HasText("demo") || !tt.HasText("brew install demo") {
+				t.Errorf("the result or its fallback disappeared: %q", tt.Texts())
+			}
+			if button, ok := tt.AccessByRole(ui.RoleButton, "Install demo (formula)"); !ok || button.Disabled {
+				t.Errorf("the result's install button is unusable: %+v, found=%v", button, ok)
+			}
+			if tt.HasText(tc.err.Error()) || tt.HasText(appsBrewSearchErrorMessage) {
+				t.Errorf("the optional lookup error reached the page: %q", tt.Texts())
+			}
+			if !strings.Contains(logs.String(), "Homebrew formula descriptions failed") ||
+				!strings.Contains(logs.String(), tc.err.Error()) {
+				t.Errorf("the lookup cause is absent from the log: %q", logs.String())
+			}
+		})
+	}
+}
+
+func TestBrewSearchDescriptionArrivalPreservesInstallFocusScrollAndRows(t *testing.T) {
+	f := newFakeBrew()
+	for i := 1; i <= 250; i++ {
+		f.search["mock"] = append(f.search["mock"], homebrew.SearchResult{
+			Name: fmt.Sprintf("mock-%03d", i),
+			Kind: homebrew.Formula,
+		})
+	}
+	descriptionGate := make(chan struct{})
+	installGate := make(chan struct{})
+	var descriptionOnce, installOnce sync.Once
+	releaseDescriptions := func() { descriptionOnce.Do(func() { close(descriptionGate) }) }
+	releaseInstall := func() { installOnce.Do(func() { close(installGate) }) }
+	t.Cleanup(releaseDescriptions)
+	t.Cleanup(releaseInstall)
+	longDescription := "A long description that must be cut on its own line " + strings.Repeat("with more detail ", 20)
+	f.set(func(f *fakeBrew) {
+		f.holds = map[string]chan struct{}{"install mock-015": installGate}
+		f.descriptionsHook = func(names []string, kind homebrew.PackageKind) (map[string]string, error) {
+			if len(names) != homebrew.SearchDescriptionLimit {
+				t.Errorf("the view asked for %d names, want %d", len(names), homebrew.SearchDescriptionLimit)
+			}
+			<-descriptionGate
+			descriptions := make(map[string]string, len(names))
+			for _, name := range names {
+				descriptions[name] = "Description for " + name
+			}
+			descriptions["mock-015"] = longDescription
+			return descriptions, nil
+		}
+	})
+	h := startBrew(t, f, allBrewGroups...)
+	h.b.Search("mock")
+	h.loop.until(t, "the large result list and its blocked lookup", func() bool {
+		return len(h.b.search.results) == 250 && h.b.search.descriptionLoads == 1
+	})
+	tt := ui.NewTester(h.view(func() { h.b.DrawSearch(nil) }), 1000, 900)
+	tt.Frame()
+	if !tt.HasText("250 results for “mock”") {
+		t.Errorf("the large result list is not usable while descriptions wait: %q", tt.Texts())
+	}
+	first, ok := tt.Find("mock-001")
+	if !ok {
+		t.Fatalf("no first result in %q", tt.Texts())
+	}
+	tt.Scroll(ui.Point{X: first.X, Y: first.Y}, 0, 12*brewResultHeight)
+	tt.Frame()
+	beforeName, nameOK := tt.Find("mock-015")
+	beforeNext, nextOK := tt.Find("mock-016")
+	_, subtitleOK := tt.Find("brew install mock-015")
+	if !nameOK || !nextOK || !subtitleOK {
+		t.Fatalf("the scrolled row is incomplete: name=%v next=%v subtitle=%v; %q", nameOK, nextOK, subtitleOK, tt.Texts())
+	}
+	rowHeight := beforeNext.Y - beforeName.Y
+
+	if err := tt.Click("Install mock-015 (formula)"); err != nil {
+		t.Fatal(err)
+	}
+	h.confirm("Install")
+	h.loop.until(t, "the running install", func() bool { return f.count("install mock-015") == 1 })
+	tt.Frame()
+	button, ok := tt.AccessByRole(ui.RoleButton, "Install mock-015 (formula)")
+	if !ok || !button.Busy || !button.Focused {
+		t.Fatalf("the install did not keep its busy focus before descriptions: %+v, found=%v", button, ok)
+	}
+	runningName, _ := tt.Find("mock-015")
+	runningNext, _ := tt.Find("mock-016")
+
+	releaseDescriptions()
+	h.loop.until(t, "the description arrival", func() bool { return h.b.search.descriptionLoads == 0 })
+	tt.Frame()
+	if !h.env.Jobs.Busy() || f.count("install mock-015") != 1 {
+		t.Errorf("the description arrival disturbed the running install: calls=%v", f.calls)
+	}
+	button, ok = tt.AccessByRole(ui.RoleButton, "Install mock-015 (formula)")
+	if !ok || !button.Busy || !button.Focused {
+		t.Errorf("the description arrival moved or cleared install focus: %+v, found=%v", button, ok)
+	}
+	afterName, nameOK := tt.Find("mock-015")
+	afterNext, nextOK := tt.Find("mock-016")
+	afterSubtitle, subtitleOK := tt.Find(longDescription)
+	if !nameOK || !nextOK || !subtitleOK {
+		t.Fatalf("the described row is incomplete: name=%v next=%v subtitle=%v; %q", nameOK, nextOK, subtitleOK, tt.Texts())
+	}
+	if afterName.Y != runningName.Y || afterNext.Y != runningNext.Y {
+		t.Errorf("the description arrival scrolled the list from y=%v/%v to y=%v/%v", runningName.Y, runningNext.Y, afterName.Y, afterNext.Y)
+	}
+	if got := afterNext.Y - afterName.Y; got != rowHeight || got != brewResultHeight {
+		t.Errorf("the row height changed from %v to %v, fixed height %v", rowHeight, got, brewResultHeight)
+	}
+	shortSubtitle, shortOK := tt.Find("Description for mock-016")
+	if !shortOK {
+		t.Fatalf("no short description to compare with the long one: %q", tt.Texts())
+	}
+	if afterSubtitle.H != shortSubtitle.H || afterSubtitle.Y-afterName.Y != shortSubtitle.Y-afterNext.Y {
+		t.Errorf("the long description wrapped onto another line: long height=%v offset=%v; short height=%v offset=%v",
+			afterSubtitle.H, afterSubtitle.Y-afterName.Y, shortSubtitle.H, shortSubtitle.Y-afterNext.Y)
+	}
+	if !tt.HasText("brew install mock-021") || tt.HasText("Description for mock-021") {
+		t.Errorf("a result beyond the lookup cap did not keep its fallback: %q", tt.Texts())
+	}
+
+	releaseInstall()
+	h.jobsDone()
+	h.idle()
 }
 
 func TestBrewSearchShowsBothKindsAndInstallsTyped(t *testing.T) {

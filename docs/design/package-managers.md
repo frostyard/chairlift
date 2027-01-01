@@ -28,6 +28,7 @@ Wraps the `brew` CLI. Uses JSON output (`--json=v2`) for structured data where a
 | `ListInstalledCasks()` | `brew info --installed --json=v2 --cask` | 30s | JSON parsed |
 | `ListOutdated()` | `brew outdated --json=v2` and, when formula sources need resolving, `brew info --installed --json=v2 --formula` | 30s per call | Keeps both namespaces, `Version` from `installed_versions` (joined with `, `), `Latest` from `current_version`, and formula `Pinned`; info may establish a core formula’s tap |
 | `Search(query)` | `brew search --formula <query>`, then `brew search --cask <query>` | 30s each | Text output parsed into typed formula/cask results; one namespace's normal no-match exit is treated as empty |
+| `Descriptions(names, kind)` | `brew desc --formula <names...>` or `brew desc --cask <names...>` | 30s | Optional named lookup for search rows, capped at 20 names; missing descriptions are omitted from the returned map |
 | `Install(name, isCask)` | `brew install [--cask] <name>` | 30m | State-changing, dry-run aware |
 | `Uninstall(name, isCask)` | `brew uninstall [--cask] <name>` | 30m | State-changing, dry-run aware |
 | `Upgrade(name)` | `brew upgrade [<name>]` | 30m | State-changing; the upgrade job passes through the name reported by `brew outdated` |
@@ -211,9 +212,22 @@ other. An ordinary failed search logs its full diagnostic and draws
 `appsBrewSearchErrorMessage` instead of the raw output. An `UntrustedTapError`
 keeps its established trust text, and another account's Homebrew keeps its
 notice instead of the search controls. The tab still links to Bazaar when
-Apps shows **Open Bazaar**. Results keep their `Formula` or `Cask` kind;
-each result row shows the exact install command (`pageview.BrewInstallCommand`),
+Apps shows **Open Bazaar**. Results keep their `Formula` or `Cask` kind,
 and `pageview.BrewSearchStatus` says what the field searched for and found.
+Each row first shows the exact install command (`pageview.BrewInstallCommand`).
+Once the results arrive, `loadDescriptions` starts at most one background
+`homebrew.Descriptions` call per kind, asking for at most
+`homebrew.SearchDescriptionLimit` (20) names. A returned description replaces
+the command on that row's second line; a pending, missing, failed or timed-out
+lookup leaves the command there. Description keys include the package kind, so
+a formula and a cask with the same name keep separate text. Failures and names
+missing from an answer go to the log, not to the page. The query's generation
+guards these answers too, so an older search's descriptions cannot land on a
+newer result list. Results beyond the cap keep their commands. The rows keep
+their fixed height and single-line second line when descriptions arrive; the
+results and install controls are not replaced, preserving scroll position,
+keyboard focus and a running install. The install confirmation always shows
+the command.
 `askInstall` takes the result's `brewAction` gate (an `actionstate.Gate`) and
 asks through `Env.Dialogs`; cancel restores it. On confirm `runInstall` queues
 `homebrew.Install(result.Name, result.Kind == homebrew.Cask)` as a job (key
@@ -433,8 +447,9 @@ Its exported outcomes are:
   ("3 outdated · 1 held · 1 untrusted tap", "Up to date", or nothing before
   the first check); `BrewSearchStatus` says what the search field searched
   for and found; and `BrewInstallCommand` is the exact `brew install
-  [--cask] <name>` an install from a search result runs, which the result
-  row and its confirmation show.
+  [--cask] <name>` an install from a search result runs, which its
+  confirmation shows and its row shows until an optional description arrives
+  or when no description is available.
 - `FirmwareUpdate` titles the row with the device name (falling back to
   `Unknown device`) and builds the subtitle from the parts that exist —
   `Vendor · 1.2 → 1.3` — omitting an empty vendor and keeping only the version

@@ -27,15 +27,19 @@ type brewSearch struct {
 	// query the results are for.
 	query    *ui.Signal[string]
 	searched string
-	// refresh orders the searches: only the newest one shows. It is not
-	// the installed inventory's: a search and a reload never retire each
-	// other.
-	refresh      actionstate.RefreshGate
-	loading      uint64 // the generation in flight, 0 when none
-	ran          bool
-	results      []homebrew.SearchResult
-	err          string
-	trustRefusal bool // keep the established trust text instead of the plain error
+	// refresh orders the searches and their description lookups: only the
+	// newest one shows. It is not the installed inventory's: a search and a
+	// reload never retire each other.
+	refresh actionstate.RefreshGate
+	loading uint64 // the generation in flight, 0 when none
+	ran     bool
+	results []homebrew.SearchResult
+	// descriptions are optional second lines by result key. descriptionLoads
+	// counts the current search's typed lookups still in flight.
+	descriptions     map[string]string
+	descriptionLoads int
+	err              string
+	trustRefusal     bool // keep the established trust text instead of the plain error
 	// rows are the results' install controls by key ("cask:firefox"); a
 	// new search starts them afresh.
 	rows map[string]*brewAction
@@ -77,6 +81,8 @@ func (b *Brew) runSearch() {
 	generation := bs.refresh.Begin()
 	bs.loading = generation
 	bs.searched = query
+	bs.descriptions = make(map[string]string)
+	bs.descriptionLoads = 0
 	search := b.be.search
 	type result struct {
 		results []homebrew.SearchResult
@@ -104,6 +110,64 @@ func (b *Brew) runSearch() {
 		bs.results = r.results
 		bs.rows = brewKeepRunning(bs.rows)
 		bs.scroll = nil
+		b.loadDescriptions(generation, r.results)
+	})
+}
+
+type brewDescriptionsResult struct {
+	kind         homebrew.PackageKind
+	names        []string
+	descriptions map[string]string
+	err          error
+}
+
+// loadDescriptions starts at most one optional lookup for each kind. The
+// search's generation keeps a slow answer from an older query off the new rows.
+func (b *Brew) loadDescriptions(generation uint64, results []homebrew.SearchResult) {
+	for _, kind := range []homebrew.PackageKind{homebrew.Formula, homebrew.Cask} {
+		names := make([]string, 0)
+		for _, result := range results {
+			if result.Kind == kind {
+				names = append(names, result.Name)
+			}
+		}
+		if len(names) > homebrew.SearchDescriptionLimit {
+			names = names[:homebrew.SearchDescriptionLimit]
+		}
+		if len(names) != 0 {
+			b.loadDescriptionKind(generation, kind, names)
+		}
+	}
+}
+
+func (b *Brew) loadDescriptionKind(generation uint64, kind homebrew.PackageKind, names []string) {
+	bs := &b.search
+	describe := b.be.descriptions
+	bs.descriptionLoads++
+	Go(b.env, func() brewDescriptionsResult {
+		descriptions, err := describe(names, kind)
+		return brewDescriptionsResult{kind: kind, names: names, descriptions: descriptions, err: err}
+	}, func(r brewDescriptionsResult) {
+		if !bs.refresh.IsCurrent(generation) {
+			return
+		}
+		bs.descriptionLoads--
+		if r.err != nil {
+			log.Printf("Homebrew %s descriptions failed: %v", r.kind, r.err)
+			return
+		}
+		missing := make([]string, 0)
+		for _, name := range r.names {
+			description := r.descriptions[name]
+			if description == "" {
+				missing = append(missing, name)
+				continue
+			}
+			bs.descriptions[brewKey(r.kind, name)] = description
+		}
+		if len(missing) != 0 {
+			log.Printf("Homebrew %s descriptions were not returned for: %s", r.kind, strings.Join(missing, ", "))
+		}
 	})
 }
 
@@ -255,6 +319,7 @@ func (b *Brew) drawResults() {
 }
 
 func (b *Brew) drawResult(r homebrew.SearchResult) {
+	bs := &b.search
 	key := brewKey(r.Kind, r.Name)
 	cask := r.Kind == homebrew.Cask
 	presentation := pageview.SearchResult(r.Name, r.Kind.DisplayName())
@@ -269,7 +334,11 @@ func (b *Brew) drawResult(r homebrew.SearchResult) {
 				}
 				frostui.Pill(presentation.Subtitle, tone)
 			})
-			frostui.Caption(pageview.BrewInstallCommand(r.Name, cask)).Style(s.Font("monospace"), s.SingleLine(true))
+			if description := bs.descriptions[key]; description != "" {
+				frostui.Caption(description).Style(s.SingleLine(true))
+			} else {
+				frostui.Caption(pageview.BrewInstallCommand(r.Name, cask)).Style(s.Font("monospace"), s.SingleLine(true))
+			}
 		})
 		ui.Row().Style(s.Width(130), s.Justify(s.End)).Children(func() {
 			a := b.search.rows[key]
