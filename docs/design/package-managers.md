@@ -135,25 +135,35 @@ not run a shell or a dotfile manager. See
 [Snosi ADR-0064](https://github.com/frostyard/snosi/blob/main/docs/adr/0064-opt-in-to-shell-setup-with-links.md)
 for the image and symlink contract.
 
-The selected shell's switches write or remove only exact links to Snow
-snippets, through the serial local job queue. When enabling choices without
-the line in an editable startup file, the app first shows the absolute
-file and exact marked line. Confirming adds the line and then applies the
-choices; canceling does neither. Removing or adding just the line also
-requires confirmation. Entering Apps → Bundles or returning keyboard focus
-to its native window refreshes the startup files on a worker. An event that
-arrives during a read or write queues one more read rather than losing the
-refresh. The app marks any saved choices as ineffective without the line
-and offers Add the line or Copy line beside that status.
+A readable ordinary file `<home>/.local/share/chezmoi/.lodge.toml` marks a
+[Lodge](https://github.com/frostyard/lodge) setup for Bash. The path is fixed
+from the home directory and ignores `XDG_DATA_HOME`. The probe pins directories
+without following links. Group-writable directories are accepted; world-writable
+ones are not. It opens the marker nonblocking and without following a final link,
+and checks its type without reading its contents. A link, non-regular file or
+unreadable path means no Lodge setup. Recognition runs neither `lodge` nor
+`chezmoi`; chezmoi without this marker keeps the behaviour below.
 
-Managed, symlinked and unsuitable files are copy-only. In that case users
+For Zsh and Fish, and for Bash without a Lodge setup, the selected shell's
+switches write or remove only exact links to Snow snippets, through the serial
+local job queue. In those cases, enabling choices without the line in an
+editable startup file first shows the absolute file and exact marked line.
+Confirming adds the line and then applies the choices; canceling does neither.
+Removing or adding just the line also requires confirmation. Entering
+Apps → Bundles or returning keyboard focus to its native window refreshes the
+startup files on a worker. An event that arrives during a read or write queues
+one more read rather than losing the refresh. In those cases, the app marks any
+saved choices as ineffective without the line and offers Add the line or Copy
+line beside that status.
+
+In those cases, managed, symlinked and unsuitable files are copy-only. Users
 can explicitly save their choices and copy the line to add themselves. A
 read-only probe follows symlinks to readable regular files to recognise a
 pasted line and report conflicting settings; it cannot supply a target for
 the writer, and non-regular targets are never opened for I/O. The app
 recognises common managers and conflicting startup lines without evaluating
-arbitrary shell code. This is necessarily best-effort; people
-can always choose Copy line for their own workflow.
+arbitrary shell code. This is necessarily best-effort; people using those
+controls can always choose Copy line for their own workflow.
 
 `internal/shellsetup` holds the path and byte-level rules. It resolves the
 account's home itself, pins ordinary directories beneath it without
@@ -163,6 +173,23 @@ regular owned startup file only after rechecking it. New files are mode
 0600 and never replace another file. Dry run writes nothing. Removing the
 loader doesn't affect the links or install state; a new terminal sees the
 change.
+
+For Bash with the Lodge marker, the panel replaces Snow's switches, Use
+recommended, line status, Copy line and switch help with the statement that
+Lodge sets up Bash and owns its prompt and shortcuts. Zsh and Fish keep their
+existing controls. Every refresh rereads the marker; `SetTool` on, `Recommend`
+and `ChangeLoader` add inspect again and refuse the change, so a page drawn
+before the setup appeared cannot turn on Snow's Bash tools.
+
+A non-comment startup line ending in `# Snow shell setup` makes the Bash panel
+say that any Snow tools switched on load as well from the line still in
+`~/.bashrc`, and instructs the person to delete that line and then run
+`lodge save`. Trailing spaces and tabs after the
+marker are ignored, and commented-out lines do not count. Snow Manager does not
+edit the file. This marker-suffix check is deliberately broader than the
+exact-line editing check because Lodge can leave an indented loader behind.
+Without an active marked line, saved Snow choices are described as inactive when
+present; the panel offers neither Add the line nor Copy line.
 
 ### Typed search and install
 

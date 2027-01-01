@@ -3,6 +3,7 @@ package views
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -91,6 +92,57 @@ func verifyNoShellChoices(t *testing.T, setup shellsetup.Setup, sh shellsetup.Sh
 	t.Helper()
 	if st := setup.Inspect(sh); st.HasChoices() || st.HasLine {
 		t.Fatalf("unexpected saved shell setup: %+v", st)
+	}
+}
+
+func lodgeMarkerPath(setup shellsetup.Setup) string {
+	home := filepath.Dir(setup.Inspect(shellsetup.Bash).Path)
+	return filepath.Join(home, ".local", "share", "chezmoi", ".lodge.toml")
+}
+
+func addLodgeSetup(t *testing.T, setup shellsetup.Setup) {
+	t.Helper()
+	path := lodgeMarkerPath(setup)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func refreshShellPage(t *testing.T, fx *appsFixture, tt *ui.Tester) {
+	t.Helper()
+	clickShellControl(t, tt, ui.RoleTab, "Installed")
+	clickShellControl(t, tt, ui.RoleTab, "Bundles")
+	waitForShellSetup(t, fx, tt)
+}
+
+func assertLodgeBashPanel(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	for _, text := range []string{
+		"Lodge sets up Bash on this account.",
+		"Change the prompt and shortcuts in Lodge.",
+	} {
+		if !tt.HasText(text) {
+			t.Errorf("Lodge Bash panel is missing %q: %q", text, tt.Texts())
+		}
+	}
+	for _, tool := range shellsetup.Tools {
+		if a, ok := tt.AccessByRole(ui.RoleSwitch, tool.Name); ok {
+			t.Errorf("Lodge Bash panel still has the %s switch: %+v", tool.ID, a)
+		}
+	}
+	for _, name := range []string{"Use recommended shell setup", "Copy line", "Add the line", "Remove the line"} {
+		if a, ok := tt.AccessByRole(ui.RoleButton, name); ok {
+			t.Errorf("Lodge Bash panel still offers %s: %+v", name, a)
+		}
+	}
+	if a, ok := tt.AccessByRole(ui.RoleDisclosure, "How this works"); ok {
+		t.Errorf("Lodge Bash panel still shows Snow's switch help: %+v", a)
+	}
+	if tt.HasText("Copy the line into its source template") {
+		t.Errorf("Lodge Bash panel still shows Snow's copy help: %q", tt.Texts())
 	}
 }
 
@@ -252,6 +304,149 @@ func TestShellSetupFirstSwitchNeedsConsent(t *testing.T) {
 			t.Fatalf("only the selected switch should be on: %+v", tool)
 		}
 	}
+}
+
+func TestShellSetupLodgeBashStates(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		line, choices, indent bool
+	}{
+		{name: "no line or choices"},
+		{name: "saved choices without line", choices: true},
+		{name: "line without choices", line: true},
+		{name: "saved choices with line", line: true, choices: true},
+		{name: "indented line", line: true, indent: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx, setup, original := shellSetupFixture(t, false)
+			if tc.choices {
+				if err := setup.SetTool(shellsetup.Bash, 2, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			st := setup.Inspect(shellsetup.Bash)
+			if tc.indent {
+				verifyStartup(t, st.Path, original)
+				if err := os.WriteFile(st.Path, []byte(original+"  "+st.Line+"\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			} else if tc.line {
+				if err := setup.ChangeLoader(st, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			st = setup.Inspect(shellsetup.Bash)
+			before, err := os.ReadFile(st.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			addLodgeSetup(t, setup)
+			tt := appsTester(fx.page, false)
+			clickShellControl(t, tt, ui.RoleDisclosure, "A nicer terminal")
+			waitForShellSetup(t, fx, tt)
+			assertLodgeBashPanel(t, tt)
+
+			switch {
+			case tc.line:
+				for _, text := range []string{
+					"The Snow shell setup line is still in ~/.bashrc, so any Snow tools you switched on load as well.",
+					"To leave Bash to Lodge, delete the active line marked # Snow shell setup from ~/.bashrc, then run lodge save. Snow Manager doesn't edit the file.",
+				} {
+					if !tt.HasText(text) {
+						t.Errorf("Lodge Bash panel is missing %q: %q", text, tt.Texts())
+					}
+				}
+			case tc.choices:
+				if !tt.HasText("Your saved Snow Manager choices have no effect without the Snow shell setup line in ~/.bashrc.") {
+					t.Errorf("saved choices without the line need an inactive warning: %q", tt.Texts())
+				}
+			default:
+				if tt.HasText("The Snow shell setup line is still in ~/.bashrc") || tt.HasText("Your saved Snow Manager choices") {
+					t.Errorf("empty Bash setup invented Snow line status: %q", tt.Texts())
+				}
+			}
+			snapshot(t, tt, "snow-shell-lodge-"+strings.ReplaceAll(tc.name, " ", "-"))
+			verifyStartup(t, st.Path, string(before))
+			if got := setup.Inspect(shellsetup.Bash); !got.HasLodgeSetup || got.HasLine != (tc.line && !tc.indent) || got.HasMarkerLine != tc.line || got.HasChoices() != tc.choices {
+				t.Fatalf("unexpected saved state with Lodge: %+v", got)
+			}
+			if len(before) == 0 || string(before) != original && !tc.line && !tc.indent {
+				t.Fatalf("test fixture changed unexpectedly: %q", before)
+			}
+
+			for _, sh := range []shellsetup.Shell{shellsetup.Zsh, shellsetup.Fish} {
+				clickShellControl(t, tt, ui.RoleTab, shellsetup.Shells[sh].Name)
+				if tt.HasText("Lodge sets up Bash on this account.") {
+					t.Fatalf("Lodge's Bash text leaked into %s: %q", shellsetup.Shells[sh].Name, tt.Texts())
+				}
+				if _, ok := tt.AccessByRole(ui.RoleButton, "Use recommended shell setup"); !ok {
+					t.Errorf("%s lost Use recommended: %q", shellsetup.Shells[sh].Name, tt.Texts())
+				}
+				if _, ok := tt.AccessByRole(ui.RoleSwitch, shellsetup.Tools[0].Name); !ok {
+					t.Errorf("%s lost its switches: %q", shellsetup.Shells[sh].Name, tt.Texts())
+				}
+				if sh == shellsetup.Zsh && !tc.line && !tc.choices {
+					snapshot(t, tt, "snow-shell-lodge-unchanged-zsh")
+				}
+			}
+		})
+	}
+}
+
+func TestShellSetupLodgeAppearanceBlocksStaleRecommendation(t *testing.T) {
+	fx, setup, original := shellSetupFixture(t, false)
+	st := setup.Inspect(shellsetup.Bash)
+	tt := appsTester(fx.page, false)
+	clickShellControl(t, tt, ui.RoleDisclosure, "A nicer terminal")
+	waitForShellSetup(t, fx, tt)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Use recommended shell setup"); !ok {
+		t.Fatal("fixture did not start with the ordinary Bash controls")
+	}
+
+	// The setup appears after the page was drawn but before the click. The
+	// click's fresh inspection must withdraw the action before any dialog/job.
+	addLodgeSetup(t, setup)
+	clickShellControl(t, tt, ui.RoleButton, "Use recommended shell setup")
+	waitForShellSetup(t, fx, tt)
+	assertLodgeBashPanel(t, tt)
+	if fx.env.Dialogs.Showing() || fx.env.Jobs.Busy() {
+		t.Fatal("a stale recommendation opened a dialog or job after Lodge appeared")
+	}
+	verifyNoShellChoices(t, setup, shellsetup.Bash)
+	verifyStartup(t, st.Path, original)
+
+	// Removing only the marker returns to the existing chezmoi copy-only
+	// behaviour, with Snow's controls and without Lodge's Bash message.
+	if err := os.Remove(lodgeMarkerPath(setup)); err != nil {
+		t.Fatal(err)
+	}
+	refreshShellPage(t, fx, tt)
+	if tt.HasText("Lodge sets up Bash on this account.") {
+		t.Fatalf("Lodge text remained after its marker went away: %q", tt.Texts())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Use recommended shell setup"); !ok {
+		t.Fatalf("Snow's recommendation did not return: %q", tt.Texts())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy line"); !ok {
+		t.Fatalf("ordinary chezmoi copy-only behaviour did not return: %q", tt.Texts())
+	}
+	verifyStartup(t, st.Path, original)
+}
+
+func TestShellSetupLodgeRefusalUsesProperToast(t *testing.T) {
+	fx, setup, original := shellSetupFixture(t, false)
+	st := setup.Inspect(shellsetup.Bash)
+	addLodgeSetup(t, setup)
+	fx.page.s.Brew.changeShellSetup("Apply shell choices", func(backend shellsetup.Setup) error {
+		return backend.Recommend(shellsetup.Bash)
+	})
+	fx.loop.RunUntil(t, func() bool { return !fx.page.s.Brew.bundles.shell.busy })
+	toasts := fx.env.TakeToasts()
+	if len(toasts) != 1 || toasts[0].Type != "error" || toasts[0].Title != "Lodge sets up Bash on this account." {
+		t.Fatalf("Lodge refusal toasts = %+v", toasts)
+	}
+	verifyNoShellChoices(t, setup, shellsetup.Bash)
+	verifyStartup(t, st.Path, original)
 }
 
 func TestShellSetupStaysHiddenWithoutImageLoaders(t *testing.T) {
