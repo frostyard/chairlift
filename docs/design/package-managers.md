@@ -114,11 +114,9 @@ queue (`Brew.enqueue`, source `brew`, key `bundle:<path>`), so a second request
 cannot overlap a running install. Like every Homebrew job it is
 `Unstoppable`: `runBrewCommand` runs brew from its own context with the
 30-minute mutation timeout, so Stop cannot end it, and the window stays
-open until it ends. A failed or canceled install resets the
-gate, a failure with an error toast. A successful dry run uses
-`actionmsg.BundleInstall(...).Complete == false`, shows the preview toast and
-resets the gate, because nothing was installed. A live success records
-activity and reloads the installed inventory. The
+open until it ends. A failure shows an error toast. A successful dry run uses
+`actionmsg.BundleInstall(...).Complete == false` and shows the preview toast.
+A live success records activity and reloads the installed inventory. The
 bundle inventory is independent: on load, returning to Bundles, and after
 an install attempt it compares simple `brew` and `cask` entries against the
 local Homebrew inventory, without running a Brewfile to check its status.
@@ -635,7 +633,7 @@ app passes to `views.NewEnv`.
 - **`internal/views/actionmsg`** (added for issue #56 and extended for issue #8) — builds the toast text for every state-changing action the pages start, and, at each call site where the view also changes a row, a control or a list on success, the execute/complete/mutate/confirm decision itself, so the same table-driven test in `actionmsg_test.go` that checks the toast also checks the gate (see "Dry-run mode" in [overview.md](./overview.md#dry-run-mode) for the general rule this implements). Exported surface, with its callers:
   - `ScriptDecision{Execute bool; Toast string}` + `MaintenanceScript(dryRun bool, title string) ScriptDecision` — `Maintenance.job` (`internal/views/maintenance.go`) computes it once, on the UI thread, before it queues the job; when `Execute` is false the job constructs no `exec.Cmd` at all (c1)
   - `BundleDump(dryRun bool, path string) string` — the Brewfile export's toast (`Brew.runExport`) (c1)
-  - `BundleInstallDecision{Complete bool; Toast string}` + `BundleInstall(dryRun bool, name string) BundleInstallDecision` — `Brew.runBundle`: completes the bundle's gate in live mode, or resets it after a dry-run preview (issue #8)
+  - `BundleInstallDecision{Complete bool; Toast string}` + `BundleInstall(dryRun bool, name string) BundleInstallDecision` — `Brew.runBundle`
   - `Cleanup(dryRun bool, tool, output string) string` — the Homebrew/Flatpak cleanup toast (`Maintenance.toolDone`) (c1)
   - `Install(dryRun bool, pkgName string) string` — the Homebrew search install toast (`Brew.runInstall`) (c2)
   - `Uninstall(dryRun bool, name string) string` — the Homebrew (`Brew.runUninstall`) and Flatpak (`Flatpak.finishUninstall`) uninstall toast (c2)
@@ -1761,8 +1759,7 @@ every domain; each is described with its caller above:
 - **Bundles** — `homebrew.BundleInstall` already skips `brew bundle install`
   under dry-run, but a nil wrapper error does not mean the bundle is
   installed: `actionmsg.BundleInstall` returns `Complete: false` with a
-  preview, and `Brew.runBundle` resets the bundle's `bundleview.InstallGate`
-  (see "Configured Brew bundle discovery").
+  preview (see "Configured Brew bundle discovery").
 - **Homebrew installs, uninstalls, pins, upgrades and `brew update`** — the
   `actionstate` decisions restore the control after a dry run and request no
   refresh, because nothing changed; the toast is the `actionmsg` preview (see

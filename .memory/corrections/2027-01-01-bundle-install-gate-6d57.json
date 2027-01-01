@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Homebrew bundle installation docs",
+  "correction": "The docs said live bundle installs complete the gate while previews reset it. The job resets the gate on every outcome; the installed marker comes from the inventory check, not the gate.",
+  "evidence": "Brew.runBundle and brewBundle.installed in internal/views/brew_bundles.go at 93eb131.",
+  "promoted_to": ""
+}

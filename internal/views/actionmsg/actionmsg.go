@@ -64,8 +64,7 @@ func BundleDump(dryRun bool, path string) string {
 
 // BundleInstallDecision is the result of installing one configured Brew
 // bundle. Complete is false under dry-run because homebrew.BundleInstall
-// skipped the command; the row must become clickable again instead of
-// claiming the bundle is installed.
+// skipped the command.
 type BundleInstallDecision struct {
 	Complete bool
 	Toast    string
