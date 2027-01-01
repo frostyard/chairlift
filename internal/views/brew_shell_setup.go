@@ -210,7 +210,7 @@ func drawLodgeBashOptions(st shellsetup.State) {
 		switch {
 		case st.HasMarkerLine:
 			frostui.RowDivider()
-			frostui.Muted("Snow's tools load as well from the Snow shell setup line in ~/.bashrc.").Style(s.Wrap(true))
+			frostui.Muted("The Snow shell setup line is still in ~/.bashrc, so any Snow tools you switched on load as well.").Style(s.Wrap(true))
 			frostui.Muted("To leave Bash to Lodge, delete the active line marked # Snow shell setup from ~/.bashrc, then run lodge save. Snow Manager doesn't edit the file.").Style(s.Wrap(true))
 		case !st.LineKnown:
 			frostui.Muted("Snow Manager couldn't check ~/.bashrc for the Snow shell setup line.").Style(s.Wrap(true))

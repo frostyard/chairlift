@@ -182,8 +182,9 @@ and `ChangeLoader` add inspect again and refuse the change, so a page drawn
 before the setup appeared cannot turn on Snow's Bash tools.
 
 A non-comment startup line ending in `# Snow shell setup` makes the Bash panel
-say that Snow's tools load as well and instructs the person to delete that line
-from `~/.bashrc` and then run `lodge save`. Trailing spaces and tabs after the
+say that any Snow tools switched on load as well from the line still in
+`~/.bashrc`, and instructs the person to delete that line and then run
+`lodge save`. Trailing spaces and tabs after the
 marker are ignored, and commented-out lines do not count. Snow Manager does not
 edit the file. This marker-suffix check is deliberately broader than the
 exact-line editing check because Lodge can leave an indented loader behind.
