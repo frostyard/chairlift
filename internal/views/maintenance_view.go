@@ -157,7 +157,7 @@ func maintDeploymentsCard(m *Maintenance, info SystemInfo) {
 			offer := m.currentRollback()
 			queued := m.rollbackQueued()
 			if !queued {
-				previousSnowNote(info, offer.target != "")
+				previousSnowNote(info, offer, true)
 			}
 			if info.Staged.Present {
 				restartGuidance()

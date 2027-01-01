@@ -440,7 +440,7 @@ func (p *overviewPage) deploymentChain(info SystemInfo) {
 		deploymentChip("Staged", "folder-download", info.Staged, false, "nothing yet").Key("staged")
 	})
 	if !sys.deps.returnPending() {
-		previousSnowNote(info, false)
+		previousSnowNote(info, sys.deps.rollbackOffer, false)
 	}
 	if e := sys.DeploymentsRefreshError(); e != "" {
 		frostui.Problem("Showing the last known deployments: " + e)

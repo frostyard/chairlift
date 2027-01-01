@@ -394,11 +394,8 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			defer tt.Close()
 			overview := overviewUI(f)
 			defer overview.Close()
-			if tc.waiting {
-				ovHas(t, overview, available)
-			} else {
-				ovHas(t, overview, unknown)
-			}
+			ovHas(t, overview, available)
+			ovHasNot(t, overview, unknown)
 			f.click(tt, backButton)
 			f.loop.RunUntil(t, f.env.Dialogs.Showing)
 			f.click(tt, "Go back")

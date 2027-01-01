@@ -2131,7 +2131,10 @@ usable previous identity and Snow’s rollback socket. The candidate must have a
 strictly older build time than the running Snow; the same rule informs the
 deployment note on both pages. If only the deployment snapshot names the
 previous Snow, Maintenance shows the button without the unknown-version
-note. The existing guide stays even without a working button. The button
+note and Overview names the same Snow by date. Both pages name the Snow the
+button names when the update check and the offer disagree, and Overview
+stops naming it when the offer is withdrawn or a return is queued. The
+existing guide stays even without a working button. The button
 wraps and names the candidate by date, adding the time for same-day builds.
 The confirmation uses the same name and shows the short digest below the
 warning text. The display names a candidate, not the live boot order.

@@ -251,8 +251,9 @@ Discussions link. The [rollback guide](https://frostyard.org/docs/images/install
 is always linked in Help, even without configured resources. The Deployments
 card also links to it. Neither link implies a previous image is available.
 On supported images, **Go back to Snow of…** names an older installed build
-by date, with the build time if the running Snow was built the same day. The
-question shows the short digest below the restart and discard warning text.
+by date, with the build time if the running Snow was built the same day, and
+Overview names the same Snow by date. The question shows the short digest
+below the restart and discard warning text.
 Snow Manager then asks for an administrator password. It does not restart
 the computer. Once the return is set, Overview and Maintenance hide the
 previous-Snow availability sentence. Maintenance replaces the Go back option

@@ -1,13 +1,20 @@
 package views
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"os"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/chairlift/internal/bootc"
+	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/sysupdate"
+	"github.com/frostyard/chairlift/internal/views/pageview"
 )
 
 func TestPreviousSnowOnBothPages(t *testing.T) {
@@ -86,4 +93,142 @@ func TestPreviousSnowOnBothPages(t *testing.T) {
 			}
 		})
 	}
+}
+
+// offerOverviewUI draws Overview from the same store state a Maintenance
+// fixture holds.
+func offerOverviewUI(t *testing.T, f *maintFixture) *ui.Tester {
+	t.Helper()
+	store := NewStore(f.env)
+	store.System = f.store.System
+	return ui.NewTester(pageView(f.env, store.Page(navigation.Overview)), 1360, 900)
+}
+
+// TestOverviewNamesTheSnowMaintenanceOffers is the Snow case where only the
+// deployment snapshot names the earlier Snow: Maintenance offers its button
+// and Overview names the same Snow instead of saying it cannot tell.
+func TestOverviewNamesTheSnowMaintenanceOffers(t *testing.T) {
+	const (
+		goBack  = "You can go back to Snow of December 28"
+		unknown = "Snow Manager can't tell yet which earlier Snow is kept."
+	)
+	f, sys, _ := rollbackFixture(t, false, false)
+	if sys.Info().Rollback.Present || !sys.Info().RollbackUnknown {
+		t.Fatalf("fixture should have no earlier Snow from the update check: %+v", sys.Info())
+	}
+	overview := offerOverviewUI(t, f)
+	defer overview.Close()
+	maint := f.tester()
+	defer maint.Close()
+
+	ovHas(t, overview, goBack)
+	ovHasNot(t, overview, unknown)
+	ovHas(t, maint, backButton)
+	ovHasNot(t, maint, goBack, unknown)
+}
+
+// TestPreviousSnowFollowsTheGoBackOffer withdraws the Overview name whenever
+// the offer is withdrawn, as a stale snapshot, a contradicting newer record
+// or a failed refresh does.
+func TestPreviousSnowFollowsTheGoBackOffer(t *testing.T) {
+	const (
+		goBack  = "You can go back to Snow of December 28"
+		unknown = "Snow Manager can't tell yet which earlier Snow is kept."
+	)
+	for _, tc := range []struct {
+		name   string
+		change func(*System, *atomic.Value)
+	}{
+		{name: "stale snapshot", change: func(_ *System, file *atomic.Value) {
+			file.Store(strings.Replace(snowRollbackFile(false), "previous_version=20261228070000", "previous_version=20261230070000", 1))
+		}},
+		{name: "contradicting newer record", change: func(s *System, _ *atomic.Value) {
+			s.sysupdateStatus = func() sysupdate.Status {
+				return sysupdate.Status{Check: &sysupdate.UpdateCheck{
+					Outcome: sysupdate.OutcomeCurrent, CheckedAt: "2026-12-30T03:00:00Z",
+					RunningVersion: "20261229070000", RollbackQueued: true,
+				}}
+			}
+		}},
+		{name: "failed refresh", change: func(s *System, _ *atomic.Value) {
+			s.bootcBooted = func() bool { return true }
+			s.bootcStatus = func(context.Context) (*bootc.Status, error) {
+				return nil, errors.New("bootc status timed out")
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, sys, file := rollbackFixture(t, false, false)
+			overview := offerOverviewUI(t, f)
+			defer overview.Close()
+			ovHas(t, overview, goBack)
+
+			tc.change(sys, file)
+			sys.applyDeployments(sys.readDeployments(context.Background()))
+			f.env.Changed()
+			overview.Frame()
+			ovHas(t, overview, unknown)
+			ovHasNot(t, overview, goBack)
+		})
+	}
+}
+
+// TestPreviousSnowAgreesWithTheGoBackOffer never shows the update check's
+// date on one page while the Go back button names another.
+func TestPreviousSnowAgreesWithTheGoBackOffer(t *testing.T) {
+	const goBack = "You can go back to Snow of December 28"
+	f, sys, _ := rollbackFixture(t, false, false)
+	sys.sysupdateStatus = func() sysupdate.Status {
+		return sysupdate.Status{Check: &sysupdate.UpdateCheck{
+			Outcome: sysupdate.OutcomeCurrent, CheckedAt: "2026-12-30T01:00:00Z",
+			Image: "ghcr.io/frostyard/snow:stable", RunningVersion: "20261229070000",
+			RollbackVersion: "20261227070000",
+		}}
+	}
+	sys.applyDeployments(sys.readDeployments(context.Background()))
+	if got := sys.Info().Rollback.Version; got != "20261227070000" {
+		t.Fatalf("fixture should have an update check naming December 27, got %q", got)
+	}
+	overview := offerOverviewUI(t, f)
+	defer overview.Close()
+	maint := f.tester()
+	defer maint.Close()
+
+	for _, page := range []struct {
+		name string
+		tt   *ui.Tester
+	}{{"Overview", overview}, {"Maintenance", maint}} {
+		t.Run(page.name, func(t *testing.T) {
+			ovHas(t, page.tt, goBack)
+			ovHasNot(t, page.tt, "December 27")
+		})
+	}
+	ovHas(t, maint, backButton)
+}
+
+func TestSnapshotOverviewGoBackOffer(t *testing.T) {
+	if os.Getenv("CHAIRLIFT_SNAPSHOT_DIR") == "" {
+		t.Skip("CHAIRLIFT_SNAPSHOT_DIR is not set")
+	}
+	ovIcons(t)
+	f, sys, _ := rollbackFixture(t, false, false)
+	entries, err := pageview.ParseOSRelease(strings.NewReader("NAME=\"Snow Linux\"\nVERSION_ID=\"14\"\nIMAGE_VERSION=20261229070000\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sys.applyFacts(hostFacts{
+		osRelease: entries, osReleaseOK: true,
+		hostname: "frosty-x1", kernel: "6.17.7-amd64", model: "ThinkPad X1 Carbon Gen 12",
+		uptime: 3 * time.Hour, uptimeOK: true,
+	})
+	store := NewStore(f.env)
+	store.System = sys
+	store.SourcesOverride = func() []UpdateSource { return []UpdateSource{sys.Source()} }
+	ovFillLive(store.Live)
+	ovActivity(t, f.env)
+	tt := ui.NewTesterWith(ovShell(store, store.Page(navigation.Overview)), 1360, 1140, ui.TesterOptions{})
+	defer tt.Close()
+	ovHas(t, tt, "Overview", "Deployments", "You can go back to Snow of December 28")
+	ovHasNot(t, tt, "Snow Manager can't tell yet which earlier Snow is kept.")
+	snapshot(t, tt, "overview-go-back-offer")
 }
