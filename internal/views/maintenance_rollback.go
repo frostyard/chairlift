@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -39,7 +40,7 @@ func (m *Maintenance) currentRollback() snowRollbackOffer {
 	}
 	sys := m.store.System
 	offer := sys.deps.rollbackOffer
-	if offer == m.rollback.rejected || sys.imageRunning || m.env.Jobs.Pending(string(SourceImage), imageItemKey) {
+	if offer == m.rollback.rejected || sys.deps.returnPending() || sys.imageRunning || m.env.Jobs.Pending(string(SourceImage), imageItemKey) {
 		return snowRollbackOffer{}
 	}
 	return offer
@@ -118,7 +119,7 @@ func (m *Maintenance) askRollback(shown snowRollbackOffer) {
 func (m *Maintenance) rollbackJob(shown snowRollbackOffer) *frostui.Job {
 	dryRun, run := m.env.DryRun, m.rollback.run
 	probe, store := m.store.System.probeSnowRollback, m.store.System.rollbackStore
-	var confirmed *sysupdate.Status
+	var confirmed *sysupdate.ConfirmedRollback
 	var outcome error
 	return &frostui.Job{
 		Source: maintSource, Key: snowRollbackKey, Title: snowRollbackJobTitle, Unstoppable: !dryRun,
@@ -137,13 +138,14 @@ func (m *Maintenance) rollbackJob(shown snowRollbackOffer) *frostui.Job {
 			result, err := run(ctx, shown.target, shown.staged)
 			outcome = err
 			if outcome == nil {
-				confirmed = &sysupdate.Status{}
+				discarded := &sysupdate.Status{}
 				if result.Changed {
-					confirmed.Staged = record.Staged
+					discarded.Staged = record.Staged
 					if record.Check != nil && record.Check.Outcome == sysupdate.OutcomeStaged {
-						confirmed.Check = record.Check
+						discarded.Check = record.Check
 					}
 				}
+				confirmed = &sysupdate.ConfirmedRollback{Discarded: discarded, Version: shown.version, At: time.Now()}
 				if err := store.Save(*confirmed); err != nil {
 					log.Printf("remembering confirmed Snow rollback: %v", err)
 				}
@@ -167,7 +169,7 @@ func (m *Maintenance) rollbackJob(shown snowRollbackOffer) *frostui.Job {
 	}
 }
 
-func (m *Maintenance) finishRollback(shown snowRollbackOffer, confirmed *sysupdate.Status, err error) {
+func (m *Maintenance) finishRollback(shown snowRollbackOffer, confirmed *sysupdate.ConfirmedRollback, err error) {
 	m.rollback.pending = false
 	sys := m.store.System
 	switch {
@@ -176,7 +178,7 @@ func (m *Maintenance) finishRollback(shown snowRollbackOffer, confirmed *sysupda
 	case errors.Is(err, bootc.ErrRollbackUnknown):
 		m.rollback.ended, m.rollback.notice = true, snowRollbackUnknown
 		m.env.Toast(snowRollbackUnknown)
-		sys.refreshAfterRollback(nil)
+		sys.refreshAfterRollback(nil, shown)
 	case errors.Is(err, bootc.ErrRollbackBusy):
 		m.env.Toast("A system update or another image change is running. Try again when it finishes.")
 		sys.RefreshImageOnFocus() // Follow this run, without rejecting the deployment.
@@ -186,13 +188,12 @@ func (m *Maintenance) finishRollback(shown snowRollbackOffer, confirmed *sysupda
 		}
 		if errors.Is(err, bootc.ErrRollbackStateChange) || errors.Is(err, bootc.ErrRollbackUnavailable) {
 			m.rollback.rejected = shown
-			sys.refreshAfterRollback(nil)
+			sys.refreshAfterRollback(nil, shown)
 		}
 		text := err.Error()
 		m.env.Toast(strings.ToUpper(text[:1]) + text[1:] + ".")
 	default:
-		m.rollback.ended = true
 		m.env.ToastSuccess(snowRollbackDone)
-		sys.refreshAfterRollback(confirmed)
+		sys.refreshAfterRollback(confirmed, shown)
 	}
 }

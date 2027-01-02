@@ -36,7 +36,7 @@ func (b systemBackends) probeSnowRollback(ctx context.Context) (snowRollbackOffe
 	// Read the local record again: an update might have completed while
 	// bootc was reading, or a live result might contradict that record.
 	record := b.sysupdateStatus()
-	offer := b.snowRollback(status, record)
+	offer := b.snowRollback(b.snowDeployments(), status, record)
 	if err := b.rollbackLockError(); err != nil {
 		return snowRollbackOffer{}, record, err
 	}
@@ -57,30 +57,35 @@ func (b systemBackends) rollbackLockError() error {
 	return nil
 }
 
-func (b systemBackends) snowRollback(live *bootc.Status, record sysupdate.Status) snowRollbackOffer {
-	if b.bootcRollbackAvailable == nil || !b.bootcRollbackAvailable() {
-		return snowRollbackOffer{}
-	}
+// snowDeployments reads the root-published record only for this running image.
+func (b systemBackends) snowDeployments() sysupdate.DeploymentSnapshot {
 	data, err := b.readFile(sysupdate.DeploymentsPath)
 	if err != nil {
-		return snowRollbackOffer{}
+		return sysupdate.DeploymentSnapshot{}
 	}
 	snap, ok := sysupdate.ParseDeployments(data)
-	if !ok || !snap.Previous.Present || snap.RollbackQueued ||
+	if !ok || snap.Booted.Version == "" {
+		return sysupdate.DeploymentSnapshot{}
+	}
+	data, err = b.readFile("/usr/lib/os-release") // image-owned IMAGE_VERSION, not an /etc override
+	if err != nil {
+		return sysupdate.DeploymentSnapshot{}
+	}
+	entries, err := pageview.ParseOSRelease(bytes.NewReader(data))
+	if err != nil || snap.Booted.Version != osReleaseValue(entries, "Image Version") {
+		return sysupdate.DeploymentSnapshot{}
+	}
+	return snap
+}
+
+func (b systemBackends) snowRollback(snap sysupdate.DeploymentSnapshot, live *bootc.Status, record sysupdate.Status) snowRollbackOffer {
+	if b.bootcRollbackAvailable == nil || !b.bootcRollbackAvailable() || !snap.Previous.Present || snap.RollbackQueued ||
 		!sysupdate.ValidImageDigest(snap.Booted.Digest) || !sysupdate.ValidImageDigest(snap.Previous.Digest) ||
 		snap.Booted.Digest == snap.Previous.Digest ||
 		(snap.Staged.Present && !sysupdate.ValidImageDigest(snap.Staged.Digest)) {
 		return snowRollbackOffer{}
 	}
 	if !sysupdate.OlderBuild(sysupdate.VersionTime(snap.Booted.Version), sysupdate.VersionTime(snap.Previous.Version)) {
-		return snowRollbackOffer{}
-	}
-	data, err = b.readFile("/usr/lib/os-release") // image-owned IMAGE_VERSION, not an /etc override
-	if err != nil {
-		return snowRollbackOffer{}
-	}
-	entries, err := pageview.ParseOSRelease(bytes.NewReader(data))
-	if err != nil || snap.Booted.Version == "" || snap.Booted.Version != osReleaseValue(entries, "Image Version") {
 		return snowRollbackOffer{}
 	}
 	return wantPreviousSnow(snap, live, record)
@@ -124,6 +129,35 @@ func possiblyNewer(stamp string, observed time.Time) bool {
 	return t.IsZero() || !t.Before(observed)
 }
 
+// applyQueuedSnapshot uses Snow's recorded boot order on root-only bootc.
+// A stale update-check or semaphore is not evidence against that observation.
+func (d *deployments) applyQueuedSnapshot() {
+	snap := d.snapshot
+	if !snap.RollbackQueued {
+		return
+	}
+	d.rollbackQueued = true
+	d.rollback = Deployment{Present: true, Version: snap.Previous.Version}
+	if stage := d.record.Staged; stage != nil && recordedAt(stage.StagedAt).After(snap.ReadAt) {
+		return
+	}
+	if check := d.check; d.record.Staged == nil && check != nil && check.Outcome == sysupdate.OutcomeStaged &&
+		!check.RollbackQueued && !check.StagedLocked && recordedAt(check.CheckedAt).After(snap.ReadAt) {
+		return
+	}
+	d.staged, d.stagedID, d.stagedFromRecord = Deployment{}, "", false
+	d.waitingNotes = waitingImageNotes{}
+	if snap.Staged.Present && !snap.StagedLocked {
+		d.staged = Deployment{Present: true, Version: snap.Staged.Version, Digest: pageview.ShortDigest(snap.Staged.Digest)}
+		d.stagedID = snap.Staged.Digest
+		return
+	}
+	if d.check != nil && d.check.Outcome == sysupdate.OutcomeStaged {
+		d.check = nil
+	}
+	d.outcome, d.stagedVersion, d.checkedAt = (sysupdate.Status{Check: d.check}).Presentation()
+}
+
 // discardOldStage hides only legacy stage evidence already seen before the
 // confirmed boot order change. A real live stage or a new record wins.
 func (d *deployments) discardOldStage(old sysupdate.Status) {
@@ -158,16 +192,26 @@ func (s *System) readDeploymentsAfterRollback(ctx context.Context) deployments {
 		return d
 	}
 	if confirmed := s.rollbackStore.Read(); confirmed != nil {
-		d.discardOldStage(*confirmed)
-		d.rollbackOffer = snowRollbackOffer{}
-		if d.fromStager {
-			d.rollbackQueued = !d.staged.Present
+		d.discardOldStage(*confirmed.Discarded)
+		if d.fromStager && !snapshotSupersedesHint(d.snapshot, confirmed.At) {
+			d.rollbackOffer = snowRollbackOffer{}
+			d.rollbackQueued = true
+			d.rollback = Deployment{Present: true, Version: confirmed.Version}
 		}
 	}
 	return d
 }
 
-func (s *System) refreshAfterRollback(confirmed *sysupdate.Status) {
+// snapshotSupersedesHint needs an observation after the reply to undo it.
+// Old hints have no time, so only a snapshot affirming the return can name it.
+func snapshotSupersedesHint(snap sysupdate.DeploymentSnapshot, confirmedAt time.Time) bool {
+	if confirmedAt.IsZero() {
+		return snap.RollbackQueued
+	}
+	return snap.ReadAt.After(confirmedAt)
+}
+
+func (s *System) refreshAfterRollback(confirmed *sysupdate.ConfirmedRollback, shown snowRollbackOffer) {
 	// Drop any read posted before the reply. The next read may still see
 	// legacy staged records that the RollBack service does not rewrite.
 	s.endImageObservation()
@@ -175,8 +219,13 @@ func (s *System) refreshAfterRollback(confirmed *sysupdate.Status) {
 	s.checking = false
 	if confirmed != nil {
 		d := s.deps
-		d.discardOldStage(*confirmed)
+		d.discardOldStage(*confirmed.Discarded)
+		if shown.staged != "" && d.stagedID == shown.staged {
+			d.staged, d.stagedID = Deployment{}, ""
+			d.waitingNotes = waitingImageNotes{}
+		}
 		d.rollbackQueued, d.rollbackOffer = true, snowRollbackOffer{}
+		d.rollback = Deployment{Present: true, Version: confirmed.Version}
 		s.applyDeployments(d)
 	}
 	s.loadDeployments()

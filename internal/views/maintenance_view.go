@@ -152,7 +152,7 @@ func maintDeploymentsCard(m *Maintenance, info SystemInfo) {
 	frostui.Card().Children(func() {
 		frostui.CardHeader("Deployments", "Running, ready for restart and other versions", nil)
 		ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {
-			maintDeploymentRow("Ready for restart", "nothing yet", "folder-download", info.Staged, false)
+			maintDeploymentRow("Ready for restart", "nothing yet", "folder-download", info.nextStart(), false)
 			maintDeploymentRow("Running now", "", "object-select", info.Booted, true)
 			offer := m.currentRollback()
 			queued := m.rollbackQueued()
@@ -175,7 +175,7 @@ func maintDeploymentRow(role, empty, icon string, d Deployment, booted bool) {
 	if d.Present {
 		tile.Value = d.Version
 		if tile.Value == "" {
-			tile.Value = "unknown version"
+			tile.Value = unknownDeploymentVersion
 		}
 		if d.Digest != "" {
 			tile.Detail, tile.DetailTooltip = pageview.ShortDigest(d.Digest), d.Digest
