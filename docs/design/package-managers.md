@@ -1541,7 +1541,17 @@ shows a `pageview.ShortDigest` detail below the warnings; the exact digest
 still goes to the service. `pageview.GoBackConfirmation` gives the restart
 warning, adds the discard warning when a stage would be lost, and chooses
 the password or dry-run note. If live bootc marks the stage as download-only,
-the warning says the download will be lost without calling it ready.
+the warning says the download will be lost without calling it ready. The
+question also warns that features turned on since the target build may need
+turning on again and features removed since then may come back.
+
+When opening the question, `whatsnew.RecordedSuite` checks the local Snosi
+package history filenames for the full target build stamp. It does not read
+package lists or use a configured image tag. The question names the recorded
+base only when matching records agree on one suite and it differs from the
+running image's `VERSION_CODENAME` in `/usr/lib/os-release`. History does not
+carry a digest and is not part of the selection or request.
+
 `snow_rollback_state.go` derives the candidate from `ParseDeployments` of
 `/run/snosi/deployments`. An explicit empty slot differs from a missing or
 malformed record, but neither authorizes a call. The previous digest must

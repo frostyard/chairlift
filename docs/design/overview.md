@@ -2194,7 +2194,10 @@ sentence. The existing guide stays
 even without a working button. The button wraps and names the candidate by
 date, adding the time for same-day builds.
 The confirmation uses the same name and shows the short digest below the
-warning text. The display names a candidate, not the live boot order.
+warning text. It names a different Debian base when the local boot history
+agrees for the exact target build stamp. It warns that features turned on
+since that build may need turning on again and removed features may come
+back. The display names a candidate, not the live boot order.
 `maintenance_rollback.go` checks the same selection before asking and before
 sending the queued request. The service validates the live selection and
 staged digest after its own administrator check. No pkexec fallback, command, restart action or

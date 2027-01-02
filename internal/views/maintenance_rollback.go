@@ -76,14 +76,20 @@ func (m *Maintenance) askRollback(shown snowRollbackOffer) {
 		return
 	}
 	m.rollback.pending = true
-	probe := m.store.System.probeSnowRollback
+	sys := m.store.System
+	backends, root := sys.systemBackends, sys.notesRoot
 	type checkedOffer struct {
 		offer snowRollbackOffer
+		suite string
 		err   error
 	}
 	Go(m.env, func() checkedOffer {
-		fresh, _, err := probe(context.Background())
-		return checkedOffer{offer: fresh, err: err}
+		fresh, _, err := backends.probeSnowRollback(context.Background())
+		result := checkedOffer{offer: fresh, err: err}
+		if err == nil && fresh == shown {
+			result.suite = backends.rollbackDestinationSuite(root, fresh)
+		}
+		return result
 	}, func(fresh checkedOffer) {
 		if fresh.err != nil {
 			m.finishRollback(shown, nil, fresh.err)
@@ -97,7 +103,7 @@ func (m *Maintenance) askRollback(shown snowRollbackOffer) {
 			m.finishRollback(shown, nil, bootc.ErrRollbackStateChange)
 			return
 		}
-		body, note := pageview.GoBackConfirmation(shown.staged != "", shown.stagedLocked, m.env.DryRun)
+		body, note := pageview.GoBackConfirmation(fresh.suite, shown.staged != "", shown.stagedLocked, m.env.DryRun)
 		m.env.Dialogs.Ask(frostui.Confirm{
 			Title: shown.label() + "?", Body: body, Note: note,
 			Details: []frostui.KeyValue{{Key: "Snow image", Value: pageview.ShortDigest(shown.target), Mono: true}},

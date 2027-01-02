@@ -360,6 +360,11 @@ An agent must not break these:
   Updates does not count the queued return as a check failure, but still
   reports actual check errors. The button and question name the build date
   (and time for same-day builds); only the question shows the short digest.
+  For a suite change, the question can name the destination suite only from
+  agreeing local boot records with the exact target build stamp, never from
+  a tag. This is display evidence only, not part of rollback consent checks.
+  The question also warns that turning on features again may be needed and
+  that removed features may return; Snow Manager moves no feature settings.
   The hint is never authority for a service request, and neither it nor a
   failed state write can override newer stage evidence.
 - **OS staging execution has one owner.** `internal/bootc` owns the fixed

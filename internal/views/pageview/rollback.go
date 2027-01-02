@@ -16,14 +16,19 @@ func GoBackLabel(booted, previous time.Time) string {
 }
 
 // GoBackConfirmation describes the effect before any authentication is asked.
-func GoBackConfirmation(hasDownload, downloadOnly, dryRun bool) (body, note string) {
-	body = "You’ll need to restart to start the previous Snow."
+func GoBackConfirmation(suite string, hasDownload, downloadOnly, dryRun bool) (body, note string) {
+	body = "You’ll need to restart to start the previous Snow"
+	if suite != "" {
+		body += " (" + suite + ")"
+	}
+	body += "."
 	switch {
 	case hasDownload && downloadOnly:
 		body += " The downloaded system update will be lost."
 	case hasDownload:
 		body += " The system update waiting to install will be lost."
 	}
+	body += "\n\nFeatures turned on since then may need to be turned on again. Features removed since then may come back."
 	if dryRun {
 		return body, "Dry run: no password is asked and nothing changes."
 	}
