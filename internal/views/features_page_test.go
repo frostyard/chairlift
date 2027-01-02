@@ -185,6 +185,9 @@ func TestFeatureWithoutVersionKeepsItsSwitch(t *testing.T) {
 	if got := h.f.Summary(); got != (FeatureSummary{Known: true, On: 0, Total: 1}) {
 		t.Errorf("summary = %+v, want 0 of 1 on", got)
 	}
+	if !tt.HasText("No features from the list below are on.") || tt.HasText("Turn one on there.") {
+		t.Errorf("empty On now message = %q", tt.Texts())
+	}
 	const message = "No version for this Snow was found."
 	if row := featureAccess(t, tt, ui.RoleDisclosure, "incus details"); row.Description != message || !tt.HasText(message) {
 		t.Errorf("want %q visible and spoken, got description %q, texts %v", message, row.Description, tt.Texts())
@@ -231,7 +234,7 @@ func TestFeaturesShowWhatTheCatalogActuallySays(t *testing.T) {
 	if !foundTitle || !foundSub || title.Y >= sub.Y {
 		t.Fatalf("catalog's short line is not below its product name: %q", tt.Texts())
 	}
-	for _, want := range []string{"debdev", "No features are on. Turn one on in the list below."} {
+	for _, want := range []string{"debdev", "No features from the list below are on. Turn one on there."} {
 		if !tt.HasText(want) {
 			t.Errorf("fallback %q missing: %q", want, tt.Texts())
 		}

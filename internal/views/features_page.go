@@ -384,9 +384,9 @@ func (p *featuresView) onNow(focus featureControl) {
 	ui.Column().Style(s.Gap(frostui.SpaceXS), s.Align(s.Stretch)).Children(func() {
 		frostui.Strong("On now").Role(ui.RoleHeading)
 		if p.f.onCount() == 0 {
-			message := "No features are on."
+			message := "No features from the list below are on."
 			if !slices.ContainsFunc(p.f.features, func(row featureRow) bool { return row.On }) {
-				message += " Turn one on in the list below."
+				message += " Turn one on there."
 			}
 			frostui.Muted(message).Style(s.Wrap(true))
 			return
