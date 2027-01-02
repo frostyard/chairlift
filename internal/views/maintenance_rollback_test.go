@@ -406,7 +406,7 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			f.settle()
 			f.loop.RunUntil(t, func() bool { return !sys.checking })
 			overview.Frame()
-			ovHas(t, overview, "Running now", "20261229070000", "Ready for restart", "20261228070000")
+			ovHas(t, overview, "Running now", "20261229070000", "Ready for restart", "20261228070000", imageCheckAfterGoBack)
 			ovHasNot(t, overview, available, unknown)
 
 			// Reopen with no in-memory result and exactly the same root-owned
@@ -432,8 +432,8 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			updates := newUpdatesPage(reopened.env, func() []UpdateSource { return []UpdateSource{next.Source(), features} })
 			updatesUI := ui.NewTester(pageView(reopened.env, updates), 1360, 900)
 			defer updatesUI.Close()
-			ovHas(t, updatesUI, snowRollbackDone, "Restart to finish · could not check Features")
-			ovHasNot(t, updatesUI, "Update 20261230070000 ready — restart to apply", "could not check System image", "not checked yet: System image")
+			ovHas(t, updatesUI, snowRollbackDone, "Restart to finish · could not check Features", imageCheckAfterGoBack)
+			ovHasNot(t, updatesUI, imageCheckLabel, "Update 20261230070000 ready — restart to apply", "could not check System image", "not checked yet: System image")
 			if next.Source().Status().Restart || next.Info().Staged.Present {
 				t.Fatal("a reopened app reported an update waiting to apply")
 			}
@@ -466,6 +466,7 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			reopenedOverview.Frame()
 			ovHas(t, maint, "nothing yet")
 			ovHas(t, reopenedOverview, "Ready for restart: nothing yet")
+			ovHasNot(t, reopenedOverview, imageCheckAfterGoBack)
 			ovHasNot(t, maint, snowRollbackDone)
 			next.readFile = read
 
@@ -476,6 +477,9 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			maint.Frame()
 			ovHas(t, maint, backButton)
 			ovHasNot(t, maint, snowRollbackDone)
+			updatesUI.Frame()
+			sysCheckButton(t, updatesUI)
+			ovHasNot(t, updatesUI, imageCheckAfterGoBack)
 			if got := next.Source().Status().Restart; got != tc.waiting {
 				t.Fatalf("on another boot, update restart = %v, want %v", got, tc.waiting)
 			}

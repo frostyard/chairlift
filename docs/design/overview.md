@@ -1617,8 +1617,8 @@ The marker does not change the check or rollback controls.
 The source's item offers to look for a newer image (`UpdateItem.Look`); it
 does not indicate one exists.
 It runs with Update
-everything, but the Updates page draws no row for it. Only a held image has a row. While the source is available, `imageSource.Extra`
-draws the "Check and download" button. When the observer reports a
+everything, but the Updates page draws no row for it. Only a held image has a row. While the source is available and no Go back is known to be queued,
+`imageSource.Extra` draws the "Check and download" button. When the observer reports a
 held lock, the header and source card say "Preparing an update" and the
 button cannot start another run. For a restart-ready image, the System image
 card says "Update VERSION ready — restart to apply", and Overview adds
@@ -1641,9 +1641,12 @@ or queued return takes precedence. After a live run that staged a new image
 it records "Update ready: NAME VERSION" without rewriting earlier entries.
 For the system image, "Check now" re-reads local status only; it does not
 query the registry, prompt for permission or queue downloads. If the image
-has not been checked, the Overview's link opens the System image card and
-focuses its heading. Tab reaches "Check and download"; following the link
-alone does not start the check.
+has not been checked and no Go back is known to be queued, the Overview's link
+opens the System image card and focuses its heading. Tab reaches "Check and
+download"; following the link alone does not start the check. While Go back
+is queued, both pages explain that checking for a new image needs to wait
+until restart. The card and palette omit the image check, and **Update
+everything** omits the image job while still running other sources' jobs.
 
 ### Firmware updates (the firmware source)
 
@@ -1888,7 +1891,8 @@ The fresh listing still determines the effective setting.
 
 Image readback can retire the note when an image is staged, a newer Snow
 has booted, or a newer dated check says current or held. Otherwise the note
-sits next to **Check and download** when the observer and queue are idle.
+sits next to **Check and download** when it is offered and the observer and
+queue are idle.
 Features use a fresh listing and check, not the previous rows kept after a
 check failure. An unfinished enable names the feature by its switch if still
 off, or appears by **Update features** if on and a component still needs

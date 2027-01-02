@@ -77,7 +77,7 @@ follows `features_page`'s `features_group`.
 
 | Group | Key | Description |
 |-------|-----|-------------|
-| bootc Updates | `bootc_updates_group` | **Check and download** looks for a new system image. An image that can apply on restart is shown as ready; a live download-only image is not. Shown on a bootc host with Snow’s SystemImage service or a trusted legacy `/usr/libexec/bootc-update-stage` helper. ChairLift’s system-integration package supplies neither. |
+| bootc Updates | `bootc_updates_group` | **Check and download** looks for a new system image; it is not offered while Go back is queued. An image that can apply on restart is shown as ready; a live download-only image is not. Shown on a bootc host with Snow’s SystemImage service or a trusted legacy `/usr/libexec/bootc-update-stage` helper. ChairLift’s system-integration package supplies neither. |
 | Flatpak Updates | `flatpak_updates_group` | Pending Flatpak application updates and, when supported, the per-account automatic update switch |
 | Homebrew Updates | `brew_updates_group` | Outdated Homebrew packages with upgrade buttons, Update all, and the update of Homebrew itself; pinned formulae and packages flagged by the tap trust check are held |
 | Untrusted Taps | `brew_trust_group` | Shows a banner when the Homebrew 6 trust check finds installed packages still to trust. The button names one package or counts several and trusts only those packages. Trust for a custom tap address does not carry over to a different address. If the trust check fails, Snow Manager reports the failed check instead of offering a trust button |

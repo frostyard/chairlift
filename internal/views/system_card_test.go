@@ -92,6 +92,64 @@ func TestSystemCardSaysWhatTheRecordSays(t *testing.T) {
 	}
 }
 
+func TestSystemCardWithdrawsImageCheckWhileGoBackIsQueued(t *testing.T) {
+	for _, tc := range []struct {
+		name, staged string
+		held         bool
+	}{
+		{name: "previous Snow starts next"},
+		{name: "applicable stage still starts next", staged: "20261106070000"},
+		{name: "held image is still listed", held: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := ovBootc("")
+			store, overview, _, updates := sysCard(t, f)
+			defer updates.Close()
+			sysCheckButton(t, updates)
+			var check func()
+			for _, cmd := range overview.Commands() {
+				if cmd.ID == "stage-system-image" {
+					check = cmd.Run
+				}
+			}
+			if check == nil {
+				t.Fatal("missing initial palette command")
+			}
+
+			f.status = sysBootcStatus("20261105101952", tc.staged, "20261029101952")
+			f.status.Status.RollbackQueued = true
+			if tc.held {
+				f.suStatus.Check = &sysupdate.UpdateCheck{Outcome: sysupdate.OutcomeHeldRollback}
+			}
+			sys := store.System
+			sys.applyDeployments(sys.readDeployments(t.Context()))
+			store.Env.Changed()
+			updates.Frame()
+			o := ui.NewTester(ovView(overview), 1040, 1200)
+			defer o.Close()
+			ovHas(t, updates, imageCheckAfterGoBack)
+			ovHasNot(t, updates, imageCheckLabel)
+			ovHas(t, o, imageCheckAfterGoBack)
+			ovHasNot(t, o, "Open System image in Updates")
+			if tc.staged != "" {
+				ovHas(t, o, "Ready for restart: "+tc.staged)
+			}
+			if tc.held && knownUpdates(sys.Source().Items()) != 1 {
+				t.Fatal("blocking the image check hid the held item")
+			}
+			for _, cmd := range overview.Commands() {
+				if cmd.ID == "stage-system-image" {
+					t.Error("palette still offers the image check")
+				}
+			}
+			check() // A command captured before the reply must not start a run.
+			if len(store.EverythingJobs()) != 0 || store.Env.Jobs.Busy() {
+				t.Fatal("an image check could still queue")
+			}
+		})
+	}
+}
+
 // A deferral newer than the last check is reported unless a more specific
 // result takes precedence. It does not change the check control.
 func TestSystemCardSaysWhenScheduledUpdateWasPutOff(t *testing.T) {

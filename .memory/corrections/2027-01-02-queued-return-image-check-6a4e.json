@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Snow Manager system image update controls",
+  "correction": "Showing the selected previous Snow and asking for a restart did not stop a new system image request. At aaa28cbe, the same window still offered Check and download and sent Upgrade when clicked. Withdraw image staging while the selection is queued, independently of which deployment is shown as next to start.",
+  "evidence": "Xvfb window with a fake SystemImage service and a same-boot Go back hint; TestSystemCardWithdrawsImageCheckWhileGoBackIsQueued.",
+  "promoted_to": "docs/design/package-managers.md"
+}

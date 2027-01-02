@@ -8,7 +8,7 @@ needs setup elsewhere, or when the system image has not been checked.
 | Apps → Bundles → Fonts | The shell setup line is the missing prerequisite for the prompt icons | **Set it up** on **Shell workflow** |
 | Apps → Bundles → Fonts | The shell setup line is the missing prerequisite for the ls icons | **Set it up** on **Everyday terminal** |
 | Features → Connect your phone | GNOME user extensions are off | **Use Extensions** in **Extension Manager** |
-| Overview | The system image source is available and unchecked, and Updates is visible | **Open System image in Updates** opens the **System image** card on **Updates** |
+| Overview | The system image source is available and unchecked, no Go back is known to be queued, and Updates is visible | **Open System image in Updates** opens the **System image** card on **Updates** |
 
 - If the named terminal bundle has no row and a legacy **cli** row provides
   its setup, the Fonts direction names **cli** instead.

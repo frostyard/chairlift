@@ -317,6 +317,9 @@ func (p *overviewPage) view(l overviewLayout, entry EntryFocus) {
 	if !hero {
 		p.imageCheckGuide()
 	}
+	if p.s.System.sourceAvailable() && p.s.System.deps.rollbackQueued {
+		frostui.Muted(imageCheckAfterGoBack).Style(s.Wrap(true))
+	}
 	ui.Show(tally.facts.restart && !tally.facts.shutdown, restartGuidance)
 	p.figuresStrip(tally)
 
@@ -548,7 +551,8 @@ func (p *overviewPage) heroStatus(tally updateTally, state heroState, align s.Al
 
 // imageCheckGuide takes the user to the image check, without starting it.
 func (p *overviewPage) imageCheckGuide() {
-	if !p.s.System.sourceAvailable() || !p.s.System.Source().Status().NotChecked || !p.visible(navigation.Updates) {
+	sys := p.s.System
+	if !sys.sourceAvailable() || sys.deps.rollbackQueued || !sys.Source().Status().NotChecked || !p.visible(navigation.Updates) {
 		return
 	}
 	if updates, ok := p.s.Page(navigation.Updates).(*updatesPage); ok {
@@ -965,12 +969,15 @@ func osReleaseRows(env *Env, entries []pageview.OSReleaseEntry) {
 // Commands are the Overview's palette entries. The check without downloads
 // belongs to the window.
 func (p *overviewPage) Commands() []frostui.Command {
-	env := p.s.Env
+	env, sys := p.s.Env, p.s.System
 	var cmds []frostui.Command
 	if p.visible(navigation.Updates) {
 		t := tallyUpdates(p.sources())
 		cmd := frostui.Command{ID: "update-everything", Title: "Update everything", Group: "Actions", Icon: "software-update-available",
 			Hint: "upgrade all apps packages features system image", Run: p.s.UpdateEverything}
+		if sys.deps.rollbackQueued {
+			cmd.Hint = "upgrade all apps packages features"
+		}
 		switch {
 		case env.Jobs.Busy():
 			cmd.Disabled, cmd.Reason = true, "a job is running"
@@ -979,11 +986,11 @@ func (p *overviewPage) Commands() []frostui.Command {
 		}
 		cmds = append(cmds, cmd)
 	}
-	if src := p.s.System.Source(); src != nil && src.Status().Available && len(src.Items()) > 0 {
+	if src := sys.Source(); !sys.deps.rollbackQueued && src != nil && src.Status().Available && len(src.Items()) > 0 {
 		cmd := frostui.Command{ID: "stage-system-image", Title: "Check and download the system image", Group: "Actions", Icon: "drive-harddisk-system",
 			Hint: "bootc image upgrade", Run: func() { src.Update(imageItemKey) }}
-		if env.Jobs.Pending(string(SourceImage), imageItemKey) {
-			cmd.Disabled, cmd.Reason = true, "preparing an update"
+		if sys.stageBlocked() {
+			cmd.Disabled, cmd.Reason = true, "an image change is in progress"
 		}
 		cmds = append(cmds, cmd)
 	}
