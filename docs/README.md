@@ -192,6 +192,9 @@ are listed in [org-adrs.md](org-adrs.md).
   20-a-day budget, the 24-hour pause after a failure, the one-sender lock, the
   admin-only endpoint, and the `--send-pending-reports` exit codes
 
+- [specs/next-start-deployment.md](specs/next-start-deployment.md) — the
+  Ready for restart slot on Overview and Maintenance.
+
 ### Plans
 
 - [plans/0001-wails-port.md](plans/0001-wails-port.md) — closed without a cutover.

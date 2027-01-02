@@ -2188,7 +2188,9 @@ Overview a different date from the button. After an unknown reply, a
 state-change refusal, or an unavailable-service reply, both pages stop using
 that offer and fall back to the shared deployment status. They also use that
 fallback while an image update runs here or is observed running elsewhere.
-A queued return hides the sentence on both pages. The existing guide stays
+When the previous Snow is set to start next, both pages show its version
+(or “unknown version”) under **Ready for restart** and hide the availability
+sentence. The existing guide stays
 even without a working button. The button wraps and names the candidate by
 date, adding the time for same-day builds.
 The confirmation uses the same name and shows the short digest below the
@@ -2209,10 +2211,9 @@ permanently rejecting the selection. The observer can follow the run and
 refresh the offer when it ends; nothing retries by itself.
 A confirmed result leaves the next-restart message on Deployments and on the
 System image card. On root-only bootc, reopening can recover that message
-from the same user's boot-scoped hint even if the stager's records have not
-caught up. It hides the Go back button, the previous-Snow availability
-sentence on Overview and Maintenance, and any unchanged discarded stage,
-not a newer stage.
+and the selected version from the same user's boot-scoped hint even if the
+stager's records have not caught up. A newer deployment snapshot can show an
+external undo. The hint hides an unchanged discarded stage, not a newer one.
 A different boot or unreadable hint is ignored; a failed write only loses
 the reminder on reopen. An unconfirmed result leaves a neutral
 notice and no retry action in this window but saves nothing. It ends the

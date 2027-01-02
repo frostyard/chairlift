@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"syscall"
+	"time"
 )
 
 const (
@@ -25,12 +26,19 @@ var bootIDPattern = regexp.MustCompile(`^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{1
 type RollbackStore struct {
 	path      string
 	readFile  func(string) ([]byte, error)
-	confirmed atomic.Pointer[Status]
+	confirmed atomic.Pointer[ConfirmedRollback]
+}
+
+// ConfirmedRollback is display evidence from a successful service reply.
+type ConfirmedRollback struct {
+	Discarded *Status   `json:"discarded"`
+	Version   string    `json:"target_version,omitempty"`
+	At        time.Time `json:"confirmed_at,omitzero"`
 }
 
 type rollbackState struct {
-	BootID    string  `json:"boot_id"`
-	Discarded *Status `json:"discarded"`
+	BootID string `json:"boot_id"`
+	ConfirmedRollback
 }
 
 // NewRollbackStore resolves the user state path without filesystem I/O.
@@ -55,10 +63,9 @@ func (s *RollbackStore) bootID() string {
 	return id
 }
 
-// Read returns the old staged evidence to disregard, if the user's confirmed
-// return was on this boot. The result is immutable; an empty Status still
-// represents a confirmation.
-func (s *RollbackStore) Read() *Status {
+// Read returns the immutable confirmation for this boot, if any. Older
+// hints have neither a target version nor a confirmation time.
+func (s *RollbackStore) Read() *ConfirmedRollback {
 	if s == nil {
 		return nil
 	}
@@ -82,21 +89,21 @@ func (s *RollbackStore) Read() *Status {
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxRollbackSize+1))
 	var r rollbackState
-	if err != nil || len(data) > maxRollbackSize || json.Unmarshal(data, &r) != nil || r.BootID != id {
+	if err != nil || len(data) > maxRollbackSize || json.Unmarshal(data, &r) != nil || r.BootID != id || r.Discarded == nil {
 		return nil
 	}
-	return r.Discarded
+	return &r.ConfirmedRollback
 }
 
 // Save replaces the hint atomically, so a reopened app sees a whole record.
 // A write failure must not affect the confirmed result shown in this window.
-func (s *RollbackStore) Save(discarded Status) error {
+func (s *RollbackStore) Save(confirmed ConfirmedRollback) error {
 	if s == nil {
 		return nil
 	}
 	// Publish to other workers even if persistence fails, including jobs
 	// queued while the rollback request was still waiting for its answer.
-	s.confirmed.Store(&discarded)
+	s.confirmed.Store(&confirmed)
 	if s.path == "" {
 		return nil
 	}
@@ -104,7 +111,7 @@ func (s *RollbackStore) Save(discarded Status) error {
 	if id == "" {
 		return errors.New("kernel boot ID unavailable")
 	}
-	data, err := json.Marshal(rollbackState{BootID: id, Discarded: &discarded})
+	data, err := json.Marshal(rollbackState{BootID: id, ConfirmedRollback: confirmed})
 	if err != nil {
 		return err
 	}

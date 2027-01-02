@@ -68,9 +68,10 @@ dialog (F1), not a page: it is always reachable, and with
   model, kernel, Secure Boot, uptime, image) and the operating system from
   `/etc/os-release`, with named links and technical metadata under **More**.
 - `bootc_status_group`: The system image hero and Maintenance’s Deployments card:
-  running and restart-ready versions, and the date of the other Snow when
-  known, unless a return is queued. When Maintenance offers Go back to a
-  strictly older build on supported images, Overview names the same Snow.
+  running and next-start versions, including the previous Snow when it is set
+  to start next. Otherwise the pages can name the other Snow by date. When
+  Maintenance offers Go back to a strictly older build on supported images,
+  Overview names the same Snow.
 - `health_group`: The live processor and memory chart and the button that
   opens the system monitor
   - `app_id`: A desktop application ID or an ordered list. The default tries
