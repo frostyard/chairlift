@@ -1769,9 +1769,18 @@ items, and nothing keeps a separate counter. `Store.UpdateCount` sums the items
 of every available source, held ones included, and counts the sources that have
 any. The system image's item only looks for an update, so it adds nothing,
 unless the image is held: that one counts. A restart-ready image or queued
-return shows as "Restart to finish" in the header instead. A queued return
-does not supply a check result, and the header still reports any actual check
-error.
+return adds "Restart to finish" to the header unless firmware needs a shutdown.
+A queued return does not supply a check result, and the header still reports
+any actual check error.
+A restart-ready image is not counted either. If nothing else is counted, the
+Overview's Updates figure shows "Ready" instead of 0, without replacing its
+short status note. With no other status to show, the note says "restart to
+finish". A pending firmware shutdown can still say "shut down to finish";
+a check in progress or a Homebrew tap warning keeps its existing note. A
+failed or unchecked source beside a ready image keeps the figure's warning
+or neutral tone. With counted updates, the figure keeps both the count and
+its usual note about those updates. The Overview's deployment chain shows
+which image is ready separately from the figure.
 A firmware device that fwupd will not flash now is a held item, so it counts.
 
 Each domain keeps its items known. A verified live success removes an item
@@ -1978,12 +1987,15 @@ fixed paths ([ADR-0017](../adr/0017-mygo-command-center-window.md)).
 its start: the running image (`<OS name> <version>` or `Running now <version>`),
 the update channel, the uptime, a restart-ready image (`<version> ready`,
 which opens Overview), and "Dry run: preview only" under `--dry-run`. At its end: the
-running job with the batch's progress (a click opens the console), "N
-updates" from `Store.UpdateCount` (opens Updates, while Updates is visible),
-"N problems" from `Problems.Summary` (opens Problems, in the warning tone when
-a problem needs attention), the free space of the home folder's file system,
-and the shell's own Console item. The uptime and free-space inputs also
-follow Live, through memos that only change when the displayed item changes.
+running job with the batch's progress (a click opens the console), the
+Updates button (when Updates is visible), "N problems" from `Problems.Summary`
+(opens Problems, in the warning tone when a problem needs attention), the free
+space of the home folder's file system, and the shell's own Console item.
+The Updates button shows the count from `Store.UpdateCount`. When an image is
+ready for restart and no updates are counted, it says "Restart to finish", or
+"Shut down to finish" when firmware needs a shutdown.
+The uptime and free-space inputs also follow Live, through memos that only
+change when the displayed item changes.
 The disk memo also follows `Jobs.Current`: it holds the previous status item
 while a job runs so disk activity alone does not replace its status controls.
 When the job ends, including on failure or cancellation, it shows the latest
@@ -2005,8 +2017,8 @@ of the updates button afterward.
 The footer is a non-live group named
 “Status bar”. Screen readers can read its text and reach its buttons during
 ordinary navigation. Buttons are named by their visible text, such as
-“1 update” or “VERSION ready”, and describe their action, such as
-“Open Updates” or “Open Overview for restart instructions”. The running
+“1 update”, “Restart to finish” or “VERSION ready”, and describe their action,
+such as “Open Updates” or “Open Overview for restart instructions”. The running
 job's button also describes its progress. Updating these values no longer
 announces the whole footer, and Orca’s **Present status bar** command no
 longer reads it. Installing selected default apps from Apps still announces

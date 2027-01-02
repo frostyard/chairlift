@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "internal/window/main.go",
+  "correction": "The ready image and a zero update count did not make Restart to finish correct in the status bar: firmware can still need a shutdown. In that case the button says Shut down to finish.",
+  "evidence": "Blocking review of 2554e14f; TestStatusBarUpdatesWhenImageReady/ready_plus_firmware_shutdown failed with Restart to finish before the fix and passed after it.",
+  "promoted_to": "internal/views/status_updates_test.go"
+}

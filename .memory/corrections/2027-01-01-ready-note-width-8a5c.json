@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "internal/views/overview.go",
+  "correction": "The interim Overview figure copy in 45c03729 fit the example with one counted source, but joining restart wording to a tap or checking note clipped the note at 1040 px. Keep the existing one-line note and show the ready image separately from a positive count.",
+  "evidence": "Blocking review of 45c03729; TestOverviewUpdatesFigureWhenImageReady reproduced all three clipped combinations in the full strip at 1040 px before the fix.",
+  "promoted_to": "internal/views/update_count_ready_test.go"
+}
