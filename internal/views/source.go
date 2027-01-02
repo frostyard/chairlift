@@ -65,7 +65,7 @@ type SourceStatus struct {
 	Available bool
 	// Checking is true while a check runs.
 	Checking bool
-	// Running is a system image stager holding the system-wide lock.
+	// Running marks a local image job or an observed system-wide stager lock.
 	Running bool
 	// Err is the last check's failure, "" when it worked.
 	Err string

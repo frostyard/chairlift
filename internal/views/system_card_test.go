@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -419,11 +420,7 @@ func TestSystemLookIsAStepOnlyWhilePending(t *testing.T) {
 					t.Helper()
 					tt.Frame()
 					for _, state := range []string{"ready", "queued", "running", "done", "failed", "held", "skipped"} {
-						title := imageCheckLabel
-						if state == "running" {
-							title = "Preparing"
-						}
-						if _, ok := tt.AccessByRole(ui.RoleListItem, title+", "+state); ok != (state == want) {
+						if _, ok := tt.AccessByRole(ui.RoleListItem, imageCheckLabel+", "+state); ok != (state == want) {
 							t.Errorf("step %q drawn = %v, want the state %q", state, ok, want)
 						}
 					}
@@ -457,6 +454,101 @@ func TestSystemLookIsAStepOnlyWhilePending(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSystemImageRunShowsLivePhaseAndUnknownProgress(t *testing.T) {
+	f := newSysFake()
+	sysPaths[0].setup(f, sysRecord(""), false)
+	s, _, q, tt := sysCard(t, f)
+	t.Cleanup(tt.Close)
+	phase := make(chan string)
+	readback, releaseRead := make(chan struct{}), make(chan struct{})
+	finishStage, finishRead := sync.OnceFunc(func() { close(phase) }), sync.OnceFunc(func() { close(releaseRead) })
+	defer finishStage()
+	defer finishRead()
+	status := s.System.bootcStatus
+	s.System.bootcStatus = func(ctx context.Context) (*bootc.Status, error) {
+		select {
+		case <-readback:
+			<-releaseRead
+		default:
+		}
+		return status(ctx)
+	}
+	s.System.bootcStage = func(_ context.Context, ch chan<- bootc.ProgressEvent) (bootc.StageResult, error) {
+		for line := range phase {
+			ch <- bootc.ProgressEvent{Type: bootc.EventMessage, Message: line}
+		}
+		ch <- bootc.ProgressEvent{Type: bootc.EventComplete, Message: "Staging complete"}
+		close(readback)
+		close(ch)
+		return bootc.StageResult{}, nil
+	}
+	if err := tt.Click(imageCheckLabel); err != nil {
+		t.Fatal(err)
+	}
+	wantPhase := func(want string) {
+		t.Helper()
+		q.until(t, want, func() bool {
+			return s.Env.Jobs.Current() != nil && s.Env.Jobs.Current().Status == want
+		})
+		tt.Frame()
+		if n := countText(tt, want); n != 1 {
+			t.Errorf("want one %q on Updates, got %d: %q", want, n, tt.Texts())
+		}
+		ovHasNot(t, tt, "Not checked yet", "Preparing", "0%")
+		bar, ok := tt.AccessByRole(ui.RoleProgress, "Update run progress")
+		if !ok || bar.Now >= bar.Min {
+			t.Errorf("update run progress should have unknown length, got %+v", bar)
+		}
+	}
+	for _, message := range []string{"Downloading the system image…", "Staging the system image…"} {
+		select {
+		case phase <- message:
+		case <-time.After(time.Second):
+			t.Fatal("the fake stage did not read the phase")
+		}
+		wantPhase(message)
+	}
+	// Check now can still read local status while the stage request runs.
+	if err := tt.Click("Check now"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if b, ok := tt.AccessByRole(ui.RoleButton, "Check now"); !ok || !b.Busy {
+		t.Error("Check now lost its busy state during the parallel status read")
+	}
+	q.until(t, "Check now to finish", func() bool { return !s.System.checking })
+	finishStage()
+	wantPhase("Reading system image status…")
+	finishRead()
+	q.until(t, "the job to finish", func() bool { return !s.Env.Jobs.Busy() })
+	tt.Frame()
+	ovHasNot(t, tt, "Staging the system image…", "Reading system image status…")
+	if _, ok := tt.AccessByRole(ui.RoleProgress, "Update run progress"); ok {
+		t.Error("the run still shows live progress after it ended")
+	}
+}
+
+func TestSystemLookDroppedBeforeItStartsDoesNotShowARun(t *testing.T) {
+	f := newSysFake()
+	sysPaths[0].setup(f, sysRecord(""), false)
+	s, _, q, tt := sysCard(t, f)
+	t.Cleanup(tt.Close)
+	s.Env.Jobs.Enqueue(&frostui.Job{
+		Title: "Cleaning up", Source: "maintenance", Key: "cleanup",
+		Run: func(ctx context.Context, _ *frostui.Progress) error { <-ctx.Done(); return ctx.Err() },
+	})
+	s.System.Source().Update(imageItemKey)
+	tt.Frame()
+	ovHas(t, tt, "Update run")
+	s.Env.Jobs.CancelAll()
+	q.until(t, "the stop", func() bool { return !s.Env.Jobs.Busy() })
+	tt.Frame()
+	ovHasNot(t, tt, "Update run", "Last run:")
+	if _, stages := f.counts(); stages != 0 {
+		t.Errorf("the check ran %d times", stages)
 	}
 }
 

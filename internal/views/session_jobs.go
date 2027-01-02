@@ -15,6 +15,7 @@ type sessionJobs struct {
 	onImageRequest func()
 	batch          *sessionBatch
 	closing        <-chan struct{}
+	lastBatch      []*frostui.Job
 }
 
 // sessionBatch is shared by the workers of one serial batch. Each worker
@@ -86,7 +87,28 @@ func (b *sessionBatch) stop() {
 	b.attempted = false
 }
 
-func (q *sessionJobs) onIdle(_ []*frostui.Job) {
+// latestBatch supplies Updates with the newest batch, even one that finished
+// before the page opened.
+func (q *sessionJobs) latestBatch() []*frostui.Job {
+	if batch := q.BatchJobs(); len(batch) > 0 {
+		return batch
+	}
+	return q.lastBatch
+}
+
+func (q *sessionJobs) currentImage() *frostui.Job {
+	if j := q.Current(); j != nil && isImageStageJob(j) {
+		return j
+	}
+	return nil
+}
+
+func isImageStageJob(j *frostui.Job) bool {
+	return j.Source == string(SourceImage) && j.Key == imageItemKey
+}
+
+func (q *sessionJobs) onIdle(jobs []*frostui.Job) {
+	q.lastBatch = jobs
 	batch := q.batch
 	q.batch = nil
 	if batch == nil || batch.release == nil {

@@ -724,7 +724,7 @@ func (s *System) stageJob() *frostui.Job {
 	// Unstoppable and has no deadline.
 	job := &frostui.Job{Source: string(SourceImage), Key: imageItemKey, Title: "Checking for a newer " + name + " image", Unstoppable: true}
 	job.Run = func(ctx context.Context, p *frostui.Progress) error {
-		p.Set(-1, "Checking for updates…")
+		p.Set(-1, updatesCheckingText)
 		res.before = s.sysupdateStatus().Check
 		events := make(chan bootc.ProgressEvent)
 		errc := make(chan error, 1)
@@ -750,16 +750,14 @@ func (s *System) stageJob() *frostui.Job {
 			errc <- err
 		}()
 		for ev := range events {
-			switch ev.Type {
-			case bootc.EventMessage:
+			if ev.Type == bootc.EventMessage {
 				if text := ev.DisplayMessage(); text != "" {
 					p.Set(-1, text)
 				}
-			case bootc.EventComplete:
-				p.Set(1, "Complete")
 			}
 		}
 		err := <-errc
+		p.Set(-1, "Reading system image status…")
 		// Re-read in both modes: it is a plain read, so the source shows
 		// what is really staged rather than a guess from the output.
 		readCtx, readCancel := context.WithTimeout(context.Background(), bootc.DefaultTimeout)
@@ -853,8 +851,8 @@ func (src *imageSource) Blurb() string {
 
 func (src *imageSource) Status() SourceStatus {
 	s := src.s
-	if s.imageRunning {
-		return SourceStatus{Available: s.sourceAvailable(), Running: true}
+	if s.imageRunning || s.env.Jobs.currentImage() != nil {
+		return SourceStatus{Available: s.sourceAvailable(), Checking: s.checking, Running: true}
 	}
 	st := SourceStatus{
 		// Until the first load knows better, the image counts as being checked.

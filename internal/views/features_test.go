@@ -1075,7 +1075,7 @@ func TestUpdatesRunLeavesOutFeatureToggles(t *testing.T) {
 		t.Errorf("a switch alone shows the progress %q, want none", got)
 	}
 	h.f.UpdateAll()
-	if got := jobs(); !slices.Equal(got, []string{"Job 1 of 1", "0%"}) {
+	if got := jobs(); !slices.Equal(got, []string{"Job 1 of 1"}) {
 		t.Errorf("a switch and one update show the progress %q, want only the update", got)
 	}
 	close(hold)
@@ -1094,13 +1094,13 @@ func TestUpdatesRunCardBesideFeatureToggles(t *testing.T) {
 		want []string // the card while each job runs, then after the last
 	}{
 		{"switch alone", []string{"switch"}, []string{"", ""}},
-		{"update alone", []string{"done"}, []string{"Job 1 of 1 0%", "Last run: 1 done"}},
-		{"failed then done", []string{"failed", "done"}, []string{"Job 1 of 2 0%", "Job 2 of 2 50%", "Last run: 1 done · 1 failed"}},
-		{"switch before done", []string{"switch", "done"}, []string{"Job 1 of 1 0%", "Job 1 of 1 0%", "Last run: 1 done"}},
-		{"switch before failed", []string{"switch", "failed"}, []string{"Job 1 of 1 0%", "Job 1 of 1 0%", "Last run: 1 failed"}},
-		{"switch after done", []string{"done", "switch"}, []string{"Job 1 of 1 0%", "Last run: 1 done", "Last run: 1 done"}},
-		{"switch after failed", []string{"failed", "switch"}, []string{"Job 1 of 1 0%", "Last run: 1 failed", "Last run: 1 failed"}},
-		{"switch between", []string{"failed", "switch", "done"}, []string{"Job 1 of 2 0%", "Job 2 of 2 50%", "Job 2 of 2 50%", "Last run: 1 done · 1 failed"}},
+		{"update alone", []string{"done"}, []string{"Job 1 of 1", "Last run: 1 done"}},
+		{"failed then done", []string{"failed", "done"}, []string{"Job 1 of 2", "Job 2 of 2", "Last run: 1 done · 1 failed"}},
+		{"switch before done", []string{"switch", "done"}, []string{"Job 1 of 1", "Job 1 of 1", "Last run: 1 done"}},
+		{"switch before failed", []string{"switch", "failed"}, []string{"Job 1 of 1", "Job 1 of 1", "Last run: 1 failed"}},
+		{"switch after done", []string{"done", "switch"}, []string{"Job 1 of 1", "Last run: 1 done", "Last run: 1 done"}},
+		{"switch after failed", []string{"failed", "switch"}, []string{"Job 1 of 1", "Last run: 1 failed", "Last run: 1 failed"}},
+		{"switch between", []string{"failed", "switch", "done"}, []string{"Job 1 of 2", "Job 2 of 2", "Job 2 of 2", "Last run: 1 done · 1 failed"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			env, q, p, _, _, _, _ := updSetup(t)

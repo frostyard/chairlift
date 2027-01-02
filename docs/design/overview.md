@@ -1630,8 +1630,9 @@ on What's new also show the instruction when they show a staged update.
 
 `System.stageJob` is a job on the serial queue. It calls `bootc.StageUpdate`
 with no deadline (the job is
-`Unstoppable`), shows each `EventMessage` as the job's status, and then
-re-reads the deployments in both modes under `bootc.DefaultTimeout`, so the
+`Unstoppable`), shows each displayable `EventMessage` as the job's status,
+and then says "Reading system image status…" during the deployment re-read
+under `bootc.DefaultTimeout` in both modes, so the
 source and the hero show what is really staged. `System.finishStage` applies the run on the UI thread: it takes a new
 generation (the run's read is newer than any load in flight), shows the
 error (a cancel is a plain toast), or the dry-run-aware toast
@@ -1815,8 +1816,9 @@ It does not say yet that the last update failed. The Features card words its
 source's facts (`updateHeader`); the Updates header and the Overview's headline
 also count a staged system image, whose update source can be off, and name a
 Homebrew that belongs to another account (`Env.pageFacts`). It joins
-the parts that are true, in this order: checking, restart or shut down, ready,
-held, waiting for a newer system, what could not be checked, what was not
+the parts that are true, in this order: a running system image update,
+checking, restart or shut down, ready, held, waiting for a newer system,
+what could not be checked, what was not
 checked yet, that tap checks are off, "Homebrew not checked" for another
 account's Homebrew, "scheduled update put off" while an applicable image
 source has a deferral marker that counts and is not running, waiting for a
@@ -1844,23 +1846,32 @@ Update everything, but is not counted or drawn as an update and does not
 enable Update everything alone (`updatesReady`).
 
 The Updates page (`internal/views/updates.go`) owns no update state. Its
-header is `Env.pageHeader`, with Check now
-(`updatesPage.checkNow`: `Refresh` on each source, just a local status read
-for the system image, and it forgets the last run) and Update everything (disabled with a reason while jobs run or no update
-is ready). While jobs run, a source has an update, or a still-offered look for a
-system image has a job in the history, the run card draws
+header (`Env.pageHeader`) shares `Env.pageFacts` with Overview; during a
+local image job, it leads with the same live phase as the rail. The System
+image card keeps its button but not its earlier status while that job runs.
+Check now (`updatesPage.checkNow`) calls `Refresh` on each source, just a
+local status read for the system image, and forgets the previous batch when
+the queue is idle. Update everything is disabled with a reason while jobs
+run or no update is ready. The run card draws while update jobs wait or run,
+a source has an update, or an update job other than an image check started
+in the latest batch. A still-offered image check also keeps the card shown
+if it started (not just queued) and is in the history. The card shows
 the update run as a `frostui.Pipeline`: one stage per source, one step per
 item, each step's state from its job (`frostui.StateOf`: queued, running with
 its time, done, failed), else held for a held item or one that waits for a
 confirmation, else ready. The look for a system image is a step only while its
-job waits or runs. A stage's time adds each of its
-jobs once, so the features that share one service call count that call's time
-once. Then one card per available source: its title, blurb,
+job waits or runs, but it counts toward the run and its stage time. A stage's
+time adds each of its jobs once. The run count and last-run summary leave out
+feature switches, Flatpak uninstalls, automatic-update setting changes and
+jobs from outside the update sources. The bar animates without a percentage
+when the current update has no measured fraction. Then one card per
+available source: its title, blurb,
 status (checking, its error, its note, when it was last checked), its
 `Extra`, "Update all" for its default jobs, and a row per item with the
-versions and its button or what its job did. The page keeps the last batch
-of jobs, so a row its run updated still says "Updated" after the source
-dropped the item, until the next batch or Check now. The shared manual-check
+versions and its button or what its job did. The page follows the latest
+batch even when it ran off-page. A shown row its run updated still says
+"Updated" after the source dropped the item, until the next batch or Check
+now while idle. The shared manual-check
 tracker announces the start and finished Updates header for a check of all
 sources. The Features page's check and retry controls and its palette command
 use the same tracker for Features alone, reading its result instead. The

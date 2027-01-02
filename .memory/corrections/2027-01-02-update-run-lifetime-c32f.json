@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "internal/views/updates.go",
+  "correction": "Tracking only a busy batch on the Updates page misses a later feature switch that starts and finishes off-page. Testing visibility only against current offers also hides a finished run when its last offered update retires. Follow the queue's current or latest completed batch and filter the jobs for the run and summary. An image check dropped before it started cannot by itself keep the run card open.",
+  "evidence": "TestUpdatesRetainsFinishedBatchUntilANewOneEvenOffPage and TestSystemLookDroppedBeforeItStartsDoesNotShowARun",
+  "promoted_to": "docs/design/overview.md"
+}

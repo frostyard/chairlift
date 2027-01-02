@@ -1470,9 +1470,9 @@ shows as checking while the first read runs. The
 card's "Check and download" button (the source's `Extra`, there while the source is available) and the "Check and download the system image" command queue
 `System.stageJob`. A stage request does nothing while its job waits or runs
 (`Jobs.Pending`), or while the observer shows an already-running
-update. The job calls `bootc.StageUpdate`, sets each `EventMessage` as the job's progress status, and then
-re-reads the deployments (`readImage`, which calls `readDeployments`) with a
-fresh context, in both modes. Only the live path reconciles an unanswered
+update. The job calls `bootc.StageUpdate`, sets each displayable `EventMessage` as
+the job's status, then reports that it is reading system image status while
+`readImage` re-reads the deployments with a fresh context, in both modes. Only the live path reconciles an unanswered
 request with that readback (see [Updates page design](overview.md#unanswered-update-requests)). `System.finishStage` applies the result on the UI thread: it takes a
 new generation from the deployments' `RefreshGate` (so an older status read
 still in flight cannot replace it), publishes the re-read deployments to the

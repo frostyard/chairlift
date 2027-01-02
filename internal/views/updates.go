@@ -37,6 +37,8 @@ type updatesPage struct {
 
 	// run is the newest batch of jobs, in queue order, kept after it ends.
 	run []*frostui.Job
+	// checkedThrough is the last job ID dismissed by Check now.
+	checkedThrough int
 	// shown is what each source's card lists: the source's items, and in
 	// their place the items the run updated that the source dropped.
 	shown map[SourceID][]UpdateItem
@@ -75,7 +77,7 @@ func (p *updatesPage) View(entry EntryFocus) {
 	}
 	// Keep the slot even when the run card is hidden: MyGo restores focus
 	// by position, and starting a stage must not shift the source cards.
-	ui.Show(p.updateRunBusy() || p.anyToShow(srcs), func() { p.runCard(srcs) })
+	ui.Show(p.runToShow() || p.anyToShow(srcs), func() { p.runCard(srcs) })
 	for _, src := range srcs {
 		p.sourceCard(src, (revealFirmware && src.ID() == SourceFirmware) || (revealImage && src.ID() == SourceImage))
 	}
@@ -102,55 +104,55 @@ func (p *updatesPage) track(srcs []UpdateSource) {
 	}
 }
 
-// noteBatch keeps the update jobs of the batch the queue runs, if any; other
-// pages' jobs (a cleanup, a bundle, a feature's switch) are not the Updates
-// page's to show.
+// noteBatch follows the queue even if a batch ran while this page was closed.
 func (p *updatesPage) noteBatch() {
-	if !p.updateRunBusy() {
-		return
-	}
-	p.run = p.run[:0:0]
-	for _, j := range p.env.Jobs.BatchJobs() {
-		switch SourceID(j.Source) {
-		case SourceImage, SourceFeatures, SourceFlatpak, SourceBrew, SourceFirmware:
-			if !isNonUpdateJob(j) {
-				p.run = append(p.run, j)
-			}
+	clear(p.run)
+	p.run = p.run[:0]
+	for _, j := range p.env.Jobs.latestBatch() {
+		if j.ID > p.checkedThrough && isUpdateRunJob(j) {
+			p.run = append(p.run, j)
 		}
 	}
 }
 
-// updateRunBusy leaves a setting-only batch out of the update run.
-func (p *updatesPage) updateRunBusy() bool {
-	return p.env.Jobs.Busy() && slices.ContainsFunc(p.env.Jobs.BatchJobs(), func(j *frostui.Job) bool {
-		return j.Source != appAutoSource
+// isUpdateRunJob selects the jobs that contribute to progress and the summary.
+func isUpdateRunJob(j *frostui.Job) bool {
+	switch SourceID(j.Source) {
+	case SourceImage, SourceBrew, SourceFirmware:
+		return true
+	case SourceFeatures:
+		return !strings.HasPrefix(j.Key, featureToggleKey)
+	case SourceFlatpak:
+		return !strings.HasPrefix(j.Key, fpUninstallKeyPrefix)
+	default:
+		return false
+	}
+}
+
+func (p *updatesPage) runToShow() bool {
+	return slices.ContainsFunc(p.run, func(j *frostui.Job) bool {
+		// Once the image check ends, its status (including whether the
+		// look is still offered) decides whether to show the card.
+		return !j.State.Ended() || (!isImageStageJob(j) && !j.Started.IsZero())
 	})
 }
 
-// isNonUpdateJob distinguishes other actions from updates of the same rows.
-func isNonUpdateJob(j *frostui.Job) bool {
-	return j.Source == appAutoSource || (j.Source == string(SourceFeatures) && strings.HasPrefix(j.Key, featureToggleKey)) ||
-		(j.Source == string(SourceFlatpak) && strings.HasPrefix(j.Key, fpUninstallKeyPrefix))
-}
-
-// progress is the queue's Batch and BatchFraction without non-update jobs.
+// progress counts the run's jobs, but cannot measure the batch's fraction
+// while its running update has no measured fraction of its own.
 func (p *updatesPage) progress() (done, total int, fraction float64) {
-	var running float64
-	for _, j := range p.env.Jobs.BatchJobs() {
-		if isNonUpdateJob(j) {
-			continue
-		}
-		total++
+	for _, j := range p.run {
 		if j.State.Ended() {
 			done++
-		} else if j.State == frostui.JobRunning {
-			running = max(j.Fraction, 0)
 		}
 	}
-	if total > 0 {
-		fraction = (float64(done) + running) / float64(total)
+	total = len(p.run)
+	if done == total {
+		return done, total, 0
 	}
-	return done, total, fraction
+	if j := p.env.Jobs.Current(); j != nil && isUpdateRunJob(j) && j.Fraction >= 0 {
+		return done, total, (float64(done) + j.Fraction) / float64(total)
+	}
+	return done, total, -1
 }
 
 // updatesMerge returns the items a card lists: prev's order, each item
@@ -205,7 +207,7 @@ func (p *updatesPage) anyToShow(srcs []UpdateSource) bool {
 	for _, src := range srcs {
 		for _, it := range src.Items() {
 			if !it.Look || slices.ContainsFunc(p.env.Jobs.History(), func(j *frostui.Job) bool {
-				return j.Source == string(src.ID()) && j.Key == it.jobKey()
+				return j.Source == string(src.ID()) && j.Key == it.jobKey() && !j.Started.IsZero()
 			}) {
 				return true
 			}
@@ -302,6 +304,9 @@ func (p *updatesPage) everythingReason(srcs []UpdateSource) string {
 // the last run. It does not download updates.
 func (p *updatesPage) checkNow() {
 	if !p.env.Jobs.Busy() {
+		if batch := p.env.Jobs.latestBatch(); len(batch) > 0 {
+			p.checkedThrough = batch[len(batch)-1].ID
+		}
 		p.run = nil
 	}
 	p.env.checkUpdates(p.sources)
@@ -374,7 +379,6 @@ func (p *updatesPage) updateEverything() {
 		return
 	}
 	p.env.enqueueSoftwareChange(jobs...)
-	p.noteBatch()
 	p.env.Changed()
 }
 
@@ -392,7 +396,6 @@ func (p *updatesPage) updateSource(src UpdateSource) {
 		return
 	}
 	p.env.enqueueSoftwareChange(jobs...)
-	p.noteBatch()
 	p.env.Changed()
 }
 
@@ -423,7 +426,9 @@ func (p *updatesPage) runCard(srcs []UpdateSource) {
 				ui.Column().Style(s.Gap(6), s.Align(s.End)).Children(func() {
 					ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
 						frostui.Caption(fmt.Sprintf("Job %d of %d", min(done+1, total), total)).Style(s.SingleLine(true))
-						ui.Text(strconv.Itoa(int(frac*100))+"%").Style(s.FontSize(textSize(12.5)), s.FontWeight(s.Bold), s.SingleLine(true))
+						if frac >= 0 {
+							frostui.Strong(strconv.Itoa(int(frac*100)) + "%").Style(s.SingleLine(true))
+						}
 					})
 					ui.ProgressBar(frac).Style(s.Width(160)).Label("Update run progress")
 				})
@@ -479,9 +484,6 @@ func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, 
 		spent += d
 		if p.env.Jobs.Pending(string(SourceImage), imageItemKey) {
 			step := frostui.Step{Title: imageCheckLabel, State: frostui.StateOf(job)}
-			if step.State == frostui.StepRunning {
-				step.Title = updatesDoing("Stage")
-			}
 			if ok {
 				step.Note, running = frostui.Duration(d), true
 			}
@@ -548,17 +550,21 @@ func (p *updatesPage) sourceCard(src UpdateSource, reveal bool) {
 		src.Extra()
 		switch {
 		case status.Running:
-			frostui.Loading(imageRunningText)
+			if p.env.Jobs.currentImage() == nil {
+				frostui.Loading(imageRunningText)
+			}
 			return
 		case status.Checking:
 			frostui.Loading("Checking for updates…")
 		case status.Err != "":
 			frostui.Problem(status.Err)
 		}
-		if noteIsCurrent {
-			updatesCurrent(status.Note)
-		} else if status.Note != "" && !noteRepeatsError {
-			frostui.Muted(status.Note).Style(s.Wrap(true))
+		if !status.Checking || status.Restart || status.RollbackQueued {
+			if noteIsCurrent {
+				updatesCurrent(status.Note)
+			} else if status.Note != "" && !noteRepeatsError {
+				frostui.Muted(status.Note).Style(s.Wrap(true))
+			}
 		}
 		if image, ok := src.(*imageSource); ok {
 			image.imageNotesLink()
@@ -674,8 +680,6 @@ func (p *updatesPage) itemAction(src UpdateSource, it UpdateItem, job *frostui.J
 // updatesDoing is what a running job of an item with action does.
 func updatesDoing(action string) string {
 	switch strings.TrimSuffix(action, "…") {
-	case "Stage":
-		return "Preparing"
 	case "Install":
 		return "Installing"
 	}

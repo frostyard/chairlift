@@ -211,14 +211,31 @@ func (e *Env) pageFacts(srcs []UpdateSource) updateFacts {
 	if e.imageState != nil {
 		running, staged := e.imageState()
 		f.running = f.running || running
-		f.restart = f.restart || (!running && staged)
+		f.restart = f.restart || (!f.running && staged)
 	}
 	f.brewUnchecked = e.brewUnchecked != nil && e.brewUnchecked()
 	return f
 }
 
 // pageHeader is the header line of pageFacts, shown and spoken.
-func (e *Env) pageHeader(srcs []UpdateSource) string { return e.pageFacts(srcs).line(e.Now()) }
+func (e *Env) pageHeader(srcs []UpdateSource) string {
+	facts := e.pageFacts(srcs)
+	j := e.Jobs.currentImage()
+	if j == nil || !facts.running {
+		return facts.line(e.Now())
+	}
+	// Use the live phase in place of the generic stager status. The
+	// queue's title is available before its first progress message.
+	phase := j.Status
+	if phase == "" {
+		phase = j.Title
+	}
+	_, rest := facts.words(e.Now())
+	if rest != "" {
+		phase += " · " + rest
+	}
+	return phase
+}
 
 // short is the first fact without names, for the narrow places: a stage of
 // the update run and the Overview's figure.

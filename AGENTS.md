@@ -386,6 +386,10 @@ An agent must not break these:
   `internal/stageexec` owns merged output and
   process handling only for the legacy path; its result tags stay in the
   raw progress events, not in display text.
+  While a local system image job runs, the Updates header uses that job's
+  progress message, as the rail does. The Updates run bar stays indeterminate
+  without a measured fraction. Do not display the last unchecked state as the
+  current status while the source is checking or the image job is running.
 - **Unanswered update notices are not update state.** A live image check,
   feature update or enable request can leave one user-local receipt per
   kind ([ADR-0028](docs/adr/0028-remember-unanswered-update-requests.md)).

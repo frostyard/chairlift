@@ -305,9 +305,58 @@ func TestUpdatesPipelineShowsAFailure(t *testing.T) {
 	q.RunUntil(t, func() bool { return !env.Jobs.Busy() })
 }
 
+func TestUpdatesRetainsFinishedBatchUntilANewOneEvenOffPage(t *testing.T) {
+	env, q := updEnv(t, false)
+	features := &updFake{
+		env: env, id: SourceFeatures, title: "Features", status: SourceStatus{CheckedAt: env.Now()},
+		items: []UpdateItem{{Key: "feature", Title: "Feature", Action: "Update"}},
+	}
+	p := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{features} })
+	p.updateEverything()
+	q.RunUntil(t, func() bool { return !env.Jobs.Busy() })
+	features.status.Err = "The next check failed"
+	// No render took place while the batch ran. Retirement removed its item,
+	// not the result of the run.
+	tt := ui.NewTester(pageView(env, p), 1040, 720)
+	t.Cleanup(tt.Close)
+	ovHas(t, tt, "Last run: 1 done", features.status.Err)
+
+	// The switch starts and ends before another Updates frame. A lost reply
+	// on a switch must not show an update failure or keep the older summary.
+	env.Jobs.Enqueue(&frostui.Job{
+		Source: string(SourceFeatures), Key: featureToggleKey + "feature",
+		Run: func(context.Context, *frostui.Progress) error { return errors.New("reply lost") },
+	})
+	q.RunUntil(t, func() bool { return !env.Jobs.Busy() })
+	tt.Frame()
+	ovHasNot(t, tt, "Last run:", "Update run", "Job 1 of 1")
+}
+
+func TestUpdatesUsesReportedPercentageWhenKnown(t *testing.T) {
+	env, q, p, _, _, _, _ := updSetup(t)
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release); q.RunUntil(t, func() bool { return !env.Jobs.Busy() }) })
+	env.Jobs.Enqueue(&frostui.Job{
+		Source: string(SourceFlatpak), Key: "firefox",
+		Run: func(_ context.Context, p *frostui.Progress) error {
+			p.Set(0.5, "Updating Firefox")
+			<-release
+			return nil
+		},
+	})
+	q.RunUntil(t, func() bool { return env.Jobs.Current().Status != "" })
+	tt := ui.NewTester(pageView(env, p), 1040, 720)
+	t.Cleanup(tt.Close)
+	ovHas(t, tt, "Job 1 of 1", "50%")
+	bar, ok := tt.AccessByRole(ui.RoleProgress, "Update run progress")
+	if !ok || bar.Now != 0.5 {
+		t.Errorf("want measured progress of 50%%, got %+v", bar)
+	}
+}
+
 func TestUpdatesWords(t *testing.T) {
 	for action, want := range map[string][2]string{
-		"Update": {"Updating", "Updated"}, "Stage": {"Preparing", "Ready"}, "Install…": {"Installing", "Installed"},
+		"Update": {"Updating", "Updated"}, "Stage": {"Updating", "Ready"}, "Install…": {"Installing", "Installed"},
 		"Restart required": {"Updating", "Restart required"},
 	} {
 		if got := [2]string{updatesDoing(action), updatesDone(action)}; got != want {
@@ -953,6 +1002,8 @@ func TestUpdatesMixedCheckedAndUncheckedIsNotUpToDate(t *testing.T) {
 
 func TestUpdatesCheckingAndFailureKeepPrecedence(t *testing.T) {
 	p, image, features, view := updEmptyPage(t, SourceStatus{Checking: true}, SourceStatus{Checking: true})
+	// The image source may still have its note from the previous read.
+	image.status.Note = "Not checked yet"
 	if got := p.subtitle(p.sources()); got != "Checking…" {
 		t.Errorf("checking subtitle = %q", got)
 	}
