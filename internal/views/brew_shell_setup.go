@@ -119,6 +119,13 @@ func (b *Brew) drawShellTabs() {
 	})
 }
 
+func shellToolBundle(tool int) bundleSetup {
+	if tool >= 1 && tool <= 3 {
+		return everydaySetup
+	}
+	return workflowSetup
+}
+
 func (b *Brew) drawShellOptions(st shellsetup.State, section bundleSetup) {
 	if !st.Available {
 		frostui.Muted("This image doesn't provide setup for this shell.").Style(s.Wrap(true))
@@ -133,8 +140,7 @@ func (b *Brew) drawShellOptions(st shellsetup.State, section bundleSetup) {
 	frostui.Muted("Starship replaces your prompt, Atuin takes Ctrl+R, and fzf takes Ctrl+T. Leave overlapping switches off to keep your own setup. Changes apply the next time a shell loads your choices.").Style(s.Wrap(true))
 	b.drawShellLine(st)
 	for i, tool := range shellsetup.Tools {
-		everyday := i >= 1 && i <= 3
-		if section == everydaySetup && !everyday || section == workflowSetup && everyday {
+		if section != legacySetup && section != shellToolBundle(i) {
 			continue
 		}
 		state := st.Tools[i]

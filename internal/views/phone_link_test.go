@@ -151,6 +151,17 @@ func TestPhoneLinkBlockedAndUnavailableStatesHaveNoSwitch(t *testing.T) {
 	}
 }
 
+func TestPhoneLinkNamesTheGlobalSwitch(t *testing.T) {
+	page, env, _ := phoneLinkTestPage(t, false, true)
+	page.phone.state = phonelink.ExtensionsOff
+	tt := ui.NewTester(pageView(env, page), 1040, 640)
+	t.Cleanup(tt.Close)
+	const note = "GNOME’s user extensions are off. Open Extension Manager and turn on Use Extensions to use the phone link."
+	if !tt.HasExactText(note) {
+		t.Fatalf("missing global switch directions: %v", tt.Texts())
+	}
+}
+
 func TestPhoneLinkDoesNotReadOrChangeInRehearsalOrWhenDisabled(t *testing.T) {
 	for _, dryRun := range []bool{false, true} {
 		page, env, _ := phoneLinkTestPage(t, dryRun, dryRun)
