@@ -628,7 +628,7 @@ Its exported outcomes are:
   `ReportingLimits`, `ReportingSentSummary` and `ReportingSendPending`, and
   `ReportingRunToast` (what a "Send pending reports" run did).
   `pageview/reporting.go` holds the rest of the reporting card:
-  `ReportingDescription`, `ReportingWhat`, `SentRows`, `SentKindTitle`,
+  `ReportingDescription`, `SentRows`, `SentKindTitle`,
   `ReportingCountRow`, `ReportOffered` (the Report… button's rule),
   `ReportSummary`, `ReportButtonLabel` and `ReportedLabel`, so the phase-1
   promise row is gone. The mode control draws the

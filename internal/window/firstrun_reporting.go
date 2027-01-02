@@ -11,6 +11,7 @@ import (
 	"github.com/frostyard/chairlift/internal/firstrun"
 	"github.com/frostyard/chairlift/internal/i18n"
 	"github.com/frostyard/chairlift/internal/reporting"
+	"github.com/frostyard/chairlift/internal/views"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
 	"github.com/frostyard/frostui"
 )
@@ -21,11 +22,10 @@ import (
 // consent file as the Problems page, through internal/reporting.
 
 // reportingStep draws the Reporting step's content: the consent switch
-// (off unless the consent file says on) with its status, and a button that
-// opens the privacy page.
+// (off unless the consent file says on) and the inline privacy summary.
 func (w *FirstRun) reportingStep() {
 	ui.Column().Style(s.Padding(14, 16), s.Radius(frostui.RadiusCard), s.Background(s.Palette.Background), s.BorderWidth(1),
-		s.BorderColor(s.Palette.Border), s.Align(s.Stretch)).Children(func() {
+		s.BorderColor(s.Palette.Border), s.Align(s.Stretch), s.Gap(frostui.SpaceS)).Children(func() {
 		// The switch shows the record in memory; it changes only through
 		// onReportingSwitched, and the card is drawn anew from the record
 		// after it, so a failed grant turns the switch back.
@@ -37,9 +37,9 @@ func (w *FirstRun) reportingStep() {
 		if firstrun.IsDryRun() {
 			frostui.Muted(i18n.T(i18n.MsgReportingPreview)).Style(s.Wrap(true))
 		}
-	})
-	ui.Row().Style(s.Justify(s.Center)).Children(func() {
-		frostui.LabeledButton("web-browser", i18n.T(i18n.MsgReportingWhat), false).OnClick(w.openPrivacyPage)
+		views.ReportingPrivacy(func(label, uri string) ui.Element {
+			return ui.Link(label, uri).OnClick(func() { w.openPrivacyPage(uri) })
+		})
 	})
 }
 
@@ -97,18 +97,17 @@ func (w *FirstRun) onReportingSwitched(enabled bool) {
 	w.toast(decision.Toast)
 }
 
-// openPrivacyPage opens the privacy page in the default browser. It is a
-// launch, not a state change, so it also runs in a dry run.
-func (w *FirstRun) openPrivacyPage() {
+// openPrivacyPage hands the optional link to the URL opener, including in rehearsal.
+func (w *FirstRun) openPrivacyPage(uri string) {
 	onError := func(err error) {
 		if err != nil {
-			log.Printf("first-run: open %s: %v", reporting.PrivacyURL, err)
+			log.Printf("first-run: open %s: %v", uri, err)
 		}
 	}
 	if launch := w.externalURI; launch != nil {
-		go func() { onError(launch(reporting.PrivacyURL)) }()
+		go func() { onError(launch(uri)) }()
 	} else if w.openURL != nil {
-		w.openURL(reporting.PrivacyURL, onError)
+		w.openURL(uri, onError)
 	}
 }
 

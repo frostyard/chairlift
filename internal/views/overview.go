@@ -552,7 +552,7 @@ func (p *overviewPage) imageCheckGuide() {
 		return
 	}
 	if updates, ok := p.s.Page(navigation.Updates).(*updatesPage); ok {
-		frostui.Body("Find Check and download for the system image").
+		frostui.Body("Open System image in Updates").
 			Style(s.TextColor(s.Palette.Accent), s.Cursor(s.CursorPointer), s.Wrap(true)).
 			Role(ui.RoleLink).Focusable().Description("Open the System image card on Updates without starting a download.").OnClick(func() {
 			updates.revealImage = true

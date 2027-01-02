@@ -31,7 +31,7 @@ func TestPageLinksMoveFocusToTheDestination(t *testing.T) {
 		{name: "Features on: 0 of 1", role: button, from: overview, to: features},
 		{name: "Free space: 250 GB", role: button, from: overview, to: maintenance},
 		{name: "Free up space", role: button, from: overview, to: maintenance},
-		{name: "Find Check and download for the system image", role: link, from: overview, to: updates, scenario: "unchecked image", section: "System image", sectionTab: "Check and download"},
+		{name: "Open System image in Updates", role: link, from: overview, to: updates, scenario: "unchecked image", section: "System image", sectionTab: "Check and download"},
 		{name: "Review updates", role: button, from: overview, to: updates, scenario: "held"},
 		{name: "Review firmware", role: button, from: overview, to: updates, section: "Firmware", sectionTab: "Install Demo device"},
 		{name: "Review firmware", role: button, from: overview, to: updates, scenario: "no stage", section: "Firmware", sectionTab: "Install Demo device"},

@@ -2629,8 +2629,9 @@ fails when another package imports it, or when another non-test Go file names
   `problems_view.go`'s `reportsCard`): a reporting card with the consent
   switch, the Ask/Auto mode (a two-segment control, enabled only while
   reporting is on), the limits, "Send pending reports" in Auto mode, the
-  weekly count's Review… row in Ask mode, the "What is sent" link and the
-  collapsible list of sent reports; a Report… button on each offered problem
+  weekly count's Review… row in Ask mode, the inline "What is sent" summary
+  shared with Welcome (with an optional privacy link), and the collapsible
+  list of sent reports; a Report… button on each offered problem
   card (`Problems.reportOffered`), which opens the Report dialog: a modal
   with the report's `Text()` in a monospaced, selectable, scrollable box and
   Cancel and Send; and `reporting.Run` in Auto mode

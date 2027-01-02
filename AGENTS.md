@@ -576,6 +576,9 @@ An agent must not break these:
   it only in `App.Run`). The
   first-run Reporting step is optional, keeps ADR-0014's `Steps` and markers
   unchanged, and is guarded by `internal/firstrun` tests in new files.
+  Welcome and the Problems page share the inline, keyboard-focusable
+  **What is sent** summary. Keep it in step with the report builders and
+  the privacy notice; opening the notice is optional.
 - **Navigation behavior has one authority.** Page order, titles, icons, and
   the advertised and bound shortcuts live in the pure `internal/navigation`
   package. It decides page visibility from static group configuration and

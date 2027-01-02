@@ -198,7 +198,7 @@ func hiddenText(hidden int) string {
 // ReportingLimits says the limits of sending: the daily budget, 1 report of
 // a problem a week, and the weekly count.
 func ReportingLimits() string {
-	return fmt.Sprintf("At most %d reports a day and each problem once a week, plus one weekly count of the image age and update channel.", reporting.MaxPerDay)
+	return fmt.Sprintf("At most %d reports a day and each problem once a week, plus one weekly count of the install age and update channel.", reporting.MaxPerDay)
 }
 
 // ReportingSentSummary returns the sent list's heading: how many reports
