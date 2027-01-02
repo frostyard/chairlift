@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -115,6 +116,7 @@ func TestMaintenanceGoBackFitsTheDeploymentsCard(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f, sys, file := rollbackFixture(t, false, false)
 			file.Store(strings.Replace(snowRollbackFile(false), "20261228070000", tc.previous, 1))
+			setRollbackHistory(sys, "forky", tc.previous, "trixie")
 			sys.applyDeployments(sys.readDeployments(t.Context()))
 
 			shell := frostui.Shell{Dialogs: f.env.Dialogs}
@@ -146,12 +148,62 @@ func TestMaintenanceGoBackFitsTheDeploymentsCard(t *testing.T) {
 			f.click(tt, tc.label)
 			f.loop.RunUntil(t, f.env.Dialogs.Showing)
 			tt.Frame()
-			body, bodyOK := tt.Find("You’ll need to restart to start the previous Snow.")
+			body, bodyOK := tt.Find("You’ll need to restart to start the previous Snow (trixie).\n\n" +
+				"Features turned on since then may need to be turned on again. Features removed since then may come back.")
 			digest, digestOK := tt.Find("sha256:bbbbbbbbbbbb...")
 			if !tt.HasExactText(tc.label+"?") || !bodyOK || !digestOK || digest.Y < body.Y+body.H {
 				t.Fatalf("expected the matching question with a digest below its explanation: %q", tt.Texts())
 			}
 			snapshot(t, tt, fmt.Sprintf("go-back-question-%s", tc.name))
+			f.click(tt, "Cancel")
+		})
+	}
+}
+
+func setRollbackHistory(sys *System, runningSuite, version string, suites ...string) {
+	readFile := sys.readFile
+	sys.readFile = func(path string) ([]byte, error) {
+		if path == "/usr/lib/os-release" {
+			return []byte("IMAGE_VERSION=20261229070000\nVERSION_CODENAME=" + runningSuite + "\n"), nil
+		}
+		return readFile(path)
+	}
+	root := fstest.MapFS{}
+	for i, suite := range suites {
+		name := fmt.Sprintf("var/lib/snosi-package-history/%010d.20261228T080000Z.snow.%s.%s.packages.txt", i+1, suite, version)
+		root[name] = &fstest.MapFile{}
+	}
+	sys.notesRoot = root
+}
+
+func TestMaintenanceGoBackOnlyNamesARecordedSuiteChange(t *testing.T) {
+	for _, tc := range []struct {
+		name, running, version, want string
+		recorded                     []string
+	}{
+		{name: "to trixie", running: "forky", version: "20261228070000", recorded: []string{"trixie", "trixie"}, want: "trixie"},
+		{name: "to forky", running: "trixie", version: "20261228070000", recorded: []string{"forky"}, want: "forky"},
+		{name: "same suite", running: "trixie", version: "20261228070000", recorded: []string{"trixie"}},
+		{name: "missing previous", running: "forky"},
+		{name: "same minute, different build", running: "forky", version: "20261228070001", recorded: []string{"trixie"}},
+		{name: "conflicting records", running: "forky", version: "20261228070000", recorded: []string{"trixie", "forky"}},
+		{name: "unknown running suite", version: "20261228070000", recorded: []string{"trixie"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, sys, _ := rollbackFixture(t, false, true)
+			setRollbackHistory(sys, tc.running, tc.version, tc.recorded...)
+			tt := f.tester()
+			defer tt.Close()
+			f.click(tt, backButton)
+			f.loop.RunUntil(t, f.env.Dialogs.Showing)
+			tt.Frame()
+
+			restart := "You’ll need to restart to start the previous Snow"
+			if tc.want != "" {
+				restart += " (" + tc.want + ")"
+			}
+			ovHas(t, tt, restart+".", "Features turned on since then may need to be turned on again.",
+				"Features removed since then may come back.", "Dry run: no password is asked and nothing changes.")
 			f.click(tt, "Cancel")
 		})
 	}

@@ -69,7 +69,39 @@ func comparePackages(old, next inventory, globs []string) *PackageDiff {
 
 const captureLayout = "20060102T150405Z"
 
-var historyPattern = regexp.MustCompile(`^([0-9]{10})\.([0-9]{8}T[0-9]{6}Z)\.(snow|snowfield)\.(trixie|forky)\.[0-9]{14}\.packages\.txt$`)
+var historyPattern = regexp.MustCompile(`^([0-9]{10})\.([0-9]{8}T[0-9]{6}Z)\.(snow|snowfield)\.(trixie|forky)\.([0-9]{14})\.packages\.txt$`)
+
+// RecordedSuite reports a suite only when the local boot history agrees for
+// the exact build stamp. The filenames describe observations, not digests.
+func RecordedSuite(root fs.FS, version string) string {
+	entries, err := fs.ReadDir(root, historyDir)
+	if err != nil {
+		return ""
+	}
+	var suite string
+	for _, entry := range entries {
+		match, _ := historyMatch(entry)
+		if match == nil || match[5] != version {
+			continue
+		}
+		if suite != "" && suite != match[4] {
+			return ""
+		}
+		suite = match[4]
+	}
+	return suite
+}
+
+func historyMatch(entry fs.DirEntry) ([]string, time.Time) {
+	if entry.Type().IsRegular() {
+		if match := historyPattern.FindStringSubmatch(entry.Name()); match != nil {
+			if at, err := time.Parse(captureLayout, match[2]); err == nil {
+				return match, at
+			}
+		}
+	}
+	return nil, time.Time{}
+}
 
 // BootChange compares adjacent snapshots in boot order. It is dated by the
 // later capture, not by the image's build version or when any note merged.
@@ -96,14 +128,8 @@ func (r Running) ReadHistory(root fs.FS) []BootChange {
 	}
 	var snapshots []snapshot
 	for _, entry := range entries {
-		if !entry.Type().IsRegular() {
-			continue
-		}
-		if match := historyPattern.FindStringSubmatch(entry.Name()); match != nil {
-			at, err := time.Parse(captureLayout, match[2])
-			if err == nil {
-				snapshots = append(snapshots, snapshot{entry.Name(), match[1], at})
-			}
+		if match, at := historyMatch(entry); match != nil {
+			snapshots = append(snapshots, snapshot{entry.Name(), match[1], at})
 		}
 	}
 	// ReadDir sorts by filename, whose fixed-width first field is the sequence.

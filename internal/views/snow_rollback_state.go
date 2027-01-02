@@ -3,11 +3,13 @@ package views
 import (
 	"bytes"
 	"context"
+	"io/fs"
 	"time"
 
 	"github.com/frostyard/chairlift/internal/bootc"
 	"github.com/frostyard/chairlift/internal/sysupdate"
 	"github.com/frostyard/chairlift/internal/views/pageview"
+	"github.com/frostyard/chairlift/internal/whatsnew"
 )
 
 // snowRollbackOffer is an exact selection, including any downloaded update
@@ -67,15 +69,43 @@ func (b systemBackends) snowDeployments() sysupdate.DeploymentSnapshot {
 	if !ok || snap.Booted.Version == "" {
 		return sysupdate.DeploymentSnapshot{}
 	}
-	data, err = b.readFile("/usr/lib/os-release") // image-owned IMAGE_VERSION, not an /etc override
-	if err != nil {
-		return sysupdate.DeploymentSnapshot{}
-	}
-	entries, err := pageview.ParseOSRelease(bytes.NewReader(data))
-	if err != nil || snap.Booted.Version != osReleaseValue(entries, "Image Version") {
+	if snap.Booted.Version != osReleaseValue(b.snowRelease(), "Image Version") {
 		return sysupdate.DeploymentSnapshot{}
 	}
 	return snap
+}
+
+func (b systemBackends) snowRelease() []pageview.OSReleaseEntry {
+	data, err := b.readFile("/usr/lib/os-release") // image-owned, not an /etc override
+	if err != nil {
+		return nil
+	}
+	entries, err := pageview.ParseOSRelease(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+	return entries
+}
+
+// rollbackDestinationSuite is copy for the question, not part of the offer
+// or proof of what will boot. A boot history filename does not carry a digest.
+func (b systemBackends) rollbackDestinationSuite(root fs.FS, offer snowRollbackOffer) string {
+	if root == nil {
+		return ""
+	}
+	entries := b.snowRelease()
+	if osReleaseValue(entries, "Image Version") != offer.bootedVersion {
+		return ""
+	}
+	running := osReleaseValue(entries, "Version Codename")
+	if running != "trixie" && running != "forky" {
+		return ""
+	}
+	previous := whatsnew.RecordedSuite(root, offer.version)
+	if previous == running {
+		return ""
+	}
+	return previous
 }
 
 func (b systemBackends) snowRollback(snap sysupdate.DeploymentSnapshot, live *bootc.Status, record sysupdate.Status) snowRollbackOffer {
