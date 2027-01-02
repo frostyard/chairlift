@@ -173,7 +173,8 @@ func (b *Brew) Apps() []AppEntry {
 		row := b.inv.rows[key]
 		update, matched := outdated[brewBadge(p)]
 		upgrading := b.upgradeInUse(p.Name) || (matched && b.upgradeInUse(update.Name))
-		e.Busy = b.pending(key) || upgrading || (row != nil && row.inUse())
+		e.Confirming = row != nil && row.taken && row.running == ""
+		e.Busy = b.pending(key) || upgrading || (row != nil && (row.running != "" || row.completed != ""))
 		if matched {
 			e.Update = update.Latest
 			if e.Update == "" {

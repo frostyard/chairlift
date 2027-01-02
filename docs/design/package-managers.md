@@ -317,11 +317,12 @@ upgrade of the same name and the row's action wait for each other
 `Env.askAppAction` (`frostui.Confirm`): pin/unpin is a plain confirmation,
 while uninstall is destructive and names whether the target is a formula or
 a cask. The focus request identifies the row and its specific action.
-Cancel releases the shared gate before the redraw, so the neighboring
-controls are usable again.
+A confirmation holds the shared gate without showing **Working** in the
+row or **Working…** in the inspector. Cancel or Escape releases the gate
+before the redraw, so the neighboring controls are usable again.
 
-After confirmation the row shows `Pinning…`, `Unpinning…` or
-`Uninstalling…`, and `runPin`/`runUninstall` queue a job that calls
+After confirmation the inspector shows **Working…**, and
+`runPin`/`runUninstall` queue a job that calls
 `homebrew.Pin`, `Unpin` or `Uninstall(name, isCask)` on the job's goroutine,
 using the name from the installed listing without adding a tap.
 `Brew.finishMutation` applies `actionstate.PackagePin` or
@@ -953,8 +954,12 @@ not reconstructed from the display key, which omits the `stable` suffix.
 The mutation wrappers use an app-only partial ref with an explicit branch
 and the row's `--user` or `--system` flag. Missing ID or branch fails before
 running Flatpak; there is no bare-ID or whole-installation fallback. **Update
-everything** still queues one job per known update row. The existing Flatpak
-authorization and related-ref handling are unchanged.
+everything** still queues one job per eligible known update row. An open
+Uninstall confirmation reserves its scoped row key across inventory reloads
+and blocks another Uninstall or Update for that key without showing
+**Working…**. Cancel or Escape releases the key without a job; confirmation
+hands it to the uninstall job. The existing Flatpak authorization and
+related-ref handling are unchanged.
 
 App-naming action results use `pageview.FlatpakActionName`: updates compare the
 known update rows and enabled installed inventories, while uninstalls compare

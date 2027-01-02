@@ -687,6 +687,12 @@ An agent must not break these:
   known packages to trust; the link does not grant trust. A confirmed
   live success reloads the installed inventory through `Brew.RefreshApps`.
   Failure, cancellation and dry-run previews do not reload it.
+- **Installed Apps confirmations reserve the row without showing work.**
+  Homebrew Pin, Unpin and Uninstall and Flatpak Uninstall block competing
+  mutations on the row while the question is open, including across an
+  inventory reload. Cancel and Escape release the reservation without
+  starting a job. The table and inspector do not show Working for the
+  reservation; confirming starts the existing job.
 - **Homebrew update badges are Apps-only matches.** Match formulae by
   kind, known tap and short name; an unknown tap on either side means no
   Apps badge or Update button. Match casks by kind and exact reported name

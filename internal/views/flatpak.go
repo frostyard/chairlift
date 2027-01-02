@@ -84,6 +84,8 @@ type Flatpak struct {
 	userKnown, systemKnown bool
 	appsLoading            bool
 	appsRefresh            actionstate.RefreshGate
+	// A confirmation reserves its scoped key across inventory reloads.
+	uninstallAsked map[string]bool
 	// centerMissing is true only after a successful desktop inventory, with
 	// no matching installed app in the Flatpak scopes that are checked.
 	centerMissing bool
@@ -374,16 +376,17 @@ func (f *Flatpak) Apps() []AppEntry {
 				display.name = pageview.FlatpakName(a.Name, a.ApplicationID)
 			}
 			e := AppEntry{
-				Key:     key,
-				Kind:    kind,
-				Name:    display.name,
-				Icon:    display.icon,
-				ID:      a.ApplicationID,
-				Version: a.Version,
-				Branch:  a.Branch,
-				Origin:  a.Origin,
-				Update:  updates[key],
-				Busy:    f.pendingChange(key),
+				Key:        key,
+				Kind:       kind,
+				Name:       display.name,
+				Icon:       display.icon,
+				ID:         a.ApplicationID,
+				Version:    a.Version,
+				Branch:     a.Branch,
+				Origin:     a.Origin,
+				Update:     updates[key],
+				Confirming: f.uninstallAsked[key],
+				Busy:       f.pendingChange(key),
 			}
 			// Update and uninstall need a verified flatpak; the rows stay
 			// for display while a failed check hides them.
@@ -450,10 +453,19 @@ func (f *Flatpak) pendingChange(key string) bool {
 		f.env.Jobs.Pending(string(SourceFlatpak), fpUninstallKeyPrefix+key)
 }
 
+func (f *Flatpak) changeInUse(key string) bool {
+	return f.uninstallAsked[key] || f.pendingChange(key)
+}
+
 func (f *Flatpak) confirmUninstall(e AppEntry) {
-	if f.pendingChange(e.Key) {
+	if f.changeInUse(e.Key) {
 		return
 	}
+	if f.uninstallAsked == nil {
+		f.uninstallAsked = make(map[string]bool)
+	}
+	f.uninstallAsked[e.Key] = true
+	release := func() { delete(f.uninstallAsked, e.Key) }
 	user := e.Kind == AppFlatpakUser
 	where := "the system installation, for everyone on this computer"
 	if user {
@@ -465,7 +477,11 @@ func (f *Flatpak) confirmUninstall(e AppEntry) {
 		Details:     fpConfirmDetails(e),
 		Action:      "Uninstall",
 		Destructive: true,
-		OnConfirm:   func() { f.env.Jobs.Enqueue(f.uninstallJob(e)) },
+		OnCancel:    release,
+		OnConfirm: func() {
+			release()
+			f.env.Jobs.Enqueue(f.uninstallJob(e))
+		},
 	})
 }
 
@@ -707,8 +723,8 @@ func (f *Flatpak) items() []UpdateItem {
 }
 
 // updateJobs returns the jobs that update the rows with keys, every row
-// for none (no Flatpak row is held or asks first). A row whose job waits
-// or runs is left out.
+// for none. It skips rows reserved for an uninstall confirmation or
+// an active or queued change.
 func (f *Flatpak) updateJobs(keys ...string) []*frostui.Job {
 	if !f.toolVerified() {
 		return nil
@@ -721,7 +737,7 @@ func (f *Flatpak) updateJobs(keys ...string) []*frostui.Job {
 	seen := map[string]bool{}
 	for _, u := range f.updates {
 		key := fpUpdateKey(u)
-		if seen[key] || (len(keys) > 0 && !want[key]) || f.pendingChange(key) {
+		if seen[key] || (len(keys) > 0 && !want[key]) || f.changeInUse(key) {
 			continue
 		}
 		seen[key] = true
@@ -730,8 +746,7 @@ func (f *Flatpak) updateJobs(keys ...string) []*frostui.Job {
 	return jobs
 }
 
-// queueUpdate queues the update of one row, unless its job already waits
-// or runs.
+// queueUpdate queues one row's update unless its key is already in use.
 func (f *Flatpak) queueUpdate(key string) {
 	if jobs := f.updateJobs(key); len(jobs) > 0 {
 		f.env.enqueueSoftwareChange(jobs...)

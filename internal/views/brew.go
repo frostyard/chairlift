@@ -187,9 +187,8 @@ func (a *brewAction) complete(label string) {
 	a.completed = label
 }
 
-// brewKeepRunning carries actions over a reload of their rows: one asked or
-// in flight stays, so the reloaded row shares its gate and still shows it
-// running; a finished one is dropped, so the reloaded row starts fresh.
+// brewKeepRunning keeps the gate and state of actions awaiting confirmation
+// or running when their rows reload. Finished actions are dropped.
 func brewKeepRunning(old map[string]*brewAction) map[string]*brewAction {
 	next := make(map[string]*brewAction, len(old))
 	for key, a := range old {

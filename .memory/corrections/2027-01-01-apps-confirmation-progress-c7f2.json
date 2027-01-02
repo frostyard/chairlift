@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Apps installed row confirmations",
+  "correction": "Taking the Homebrew row gate was treated as evidence of work even before the user answered. Flatpak had the opposite gap: no row reservation at all while asking. Keep the reservation separate from job progress and carry it across inventory reloads.",
+  "evidence": "TestAppsConfirmationReturnsKeyboardFocus on the parent revision showed Working before Homebrew uninstall and pin confirmations, and the Flatpak case accepted a competing action. The same cases pass with an inventory reload while the question is open.",
+  "promoted_to": "AGENTS.md; docs/design/package-managers.md"
+}

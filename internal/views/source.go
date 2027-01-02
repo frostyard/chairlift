@@ -237,7 +237,10 @@ type AppEntry struct {
 	// Update is the version an update would bring, "" when current.
 	Update string
 	Pinned bool
-	// Busy is true while a job for the entry waits or runs.
+	// Confirming blocks mutations without showing work in progress.
+	Confirming bool
+	// Busy covers queued or running work and a completed Homebrew control
+	// that is still waiting for a successful inventory read.
 	Busy bool
 	// Actions are what the inspector offers for the entry now.
 	Actions []AppAction
