@@ -818,8 +818,11 @@ An agent must not break these:
   entry points share this tracker;
   automatic refreshes do not register announcements. **Check now** does not
   queue a download: it re-reads local image status and checks the other update
-  sources. When the image has not been checked, the Overview links to the
-  System image card, where **Check and download** can start staging. Restart
+  sources. When the image has not been checked and no Go back is known to be
+  queued, the Overview links to the System image card, where **Check and
+  download** can start staging. While Go back is queued, Overview and Updates
+  explain that a restart is needed before checking for a new image; the card,
+  palette and **Update everything** must not queue image staging. Restart
   instructions are text only, and the rollback guide is not evidence that a
   previous image exists.
 - **What's new is read-only and offline.** `internal/whatsnew` reads Snosi's

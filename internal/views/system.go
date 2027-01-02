@@ -39,6 +39,8 @@ const (
 // imageCheckLabel names the button that runs that job, and its step.
 const imageCheckLabel = "Check and download"
 
+const imageCheckAfterGoBack = "Go back is queued. Restart before checking for a new system image."
+
 // The fixed files System reads. They are never configuration.
 const (
 	sysOSReleasePath  = "/etc/os-release"
@@ -654,7 +656,7 @@ func (s *System) sourceAvailable() bool {
 // that one exists.
 func (s *System) imageOffered() bool {
 	d := s.deps
-	if d.err != "" || d.staged.Present || d.held() {
+	if d.err != "" || d.rollbackQueued || d.staged.Present || d.held() {
 		return false
 	}
 	if d.kind != KindBootc {
@@ -924,7 +926,7 @@ func (src *imageSource) Refresh() {
 
 func (src *imageSource) Jobs(keys ...string) []*frostui.Job {
 	s := src.s
-	if !s.sourceAvailable() || src.stageBlocked() {
+	if !s.sourceAvailable() || s.stageBlocked() {
 		return nil
 	}
 	if len(keys) == 0 {
@@ -941,9 +943,11 @@ func (src *imageSource) Jobs(keys ...string) []*frostui.Job {
 	return nil
 }
 
-func (src *imageSource) stageBlocked() bool {
-	s := src.s
-	return s.imageRunning || s.env.Jobs.Pending(string(SourceImage), imageItemKey)
+func (s *System) stageBlocked() bool {
+	// Do not let an image job wait behind a Go back that might succeed.
+	// Check the queued selection even when an applicable stage wins boot order.
+	return s.deps.rollbackQueued || s.env.Jobs.Pending(maintSource, snowRollbackKey) ||
+		s.imageRunning || s.env.Jobs.Pending(string(SourceImage), imageItemKey)
 }
 
 // Update queues the image check. Its backend handles PolicyKit.
@@ -953,22 +957,25 @@ func (src *imageSource) Update(key string) {
 	}
 }
 
-// Extra draws the button that looks for a newer image whenever the source
-// applies to this computer.
+// Extra draws the manual image check or explains why it is not offered.
 func (src *imageSource) Extra() {
 	sys := src.s
 	if !sys.sourceAvailable() {
 		return
 	}
+	if sys.deps.rollbackQueued {
+		frostui.Muted(imageCheckAfterGoBack).Style(s.Wrap(true))
+		return
+	}
 	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.Gap(frostui.SpaceXS)).Children(func() {
 			frostui.Muted("Check now only reads the last system image result. Check and download looks for a new image as administrator and downloads it if available.").Style(s.Wrap(true))
-			if sys.deps.unansweredRequest && !src.stageBlocked() {
+			if sys.deps.unansweredRequest && !sys.stageBlocked() {
 				frostui.Muted(imageReceiptNote).Style(s.Wrap(true))
 			}
 		})
 		const purpose = "Check for a new system image and download it if available."
 		check := frostui.LabeledButton("view-refresh", imageCheckLabel, false).Tooltip(purpose)
-		BusyButton(check, src.stageBlocked, func() { src.Update(imageItemKey) })
+		BusyButton(check, sys.stageBlocked, func() { src.Update(imageItemKey) })
 	})
 }

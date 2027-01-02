@@ -43,6 +43,7 @@ version**. The Deployments card also shows the restart notice.
 **Check now** looks for app, feature and firmware updates without downloading
 any updates. It only reads the last system image result. To check the system
 image itself, use **Check and download** in the System image card on Updates.
+If Go back is queued, restart first.
 A dry run skips Flatpak and Homebrew checks.
 When an update needs a restart, use the system menu at the top right of your
 screen: open the power menu and choose **Restart**.

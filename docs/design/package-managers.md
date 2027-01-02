@@ -1467,10 +1467,13 @@ legacy launcher cannot stop a privileged stage in progress.
 image"), which applies when the last status read found a host of an enabled
 updates group's kind with a staging backend (`System.sourceAvailable`), and
 shows as checking while the first read runs. The
-card's "Check and download" button (the source's `Extra`, there while the source is available) and the "Check and download the system image" command queue
-`System.stageJob`. A stage request does nothing while its job waits or runs
-(`Jobs.Pending`), or while the observer shows an already-running
-update. The job calls `bootc.StageUpdate`, sets each `EventMessage` as the job's progress status, and then
+card's "Check and download" button and the "Check and download the system image"
+command queue `System.stageJob` through `imageSource.Jobs`, as does the image
+part of **Update everything**. The image source does not supply stage jobs
+while Go back is queued. This uses the queued selection, not whether the
+previous image wins boot order over an applicable stage. A stage request also
+does nothing while the Go back job or a stage job waits or runs
+(`Jobs.Pending`), or while the observer shows an already-running update. The job calls `bootc.StageUpdate`, sets each `EventMessage` as the job's progress status, and then
 re-reads the deployments (`readImage`, which calls `readDeployments`) with a
 fresh context, in both modes. Only the live path reconciles an unanswered
 request with that readback (see [Updates page design](overview.md#unanswered-update-requests)). `System.finishStage` applies the result on the UI thread: it takes a
