@@ -33,7 +33,7 @@ type Store struct {
 func NewStore(env *Env) *Store {
 	s := &Store{Env: env}
 	s.System = NewSystem(env)
-	env.imageState = func() (bool, bool) { return s.System.imageRunning, s.System.Info().Staged.Present }
+	env.imageState = func() (bool, bool) { return s.System.imageRunning, s.System.Info().RestartReady() }
 	s.Live = NewLive(env)
 	s.Features = NewFeatures(env)
 	s.Flatpak = NewFlatpak(env)

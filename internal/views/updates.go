@@ -102,9 +102,8 @@ func (p *updatesPage) track(srcs []UpdateSource) {
 	}
 }
 
-// noteBatch keeps the update jobs of the batch the queue runs, if any; other
-// pages' jobs (a cleanup, a bundle, a feature's switch) are not the Updates
-// page's to show.
+// noteBatch remembers the source jobs from a batch the page sees running,
+// excluding the non-update keys recognized by isNonUpdateJob.
 func (p *updatesPage) noteBatch() {
 	if !p.updateRunBusy() {
 		return
@@ -134,8 +133,10 @@ func isNonUpdateJob(j *frostui.Job) bool {
 }
 
 // progress is the queue's Batch and BatchFraction without non-update jobs.
+// An unmeasured image job shows activity instead of a zero fraction.
 func (p *updatesPage) progress() (done, total int, fraction float64) {
 	var running float64
+	var unmeasuredImage, finishedWork bool
 	for _, j := range p.env.Jobs.BatchJobs() {
 		if isNonUpdateJob(j) {
 			continue
@@ -143,9 +144,14 @@ func (p *updatesPage) progress() (done, total int, fraction float64) {
 		total++
 		if j.State.Ended() {
 			done++
+			finishedWork = finishedWork || !j.Started.IsZero()
 		} else if j.State == frostui.JobRunning {
 			running = max(j.Fraction, 0)
+			unmeasuredImage = isImageStageJob(j) && j.Fraction < 0
 		}
+	}
+	if unmeasuredImage && !finishedWork {
+		return done, total, -1
 	}
 	if total > 0 {
 		fraction = (float64(done) + running) / float64(total)
@@ -205,7 +211,7 @@ func (p *updatesPage) anyToShow(srcs []UpdateSource) bool {
 	for _, src := range srcs {
 		for _, it := range src.Items() {
 			if !it.Look || slices.ContainsFunc(p.env.Jobs.History(), func(j *frostui.Job) bool {
-				return j.Source == string(src.ID()) && j.Key == it.jobKey()
+				return j.Source == string(src.ID()) && j.Key == it.jobKey() && (!isImageStageJob(j) || !j.Started.IsZero())
 			}) {
 				return true
 			}
@@ -423,7 +429,9 @@ func (p *updatesPage) runCard(srcs []UpdateSource) {
 				ui.Column().Style(s.Gap(6), s.Align(s.End)).Children(func() {
 					ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
 						frostui.Caption(fmt.Sprintf("Job %d of %d", min(done+1, total), total)).Style(s.SingleLine(true))
-						ui.Text(strconv.Itoa(int(frac*100))+"%").Style(s.FontSize(textSize(12.5)), s.FontWeight(s.Bold), s.SingleLine(true))
+						if frac >= 0 {
+							ui.Text(strconv.Itoa(int(frac*100))+"%").Style(s.FontSize(textSize(12.5)), s.FontWeight(s.Bold), s.SingleLine(true))
+						}
 					})
 					ui.ProgressBar(frac).Style(s.Width(160)).Label("Update run progress")
 				})
@@ -479,9 +487,6 @@ func (p *updatesPage) stage(src UpdateSource, now time.Time) (st frostui.Stage, 
 		spent += d
 		if p.env.Jobs.Pending(string(SourceImage), imageItemKey) {
 			step := frostui.Step{Title: imageCheckLabel, State: frostui.StateOf(job)}
-			if step.State == frostui.StepRunning {
-				step.Title = updatesDoing("Stage")
-			}
 			if ok {
 				step.Note, running = frostui.Duration(d), true
 			}
@@ -548,20 +553,28 @@ func (p *updatesPage) sourceCard(src UpdateSource, reveal bool) {
 		src.Extra()
 		switch {
 		case status.Running:
-			frostui.Loading(imageRunningText)
-			return
+			if p.env.Jobs.currentImage() == nil {
+				frostui.Loading(imageRunningText)
+			}
 		case status.Checking:
 			frostui.Loading("Checking for updates…")
 		case status.Err != "":
 			frostui.Problem(status.Err)
 		}
+		// The prior check note is stale only for the image. A confirmed
+		// next-boot deployment and its notes still apply during a retry.
+		waitingForRestart := status.Restart || status.RollbackQueued
+		hideNote := src.ID() == SourceImage && (status.Running || status.Checking) && !waitingForRestart
 		if noteIsCurrent {
 			updatesCurrent(status.Note)
-		} else if status.Note != "" && !noteRepeatsError {
+		} else if !hideNote && status.Note != "" && !noteRepeatsError {
 			frostui.Muted(status.Note).Style(s.Wrap(true))
 		}
 		if image, ok := src.(*imageSource); ok {
 			image.imageNotesLink()
+		}
+		if status.Running {
+			return
 		}
 		if len(items) == 0 {
 			if noteIsCurrent || (src.ID() == SourceImage && status.Note != "" && !status.Restart) {

@@ -247,7 +247,7 @@ func (m *Main) View() {
 		Actions: m.actions,
 		Menu:    m.menu,
 		RailFooter: func() {
-			frostui.JobCard(m.Env.Jobs.Jobs)
+			m.railJobCard()
 			ui.Dynamic(func() {
 				m.Env.Version()
 				m.hostCard()
@@ -666,20 +666,21 @@ func (m *Main) statusEnd(disk diskStatus) []frostui.StatusItem {
 	m.Env.Version()
 	var items []frostui.StatusItem
 	if cur := m.Env.Jobs.Current(); cur != nil {
-		items = append(items, frostui.StatusItem{Text: cur.Title, Progress: max(m.Env.Jobs.BatchFraction(), 0.01),
+		progress := m.Env.Jobs.DisplayFraction()
+		if progress >= 0 {
+			progress = max(progress, 0.01)
+		}
+		items = append(items, frostui.StatusItem{Text: cur.Title, Progress: progress,
 			OnClick: func() { m.Shell.Console.SetOpen(true) }, Tooltip: "Show the console"})
 	}
 	if _, ok := navigation.Resolve(navigation.Updates, m.Items); ok {
 		n, _ := m.Store.UpdateCount()
-		staged := m.Store.System.Info().Staged.Present
-		if src := m.Store.System.Source(); src != nil && src.Status().Running {
-			staged = false
-		}
+		restart := m.Store.System.Info().RestartReady()
 		text, tone := plural(n, "update", "updates"), frostui.Neutral
 		switch {
 		case n > 0:
 			tone = frostui.Accent
-		case staged:
+		case restart:
 			text, tone = "Restart to finish", frostui.Accent
 			if slices.ContainsFunc(m.Store.Sources(), func(src views.UpdateSource) bool {
 				st := src.Status()

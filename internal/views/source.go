@@ -65,7 +65,7 @@ type SourceStatus struct {
 	Available bool
 	// Checking is true while a check runs.
 	Checking bool
-	// Running is a system image stager holding the system-wide lock.
+	// Running marks a local image job or an observed system-wide stager lock.
 	Running bool
 	// Err is the last check's failure, "" when it worked.
 	Err string
@@ -182,6 +182,7 @@ type SystemInfo struct {
 	Booted   Deployment
 	Staged   Deployment
 	Rollback Deployment
+	returnTo Deployment
 	// RollbackUnknown distinguishes no evidence from a confirmed empty slot.
 	RollbackUnknown bool
 	Hostname        string
@@ -191,6 +192,24 @@ type SystemInfo struct {
 	SecureBoot string
 	// Uptime is "up 3d 4h 12m", "" when unknown.
 	Uptime string
+}
+
+const unknownDeploymentVersion = "unknown version"
+
+// RestartReady reports a deployment waiting to start: an applicable stage
+// or the previous Snow selected by Go back. Neither is an available update.
+func (i SystemInfo) RestartReady() bool { return i.nextStart().Present }
+
+// nextStart is the deployment shown by the ready slot, not an update count.
+func (i SystemInfo) nextStart() Deployment {
+	if !i.returnTo.Present {
+		return i.Staged
+	}
+	target := i.returnTo
+	if target.Version == "" {
+		target.Version = unknownDeploymentVersion
+	}
+	return target
 }
 
 // AppKind is where an installed app or package comes from.

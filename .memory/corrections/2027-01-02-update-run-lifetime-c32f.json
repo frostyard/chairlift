@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "internal/views/updates.go",
+  "correction": "History includes image checks canceled before they started. A dropped request should not make the still-offered image check alone keep the Update run card visible. Check that the image job actually started.",
+  "evidence": "TestSystemLookDroppedBeforeItStartsDoesNotShowARun",
+  "promoted_to": "docs/design/overview.md"
+}

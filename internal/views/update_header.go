@@ -43,12 +43,12 @@ func updateFactsOf(srcs []UpdateSource) updateFacts {
 			continue
 		}
 		f.sources++
+		f.restart = f.restart || st.Restart || st.RollbackQueued
 		if st.Running {
 			f.running = true
 			continue // This run supersedes the system image's previous result.
 		}
 		f.checking = f.checking || st.Checking
-		f.restart = f.restart || st.Restart || st.RollbackQueued
 		f.shutdown = f.shutdown || st.Shutdown
 		before := f.ready + f.held + f.waiting
 		f.held += st.Held
@@ -203,22 +203,42 @@ func updateHeader(srcs []UpdateSource, now time.Time) string {
 }
 
 // pageFacts are the facts of the Overview and the Updates page, so that the two
-// say the same: those of srcs, a staged system image, which waits for a
-// restart also when its update source is off, and a Homebrew that this account
+// say the same: those of srcs, a deployment waiting for restart even when
+// its update source is off, and a Homebrew that this account
 // cannot check.
 func (e *Env) pageFacts(srcs []UpdateSource) updateFacts {
 	f := updateFactsOf(srcs)
 	if e.imageState != nil {
-		running, staged := e.imageState()
+		running, restart := e.imageState()
 		f.running = f.running || running
-		f.restart = f.restart || (!running && staged)
+		f.restart = f.restart || restart
 	}
 	f.brewUnchecked = e.brewUnchecked != nil && e.brewUnchecked()
 	return f
 }
 
 // pageHeader is the header line of pageFacts, shown and spoken.
-func (e *Env) pageHeader(srcs []UpdateSource) string { return e.pageFacts(srcs).line(e.Now()) }
+func (e *Env) pageHeader(srcs []UpdateSource) string {
+	facts := e.pageFacts(srcs)
+	j := e.Jobs.currentImage()
+	if j == nil || !facts.running {
+		return facts.line(e.Now())
+	}
+	// Use the live phase in place of the generic stager status. The
+	// queue's title is available before its first progress message.
+	phase := j.Status
+	if phase == "" {
+		phase = j.Title
+	}
+	_, rest := facts.words(e.Now())
+	if rest != "" {
+		if strings.HasSuffix(phase, ".") {
+			return phase + " " + strings.ToUpper(rest[:1]) + rest[1:]
+		}
+		return phase + " · " + rest
+	}
+	return phase
+}
 
 // short is the first fact without names, for the narrow places: a stage of
 // the update run and the Overview's figure.

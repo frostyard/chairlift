@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Updates run summary",
+  "correction": "Reading the latest finished batch on page entry made a Homebrew uninstall look like an update run. Do not use the latest batch from the queue after it went idle; keep the page’s existing run tracking without changing the package job keys.",
+  "evidence": "TestUpdatesUnrelatedBatchFinishedOffPage; Xvfb: Homebrew uninstall followed by opening Updates",
+  "promoted_to": "docs/design/overview.md"
+}

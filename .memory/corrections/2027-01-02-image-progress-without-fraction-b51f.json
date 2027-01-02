@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "System image progress surfaces",
+  "correction": "Making the Updates run bar indeterminate did not change the Overview or footer. Applying that rule to every unmeasured job then hid real batch progress. Animate only during an unmeasured image check with no earlier finished work; otherwise retain the batch fraction.",
+  "evidence": "TestUpdatesKeepsCompletedBatchProgress and TestStatusBarKeepsReadyNoticeDuringImageCheck; Xvfb: four Flatpak jobs, then Flatpak jobs followed by an image check",
+  "promoted_to": "docs/design/overview.md"
+}

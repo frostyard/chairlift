@@ -22,6 +22,7 @@ type DeploymentSnapshot struct {
 	ReadAt                   time.Time
 	Booted, Previous, Staged Image
 	RollbackQueued           bool
+	StagedLocked             bool
 }
 
 // OlderBuild compares known build times. The previous slot can hold a newer
@@ -71,7 +72,7 @@ func ParseDeployments(data []byte) (DeploymentSnapshot, bool) {
 	}
 	return DeploymentSnapshot{
 		ReadAt: readAt, Booted: Image{Present: true, Version: fields["booted_version"], Digest: fields["booted_digest"]},
-		Previous: prev, Staged: staged, RollbackQueued: queued,
+		Previous: prev, Staged: staged, RollbackQueued: queued, StagedLocked: fields["staged_locked"] == "true",
 	}, true
 }
 

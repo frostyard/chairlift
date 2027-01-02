@@ -86,6 +86,31 @@ func (b *sessionBatch) stop() {
 	b.attempted = false
 }
 
+// DisplayFraction is the queue's batch progress. An unmeasured image job
+// uses a moving bar until the batch has some finished work to show.
+func (q *sessionJobs) DisplayFraction() float64 {
+	if j := q.currentImage(); j != nil && j.Fraction < 0 {
+		for _, job := range q.BatchJobs() {
+			if job.State.Ended() && !job.Started.IsZero() {
+				return q.BatchFraction()
+			}
+		}
+		return -1
+	}
+	return q.BatchFraction()
+}
+
+func (q *sessionJobs) currentImage() *frostui.Job {
+	if j := q.Current(); j != nil && isImageStageJob(j) {
+		return j
+	}
+	return nil
+}
+
+func isImageStageJob(j *frostui.Job) bool {
+	return j.Source == string(SourceImage) && j.Key == imageItemKey
+}
+
 func (q *sessionJobs) onIdle(_ []*frostui.Job) {
 	batch := q.batch
 	q.batch = nil

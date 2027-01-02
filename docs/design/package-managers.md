@@ -1451,8 +1451,11 @@ The deadline and cancellation messages differ, and neither surfaces as `signal: 
 fixed `org.frostyard.SystemImage.Upgrade` request. `internal/varlink` dials,
 sends one NUL-terminated call, checks reply envelopes and reads the stream
 until a final reply. The same transport serves the unary feature calls in
-`internal/updex`. The job shows each progress message, with no percentage;
-unknown step names are legal. Server-side command output stays in the journal.
+`internal/updex`. Snow's service sends `preparing` before the stager starts.
+It has no separate check or pull step, so ChairLift describes checking and a
+possible download together, without a percentage or a claim that a download
+has begun. It shows later messages as sent and accepts unknown step names.
+Server-side command output stays in the journal.
 
 On an old image only, an absent socket and absent service unit allow the
 existing `pkexec /usr/libexec/bootc-update-stage` path if a helper is present.
@@ -1470,9 +1473,9 @@ shows as checking while the first read runs. The
 card's "Check and download" button (the source's `Extra`, there while the source is available) and the "Check and download the system image" command queue
 `System.stageJob`. A stage request does nothing while its job waits or runs
 (`Jobs.Pending`), or while the observer shows an already-running
-update. The job calls `bootc.StageUpdate`, sets each `EventMessage` as the job's progress status, and then
-re-reads the deployments (`readImage`, which calls `readDeployments`) with a
-fresh context, in both modes. Only the live path reconciles an unanswered
+update. The job calls `bootc.StageUpdate`, sets each displayable `EventMessage` as
+the job's status, then reports that it is reading system image status while
+`readImage` re-reads the deployments with a fresh context, in both modes. Only the live path reconciles an unanswered
 request with that readback (see [Updates page design](overview.md#unanswered-update-requests)). `System.finishStage` applies the result on the UI thread: it takes a
 new generation from the deployments' `RefreshGate` (so an older status read
 still in flight cannot replace it), publishes the re-read deployments to the
@@ -1485,7 +1488,9 @@ deployment records alone. The source marks the image current for this session
 only if a live run found nothing newer, left a fresh current record and no
 image is ready for restart or reported as download-only by live bootc. A
 restart-ready image offers no item; a download-only image is not counted as
-ready. A job the queue dropped before it ran changes nothing.
+ready. While a retry runs, a staged-image or queued-return notice still
+shows on the card until the deployment readback, with the link to waiting
+notes if available. A job the queue dropped before it ran changes nothing.
 
 Overview and Maintenance share the deployment state and use
 `pageview.PreviousSnow` for the other Snow. If its build time is known, they
@@ -1497,12 +1502,12 @@ bootc status read replaces Overview’s deployment chain with the error; a
 failed refresh shows the error alongside the last known chain. Maintenance’s
 separate Go back action uses the snapshot described below, not this display
 text or the guide link. When its button names a Snow, the card omits the
-unknown-version sentence. Overview names that same Snow by date when the
-update check names none. Both pages use the offer’s date rather than a
-disagreeing update check while `Maintenance.currentRollback` supplies the
-button’s offer. When that offer is withdrawn, both fall back to the shared
-deployment status. A queued return hides the previous-Snow sentence on both
-pages; Maintenance shows the next-restart notice instead.
+unknown-version sentence. Both pages use the offer’s date while
+`Maintenance.currentRollback` supplies it, even when the update check
+names a different date or none at all. When the offer is withdrawn, both
+fall back to the shared deployment status. When the return is what starts next, both pages show its
+version under **Ready for restart**, or “unknown version,” without treating it
+as an update. Maintenance also shows the next-restart notice.
 
 When bootc status needs administrator rights, the shared display reads the
 stager’s world-readable `rollback_version` from `/run/snosi/update-check`
@@ -1558,17 +1563,20 @@ ends; it never retries the mutation.
 The rollback worker writes `confirmed-rollback.json` under
 `$XDG_STATE_HOME/chairlift` (default `~/.local/state/chairlift`) only after a
 confirmed live reply. It stores the kernel boot ID from
-`/proc/sys/kernel/random/boot_id` and, for a changed selection, the staged
-semaphore and `outcome=staged` record read before the call. The in-memory
+`/proc/sys/kernel/random/boot_id`, selected version, and reply time. For a
+changed selection it also stores the staged semaphore and `outcome=staged`
+record read before the call. The in-memory
 result still applies if saving fails. An unreadable hint, a different boot
 ID or rehearsal uses no saved hint.
 
-A matching hint on a deployment refresh (including after reopening) hides
-another Go back offer. The same staged records cannot advertise a waiting
-update or settle an unanswered image request. Normal deployment reads still
-run: readable bootc decides whether the return is queued, and a newly staged
-update still shows. With root-only bootc and no newer staged evidence, the
-hint supplies the next-restart message. The update header treats a queued
+A matching hint cannot make the same discarded stage records advertise a
+waiting update or settle an unanswered image request. Readable bootc status
+decides whether the return is queued. On root-only bootc, a same-boot Snow
+deployment snapshot for the running image can report a queued return. A
+snapshot newer than the reply supersedes the hint; otherwise the hint bridges
+an unchanged snapshot, including on reopen. Older hints without a reply time
+cannot detect an undo from a snapshot. The hint cannot hide a newer applicable
+stage. The update header treats a queued
 return as pending restart, not a failed check; a real check error still
 shows. The hint is not a live boot-order read and cannot see an unrecorded
 change made outside Snow Manager. The service still checks exact digests

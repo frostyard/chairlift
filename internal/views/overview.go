@@ -437,7 +437,7 @@ func (p *overviewPage) deploymentChain(info SystemInfo) {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Role(ui.RoleList).Label("Deployments").Children(func() {
 		deploymentChip("Running now", "object-select", info.Booted, true, "unknown").Key("booted")
 		frostui.Icon("go-next").Style(s.TextColor(s.Palette.TextMuted)).Key("arrow2")
-		deploymentChip("Ready for restart", "folder-download", info.Staged, false, "nothing yet").Key("staged")
+		deploymentChip("Ready for restart", "folder-download", info.nextStart(), false, "nothing yet").Key("staged")
 	})
 	if info.Staged.Present {
 		frostui.Muted(pageview.StagedNote(info.Staged.Version)).Style(s.Wrap(true))
@@ -512,7 +512,7 @@ func (p *overviewPage) heroStatus(tally updateTally, state heroState, align s.Al
 				}
 				return "Starting…"
 			}).Style(s.FontSize(textSize(18)), s.FontWeight(s.Bold), s.SingleLine(true))
-			ui.ProgressBar(jobs.BatchFraction).Style(s.Width(260)).Label("Progress of the running jobs")
+			ui.ProgressBar(jobs.DisplayFraction).Style(s.Width(260)).Label("Progress of the running jobs")
 			frostui.Muted(func() string {
 				done, total := jobs.Batch()
 				return fmt.Sprintf("Job %d of %d · output in the console", min(done+1, max(total, 1)), max(total, 1))
@@ -608,7 +608,7 @@ func (p *overviewPage) figures(t updateTally) []frostui.Figure {
 	env := p.s.Env
 	var figs []frostui.Figure
 	if p.visible(navigation.Updates) {
-		staged := p.s.System.Info().Staged.Present && !t.facts.running
+		staged := p.s.System.Info().RestartReady()
 		note, tone := t.facts.short(), frostui.Neutral
 		value := strconv.Itoa(t.items)
 		if staged && t.items == 0 {

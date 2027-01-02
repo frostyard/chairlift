@@ -23,7 +23,7 @@ func TestRollbackStoreStatePathAndPermissions(t *testing.T) {
 		}
 		return []byte(testBootID + "\n"), nil
 	})
-	if err := store.Save(Status{}); err != nil {
+	if err := store.Save(ConfirmedRollback{Discarded: &Status{}}); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(filepath.Join(home, ".local", "state", "chairlift", "confirmed-rollback.json"))

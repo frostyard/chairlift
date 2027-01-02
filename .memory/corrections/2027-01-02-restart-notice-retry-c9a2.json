@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "System image retry presentation",
+  "correction": "A new image request was treated as superseding the last known boot order. It supersedes the previous check result, not the staged image or the queued Go back notice. Keep restart reminders until deployment readback changes the next boot.",
+  "evidence": "TestSystemImageCheckKeepsWaitingDeploymentNotice and TestStatusBarKeepsReadyNoticeDuringImageCheck",
+  "promoted_to": "AGENTS.md"
+}

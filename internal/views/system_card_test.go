@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -419,11 +420,7 @@ func TestSystemLookIsAStepOnlyWhilePending(t *testing.T) {
 					t.Helper()
 					tt.Frame()
 					for _, state := range []string{"ready", "queued", "running", "done", "failed", "held", "skipped"} {
-						title := imageCheckLabel
-						if state == "running" {
-							title = "Preparing"
-						}
-						if _, ok := tt.AccessByRole(ui.RoleListItem, title+", "+state); ok != (state == want) {
+						if _, ok := tt.AccessByRole(ui.RoleListItem, imageCheckLabel+", "+state); ok != (state == want) {
 							t.Errorf("step %q drawn = %v, want the state %q", state, ok, want)
 						}
 					}
@@ -457,6 +454,101 @@ func TestSystemLookIsAStepOnlyWhilePending(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSystemImageRunShowsLivePhaseAndUnknownProgress(t *testing.T) {
+	f := newSysFake()
+	sysPaths[0].setup(f, sysRecord(""), false)
+	s, _, q, tt := sysCard(t, f)
+	t.Cleanup(tt.Close)
+	phase := make(chan string)
+	readback, releaseRead := make(chan struct{}), make(chan struct{})
+	finishStage, finishRead := sync.OnceFunc(func() { close(phase) }), sync.OnceFunc(func() { close(releaseRead) })
+	defer finishStage()
+	defer finishRead()
+	status := s.System.bootcStatus
+	s.System.bootcStatus = func(ctx context.Context) (*bootc.Status, error) {
+		select {
+		case <-readback:
+			<-releaseRead
+		default:
+		}
+		return status(ctx)
+	}
+	s.System.bootcStage = func(_ context.Context, ch chan<- bootc.ProgressEvent) (bootc.StageResult, error) {
+		for line := range phase {
+			ch <- bootc.ProgressEvent{Type: bootc.EventMessage, Message: line}
+		}
+		ch <- bootc.ProgressEvent{Type: bootc.EventComplete, Message: "Staging complete"}
+		close(readback)
+		close(ch)
+		return bootc.StageResult{}, nil
+	}
+	if err := tt.Click(imageCheckLabel); err != nil {
+		t.Fatal(err)
+	}
+	wantPhase := func(want string) {
+		t.Helper()
+		q.until(t, want, func() bool {
+			return s.Env.Jobs.Current() != nil && s.Env.Jobs.Current().Status == want
+		})
+		tt.Frame()
+		if n := countText(tt, want); n != 1 {
+			t.Errorf("want one %q on Updates, got %d: %q", want, n, tt.Texts())
+		}
+		ovHasNot(t, tt, "Not checked yet", "Preparing", "0%")
+		bar, ok := tt.AccessByRole(ui.RoleProgress, "Update run progress")
+		if !ok || bar.Now >= bar.Min {
+			t.Errorf("update run progress should have unknown length, got %+v", bar)
+		}
+	}
+	for _, message := range []string{"Downloading the system image…", "Staging the system image…"} {
+		select {
+		case phase <- message:
+		case <-time.After(time.Second):
+			t.Fatal("the fake stage did not read the phase")
+		}
+		wantPhase(message)
+	}
+	// Check now can still read local status while the stage request runs.
+	if err := tt.Click("Check now"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if b, ok := tt.AccessByRole(ui.RoleButton, "Check now"); !ok || !b.Busy {
+		t.Error("Check now lost its busy state during the parallel status read")
+	}
+	q.until(t, "Check now to finish", func() bool { return !s.System.checking })
+	finishStage()
+	wantPhase("Reading system image status…")
+	finishRead()
+	q.until(t, "the job to finish", func() bool { return !s.Env.Jobs.Busy() })
+	tt.Frame()
+	ovHasNot(t, tt, "Staging the system image…", "Reading system image status…")
+	if _, ok := tt.AccessByRole(ui.RoleProgress, "Update run progress"); ok {
+		t.Error("the run still shows live progress after it ended")
+	}
+}
+
+func TestSystemLookDroppedBeforeItStartsDoesNotShowARun(t *testing.T) {
+	f := newSysFake()
+	sysPaths[0].setup(f, sysRecord(""), false)
+	s, _, q, tt := sysCard(t, f)
+	t.Cleanup(tt.Close)
+	s.Env.Jobs.Enqueue(&frostui.Job{
+		Title: "Cleaning up", Source: "maintenance", Key: "cleanup",
+		Run: func(ctx context.Context, _ *frostui.Progress) error { <-ctx.Done(); return ctx.Err() },
+	})
+	s.System.Source().Update(imageItemKey)
+	tt.Frame()
+	ovHas(t, tt, "Update run")
+	s.Env.Jobs.CancelAll()
+	q.until(t, "the stop", func() bool { return !s.Env.Jobs.Busy() })
+	tt.Frame()
+	ovHasNot(t, tt, "Update run", "Last run:")
+	if _, stages := f.counts(); stages != 0 {
+		t.Errorf("the check ran %d times", stages)
 	}
 }
 
@@ -641,6 +733,72 @@ func TestSystemDownloadOnlyBecomesReadyOnRefresh(t *testing.T) {
 			ovHas(t, updates, "Update "+version+" ready — restart to apply")
 			ovHas(t, overview, version+" is ready · applies on restart")
 			ovHas(t, maintenance, "Ready for restart", version)
+		})
+	}
+}
+
+func TestSystemImageCheckKeepsWaitingDeploymentNotice(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		staged     bool
+		wantNotice string
+	}{
+		{"staged image", true, pageview.BootcUpdateSubtitle(true, "2026.11.08")},
+		{"queued return", false, snowRollbackDone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st, wait := WaitingImageCheckFixture(t, !tc.staged)
+			if tc.staged {
+				f := whatsNewRoot(t, "waiting")
+				st.System.LoadImageNotes(f)
+				st.System.deps.waitingNotes = st.System.readWaitingNotes(notesDigest)
+			}
+			tt := ui.NewTester(pageView(st.Env, st.Page(navigation.Updates)), 1128, 800)
+			defer tt.Close()
+			if err := tt.Click(imageCheckLabel); err != nil {
+				t.Fatal(err)
+			}
+			wait()
+			tt.Frame()
+			ovHas(t, tt, "Checking and downloading if available. Restart to finish", pageview.RestartGuidance, tc.wantNotice)
+			ovHasNot(t, tt, "Not checked yet", ". · restart to finish")
+			if tc.staged {
+				ovHas(t, tt, "changes come with the restart")
+			}
+			overview := ui.NewTester(ovView(st.Page(navigation.Overview).(*overviewPage)), 1360, 880)
+			defer overview.Close()
+			bar, ok := overview.AccessByRole(ui.RoleProgress, "Progress of the running jobs")
+			if !ok || bar.Now >= bar.Min {
+				t.Errorf("Overview must not measure this download, got %+v", bar)
+			}
+		})
+	}
+}
+
+// WaitingImageCheckFixture holds an image check so the window-view tests
+// can inspect the footer before the service replies.
+func WaitingImageCheckFixture(t *testing.T, returning bool) (*Store, func()) {
+	t.Helper()
+	f := newSysFake()
+	sysPaths[0].setup(f, sysRecord(""), !returning)
+	f.status.Status.RollbackQueued = returning
+	st, _, q := ovStore(t, sysConfig(sysAllGroups...), false, f)
+	release := make(chan struct{})
+	t.Cleanup(func() {
+		close(release)
+		q.until(t, "the image check to finish", func() bool { return !st.Env.Jobs.Busy() })
+	})
+	const phase = "Checking and downloading if available."
+	st.System.bootcStage = func(_ context.Context, events chan<- bootc.ProgressEvent) (bootc.StageResult, error) {
+		events <- bootc.ProgressEvent{Type: bootc.EventMessage, Message: phase}
+		<-release
+		close(events)
+		return bootc.StageResult{}, nil
+	}
+	return st, func() {
+		q.until(t, phase, func() bool {
+			j := st.Env.Jobs.Current()
+			return j != nil && j.Status == phase
 		})
 	}
 }
