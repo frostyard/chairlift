@@ -223,7 +223,7 @@ The reporting card:
 | Send problem reports | The per-user consent switch, saved in `$XDG_CONFIG_HOME/chairlift/reporting.json`. Off by default; every failure reads as off |
 | When a problem is found | **Ask each time** (only the Report dialog sends) or **Send automatically** (at most 20 reports in 24 hours, paced at 7 seconds) |
 | Sent reports | Each sent report with its date, kind and `report_id`; newest first, at most 50 |
-| What is sent | Opens `https://frostyard.org/privacy/problem-reports/` |
+| What is sent | Explains what reports include and leave out. **Read the full privacy notice online** opens `https://frostyard.org/privacy/problem-reports/`. |
 | Weekly count | In Ask mode, while this ISO week's count was not sent: **Review…** shows the count (install age bucket and update channel only) |
 
 `chairlift --send-pending-reports` runs the automatic send with no window and

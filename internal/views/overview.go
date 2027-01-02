@@ -437,7 +437,7 @@ func (p *overviewPage) deploymentChain(info SystemInfo) {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Role(ui.RoleList).Label("Deployments").Children(func() {
 		deploymentChip("Running now", "object-select", info.Booted, true, "unknown").Key("booted")
 		frostui.Icon("go-next").Style(s.TextColor(s.Palette.TextMuted)).Key("arrow2")
-		deploymentChip("Ready for restart", "folder-download", info.Staged, false, "nothing yet").Key("staged")
+		deploymentChip("Ready for restart", "folder-download", info.nextStart(), false, "nothing yet").Key("staged")
 	})
 	if info.Staged.Present {
 		frostui.Muted(pageview.StagedNote(info.Staged.Version)).Style(s.Wrap(true))

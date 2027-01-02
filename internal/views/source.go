@@ -182,6 +182,7 @@ type SystemInfo struct {
 	Booted   Deployment
 	Staged   Deployment
 	Rollback Deployment
+	returnTo Deployment
 	// RollbackUnknown distinguishes no evidence from a confirmed empty slot.
 	RollbackUnknown bool
 	Hostname        string
@@ -191,6 +192,20 @@ type SystemInfo struct {
 	SecureBoot string
 	// Uptime is "up 3d 4h 12m", "" when unknown.
 	Uptime string
+}
+
+const unknownDeploymentVersion = "unknown version"
+
+// nextStart is the deployment shown by the ready slot, not an update count.
+func (i SystemInfo) nextStart() Deployment {
+	if !i.returnTo.Present {
+		return i.Staged
+	}
+	target := i.returnTo
+	if target.Version == "" {
+		target.Version = unknownDeploymentVersion
+	}
+	return target
 }
 
 // AppKind is where an installed app or package comes from.

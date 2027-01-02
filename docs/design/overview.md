@@ -2188,7 +2188,9 @@ Overview a different date from the button. After an unknown reply, a
 state-change refusal, or an unavailable-service reply, both pages stop using
 that offer and fall back to the shared deployment status. They also use that
 fallback while an image update runs here or is observed running elsewhere.
-A queued return hides the sentence on both pages. The existing guide stays
+When the previous Snow is set to start next, both pages show its version
+(or “unknown version”) under **Ready for restart** and hide the availability
+sentence. The existing guide stays
 even without a working button. The button wraps and names the candidate by
 date, adding the time for same-day builds.
 The confirmation uses the same name and shows the short digest below the
@@ -2209,10 +2211,9 @@ permanently rejecting the selection. The observer can follow the run and
 refresh the offer when it ends; nothing retries by itself.
 A confirmed result leaves the next-restart message on Deployments and on the
 System image card. On root-only bootc, reopening can recover that message
-from the same user's boot-scoped hint even if the stager's records have not
-caught up. It hides the Go back button, the previous-Snow availability
-sentence on Overview and Maintenance, and any unchanged discarded stage,
-not a newer stage.
+and the selected version from the same user's boot-scoped hint even if the
+stager's records have not caught up. A newer deployment snapshot can show an
+external undo. The hint hides an unchanged discarded stage, not a newer one.
 A different boot or unreadable hint is ignored; a failed write only loses
 the reminder on reopen. An unconfirmed result leaves a neutral
 notice and no retry action in this window but saves nothing. It ends the
@@ -2332,10 +2333,11 @@ without reading the title again on a page-data refresh.
 ### URL and application opening
 
 Links are MyGo links: `ui.Link` in the Help dialog (`Main.showHelp`), the
-About dialog, the Overview's os-release URLs and the Problems page's "What is
-sent" opens the URL with the desktop's default handler (MyGo's URL opener,
-GIO's `g_app_info_launch_default_for_uri` on Linux); the first run's Reporting
-step calls `c.OpenURLThen` and logs a failure. No `xdg-open` is run.
+About dialog, the Overview's os-release URLs and the Problems page's
+"Read the full privacy notice online" link open URLs with the desktop's default
+handler (MyGo's URL opener, GIO's `g_app_info_launch_default_for_uri` on Linux);
+the first run's Reporting step calls `c.OpenURLThen` and logs a failure.
+No `xdg-open` is run.
 
 Desktop applications start by their desktop file ID through
 `frostui.LaunchDesktopApp` in live mode and `rehearsalLaunch.desktopApp`
@@ -2374,7 +2376,9 @@ and again after the MyGo port.
   `io.github.kolunmi.Bazaar`, and the first installed menu-visible candidate
   from `system_page.health_group.app_id`, defaulting to GNOME System Monitor,
   then KDE System Monitor) or from Flatpak's installed-app
-  list (the Apps inspector's Open), never from typed input. No shell runs.
+  list (the Apps inspector's Open). The Lodge card uses the fixed ID
+  `org.frostyard.Lodge.desktop`. No launch takes an ID from typed input or
+  runs a shell.
 - **Maintenance scripts with `sudo: true`:** `runMaintenanceCommand` runs
   `pkexec <script>` with the script path from the configuration
   (`pageview.MaintenanceCommand`), outside the fixed helper set of
@@ -2627,8 +2631,9 @@ fails when another package imports it, or when another non-test Go file names
   `problems_view.go`'s `reportsCard`): a reporting card with the consent
   switch, the Ask/Auto mode (a two-segment control, enabled only while
   reporting is on), the limits, "Send pending reports" in Auto mode, the
-  weekly count's Review… row in Ask mode, the "What is sent" link and the
-  collapsible list of sent reports; a Report… button on each offered problem
+  weekly count's Review… row in Ask mode, the inline "What is sent" summary
+  shared with Welcome (with an optional privacy link), and the collapsible
+  list of sent reports; a Report… button on each offered problem
   card (`Problems.reportOffered`), which opens the Report dialog: a modal
   with the report's `Text()` in a monospaced, selectable, scrollable box and
   Cancel and Send; and `reporting.Run` in Auto mode

@@ -352,7 +352,7 @@ An agent must not break these:
 - **Rollback absence needs evidence.** Overview and Maintenance say “No
   previous version” only when readable bootc status reports an empty rollback
   slot. The `/run/snosi` fallback does not establish live absence. Its
-  deployment snapshot is a candidate for the Go back offer only; check
+  deployment snapshot is not live status; for a Go back offer, check
   running-image identity, require a strictly older build with known dates, and
   withdraw contradictory evidence. Both pages use `Maintenance.currentRollback`
   for the Go back offer, not the raw deployment candidate. When the button
@@ -362,10 +362,12 @@ An agent must not break these:
   status. A busy stager does not invalidate the selection for the rest of
   the session. Keep deployment read and refresh errors visible. Only a
   confirmed live Go back reply records a boot-scoped, per-user display hint.
-  Reopening on the same boot with that hint does not offer another Go back
-  or show the unchanged discarded stage. While the return is queued, Overview and Maintenance hide
-  the previous-Snow availability sentence. Maintenance shows the
-  next-restart notice and guide, not another offer.
+  Reopening on the same boot must not revive the unchanged discarded stage
+  or offer Go back while the return is pending. When the return is what starts next,
+  both pages show its version (or “unknown version”) in Ready for restart and
+  hide the availability sentence. Maintenance shows the restart notice and
+  guide, not another offer. A newer deployment snapshot can supersede the hint
+  on root-only bootc; readable bootc status takes priority.
   Updates does not count the queued return as a check failure, but still
   reports actual check errors. The button and question name the build date
   (and time for same-day builds); only the question shows the short digest.
@@ -580,6 +582,9 @@ An agent must not break these:
   it only in `App.Run`). The
   first-run Reporting step is optional, keeps ADR-0014's `Steps` and markers
   unchanged, and is guarded by `internal/firstrun` tests in new files.
+  Welcome and the Problems page share the inline, keyboard-focusable
+  **What is sent** summary. Keep it in step with the report builders and
+  the privacy notice; opening the notice is optional.
 - **Navigation behavior has one authority.** Page order, titles, icons, and
   the advertised and bound shortcuts live in the pure `internal/navigation`
   package. It decides page visibility from static group configuration and

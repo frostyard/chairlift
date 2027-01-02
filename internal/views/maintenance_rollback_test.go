@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -405,7 +406,7 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			f.settle()
 			f.loop.RunUntil(t, func() bool { return !sys.checking })
 			overview.Frame()
-			ovHas(t, overview, "Running now", "20261229070000", "Ready for restart", "nothing yet")
+			ovHas(t, overview, "Running now", "20261229070000", "Ready for restart", "20261228070000")
 			ovHasNot(t, overview, available, unknown)
 
 			// Reopen with no in-memory result and exactly the same root-owned
@@ -421,11 +422,11 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			reopened.loop.RunUntil(t, func() bool { return !next.checking })
 			maint := reopened.tester()
 			defer maint.Close()
-			ovHas(t, maint, snowRollbackDone, pageview.RollbackGuideLabel)
+			ovHas(t, maint, snowRollbackDone, pageview.RollbackGuideLabel, "Ready for restart", "20261228070000")
 			ovHasNot(t, maint, backButton, "You can go back to", "20261230070000")
 			reopenedOverview := offerOverviewUI(t, reopened)
 			defer reopenedOverview.Close()
-			ovHas(t, reopenedOverview, "Running now", "20261229070000", "Ready for restart", "nothing yet")
+			ovHas(t, reopenedOverview, "Running now", "20261229070000", "Ready for restart", "20261228070000")
 			ovHasNot(t, reopenedOverview, available, unknown)
 			features := &ovSource{id: SourceFeatures, title: "Features", st: SourceStatus{Available: true, Err: "features check failed"}}
 			updates := newUpdatesPage(reopened.env, func() []UpdateSource { return []UpdateSource{next.Source(), features} })
@@ -448,6 +449,25 @@ func TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen(t *testing.T) {
 			updatesUI.Frame()
 			ovHas(t, updatesUI, "could not check System image, Features", "Update check failed. It didn't prepare an update.")
 			next.sysupdateStatus = record
+
+			// A newer complete observation can see an external undo on this boot.
+			future := time.Now().Add(time.Minute).UTC().Truncate(time.Second)
+			file := strings.Replace(snowRollbackFile(false), "2026-12-30T02:01:10Z", future.Format(time.RFC3339), 1)
+			read := next.readFile
+			next.readFile = func(path string) ([]byte, error) {
+				if path == sysupdate.DeploymentsPath {
+					return []byte(file), nil
+				}
+				return read(path)
+			}
+			next.loadDeployments()
+			reopened.loop.RunUntil(t, func() bool { return !next.checking })
+			maint.Frame()
+			reopenedOverview.Frame()
+			ovHas(t, maint, "nothing yet")
+			ovHas(t, reopenedOverview, "Ready for restart: nothing yet")
+			ovHasNot(t, maint, snowRollbackDone)
+			next.readFile = read
 
 			// A different kernel boot ID makes the same local file irrelevant.
 			next.rollbackStore = rollbackStoreAt(root, "23579bdf-0246-acea-1357-02468ace9bdf")
@@ -656,7 +676,7 @@ func TestRollbackReceiptDoesNotHideANewStage(t *testing.T) {
 	_, sys, _ := rollbackFixture(t, true, false)
 	old := sys.deps.record
 	root := t.TempDir()
-	if err := rollbackStoreAt(root, rollbackTestBoot).Save(old); err != nil {
+	if err := rollbackStoreAt(root, rollbackTestBoot).Save(sysupdate.ConfirmedRollback{Discarded: &old}); err != nil {
 		t.Fatal(err)
 	}
 	sys.rollbackStore = rollbackStoreAt(root, rollbackTestBoot)
@@ -708,4 +728,94 @@ func TestMaintenanceGoBackWarnsAboutTheDownloadWithoutSayingItIsReady(t *testing
 	default:
 		t.Fatal("confirmed rollback was not sent")
 	}
+}
+
+func TestReadyForRestartShowsTheNextSnowOnBothPages(t *testing.T) {
+	const (
+		running  = "20261229070000"
+		previous = "20261228070000"
+		waiting  = "20261230070000"
+	)
+	for _, tc := range []struct {
+		name, previousVersion, want string
+		queued, staged, locked      bool
+	}{
+		{name: "no restart pending", previousVersion: previous, want: "nothing yet"},
+		{name: "ordinary stage", previousVersion: previous, staged: true, want: waiting},
+		{name: "queued return", previousVersion: previous, queued: true, want: previous},
+		{name: "unknown previous version even with digest", queued: true, want: "unknown version"},
+		{name: "queued return and download only", previousVersion: previous, queued: true, staged: true, locked: true, want: previous},
+		{name: "applicable stage supersedes return", previousVersion: previous, queued: true, staged: true, want: waiting},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, live := range []bool{true, false} {
+				label := "snow snapshot"
+				if live {
+					label = "live bootc"
+				}
+				t.Run(label, func(t *testing.T) {
+					// Include stale stage evidence while testing the queued cases.
+					f, sys, file := rollbackFixture(t, tc.staged || tc.queued, false)
+					if tc.queued {
+						check := *sys.deps.record.Check
+						stage := *sys.deps.record.Staged
+						check.CheckedAt, stage.StagedAt = "2026-12-30T02:01:00Z", "2026-12-30T02:01:00Z"
+						sys.sysupdateStatus = func() sysupdate.Status { return sysupdate.Status{Check: &check, Staged: &stage} }
+					}
+					file.Store(strings.NewReplacer("previous_version="+previous, "previous_version="+tc.previousVersion,
+						"rollback_queued=false", fmt.Sprintf("rollback_queued=%t", tc.queued),
+						"staged_locked=false", fmt.Sprintf("staged_locked=%t", tc.locked)).Replace(snowRollbackFile(tc.staged)))
+					if live {
+						sys.bootcBooted = func() bool { return true }
+						sys.bootcStatus = func(context.Context) (*bootc.Status, error) {
+							status := bootc.StatusInfo{
+								Booted:         sysDeployment(running, runningSnowDigest, false),
+								Rollback:       sysDeployment(tc.previousVersion, previousSnowDigest, false),
+								RollbackQueued: tc.queued,
+							}
+							if tc.staged {
+								status.Staged = sysDeployment(waiting, waitingSnowDigest, false)
+								status.Staged.DownloadOnly = tc.locked
+							}
+							return &bootc.Status{Status: status}, nil
+						}
+					}
+					sys.applyDeployments(sys.readDeploymentsAfterRollback(t.Context()))
+					maint := f.tester()
+					defer maint.Close()
+					overview := offerOverviewUI(t, f)
+					defer overview.Close()
+					ovHas(t, maint, "Ready for restart", tc.want)
+					ovHas(t, overview, "Ready for restart: "+tc.want)
+					if tc.queued && (!tc.staged || tc.locked) {
+						ovHas(t, maint, snowRollbackDone)
+						ovHasNot(t, maint, waiting, "nothing yet", "You can go back to")
+						ovHasNot(t, overview, "You can go back to", waiting)
+						if got := sys.Source().Status(); got.Restart || !got.RollbackQueued {
+							t.Fatalf("queued return presented as an update: %+v", got)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestQueuedSnapshotDoesNotHideNewerStageEvidence(t *testing.T) {
+	f, sys, file := rollbackFixture(t, false, false)
+	file.Store(strings.Replace(snowRollbackFile(false), "rollback_queued=false", "rollback_queued=true", 1))
+	// The snapshot writer can fail independently of the later successful stage.
+	sys.sysupdateStatus = func() sysupdate.Status {
+		return sysupdate.Status{Check: &sysupdate.UpdateCheck{
+			Outcome: sysupdate.OutcomeStaged, RemoteVersion: "20261230070000", CheckedAt: "2026-12-30T02:03:00Z",
+		}}
+	}
+	sys.applyDeployments(sys.readDeploymentsAfterRollback(t.Context()))
+	maint := f.tester()
+	defer maint.Close()
+	overview := offerOverviewUI(t, f)
+	defer overview.Close()
+	ovHas(t, maint, "Ready for restart", "20261230070000")
+	ovHas(t, overview, "Ready for restart: 20261230070000")
+	ovHasNot(t, maint, snowRollbackDone)
 }

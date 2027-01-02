@@ -19,6 +19,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/chairlift/internal/config"
+	"github.com/frostyard/chairlift/internal/i18n"
 	"github.com/frostyard/chairlift/internal/problems"
 	"github.com/frostyard/chairlift/internal/reporting"
 	"github.com/frostyard/chairlift/internal/views/pageview"
@@ -782,6 +783,39 @@ func TestProblemsControlsWaitForTheFirstLoad(t *testing.T) {
 	sw, _ = h.tt.AccessByRole(ui.RoleSwitch, pageview.ReportingSwitchTitle)
 	if sw.Disabled || !sw.Checked {
 		t.Errorf("after the load the switch is %+v, want on and enabled", sw)
+	}
+}
+
+func TestProblemsPrivacySummaryBeforeOptIn(t *testing.T) {
+	h := newProblemsHarness(t, false, allProblemGroups...)
+	t.Cleanup(h.tt.Close)
+	h.start()
+	name := pageview.ReportingSwitchTitle
+	if sw, ok := h.tt.AccessByRole(ui.RoleSwitch, name); !ok || sw.Disabled || sw.Checked {
+		t.Fatalf("consent switch = %+v, want enabled but off", sw)
+	}
+	if err := h.tt.Focus(i18n.T(i18n.MsgReportingReportFields)); err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range []string{i18n.MsgReportingReportFields, i18n.MsgReportingCountFields, i18n.MsgReportingExcluded} {
+		text := i18n.T(msg)
+		if a, ok := h.tt.AccessByRole(ui.RoleText, text); !ok || !a.Focused || a.Bounds.Empty() {
+			t.Fatalf("paragraph %q missing, unfocused, or not visible: %+v", text, a)
+		}
+		h.tt.Key(0, ui.KeyTab)
+	}
+	if a, ok := h.tt.AccessByRole(ui.RoleLink, i18n.T(i18n.MsgReportingPrivacyPage)); !ok || !a.Focused {
+		t.Fatal("Tab after the last paragraph did not focus the optional link")
+	}
+	if got := h.tt.OpenedURLs(); len(got) != 0 {
+		t.Fatalf("reading the summary opened %v", got)
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	if got := h.tt.OpenedURLs(); !slices.Equal(got, []string{reporting.PrivacyURL}) {
+		t.Fatalf("activating the link opened %v, want the privacy page", got)
+	}
+	if h.p.consentCopy().Allows() || len(h.sender.sent()) != 0 {
+		t.Fatal("reading the summary or opening the link changed consent or sent a report")
 	}
 }
 

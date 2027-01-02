@@ -659,7 +659,7 @@ Its exported outcomes are:
   `ReportingLimits`, `ReportingSentSummary` and `ReportingSendPending`, and
   `ReportingRunToast` (what a "Send pending reports" run did).
   `pageview/reporting.go` holds the rest of the reporting card:
-  `ReportingDescription`, `ReportingWhat`, `SentRows`, `SentKindTitle`,
+  `ReportingDescription`, `SentRows`, `SentKindTitle`,
   `ReportingCountRow`, `ReportOffered` (the Report… button's rule),
   `ReportSummary`, `ReportButtonLabel` and `ReportedLabel`, so the phase-1
   promise row is gone. The mode control draws the
@@ -1532,8 +1532,9 @@ unknown-version sentence. Overview names that same Snow by date when the
 update check names none. Both pages use the offer’s date rather than a
 disagreeing update check while `Maintenance.currentRollback` supplies the
 button’s offer. When that offer is withdrawn, both fall back to the shared
-deployment status. A queued return hides the previous-Snow sentence on both
-pages; Maintenance shows the next-restart notice instead.
+deployment status. When the return is what starts next, both pages show its
+version under **Ready for restart**, or “unknown version,” without treating it
+as an update. Maintenance also shows the next-restart notice.
 
 When bootc status needs administrator rights, the shared display reads the
 stager’s world-readable `rollback_version` from `/run/snosi/update-check`
@@ -1589,17 +1590,20 @@ ends; it never retries the mutation.
 The rollback worker writes `confirmed-rollback.json` under
 `$XDG_STATE_HOME/chairlift` (default `~/.local/state/chairlift`) only after a
 confirmed live reply. It stores the kernel boot ID from
-`/proc/sys/kernel/random/boot_id` and, for a changed selection, the staged
-semaphore and `outcome=staged` record read before the call. The in-memory
+`/proc/sys/kernel/random/boot_id`, selected version, and reply time. For a
+changed selection it also stores the staged semaphore and `outcome=staged`
+record read before the call. The in-memory
 result still applies if saving fails. An unreadable hint, a different boot
 ID or rehearsal uses no saved hint.
 
-A matching hint on a deployment refresh (including after reopening) hides
-another Go back offer. The same staged records cannot advertise a waiting
-update or settle an unanswered image request. Normal deployment reads still
-run: readable bootc decides whether the return is queued, and a newly staged
-update still shows. With root-only bootc and no newer staged evidence, the
-hint supplies the next-restart message. The update header treats a queued
+A matching hint cannot make the same discarded stage records advertise a
+waiting update or settle an unanswered image request. Readable bootc status
+decides whether the return is queued. On root-only bootc, a same-boot Snow
+deployment snapshot for the running image can report a queued return. A
+snapshot newer than the reply supersedes the hint; otherwise the hint bridges
+an unchanged snapshot, including on reopen. Older hints without a reply time
+cannot detect an undo from a snapshot. The hint cannot hide a newer applicable
+stage. The update header treats a queued
 return as pending restart, not a failed check; a real check error still
 shows. The hint is not a live boot-order read and cannot see an unrecorded
 change made outside Snow Manager. The service still checks exact digests

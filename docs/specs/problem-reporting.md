@@ -16,6 +16,12 @@ Nothing leaves the computer unless every rule below allows it.
 
 ## Interface
 
+### What is sent
+
+Welcome and the Problems page show the same inline summary of what reports
+include and leave out, whether the switch is off or on. Each paragraph can
+take keyboard focus. The full privacy notice is an optional online link.
+
 ### Consent file (per user)
 
 `$XDG_CONFIG_HOME/chairlift/reporting.json`, else

@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Overview and Maintenance deployment status",
+  "correction": "A confirmed Go back can leave no staged update, but that does not mean no image change is ready for restart. Both pages show the previous Snow in that slot when it is set to start next; do not count it as an update.",
+  "evidence": "TestMaintenanceGoBackRemembersConfirmedReturnAcrossReopen reproduced an empty slot with a confirmed return before the fix; both pages showed the previous version in a running Snow Manager session driven against a stub RollBack reply.",
+  "promoted_to": "docs/specs/next-start-deployment.md"
+}

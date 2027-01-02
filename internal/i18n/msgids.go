@@ -99,8 +99,16 @@ const (
 	MsgReportingOff        = "Off: nothing leaves this computer."
 	MsgReportingOn         = "On: each report is shown before it is sent."
 	MsgReportingOnAuto     = "On: reports are sent automatically, and " + launchmode.DisplayName + " lists each one."
-	MsgReportingWhat       = "What is sent"
 	MsgReportingSaveFailed = "Could not save the problem reporting setting"
+
+	// The same privacy summary is shown in Welcome and on the Problems page.
+	MsgReportingWhat         = "What is sent"
+	MsgReportingReportFields = "A report includes the week, the system and " + launchmode.DisplayName + " versions, and a random report ID. " +
+		"A problem report adds the kind of problem and limited details, like an error code."
+	MsgReportingCountFields = "The weekly count shows roughly how long ago the system was installed and records the update channel as latest or other. " +
+		"It has no problem details."
+	MsgReportingExcluded    = "Reports never include your account name, computer name, machine ID, log text, error messages, crash dumps, or the names or contents of your files."
+	MsgReportingPrivacyPage = "Read the full privacy notice online"
 
 	// Apps page: missing core and starter apps.
 	MsgNotInstalled            = "Not installed"
@@ -159,7 +167,8 @@ var Messages = []string{
 	MsgCompletionFailed, MsgCompletionFailedDesc, MsgFinishedWithErrors,
 	MsgStarterSkippedOffline, MsgStarterIncomplete, MsgStarterIncompleteNote,
 	MsgReportingTitle, MsgReportingDesc, MsgReportingSwitch, MsgReportingPreview, MsgReportingOff,
-	MsgReportingOn, MsgReportingOnAuto, MsgReportingWhat, MsgReportingSaveFailed,
+	MsgReportingOn, MsgReportingOnAuto, MsgReportingSaveFailed,
+	MsgReportingWhat, MsgReportingReportFields, MsgReportingCountFields, MsgReportingExcluded, MsgReportingPrivacyPage,
 	MsgNotInstalled,
 	MsgDefaultAppsOffer,
 	MsgCoreApps,

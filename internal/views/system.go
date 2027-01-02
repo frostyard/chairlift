@@ -136,9 +136,12 @@ type deployments struct {
 	stagedFromRecord bool
 	rollbackOffer    snowRollbackOffer
 	rollbackQueued   bool
+	snapshot         sysupdate.DeploymentSnapshot
 }
 
-// returnPending reports a queued return that has not been superseded by a stage.
+// returnPending reports whether the previous image is set to start. An unlocked
+// live stage can replace the bootloader entries at shutdown (bootc composefs
+// finalize); a download-only stage cannot.
 func (d deployments) returnPending() bool { return d.rollbackQueued && !d.staged.Present }
 
 // held reports a known held-rollback outcome: the stager found the
@@ -435,15 +438,18 @@ func (s *System) readDeployments(ctx context.Context) deployments {
 		d.stageable = true
 		record := s.sysupdateStatus()
 		d.fromSnosiBootc(record)
-		if record.Check != nil && record.Check.RollbackVersion != "" {
-			d.bootTime = s.readBootTime()
-		}
+		d.bootTime = s.readBootTime()
 		if record.Staged != nil && (record.Check == nil || (!record.Check.StagedLocked && !record.Check.RollbackQueued)) {
 			d.waitingNotes = s.readWaitingNotes(record.Staged.Digest)
 		}
 	}
 	if d.kind == KindBootc {
-		d.rollbackOffer = s.snowRollback(live, d.record)
+		snap := s.snowDeployments()
+		d.rollbackOffer = s.snowRollback(snap, live, d.record)
+		if d.fromStager && !snap.ReadAt.Before(d.bootTime) {
+			d.snapshot = snap
+			d.applyQueuedSnapshot()
+		}
 	}
 	return d
 }
@@ -611,6 +617,9 @@ func (s *System) compose() {
 		Model:    f.model,
 	}
 	imageVersion := osReleaseValue(f.osRelease, "Image Version")
+	if d.returnPending() {
+		info.returnTo = Deployment{Present: true, Version: d.rollback.Version}
+	}
 	if d.fromStager {
 		info.Rollback = d.previousFromStager(imageVersion)
 		info.RollbackUnknown = !info.Rollback.Present
