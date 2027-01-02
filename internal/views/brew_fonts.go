@@ -208,7 +208,10 @@ func (b *Brew) drawFontIcons(sh shellsetup.Shell) {
 		case !tool.Available || !tool.On:
 			note = "Turn on “" + shellsetup.Tools[icon.Tool].Name + "” first."
 		case !setup.HasLine:
-			note = "Add the line in the matching terminal bundle’s setup first."
+			note = "Add the setup line for this shell first."
+			if title := b.shellToolBundleTitle(icon.Tool); title != "" {
+				note = "In Bundles, choose Set it up on " + title + ", then add the line."
+			}
 		}
 		active := status.On && note == ""
 		detail := note
@@ -220,6 +223,19 @@ func (b *Brew) drawFontIcons(sh shellsetup.Shell) {
 			b.drawClearIcon(icon.ClearLabel, target, func() { ask(false) })
 		}
 	}
+}
+
+func (b *Brew) shellToolBundleTitle(tool int) string {
+	var legacy string
+	for _, row := range b.bundleRows() {
+		switch row.setup {
+		case shellToolBundle(tool):
+			return bundleTitle(row)
+		case legacySetup:
+			legacy = bundleTitle(row)
+		}
+	}
+	return legacy
 }
 
 func (b *Brew) drawClearIcon(label string, target appActionTarget, clear func()) {

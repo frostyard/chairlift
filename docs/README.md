@@ -181,6 +181,9 @@ are listed in [org-adrs.md](org-adrs.md).
 
 ### Specs
 
+- [specs/next-step-directions.md](specs/next-step-directions.md) — where the
+  Fonts and phone link directions point and where the Overview image link goes
+
 - [specs/problems-page.md](specs/problems-page.md) — the Problems page's
   sources and limits, the problems.json outcomes, the validation and
   reportable rules, the merge rule, the dismiss store, the reporting card

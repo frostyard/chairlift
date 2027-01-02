@@ -118,6 +118,55 @@ func TestSnapshotBundleRowsAndFonts(t *testing.T) {
 	}
 }
 
+func TestFontsNamesTheBundleWithTheSetupLine(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		bundles    []string
+		wantPrompt string
+		wantLS     string
+	}{
+		{"split bundles", []string{"everyday-terminal", "shell-workflow"}, "Shell workflow", "Everyday terminal"},
+		{"setup-only rows", nil, "Shell workflow", "Everyday terminal"},
+		{"legacy bundle", []string{"cli"}, "cli", "cli"},
+		{"one split bundle and legacy", []string{"cli", "shell-workflow"}, "Shell workflow", "cli"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := startBrew(t, newFakeBrew(), "brew_bundles_group")
+			b := h.b
+			b.bundles.items = nil
+			for _, name := range append([]string{"fonts"}, tc.bundles...) {
+				bundle := homebrew.Bundle{Name: name, Path: "/fixtures/" + name + ".Brewfile"}
+				b.bundles.items = append(b.bundles.items, &brewBundle{Bundle: bundle, setup: setupForBundle(name)})
+			}
+			const family = "FiraCode Nerd Font Mono"
+			b.be.fonts = func(shellsetup.Setup) shellsetup.FontStatus {
+				return shellsetup.FontStatus{Follows: true, Family: family, Families: []string{family}}
+			}
+			b.bundles.shell.states[shellsetup.Bash] = shellsetup.State{Available: true}
+			for _, icon := range shellsetup.IconOptions {
+				b.bundles.shell.states[shellsetup.Bash].Tools[icon.Tool] = shellsetup.ToolState{Available: true, On: true}
+				b.bundles.shell.tools[icon.Tool] = true
+			}
+			tt := ui.NewTester(brewPage(h.env, b.DrawBundles), 1040, 900)
+			t.Cleanup(tt.Close)
+			clickShellControl(t, tt, ui.RoleButton, "Set up Fonts")
+			h.loop.until(t, "font status", func() bool { return b.bundles.fonts.ready && !b.bundles.fonts.busy })
+			b.bundles.fonts.status.icons[shellsetup.Bash] = [2]shellsetup.ToolState{{Available: true}, {Available: true}}
+			h.env.Changed()
+			tt.Frame()
+			texts := tt.Texts()
+			for i, title := range []string{tc.wantPrompt, tc.wantLS} {
+				label := shellsetup.IconOptions[i].Name
+				want := "In Bundles, choose Set it up on " + title + ", then add the line."
+				at := slices.Index(texts, label)
+				if at < 0 || at+1 >= len(texts) || texts[at+1] != want {
+					t.Errorf("%q needs directions %q: %q", label, want, texts)
+				}
+			}
+		})
+	}
+}
+
 func TestSavedFontCanBeTurnedOffWithoutFontsBrewfile(t *testing.T) {
 	h := startBrew(t, newFakeBrew(), "brew_bundles_group")
 	b := h.b
