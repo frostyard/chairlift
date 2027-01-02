@@ -232,7 +232,10 @@ func (e *Env) pageHeader(srcs []UpdateSource) string {
 	}
 	_, rest := facts.words(e.Now())
 	if rest != "" {
-		phase += " · " + rest
+		if strings.HasSuffix(phase, ".") {
+			return phase + " " + strings.ToUpper(rest[:1]) + rest[1:]
+		}
+		return phase + " · " + rest
 	}
 	return phase
 }

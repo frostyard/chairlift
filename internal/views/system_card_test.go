@@ -748,6 +748,11 @@ func TestSystemImageCheckKeepsWaitingDeploymentNotice(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st, wait := WaitingImageCheckFixture(t, !tc.staged)
+			if tc.staged {
+				f := whatsNewRoot(t, "waiting")
+				st.System.LoadImageNotes(f)
+				st.System.deps.waitingNotes = st.System.readWaitingNotes(notesDigest)
+			}
 			tt := ui.NewTester(pageView(st.Env, st.Page(navigation.Updates)), 1128, 800)
 			defer tt.Close()
 			if err := tt.Click(imageCheckLabel); err != nil {
@@ -755,8 +760,11 @@ func TestSystemImageCheckKeepsWaitingDeploymentNotice(t *testing.T) {
 			}
 			wait()
 			tt.Frame()
-			ovHas(t, tt, "Downloading the system image… · restart to finish", pageview.RestartGuidance, tc.wantNotice)
-			ovHasNot(t, tt, "Not checked yet")
+			ovHas(t, tt, "Checking and downloading if available. Restart to finish", pageview.RestartGuidance, tc.wantNotice)
+			ovHasNot(t, tt, "Not checked yet", ". · restart to finish")
+			if tc.staged {
+				ovHas(t, tt, "changes come with the restart")
+			}
 			overview := ui.NewTester(ovView(st.Page(navigation.Overview).(*overviewPage)), 1360, 880)
 			defer overview.Close()
 			bar, ok := overview.AccessByRole(ui.RoleProgress, "Progress of the running jobs")
@@ -767,8 +775,8 @@ func TestSystemImageCheckKeepsWaitingDeploymentNotice(t *testing.T) {
 	}
 }
 
-// WaitingImageCheckFixture holds a download in a real window view so the
-// footer can be checked before the service sends its result.
+// WaitingImageCheckFixture holds an image check so the window-view tests
+// can inspect the footer before the service replies.
 func WaitingImageCheckFixture(t *testing.T, returning bool) (*Store, func()) {
 	t.Helper()
 	f := newSysFake()
@@ -780,7 +788,7 @@ func WaitingImageCheckFixture(t *testing.T, returning bool) (*Store, func()) {
 		close(release)
 		q.until(t, "the image check to finish", func() bool { return !st.Env.Jobs.Busy() })
 	})
-	const phase = "Downloading the system image…"
+	const phase = "Checking and downloading if available."
 	st.System.bootcStage = func(_ context.Context, events chan<- bootc.ProgressEvent) (bootc.StageResult, error) {
 		events <- bootc.ProgressEvent{Type: bootc.EventMessage, Message: phase}
 		<-release

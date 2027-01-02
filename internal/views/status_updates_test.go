@@ -126,6 +126,10 @@ func TestStatusBarKeepsReadyNoticeDuringImageCheck(t *testing.T) {
 			if statusButton(tt, "Restart to finish") == nil || statusButton(tt, "0 updates") != nil {
 				t.Errorf("status bar lost the restart notice: %q", tt.Texts())
 			}
+			bar, ok := tt.AccessByRole(ui.RoleProgress, "Progress")
+			if !ok || bar.Now >= bar.Min {
+				t.Errorf("rail progress should have unknown length, got %+v", bar)
+			}
 			job := statusButton(tt, "System update")
 			if job == nil || job.Description != "Show the console" {
 				t.Errorf("job status button = %+v, want only its console description", job)

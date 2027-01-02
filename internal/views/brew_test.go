@@ -1725,7 +1725,7 @@ func TestBrewAppsUpgradeKeepsReportedNameAndGate(t *testing.T) {
 				t.Fatalf("no Update action before upgrade: %+v", e)
 			}
 			h.b.Act(tc.key, ActUpdate)
-			if !h.b.pending(brewUpgradeKeyPrefix + tc.arg) {
+			if !h.b.pending(tc.arg) {
 				t.Errorf("upgrade did not take the job key %q", tc.arg)
 			}
 			if tc.key == "cask:tool" {

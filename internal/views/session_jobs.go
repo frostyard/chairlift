@@ -15,7 +15,6 @@ type sessionJobs struct {
 	onImageRequest func()
 	batch          *sessionBatch
 	closing        <-chan struct{}
-	lastBatch      []*frostui.Job
 }
 
 // sessionBatch is shared by the workers of one serial batch. Each worker
@@ -87,20 +86,15 @@ func (b *sessionBatch) stop() {
 	b.attempted = false
 }
 
-// latestBatch supplies Updates with the newest batch, even one that finished
-// before the page opened.
-func (q *sessionJobs) latestBatch() []*frostui.Job {
-	if batch := q.BatchJobs(); len(batch) > 0 {
-		return batch
-	}
-	return q.lastBatch
-}
-
-// DisplayFraction is the batch bar's value, or -1 while the running job
-// has not reported a measurement. The count of finished jobs is no estimate
-// of how far an unmeasured job has got.
+// DisplayFraction is the queue's batch progress. An unmeasured image job
+// uses a moving bar until the batch has some finished work to show.
 func (q *sessionJobs) DisplayFraction() float64 {
-	if j := q.Current(); j != nil && j.Fraction < 0 {
+	if j := q.currentImage(); j != nil && j.Fraction < 0 {
+		for _, job := range q.BatchJobs() {
+			if job.State.Ended() && !job.Started.IsZero() {
+				return q.BatchFraction()
+			}
+		}
 		return -1
 	}
 	return q.BatchFraction()
@@ -117,8 +111,7 @@ func isImageStageJob(j *frostui.Job) bool {
 	return j.Source == string(SourceImage) && j.Key == imageItemKey
 }
 
-func (q *sessionJobs) onIdle(jobs []*frostui.Job) {
-	q.lastBatch = jobs
+func (q *sessionJobs) onIdle(_ []*frostui.Job) {
 	batch := q.batch
 	q.batch = nil
 	if batch == nil || batch.release == nil {

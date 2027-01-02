@@ -247,7 +247,7 @@ func (m *Main) View() {
 		Actions: m.actions,
 		Menu:    m.menu,
 		RailFooter: func() {
-			frostui.JobCard(m.Env.Jobs.Jobs)
+			m.railJobCard()
 			ui.Dynamic(func() {
 				m.Env.Version()
 				m.hostCard()
@@ -666,7 +666,11 @@ func (m *Main) statusEnd(disk diskStatus) []frostui.StatusItem {
 	m.Env.Version()
 	var items []frostui.StatusItem
 	if cur := m.Env.Jobs.Current(); cur != nil {
-		items = append(items, frostui.StatusItem{Text: cur.Title, Progress: m.Env.Jobs.DisplayFraction(),
+		progress := m.Env.Jobs.DisplayFraction()
+		if progress >= 0 {
+			progress = max(progress, 0.01)
+		}
+		items = append(items, frostui.StatusItem{Text: cur.Title, Progress: progress,
 			OnClick: func() { m.Shell.Console.SetOpen(true) }, Tooltip: "Show the console"})
 	}
 	if _, ok := navigation.Resolve(navigation.Updates, m.Items); ok {

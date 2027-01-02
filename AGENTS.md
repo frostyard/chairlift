@@ -390,11 +390,11 @@ An agent must not break these:
   progress message, as the rail does. Snow's initial service step covers
   checking and a possible download; it does not signal that a pull started.
   Do not display the earlier check result as current during a check or image
-  job, but keep the confirmed restart notice for a staged image or queued Go
-  back until deployment readback changes it. The Updates and Overview bars
-  are indeterminate without a measured fraction; the footer job button omits
-  its percentage. Updates follows only image checks and update jobs, not
-  other work from the same sources (such as package installs or removals).
+  job, but keep the confirmed restart notice and any waiting notes link until
+  deployment readback changes them. While the image job runs without measured
+  progress or earlier finished work in the batch, the Updates, Overview and
+  rail bars animate and the footer job button omits its percentage. Keep the
+  ordinary batch progress and run tracking for other jobs.
 - **Unanswered update notices are not update state.** A live image check,
   feature update or enable request can leave one user-local receipt per
   kind ([ADR-0028](docs/adr/0028-remember-unanswered-update-requests.md)).

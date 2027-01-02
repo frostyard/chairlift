@@ -180,9 +180,9 @@ The shell frame supplies:
   (Command palette, Keyboard shortcuts, Help, About Snow Manager, Quit).
   FrostUI sizes the palette field for the current text scale and shows a
   compact search button when there is not enough room;
-- the rail footer: `frostui.JobCard` of the running job and the host card
-  (host name, hardware model or OS). The job's progress text wraps within
-  the rail;
+- the rail footer: the running job card (`frostui.JobCard` except during
+  an unmeasured image job with no earlier finished work) and the host card
+  (host name, hardware model or OS). The job's progress text wraps within the rail;
 - the selected page's `View`, the palette's `Main.Commands`, the status bar
   (`statusStart`, `statusEnd`) and the console.
 
@@ -423,8 +423,10 @@ a console line under the job's source), then `Done` with the error on the UI
 thread. The queue logs `» <title>`, `✓ <title>`, `Canceled: <title>` or
 `<title> failed: <err>` to the console, turns a panic in `Run` into the
 job's error, keeps the last 200 ended jobs, and counts the batch since it was
-last idle. The rail card uses `BatchFraction`, which counts a running job
-with no reported fraction as zero of that job. A job dropped before it ran
+last idle. The rail and Overview normally use `BatchFraction`, which counts a
+running job with no reported fraction as zero of that job. In a system image
+job with no reported fraction or earlier finished work in the batch, they
+show a moving bar instead. A job dropped before it ran
 gets `Done` with `context.Canceled` and no result, which each domain treats as
 "nothing happened" (`stageResult.ran`, a nil `firmwareOutcome`, the features jobs'
 `ran`). The rail's job card and the palette's "Stop the running jobs" call
@@ -1848,33 +1850,29 @@ enable Update everything alone (`updatesReady`).
 The Updates page (`internal/views/updates.go`) owns no update state. Its
 header (`Env.pageHeader`) shares `Env.pageFacts` with Overview; during a
 local image job, it leads with the same live phase as the rail. The System
-image card keeps its button and any staged-image or queued-return notice,
-not the earlier check result. The header and the restart instructions also
+image card keeps its button, any staged-image or queued-return notice, and
+the waiting notes link, not the earlier check result. The header and the restart instructions also
 keep that deployment's restart state while the job runs.
 Check now (`updatesPage.checkNow`) calls `Refresh` on each source, just a
-local status read for the system image, and forgets the previous batch when
-the queue is idle. Update everything is disabled with a reason while jobs
-run or no update is ready. The run card draws while update jobs wait or run,
-a source has an update, or an update job other than an image check started
-in the latest batch. A still-offered image check also keeps the card shown
-if it started (not just queued) and is in the history. The card shows
+local status read for the system image, and forgets the last run when the
+queue is idle. Update
+everything is disabled with a reason while jobs run or no update is ready.
+While jobs run, a source has an update, or a still-offered look for a system
+image actually ran and is in the history, the run card draws
 the update run as a `frostui.Pipeline`: one stage per source, one step per
 item, each step's state from its job (`frostui.StateOf`: queued, running with
 its time, done, failed), else held for a held item or one that waits for a
 confirmation, else ready. The look for a system image is a step only while its
-job waits or runs, but it counts toward the run and its stage time. A stage's
-time adds each of its jobs once. The run count and last-run summary leave out
-feature switches, Flatpak uninstalls and default app installs, automatic-update
-setting changes, and Homebrew jobs other than package upgrades. The bar
-animates without a percentage when the current update has no measured
-fraction. Then one card per
-available source: its title, blurb,
+job waits or runs. Its active bar moves without a percentage when neither it
+nor earlier finished work contributes progress to the run. A stage's time
+adds each of its jobs once, so the features that share one service call count
+that call's time once. Then one card per available source: its title, blurb,
 status (checking, its error, its note, when it was last checked), its
 `Extra`, "Update all" for its default jobs, and a row per item with the
-versions and its button or what its job did. The page follows the latest
-batch even when it ran off-page. A shown row its run updated still says
-"Updated" after the source dropped the item, until the next batch or Check
-now while idle. The shared manual-check
+versions and its button or what its job did. The page keeps the last batch
+of jobs it tracked, so a row its run updated still says "Updated" after the
+source dropped the item, until the next tracked batch or Check now while
+idle. The shared manual-check
 tracker announces the start and finished Updates header for a check of all
 sources. The Features page's check and retry controls and its palette command
 use the same tracker for Features alone, reading its result instead. The
@@ -2001,9 +1999,9 @@ fixed paths ([ADR-0017](../adr/0017-mygo-command-center-window.md)).
 its start: the running image (`<OS name> <version>` or `Running now <version>`),
 the update channel, the uptime, a restart-ready image (`<version> ready`,
 which opens Overview), and "Dry run: preview only" under `--dry-run`. At its end: the
-running job (a click opens the console) with the batch's progress only when
-that job reports a fraction, the Updates button (when Updates is visible),
-"N problems" from `Problems.Summary` (opens Problems, in the warning tone when a problem needs attention), the free
+running job with the batch's progress (a click opens the console), the
+Updates button (when Updates is visible), "N problems" from `Problems.Summary`
+(opens Problems, in the warning tone when a problem needs attention), the free
 space of the home folder's file system, and the shell's own Console item.
 The Updates button shows the count from `Store.UpdateCount`. With a staged
 image or queued Go back and no counted updates, it says "Restart to finish",
@@ -2034,8 +2032,9 @@ The footer is a non-live group named
 ordinary navigation. Buttons are named by their visible text, such as
 “1 update”, “Restart to finish” or “VERSION ready”, and describe their action,
 such as “Open Updates” or “Open Overview for restart instructions”. The running
-job's button also describes its progress when measured. Updating these values
-no longer announces the whole footer, and Orca’s **Present status bar** command no
+job's button also describes its progress. An unmeasured system image job
+omits the percentage if no earlier work in the batch finished. Updating these
+values no longer announces the whole footer, and Orca’s **Present status bar** command no
 longer reads it. Installing selected default apps from Apps still announces
 success or failure through a result toast.
 

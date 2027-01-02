@@ -1489,8 +1489,8 @@ only if a live run found nothing newer, left a fresh current record and no
 image is ready for restart or reported as download-only by live bootc. A
 restart-ready image offers no item; a download-only image is not counted as
 ready. While a retry runs, a staged-image or queued-return notice still
-shows on the card until the deployment readback. A job the queue dropped
-before it ran changes nothing.
+shows on the card until the deployment readback, with the link to waiting
+notes if available. A job the queue dropped before it ran changes nothing.
 
 Overview and Maintenance share the deployment state and use
 `pageview.PreviousSnow` for the other Snow. If its build time is known, they

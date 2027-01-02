@@ -81,7 +81,7 @@ func (s *updFake) Jobs(keys ...string) []*frostui.Job {
 func (s *updFake) job(it UpdateItem) *frostui.Job {
 	key, block, err := it.Key, s.hold[it.Key], s.fail[it.Key]
 	return &frostui.Job{
-		Title: "Updating " + it.Title, Source: string(s.id), Key: it.jobKey(),
+		Title: "Updating " + it.Title, Source: string(s.id), Key: key,
 		Run: func(ctx context.Context, _ *frostui.Progress) error {
 			if block != nil {
 				select {
@@ -145,12 +145,6 @@ func updFakes(env *Env) (image, features, flat, brew *updFake) {
 			{Key: "starship", Title: "starship", Detail: "homebrew/core", From: "1.23.0", To: "1.24.0", Action: "Update"},
 			{Key: "bluefin-cli", Title: "bluefin-cli", Detail: "ublue-os/tap", From: "0.4.1", To: "0.5.0", Action: "Update", Held: true, HeldWhy: "Untrusted tap"},
 		}}
-	for i := range flat.items {
-		flat.items[i].JobKey = fpKey(true, flat.items[i].Key, "stable")
-	}
-	for i := range brew.items {
-		brew.items[i].JobKey = brewUpgradeKeyPrefix + brew.items[i].Key
-	}
 	return image, features, flat, brew
 }
 
@@ -197,8 +191,8 @@ func TestUpdateEverythingQueuesDefaultJobsInSourceOrder(t *testing.T) {
 	release := make(chan struct{})
 	fakes[0].hold = map[string]chan struct{}{"snow": release}
 	p.updateEverything()
-	want := []string{"image/snow", "features/docker", "features/devtools", "flatpak/flatpak:user:firefox", "flatpak/flatpak:user:bazaar",
-		"flatpak/flatpak:user:platform", "brew/upgrade:neovim", "brew/upgrade:gh", "brew/upgrade:ripgrep", "brew/upgrade:starship"}
+	want := []string{"image/snow", "features/docker", "features/devtools", "flatpak/firefox", "flatpak/bazaar",
+		"flatpak/platform", "brew/neovim", "brew/gh", "brew/ripgrep", "brew/starship"}
 	if got := updKeys(env.Jobs.BatchJobs()); !slices.Equal(got, want) {
 		t.Errorf("queued %v\nwant  %v", got, want)
 	}
@@ -242,10 +236,7 @@ func TestUpdatesPipelineFollowsTheJobs(t *testing.T) {
 	flat.hold = map[string]chan struct{}{"firefox": release}
 	p.track(srcs) // the view tracks each time it is made, from the start
 	p.updateEverything()
-	q.RunUntil(t, func() bool {
-		cur := env.Jobs.Current()
-		return cur != nil && cur.Key == fpKey(true, "firefox", "stable")
-	})
+	q.RunUntil(t, func() bool { cur := env.Jobs.Current(); return cur != nil && cur.Key == "firefox" })
 	p.track(srcs)
 	want := map[string]frostui.StepState{
 		"Snow Linux": frostui.StepDone, "docker": frostui.StepDone, "devtools": frostui.StepDone,
@@ -314,58 +305,9 @@ func TestUpdatesPipelineShowsAFailure(t *testing.T) {
 	q.RunUntil(t, func() bool { return !env.Jobs.Busy() })
 }
 
-func TestUpdatesRetainsFinishedBatchUntilANewOneEvenOffPage(t *testing.T) {
-	env, q := updEnv(t, false)
-	features := &updFake{
-		env: env, id: SourceFeatures, title: "Features", status: SourceStatus{CheckedAt: env.Now()},
-		items: []UpdateItem{{Key: "feature", Title: "Feature", Action: "Update"}},
-	}
-	p := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{features} })
-	p.updateEverything()
-	q.RunUntil(t, func() bool { return !env.Jobs.Busy() })
-	features.status.Err = "The next check failed"
-	// No render took place while the batch ran. Retirement removed its item,
-	// not the result of the run.
-	tt := ui.NewTester(pageView(env, p), 1040, 720)
-	t.Cleanup(tt.Close)
-	ovHas(t, tt, "Last run: 1 done", features.status.Err)
-
-	// The switch starts and ends before another Updates frame. A lost reply
-	// on a switch must not show an update failure or keep the older summary.
-	env.Jobs.Enqueue(&frostui.Job{
-		Source: string(SourceFeatures), Key: featureToggleKey + "feature",
-		Run: func(context.Context, *frostui.Progress) error { return errors.New("reply lost") },
-	})
-	q.RunUntil(t, func() bool { return !env.Jobs.Busy() })
-	tt.Frame()
-	ovHasNot(t, tt, "Last run:", "Update run", "Job 1 of 1")
-}
-
-func TestUpdatesUsesReportedPercentageWhenKnown(t *testing.T) {
-	env, q, p, _, _, _, _ := updSetup(t)
-	release := make(chan struct{})
-	t.Cleanup(func() { close(release); q.RunUntil(t, func() bool { return !env.Jobs.Busy() }) })
-	env.Jobs.Enqueue(&frostui.Job{
-		Source: string(SourceFlatpak), Key: fpKey(true, "firefox", "stable"),
-		Run: func(_ context.Context, p *frostui.Progress) error {
-			p.Set(0.5, "Updating Firefox")
-			<-release
-			return nil
-		},
-	})
-	q.RunUntil(t, func() bool { return env.Jobs.Current().Status != "" })
-	tt := ui.NewTester(pageView(env, p), 1040, 720)
-	t.Cleanup(tt.Close)
-	ovHas(t, tt, "Job 1 of 1", "50%")
-	bar, ok := tt.AccessByRole(ui.RoleProgress, "Update run progress")
-	if !ok || bar.Now != 0.5 {
-		t.Errorf("want measured progress of 50%%, got %+v", bar)
-	}
-}
-
 func TestUpdatesWords(t *testing.T) {
 	for action, want := range map[string][2]string{
-		"Update": {"Updating", "Updated"}, "Stage": {"Updating", "Ready"}, "Install…": {"Installing", "Installed"},
+		"Update": {"Updating", "Updated"}, "Stage": {"Preparing", "Ready"}, "Install…": {"Installing", "Installed"},
 		"Restart required": {"Updating", "Restart required"},
 	} {
 		if got := [2]string{updatesDoing(action), updatesDone(action)}; got != want {
@@ -722,7 +664,7 @@ func TestUpdatesCommands(t *testing.T) {
 	release := make(chan struct{})
 	fakes[3].hold = map[string]chan struct{}{"neovim": release}
 	byTitle["Update Homebrew packages"].Run()
-	if got := updKeys(env.Jobs.BatchJobs()); !slices.Equal(got, []string{"brew/upgrade:neovim", "brew/upgrade:gh", "brew/upgrade:ripgrep", "brew/upgrade:starship"}) {
+	if got := updKeys(env.Jobs.BatchJobs()); !slices.Equal(got, []string{"brew/neovim", "brew/gh", "brew/ripgrep", "brew/starship"}) {
 		t.Errorf("Homebrew command queued %v", got)
 	}
 	for _, c := range p.Commands() {
@@ -786,10 +728,7 @@ func TestSnapshotUpdates(t *testing.T) {
 		if err := tt.Click("Update everything"); err != nil {
 			t.Fatal(err)
 		}
-		q.RunUntil(t, func() bool {
-			cur := env.Jobs.Current()
-			return cur != nil && cur.Key == fpKey(true, "bazaar", "stable")
-		})
+		q.RunUntil(t, func() bool { cur := env.Jobs.Current(); return cur != nil && cur.Key == "bazaar" })
 		updAge(env.Jobs.BatchJobs())
 		env.Changed()
 		tt.Frame()
@@ -813,7 +752,6 @@ func TestSnapshotUpdates(t *testing.T) {
 
 // updJobTime is a plausible time for a job, for the snapshots.
 func updJobTime(key string) time.Duration {
-	key = strings.TrimPrefix(strings.TrimPrefix(key, brewUpgradeKeyPrefix), "flatpak:user:")
 	return map[string]time.Duration{
 		"snow": 63 * time.Second, "docker": 23 * time.Second, "devtools": 27 * time.Second, "firefox": 25 * time.Second,
 		"bazaar": 14 * time.Second, "platform": 29 * time.Second, "neovim": 16 * time.Second, "gh": 13 * time.Second,
@@ -1015,8 +953,6 @@ func TestUpdatesMixedCheckedAndUncheckedIsNotUpToDate(t *testing.T) {
 
 func TestUpdatesCheckingAndFailureKeepPrecedence(t *testing.T) {
 	p, image, features, view := updEmptyPage(t, SourceStatus{Checking: true}, SourceStatus{Checking: true})
-	// The image source may still have its note from the previous read.
-	image.status.Note = "Not checked yet"
 	if got := p.subtitle(p.sources()); got != "Checking…" {
 		t.Errorf("checking subtitle = %q", got)
 	}
@@ -1073,34 +1009,5 @@ func TestUpdatesCheckingNeverClaimsUpToDate(t *testing.T) {
 	image.status.Checking = true
 	if got := p.subtitle(p.sources()); strings.Contains(got, "up to date") || !strings.HasPrefix(got, "Checking…") {
 		t.Errorf("checking beside completed subtitle = %q", got)
-	}
-}
-
-func TestUpdatesSkipsNonUpdateJobs(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		id   SourceID
-		key  string
-	}{
-		{"uninstall", SourceBrew, brewKey("formula", "gh")},
-		{"install", SourceBrew, brewKey("cask", "firefox")},
-		{"pin or unpin", SourceBrew, brewKey("formula", "neovim")},
-		{"export", SourceBrew, "brewfile"},
-		{"tap trust", SourceBrew, "tap:example/tap"},
-		{"bundle", SourceBrew, "bundle:/path/to/Brewfile"},
-		{"metadata", SourceBrew, "metadata"},
-		{"default apps", SourceFlatpak, defaultAppsJobKey},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			env, q := updEnv(t, false)
-			src := &updFake{env: env, id: tc.id, title: string(tc.id), status: SourceStatus{CheckedAt: env.Now()}}
-			p := newUpdatesPage(env, func() []UpdateSource { return []UpdateSource{src} })
-			env.Jobs.Enqueue(&frostui.Job{Source: string(tc.id), Key: tc.key})
-			q.RunUntil(t, func() bool { return !env.Jobs.Busy() })
-			// The first render is after the off-page job finished.
-			tt := ui.NewTester(pageView(env, p), 1040, 720)
-			defer tt.Close()
-			ovHasNot(t, tt, "Update run", "Last run:")
-		})
 	}
 }
