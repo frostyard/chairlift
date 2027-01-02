@@ -18,7 +18,6 @@
 package views
 
 import (
-	"fmt"
 	"log"
 	"time"
 
@@ -284,11 +283,15 @@ func launchDesktopApp(id string) error {
 // reason in the log. In a dry run these launches are real; the external application is not
 // in rehearsal.
 func (e *Env) launchApp(launch func(id string) error, id string) {
+	e.launchNamedApp(launch, id, id)
+}
+
+func (e *Env) launchNamedApp(launch func(id string) error, id, name string) {
 	log.Printf("Launching app: %s", id)
 	Go(e, func() error { return launch(id) }, func(err error) {
 		if err != nil {
 			log.Printf("Failed to launch app %s: %v", id, err)
-			e.ToastError(fmt.Sprintf("Failed to launch %s", id))
+			e.ToastError("Failed to launch " + name)
 		}
 	})
 }

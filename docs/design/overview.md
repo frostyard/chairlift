@@ -2336,10 +2336,11 @@ without reading the title again on a page-data refresh.
 ### URL and application opening
 
 Links are MyGo links: `ui.Link` in the Help dialog (`Main.showHelp`), the
-About dialog, the Overview's os-release URLs and the Problems page's "What is
-sent" opens the URL with the desktop's default handler (MyGo's URL opener,
-GIO's `g_app_info_launch_default_for_uri` on Linux); the first run's Reporting
-step calls `c.OpenURLThen` and logs a failure. No `xdg-open` is run.
+About dialog, the Overview's os-release URLs and the Problems page's
+"Read the full privacy notice online" link open URLs with the desktop's default
+handler (MyGo's URL opener, GIO's `g_app_info_launch_default_for_uri` on Linux);
+the first run's Reporting step calls `c.OpenURLThen` and logs a failure.
+No `xdg-open` is run.
 
 Desktop applications start by their desktop file ID through
 `frostui.LaunchDesktopApp` in live mode and `rehearsalLaunch.desktopApp`
@@ -2347,16 +2348,18 @@ with a cache-preserving launch context in rehearsal. GIO resolves the desktop
 entry and launches it in process through GIO (`g_desktop_app_info_new` and
 `g_desktop_app_info_launch_uris_as_manager`, from `libgio-2.0.so.0` loaded
 with purego), detached from ChairLift's stdout and stderr, and does not wait
-for the app. No launcher program runs. A missing, deleted (`Hidden=true`) or
-unlaunchable entry fails before the call returns, with GIO's reason in the
-error. The lookup and the launch are synchronous and can block, so
-`Env.launchApp` runs the page's `launch` backend (both report through
-`cmdlog.Launch`) on a goroutine and hands the result back with
-`Env.Post`; a failure is an error toast ("Failed to launch <id>") with GIO's
-reason in the log. The Overview's system monitor button and palette command
-use it through `overviewPage.openHealthApp`; the Apps page's software center
+for the app. No launcher program runs. If GIO cannot resolve or launch the
+desktop entry, the launcher returns an error. The lookup and launch are
+synchronous and can block, so
+`Env.launchNamedApp` (also used by `Env.launchApp`) runs the launch backend
+on a goroutine and hands the result back with `Env.Post`. A failure reports
+"Failed to launch Lodge" for the Bundles card, or "Failed to launch <id>"
+for the other buttons below, with GIO's reason in the log. The Overview's
+system monitor button and palette command use it through
+`overviewPage.openHealthApp`; the Apps page's software center
 button and palette command and a Flatpak app's Open use it through
-`Flatpak.LaunchApp`. A launch is not a software change job and runs for
+`Flatpak.LaunchApp`. The installed Lodge card uses the window's same launch
+backend for **Open Lodge**. A launch is not a software change job and runs for
 real in dry run. GIO gets no display launch context, so startup
 notification and Wayland focus activation are not supplied.
 
@@ -2376,7 +2379,9 @@ and again after the MyGo port.
   `io.github.kolunmi.Bazaar`, and the first installed menu-visible candidate
   from `system_page.health_group.app_id`, defaulting to GNOME System Monitor,
   then KDE System Monitor) or from Flatpak's installed-app
-  list (the Apps inspector's Open), never from typed input. No shell runs.
+  list (the Apps inspector's Open). The Lodge card uses the fixed ID
+  `org.frostyard.Lodge.desktop`. No launch takes an ID from typed input or
+  runs a shell.
 - **Maintenance scripts with `sudo: true`:** `runMaintenanceCommand` runs
   `pkexec <script>` with the script path from the configuration
   (`pageview.MaintenanceCommand`), outside the fixed helper set of

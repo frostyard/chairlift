@@ -146,13 +146,19 @@ progress before confirmation. On confirmation the existing Homebrew install
 job runs `brew install --cask frostyard/tap/lodge`. Rehearsal previews that
 command without running it. A failed install reopens the action.
 
-`brewBundles.applyStatus` recognises the `lodge` token from the installed cask
+`brewBundles.applyInventory` recognises the `lodge` token from the installed cask
 inventory. On live install success the job refreshes that inventory and checks
 the existing Brewfiles again, so the plain chezmoi row reflects the installed
-dependency. The Bundles worker also checks the fixed Lodge setup marker and
-resolves `org.frostyard.Lodge.desktop` with GIO without launching it. Before
-setup, the card points to the Lodge app if its desktop entry resolves, or to
-`lodge setup` in Terminal otherwise. It does not set up Lodge or write its files.
+dependency. The cask installs the command; the separately shipped Lodge app
+provides `org.frostyard.Lodge.desktop`. If GIO resolves that entry, the
+installed card offers **Open Lodge**. It launches the entry on a worker and
+reports a launch failure on screen. Before setup, without that entry, the
+card still points to `lodge setup` in Terminal.
+
+On returning focus to Snow Manager with Bundles selected, the card checks
+its local status without waiting for the Homebrew inventory worker. It reads
+the fixed Lodge setup marker, not its contents, and shows **Lodge is set up.**
+when it finds the marker. It does not set up Lodge or write its files.
 
 When mise is not executable on PATH or at `~/.local/bin/mise`, the installed
 Lodge card shows a copyable mise install command for the user to run separately.

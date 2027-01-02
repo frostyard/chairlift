@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Apps → Bundles Lodge card on window focus",
+  "correction": "Belief: the existing Bundles focus refresh made the Lodge marker visible as soon as it was read. Reality: the old worker held the marker result until Homebrew inventory completed, so a slow inventory left the setup hint stale despite a native focus event. Publish the local Lodge status independently.",
+  "evidence": "In a live X11 Snow Manager session on the Lodge card baseline, holding the fake Homebrew inventory after returning focus left the setup hint on screen until the fake was released. The changed build showed Lodge is set up with the fake still held; TestBrewLodgeRefreshDoesNotWaitForInventory covers this timing.",
+  "promoted_to": "docs/design/package-managers.md#lodge-command-offer"
+}

@@ -289,10 +289,12 @@ An agent must not break these:
   `brew_group`. Confirm the package trust and install in one question before
   queuing `brew install --cask frostyard/tap/lodge`; no separate trust command,
   live APT, or setup. Read command installation from the Homebrew cask inventory,
-  not from the desktop entry or the setup marker. Use that same marker for setup
-  guidance, name the Lodge app only when its installed desktop entry resolves,
-  and offer the manual mise step only if neither PATH nor `~/.local/bin/mise`
-  has an executable. Never run the mise installer from the card.
+  not from the desktop entry or the setup marker. On the installed card,
+  **Open Lodge** launches `org.frostyard.Lodge.desktop` when GIO resolves it;
+  otherwise, before setup, keep the Terminal hint. Recheck the same read-only
+  setup marker when the window regains focus in Bundles, without waiting for
+  Homebrew inventory. Offer the manual mise step only if neither PATH nor
+  `~/.local/bin/mise` has an executable. Never run the mise installer from the card.
 - **First-run mode stays user-level, pure at its gate, and opt-in per image**
   ([ADR-0014](docs/adr/0014-first-run-mode.md)). `cmd/chairlift-first-run`
   imports no UI toolkit (no MyGo, no frostui, no GTK binding;
@@ -420,8 +422,8 @@ An agent must not break these:
   results back with `Env.Post` (MyGo's `Window.Update`, through the app's
   `poster`, which keeps posts made before the window exists), which runs the
   function and then `Env.Changed`. So do desktop app launches
-  (`Env.launchApp`): `frostui.LaunchDesktopApp`'s GIO lookup and launch are
-  synchronous and may block. The monitor lookup uses MyGo's menu-visible
+  (`Env.launchApp` or `Env.launchNamedApp`): `frostui.LaunchDesktopApp`'s GIO
+  lookup and launch are synchronous and may block. The monitor lookup uses MyGo's menu-visible
   desktop entries and their localized names, selecting the first installed
   `health_group.app_id` candidate. Views run once and follow signals:
   `Window.Update` rebuilds nothing, so the page area reads `Env.Version()` in

@@ -26,7 +26,8 @@ and wraps the running job's progress in the rail.
   entry and launches it in process through GIO, detached from ChairLift's
   stdout and stderr, and fails with GIO's reason when the entry is missing
   or cannot be launched. The lookup and the launch are synchronous, so the
-  views call it on a goroutine (`Env.launchApp`) and post the result back.
+  views call it on a goroutine (`Env.launchApp` or `Env.launchNamedApp`) and
+  post the result back.
 - **Waking the window.** MyGo 1.0's `Window.Update` rebuilds nothing, so
   ChairLift uses no waker: the console wakes the window itself through its
   post, with at most one post pending, and the page area follows
