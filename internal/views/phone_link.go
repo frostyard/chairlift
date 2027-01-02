@@ -131,7 +131,7 @@ func phoneLinkStatus(state phonelink.State, timedOut bool) string {
 	case phonelink.TileOff:
 		return "The phone link is off in Quick Settings."
 	case phonelink.ExtensionsOff:
-		return "All add-ons are turned off in GNOME. Turn them back on there to use the phone link."
+		return "GNOME’s user extensions are off. Open Extension Manager and turn on Use Extensions to use the phone link."
 	case phonelink.OwnCopy:
 		return "You’re using your own copy of the phone link. " + launchmode.DisplayName + " only controls the copy that comes with Snow."
 	case phonelink.Starting:
