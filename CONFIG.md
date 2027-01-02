@@ -108,7 +108,8 @@ ChairLift ignores this key.
 - `brew_group`: Installed Homebrew formulae/casks in the Installed table, with
   uninstall actions, formula pin/unpin actions, and the export to `~/Brewfile`
 - `brew_search_group`: The Search Homebrew tab: search and install Homebrew formulae and casks; it points to Bazaar for apps with a window whenever the Apps page shows **Open Bazaar**
-- `brew_bundles_group`: The Bundles tab: curated Homebrew package bundles
+- `brew_bundles_group`: The Bundles tab: curated Homebrew package bundles and
+  the Lodge command offer when Homebrew is usable
   - `bundles_paths`: Array of directories searched for immediate
     `*.Brewfile` entries (default: `['/usr/share/snow/bundles']`). Missing
     directories are ignored so one configuration can cover multiple

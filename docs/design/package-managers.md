@@ -135,6 +135,31 @@ and Homebrew is installed. Its confirmation uses `Env.askAppAction` to return
 focus on either answer while the button is present. The palette runs the same
 export without requesting focus on the Bundles button.
 
+### Lodge command offer
+
+When the Bundles group is enabled and Homebrew is usable for this account,
+`Brew.DrawBundles` shows one Lodge card immediately before the first chezmoi
+row (or at the top of the rows without one). The ordinary chezmoi Brewfile
+stays in place. The command palette offers the same **Install Lodge** action.
+`Brew.askLodge` reserves the action without starting a job or showing install
+progress before confirmation. On confirmation the existing Homebrew install
+job runs `brew install --cask frostyard/tap/lodge`. Rehearsal previews that
+command without running it. A failed install reopens the action.
+
+`brewBundles.applyStatus` recognises the `lodge` token from the installed cask
+inventory. On live install success the job refreshes that inventory and checks
+the existing Brewfiles again, so the plain chezmoi row reflects the installed
+dependency. The Bundles worker also checks the fixed Lodge setup marker and
+resolves `org.frostyard.Lodge.desktop` with GIO without launching it. Before
+setup, the card points to the Lodge app if its desktop entry resolves, or to
+`lodge setup` in Terminal otherwise. It does not set up Lodge or write its files.
+
+When mise is not executable on PATH or at `~/.local/bin/mise`, the installed
+Lodge card shows a copyable mise install command for the user to run separately.
+Returning to Bundles rechecks both locations without running mise, so the
+command disappears after the script installs to `~/.local/bin` even if the
+app's PATH did not change.
+
 ### Optional Snow shell setup
 
 Apps → Bundles probes the per-shell loaders in `/usr/share/snow/shell` on a

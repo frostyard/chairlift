@@ -3,6 +3,7 @@ package views
 import (
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -36,6 +37,7 @@ type brewBundles struct {
 	fonts     fontPanel
 	open      string
 	inventory actionstate.RefreshGate
+	lodge     lodgeOffer
 }
 
 // brewBundle is one row in the bundle list.
@@ -93,17 +95,14 @@ func readBundleInventory() bundleview.Inventory {
 // checks prevent a slower pre-install inventory superseding a newer one.
 func (b *Brew) refreshBundleInventory() {
 	bd := &b.bundles
-	read := b.be.bundleInventory
-	if !bd.homebrew || len(bd.items) == 0 || read == nil || b.env.DryRun || b.dryRun() {
+	if !bd.homebrew || b.env.DryRun || b.dryRun() {
 		return
 	}
+	be, setup := b.be, bd.shell.backend
 	gen := bd.inventory.Begin()
-	Go(b.env, read, func(inv bundleview.Inventory) {
-		if !bd.inventory.IsCurrent(gen) {
-			return
-		}
-		for _, item := range bd.items {
-			item.coverage = inv.Check(item.text)
+	Go(b.env, func() bundleStatus { return be.readBundleStatus(setup) }, func(status bundleStatus) {
+		if bd.inventory.IsCurrent(gen) {
+			bd.applyStatus(status)
 		}
 	})
 }
@@ -136,7 +135,7 @@ func (b *Brew) loadBundles() {
 		shellSetup  shellsetup.Setup
 		shellStates shellsetup.States
 		shellTools  [len(shellsetup.Tools)]bool
-		inventory   bundleview.Inventory
+		status      bundleStatus
 	}
 	Go(b.env, func() result {
 		bundles, err := be.bundles(paths)
@@ -159,8 +158,8 @@ func (b *Brew) loadBundles() {
 			r.texts = append(r.texts, text)
 			r.packages = append(r.packages, pageview.BrewfileEntries(text))
 		}
-		if len(bundles) > 0 && usable && r.available && !dry && be.bundleInventory != nil {
-			r.inventory = be.bundleInventory()
+		if usable && r.available && !dry {
+			r.status = be.readBundleStatus(r.shellSetup)
 		}
 		return r
 	}, func(r result) {
@@ -176,8 +175,9 @@ func (b *Brew) loadBundles() {
 		bd.items = nil
 		for i, bundle := range r.bundles {
 			bd.items = append(bd.items, &brewBundle{Bundle: bundle, packages: r.packages[i],
-				text: r.texts[i], coverage: r.inventory.Check(r.texts[i]), setup: setupForBundle(bundle.Name)})
+				text: r.texts[i], setup: setupForBundle(bundle.Name)})
 		}
+		bd.applyStatus(r.status)
 		b.refreshFonts()
 	})
 }
@@ -311,8 +311,15 @@ func (b *Brew) DrawBundles() {
 				}
 			})
 		}
-		for _, item := range b.bundleRows() {
-			b.drawBundle(item)
+		rows := b.bundleRows()
+		lodgeAt := slices.IndexFunc(rows, func(item *brewBundle) bool { return item.Name == "chezmoi" })
+		for i := 0; i <= len(rows); i++ {
+			if i == max(0, lodgeAt) && b.lodgeOffered() {
+				b.drawLodge()
+			}
+			if i < len(rows) {
+				b.drawBundle(rows[i])
+			}
 		}
 	})
 }

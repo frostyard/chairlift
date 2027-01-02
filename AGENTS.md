@@ -282,8 +282,17 @@ An agent must not break these:
   and Fish controls do not depend on Lodge. The Homebrew installed inventory
   uses only the same marker probe: with a Lodge setup, formula uninstall
   confirmations warn conditionally and point to `lodge remove`. Do not infer
-  membership from a setup marker. Cask confirmations and the uninstall action
-  itself do not change.
+  membership from a setup marker. Cask uninstall confirmations and the
+  uninstall action itself do not change.
+- **The Lodge offer installs only through Homebrew.** Apps → Bundles offers
+  Lodge above chezmoi when this account can use Homebrew, independently of
+  `brew_group`. Confirm the package trust and install in one question before
+  queuing `brew install --cask frostyard/tap/lodge`; no separate trust command,
+  live APT, or setup. Read command installation from the Homebrew cask inventory,
+  not from the desktop entry or the setup marker. Use that same marker for setup
+  guidance, name the Lodge app only when its installed desktop entry resolves,
+  and offer the manual mise step only if neither PATH nor `~/.local/bin/mise`
+  has an executable. Never run the mise installer from the card.
 - **First-run mode stays user-level, pure at its gate, and opt-in per image**
   ([ADR-0014](docs/adr/0014-first-run-mode.md)). `cmd/chairlift-first-run`
   imports no UI toolkit (no MyGo, no frostui, no GTK binding;
