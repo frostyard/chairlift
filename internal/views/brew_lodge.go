@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
-	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -12,7 +11,7 @@ import (
 	"github.com/frostyard/chairlift/internal/homebrew"
 	"github.com/frostyard/chairlift/internal/shellsetup"
 	"github.com/frostyard/chairlift/internal/views/actionmsg"
-	"github.com/frostyard/chairlift/internal/views/bundleview"
+	"github.com/frostyard/chairlift/internal/views/actionstate"
 	"github.com/frostyard/chairlift/internal/views/pageview"
 	"github.com/frostyard/frostui"
 )
@@ -27,22 +26,16 @@ const (
 type lodgeOffer struct {
 	action    brewAction
 	installed bool
-	setup     bool
-	app       bool
-	mise      bool
+	status    lodgeStatus
+	refresh   actionstate.RefreshGate
 }
 
-type bundleStatus struct {
-	inventory  bundleview.Inventory
-	setup, app bool
-	mise       bool
+type lodgeStatus struct {
+	setup, app, mise bool
 }
 
-func (be brewBackend) readBundleStatus(setup shellsetup.Setup) bundleStatus {
-	status := bundleStatus{setup: setup.HasLodgeSetup()}
-	if be.bundleInventory != nil {
-		status.inventory = be.bundleInventory()
-	}
+func (be brewBackend) readLodgeStatus(setup shellsetup.Setup) lodgeStatus {
+	var status lodgeStatus
 	if be.lookupApp != nil {
 		found, err := be.lookupApp(lodgeAppID)
 		status.app = found && err == nil
@@ -52,6 +45,7 @@ func (be brewBackend) readBundleStatus(setup shellsetup.Setup) bundleStatus {
 		home, _ = be.home()
 	}
 	status.mise = miseAvailable(home)
+	status.setup = setup.HasLodgeSetup()
 	return status
 }
 
@@ -66,18 +60,17 @@ func miseAvailable(home string) bool {
 	return err == nil
 }
 
-func (bd *brewBundles) applyStatus(status bundleStatus) {
-	for _, item := range bd.items {
-		item.coverage = status.inventory.Check(item.text)
-	}
-	lodge := &bd.lodge
-	if status.inventory.CasksKnown {
-		// Homebrew's installed cask list reports the token, not the tap-qualified argument.
-		lodge.installed = slices.ContainsFunc(status.inventory.Casks, func(pkg homebrew.Package) bool {
-			return pkg.Name == "lodge"
-		})
-	}
-	lodge.setup, lodge.app, lodge.mise = status.setup, status.app, status.mise
+// Refresh the card's local probes independently of Homebrew's inventory.
+// The marker can change while the window is away even if brew is slow.
+func (b *Brew) refreshLodgeStatus() {
+	lodge := &b.bundles.lodge
+	be, setup := b.be, b.bundles.shell.backend
+	gen := lodge.refresh.Begin()
+	Go(b.env, func() lodgeStatus { return be.readLodgeStatus(setup) }, func(status lodgeStatus) {
+		if lodge.refresh.IsCurrent(gen) {
+			lodge.status = status
+		}
+	})
 }
 
 func (b *Brew) lodgeOffered() bool {
@@ -141,9 +134,9 @@ func (b *Brew) drawLodge() {
 				} else {
 					guidance := "To set up Lodge, run lodge setup in Terminal."
 					switch {
-					case lodge.setup:
+					case lodge.status.setup:
 						guidance = "Lodge is set up."
-					case lodge.app:
+					case lodge.status.app:
 						guidance = "To set up Lodge, open the Lodge app."
 					}
 					frostui.Caption(guidance).Style(s.Wrap(true))
@@ -151,6 +144,11 @@ func (b *Brew) drawLodge() {
 			})
 			if lodge.installed {
 				frostui.IconPill("object-select", "Installed", frostui.Success)
+				if lodge.status.app {
+					frostui.LabeledButton("go-next", "Open Lodge", false).OnClick(func() {
+						b.env.launchNamedApp(b.env.LaunchDesktopApp, lodgeAppID, "Lodge")
+					})
+				}
 				return
 			}
 			busy := lodge.action.running != ""
@@ -167,7 +165,7 @@ func (b *Brew) drawLodge() {
 			})
 			b.env.restoreAppActionFocus(btn, target)
 		})
-		if lodge.installed && !lodge.mise {
+		if lodge.installed && !lodge.status.mise {
 			drawMiseStep()
 		}
 	})

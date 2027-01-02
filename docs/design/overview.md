@@ -2343,16 +2343,18 @@ with a cache-preserving launch context in rehearsal. GIO resolves the desktop
 entry and launches it in process through GIO (`g_desktop_app_info_new` and
 `g_desktop_app_info_launch_uris_as_manager`, from `libgio-2.0.so.0` loaded
 with purego), detached from ChairLift's stdout and stderr, and does not wait
-for the app. No launcher program runs. A missing, deleted (`Hidden=true`) or
-unlaunchable entry fails before the call returns, with GIO's reason in the
-error. The lookup and the launch are synchronous and can block, so
-`Env.launchApp` runs the page's `launch` backend (both report through
-`cmdlog.Launch`) on a goroutine and hands the result back with
-`Env.Post`; a failure is an error toast ("Failed to launch <id>") with GIO's
-reason in the log. The Overview's system monitor button and palette command
-use it through `overviewPage.openHealthApp`; the Apps page's software center
+for the app. No launcher program runs. If GIO cannot resolve or launch the
+desktop entry, the launcher returns an error. The lookup and launch are
+synchronous and can block, so
+`Env.launchNamedApp` (also used by `Env.launchApp`) runs the launch backend
+on a goroutine and hands the result back with `Env.Post`. A failure reports
+"Failed to launch Lodge" for the Bundles card, or "Failed to launch <id>"
+for the other buttons below, with GIO's reason in the log. The Overview's
+system monitor button and palette command use it through
+`overviewPage.openHealthApp`; the Apps page's software center
 button and palette command and a Flatpak app's Open use it through
-`Flatpak.LaunchApp`. A launch is not a software change job and runs for
+`Flatpak.LaunchApp`. The installed Lodge card uses the window's same launch
+backend for **Open Lodge**. A launch is not a software change job and runs for
 real in dry run. GIO gets no display launch context, so startup
 notification and Wayland focus activation are not supplied.
 

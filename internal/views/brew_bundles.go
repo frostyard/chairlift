@@ -98,13 +98,27 @@ func (b *Brew) refreshBundleInventory() {
 	if !bd.homebrew || b.env.DryRun || b.dryRun() {
 		return
 	}
-	be, setup := b.be, bd.shell.backend
-	gen := bd.inventory.Begin()
-	Go(b.env, func() bundleStatus { return be.readBundleStatus(setup) }, func(status bundleStatus) {
-		if bd.inventory.IsCurrent(gen) {
-			bd.applyStatus(status)
-		}
-	})
+	b.refreshLodgeStatus()
+	if read := b.be.bundleInventory; read != nil {
+		gen := bd.inventory.Begin()
+		Go(b.env, read, func(inventory bundleview.Inventory) {
+			if bd.inventory.IsCurrent(gen) {
+				bd.applyInventory(inventory)
+			}
+		})
+	}
+}
+
+func (bd *brewBundles) applyInventory(inventory bundleview.Inventory) {
+	for _, item := range bd.items {
+		item.coverage = inventory.Check(item.text)
+	}
+	if inventory.CasksKnown {
+		// Homebrew's installed cask list reports the token, not the tap-qualified argument.
+		bd.lodge.installed = slices.ContainsFunc(inventory.Casks, func(pkg homebrew.Package) bool {
+			return pkg.Name == "lodge"
+		})
+	}
 }
 
 // BundlesAvailable reports whether the Apps page shows the Bundles tab
@@ -135,7 +149,8 @@ func (b *Brew) loadBundles() {
 		shellSetup  shellsetup.Setup
 		shellStates shellsetup.States
 		shellTools  [len(shellsetup.Tools)]bool
-		status      bundleStatus
+		inventory   bundleview.Inventory
+		lodge       lodgeStatus
 	}
 	Go(b.env, func() result {
 		bundles, err := be.bundles(paths)
@@ -159,7 +174,10 @@ func (b *Brew) loadBundles() {
 			r.packages = append(r.packages, pageview.BrewfileEntries(text))
 		}
 		if usable && r.available && !dry {
-			r.status = be.readBundleStatus(r.shellSetup)
+			if be.bundleInventory != nil {
+				r.inventory = be.bundleInventory()
+			}
+			r.lodge = be.readLodgeStatus(r.shellSetup)
 		}
 		return r
 	}, func(r result) {
@@ -177,7 +195,8 @@ func (b *Brew) loadBundles() {
 			bd.items = append(bd.items, &brewBundle{Bundle: bundle, packages: r.packages[i],
 				text: r.texts[i], setup: setupForBundle(bundle.Name)})
 		}
-		bd.applyStatus(r.status)
+		bd.applyInventory(r.inventory)
+		bd.lodge.status = r.lodge
 		b.refreshFonts()
 	})
 }

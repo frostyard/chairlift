@@ -235,7 +235,7 @@ func (e *Env) restoreAppActionFocus(el ui.Element, target appActionTarget) {
 	}
 }
 
-// refreshShellChoices runs on entering Bundles, not on every redraw.
+// refreshShellChoices runs on Bundles entry and window refocus, not on redraw.
 func (p *appsPage) refreshShellChoices() {
 	if p.tab == appsTabBundles && p.s != nil && p.s.Brew != nil {
 		p.s.Brew.refreshShellStatus()
