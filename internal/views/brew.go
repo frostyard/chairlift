@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/frostyard/chairlift/internal/desktopentry"
 	"github.com/frostyard/chairlift/internal/homebrew"
 	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/shellsetup"
@@ -74,6 +75,7 @@ type brewBackend struct {
 	shellSetup   func() shellsetup.Setup
 	shellTools   func(shellsetup.Setup) [len(shellsetup.Tools)]bool
 	fonts        func(shellsetup.Setup) shellsetup.FontStatus
+	lookupApp    func(id string) (bool, error)
 }
 
 func homebrewBackend() brewBackend {
@@ -103,6 +105,7 @@ func homebrewBackend() brewBackend {
 		shellSetup:      shellsetup.New,
 		shellTools:      shellsetup.Setup.InstalledTools,
 		fonts:           shellsetup.Setup.InspectFont,
+		lookupApp:       desktopentry.Lookup,
 	}
 }
 
@@ -472,6 +475,16 @@ func (b *Brew) Commands() []frostui.Command {
 			c.Disabled, c.Reason = true, "running"
 		}
 		cmds = append(cmds, c)
+	}
+	if b.lodgeOffered() {
+		cmd := frostui.Command{ID: "brew.install-lodge", Title: lodgeAction, Group: group,
+			Icon: "system-software-install", Hint: "terminal Bash Git chezmoi mise", Run: func() { b.askLodge(appActionTarget{}) }}
+		if b.bundles.lodge.installed {
+			cmd.Disabled, cmd.Reason = true, "installed"
+		} else if b.bundles.lodge.action.inUse() {
+			cmd.Disabled, cmd.Reason = true, "install pending"
+		}
+		cmds = append(cmds, cmd)
 	}
 	if b.BundlesAvailable() && b.have == brewInstalled {
 		for _, bd := range b.bundles.items {
