@@ -266,7 +266,7 @@ computer"), which must not come back:
 | Limits | `ReportingLimits()`: at most 20 reports a day, each problem once a week, plus one weekly count | — |
 | "Send pending reports" | `ReportingSendPending` | Shows in Auto mode only; runs `reporting.Run` now, disabled with its reason while it cannot (loading, not Auto mode, an invalid endpoint, not a release build, a run going) |
 | "Weekly count" | `ReportingCountRow`: "Weekly count" with `Review…` | Shows in Ask mode while this ISO week's count was not sent; `Review…` opens the same Report dialog for the count |
-| "What is sent" | `ReportingWhat`: `https://frostyard.org/privacy/problem-reports/` | A link that MyGo's URL opener opens in the default browser |
+| "What is sent" | Shared inline summary (`views.ReportingPrivacy`): report contents, weekly count and exclusions | Each paragraph takes keyboard focus. **Read the full privacy notice online** is a separate link to `https://frostyard.org/privacy/problem-reports/`. |
 | Sent reports | `ReportingSentSummary` ("No reports have been sent.", "1 report sent", "<n> reports sent") over `SentRows(state, loc)`: the send date and the kind's title, the `report_id` below; newest first, at most 50 | A collapsible list (only the summary while nothing was sent), disabled while reporting is off |
 
 A problem card has a **Report…** button when the reporting group is on and
