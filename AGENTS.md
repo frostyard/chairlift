@@ -387,9 +387,14 @@ An agent must not break these:
   process handling only for the legacy path; its result tags stay in the
   raw progress events, not in display text.
   While a local system image job runs, the Updates header uses that job's
-  progress message, as the rail does. The Updates run bar stays indeterminate
-  without a measured fraction. Do not display the last unchecked state as the
-  current status while the source is checking or the image job is running.
+  progress message, as the rail does. Snow's initial service step covers
+  checking and a possible download; it does not signal that a pull started.
+  Do not display the earlier check result as current during a check or image
+  job, but keep the confirmed restart notice for a staged image or queued Go
+  back until deployment readback changes it. The Updates and Overview bars
+  are indeterminate without a measured fraction; the footer job button omits
+  its percentage. Updates follows only image checks and update jobs, not
+  other work from the same sources (such as package installs or removals).
 - **Unanswered update notices are not update state.** A live image check,
   feature update or enable request can leave one user-local receipt per
   kind ([ADR-0028](docs/adr/0028-remember-unanswered-update-requests.md)).

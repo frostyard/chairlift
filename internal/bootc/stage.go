@@ -123,6 +123,11 @@ func stageUpdate(ctx context.Context, progressCh chan<- ProgressEvent, dial varl
 		}
 		// A step introduced by a newer service still has display text.
 		trace.Line(text)
+		if step == "preparing" {
+			// Snow reports this before the stager runs, with no separate
+			// signal for checking the registry or pulling the image.
+			text = "Checking for a system image update and downloading it if available. This can take several minutes."
+		}
 		send(text)
 		return nil
 	})

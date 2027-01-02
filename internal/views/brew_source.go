@@ -236,6 +236,8 @@ func (b *Brew) UpgradeAll() {
 	b.env.enqueueSoftwareChange(jobs...)
 }
 
+const brewUpgradeKeyPrefix = "upgrade:"
+
 // upgradeJob returns the job that upgrades name, or nil when its upgrade or
 // its installed row's action is already in use.
 func (b *Brew) upgradeJob(name, from string) *frostui.Job {
@@ -249,7 +251,7 @@ func (b *Brew) upgradeJob(name, from string) *frostui.Job {
 	// (see enqueue).
 	return &frostui.Job{
 		Source:      brewJobSource,
-		Key:         name,
+		Key:         brewUpgradeKeyPrefix + name,
 		Title:       "Upgrading " + name,
 		Unstoppable: true,
 		Run:         func(context.Context, *frostui.Progress) error { return upgrade(name) },
@@ -474,7 +476,10 @@ func (s *brewSource) Items() []UpdateItem {
 	kinds := b.inv.kinds()
 	items := make([]UpdateItem, 0, len(b.updates.outdated))
 	for _, p := range b.updates.outdated {
-		it := UpdateItem{Key: p.Name, Title: p.Name, From: p.Version, To: p.Latest, Action: "Upgrade"}
+		it := UpdateItem{
+			Key: p.Name, JobKey: brewUpgradeKeyPrefix + p.Name, Title: p.Name,
+			From: p.Version, To: p.Latest, Action: "Upgrade",
+		}
 		var detail []string
 		if kind, ok := kinds[p.Name]; ok {
 			detail = append(detail, strings.ToLower(kind.DisplayName()))

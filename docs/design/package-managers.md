@@ -1451,8 +1451,11 @@ The deadline and cancellation messages differ, and neither surfaces as `signal: 
 fixed `org.frostyard.SystemImage.Upgrade` request. `internal/varlink` dials,
 sends one NUL-terminated call, checks reply envelopes and reads the stream
 until a final reply. The same transport serves the unary feature calls in
-`internal/updex`. The job shows each progress message, with no percentage;
-unknown step names are legal. Server-side command output stays in the journal.
+`internal/updex`. Snow's service sends `preparing` before the stager starts.
+It has no separate check or pull step, so ChairLift describes checking and a
+possible download together, without a percentage or a claim that a download
+has begun. It shows later messages as sent and accepts unknown step names.
+Server-side command output stays in the journal.
 
 On an old image only, an absent socket and absent service unit allow the
 existing `pkexec /usr/libexec/bootc-update-stage` path if a helper is present.
@@ -1485,7 +1488,9 @@ deployment records alone. The source marks the image current for this session
 only if a live run found nothing newer, left a fresh current record and no
 image is ready for restart or reported as download-only by live bootc. A
 restart-ready image offers no item; a download-only image is not counted as
-ready. A job the queue dropped before it ran changes nothing.
+ready. While a retry runs, a staged-image or queued-return notice still
+shows on the card until the deployment readback. A job the queue dropped
+before it ran changes nothing.
 
 Overview and Maintenance share the deployment state and use
 `pageview.PreviousSnow` for the other Snow. If its build time is known, they
@@ -1497,11 +1502,10 @@ bootc status read replaces Overview’s deployment chain with the error; a
 failed refresh shows the error alongside the last known chain. Maintenance’s
 separate Go back action uses the snapshot described below, not this display
 text or the guide link. When its button names a Snow, the card omits the
-unknown-version sentence. Overview names that same Snow by date when the
-update check names none. Both pages use the offer’s date rather than a
-disagreeing update check while `Maintenance.currentRollback` supplies the
-button’s offer. When that offer is withdrawn, both fall back to the shared
-deployment status. When the return is what starts next, both pages show its
+unknown-version sentence. Both pages use the offer’s date while
+`Maintenance.currentRollback` supplies it, even when the update check
+names a different date or none at all. When the offer is withdrawn, both
+fall back to the shared deployment status. When the return is what starts next, both pages show its
 version under **Ready for restart**, or “unknown version,” without treating it
 as an update. Maintenance also shows the next-restart notice.
 

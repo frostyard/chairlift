@@ -248,7 +248,7 @@ func TestOverviewHeroRunsUpdateEverything(t *testing.T) {
 		t.Fatal("Update everything queued nothing")
 	}
 	tt.Frame()
-	ovHas(t, tt, "Working", "Checking for a newer Snow Linux image")
+	ovHas(t, tt, "Working", "System update")
 	ovHasNot(t, tt, "Update everything")
 
 	q.until(t, "the stage", func() bool { return !s.Env.Jobs.Busy() })
@@ -720,7 +720,7 @@ func ovShell(store *Store, page Page) func() {
 			env.Version()
 			var end []frostui.StatusItem
 			if cur := env.Jobs.Current(); cur != nil {
-				end = append(end, frostui.StatusItem{Text: cur.Title, Progress: max(env.Jobs.BatchFraction(), 0.01)})
+				end = append(end, frostui.StatusItem{Text: cur.Title, Progress: env.Jobs.DisplayFraction()})
 			}
 			return append(end, frostui.StatusItem{Icon: "drive-harddisk", Text: sysinfo.FormatBytes(store.Live.Disk().Free) + " free", Progress: -1})
 		}

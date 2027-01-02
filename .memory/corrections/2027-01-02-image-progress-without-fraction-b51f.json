@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "System image progress surfaces",
+  "correction": "Making the Updates run bar indeterminate did not change the Overview or footer: raw BatchFraction measures ended jobs, and clamping it to a minimum invented 1%. The Overview uses indeterminate progress and the footer omits the value while nothing is measured. The pinned kit rail still draws the raw fraction.",
+  "evidence": "TestSystemImageCheckKeepsWaitingDeploymentNotice, TestStatusBarKeepsReadyNoticeDuringImageCheck and frostui v0.13.1 JobCard",
+  "promoted_to": "docs/design/overview.md"
+}

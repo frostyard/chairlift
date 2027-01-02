@@ -736,3 +736,61 @@ func TestSystemDownloadOnlyBecomesReadyOnRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestSystemImageCheckKeepsWaitingDeploymentNotice(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		staged     bool
+		wantNotice string
+	}{
+		{"staged image", true, pageview.BootcUpdateSubtitle(true, "2026.11.08")},
+		{"queued return", false, snowRollbackDone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st, wait := WaitingImageCheckFixture(t, !tc.staged)
+			tt := ui.NewTester(pageView(st.Env, st.Page(navigation.Updates)), 1128, 800)
+			defer tt.Close()
+			if err := tt.Click(imageCheckLabel); err != nil {
+				t.Fatal(err)
+			}
+			wait()
+			tt.Frame()
+			ovHas(t, tt, "Downloading the system image… · restart to finish", pageview.RestartGuidance, tc.wantNotice)
+			ovHasNot(t, tt, "Not checked yet")
+			overview := ui.NewTester(ovView(st.Page(navigation.Overview).(*overviewPage)), 1360, 880)
+			defer overview.Close()
+			bar, ok := overview.AccessByRole(ui.RoleProgress, "Progress of the running jobs")
+			if !ok || bar.Now >= bar.Min {
+				t.Errorf("Overview must not measure this download, got %+v", bar)
+			}
+		})
+	}
+}
+
+// WaitingImageCheckFixture holds a download in a real window view so the
+// footer can be checked before the service sends its result.
+func WaitingImageCheckFixture(t *testing.T, returning bool) (*Store, func()) {
+	t.Helper()
+	f := newSysFake()
+	sysPaths[0].setup(f, sysRecord(""), !returning)
+	f.status.Status.RollbackQueued = returning
+	st, _, q := ovStore(t, sysConfig(sysAllGroups...), false, f)
+	release := make(chan struct{})
+	t.Cleanup(func() {
+		close(release)
+		q.until(t, "the image check to finish", func() bool { return !st.Env.Jobs.Busy() })
+	})
+	const phase = "Downloading the system image…"
+	st.System.bootcStage = func(_ context.Context, events chan<- bootc.ProgressEvent) (bootc.StageResult, error) {
+		events <- bootc.ProgressEvent{Type: bootc.EventMessage, Message: phase}
+		<-release
+		close(events)
+		return bootc.StageResult{}, nil
+	}
+	return st, func() {
+		q.until(t, phase, func() bool {
+			j := st.Env.Jobs.Current()
+			return j != nil && j.Status == phase
+		})
+	}
+}

@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Updates run summary",
+  "correction": "A source name alone was treated as proof that its job was an update. Homebrew and Flatpak also use that source for jobs that update nothing; identify package updates by their job keys, including when the latest batch ran off-page.",
+  "evidence": "TestUpdatesSkipsNonUpdateJobs and TestUpdatesPipelineFollowsTheJobs",
+  "promoted_to": "docs/design/overview.md"
+}

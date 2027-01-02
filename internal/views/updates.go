@@ -118,12 +118,14 @@ func (p *updatesPage) noteBatch() {
 // isUpdateRunJob selects the jobs that contribute to progress and the summary.
 func isUpdateRunJob(j *frostui.Job) bool {
 	switch SourceID(j.Source) {
-	case SourceImage, SourceBrew, SourceFirmware:
+	case SourceImage, SourceFirmware:
 		return true
+	case SourceBrew:
+		return strings.HasPrefix(j.Key, brewUpgradeKeyPrefix)
 	case SourceFeatures:
 		return !strings.HasPrefix(j.Key, featureToggleKey)
 	case SourceFlatpak:
-		return !strings.HasPrefix(j.Key, fpUninstallKeyPrefix)
+		return strings.HasPrefix(j.Key, fpAppKeyPrefix)
 	default:
 		return false
 	}
@@ -553,18 +555,21 @@ func (p *updatesPage) sourceCard(src UpdateSource, reveal bool) {
 			if p.env.Jobs.currentImage() == nil {
 				frostui.Loading(imageRunningText)
 			}
-			return
 		case status.Checking:
 			frostui.Loading("Checking for updates…")
 		case status.Err != "":
 			frostui.Problem(status.Err)
 		}
-		if !status.Checking || status.Restart || status.RollbackQueued {
+		waitingForRestart := status.Restart || status.RollbackQueued
+		if waitingForRestart || (!status.Checking && !status.Running) {
 			if noteIsCurrent {
 				updatesCurrent(status.Note)
 			} else if status.Note != "" && !noteRepeatsError {
 				frostui.Muted(status.Note).Style(s.Wrap(true))
 			}
+		}
+		if status.Running {
+			return
 		}
 		if image, ok := src.(*imageSource); ok {
 			image.imageNotesLink()

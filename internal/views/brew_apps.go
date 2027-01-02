@@ -79,7 +79,7 @@ func (b *Brew) rowInUse(name string) bool {
 // upgradeInUse reports whether the upgrade of name runs or ended.
 func (b *Brew) upgradeInUse(name string) bool {
 	a := b.updates.upgrades[name]
-	return (a != nil && a.inUse()) || b.pending(name)
+	return (a != nil && a.inUse()) || b.pending(brewUpgradeKeyPrefix+name)
 }
 
 // appsBrewErrorMessage keeps Homebrew's diagnostic out of the Apps page.

@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "System image progress protocol",
+  "correction": "Fixture messages with a download step were not proof that Snow reported that phase. The service sends preparing before running the stager and next signals staging or unlocking, so describe the check and possible download together until another step arrives.",
+  "evidence": "updex 22f85c1 internal/systemimage/server.go and stager.go; TestStageUpdateCallsSystemImageAndReadsProgressUntilFinal",
+  "promoted_to": "docs/design/package-managers.md"
+}

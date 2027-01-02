@@ -423,10 +423,10 @@ a console line under the job's source), then `Done` with the error on the UI
 thread. The queue logs `» <title>`, `✓ <title>`, `Canceled: <title>` or
 `<title> failed: <err>` to the console, turns a panic in `Run` into the
 job's error, keeps the last 200 ended jobs, and counts the batch since it was
-last idle (`Batch`, `BatchFraction`: "Job 3 of 10" in the rail's job card and
-the status bar). A job dropped before it ran gets `Done` with
-`context.Canceled` and no result, which each domain treats as "nothing
-happened" (`stageResult.ran`, a nil `firmwareOutcome`, the features jobs'
+last idle. The rail card uses `BatchFraction`, which counts a running job
+with no reported fraction as zero of that job. A job dropped before it ran
+gets `Done` with `context.Canceled` and no result, which each domain treats as
+"nothing happened" (`stageResult.ran`, a nil `firmwareOutcome`, the features jobs'
 `ran`). The rail's job card and the palette's "Stop the running jobs" call
 `Jobs.CancelAll`: it drops the queued jobs and cancels the running one,
 unless that job is `Unstoppable`.
@@ -1629,10 +1629,10 @@ it does not restart the computer. The Deployments card and the pending notes
 on What's new also show the instruction when they show a staged update.
 
 `System.stageJob` is a job on the serial queue. It calls `bootc.StageUpdate`
-with no deadline (the job is
-`Unstoppable`), shows each displayable `EventMessage` as the job's status,
-and then says "Reading system image status…" during the deployment re-read
-under `bootc.DefaultTimeout` in both modes, so the
+with no deadline (the job is `Unstoppable`). It shows each displayable
+`EventMessage` as its status, including the initial check and possible download
+wording from `bootc.StageUpdate`. It then says "Reading system image status…"
+during the deployment re-read under `bootc.DefaultTimeout` in both modes, so the
 source and the hero show what is really staged. `System.finishStage` applies the run on the UI thread: it takes a new
 generation (the run's read is newer than any load in flight), shows the
 error (a cancel is a plain toast), or the dry-run-aware toast
@@ -1814,8 +1814,8 @@ The features source's items all run as one call to updex's service
 `updateFacts` (`internal/views/update_header.go`) words how the updates stand.
 It does not say yet that the last update failed. The Features card words its
 source's facts (`updateHeader`); the Updates header and the Overview's headline
-also count a staged system image, whose update source can be off, and name a
-Homebrew that belongs to another account (`Env.pageFacts`). It joins
+also report a deployment ready for restart, even with the image source off,
+and name a Homebrew that belongs to another account (`Env.pageFacts`). It joins
 the parts that are true, in this order: a running system image update,
 checking, restart or shut down, ready, held, waiting for a newer system,
 what could not be checked, what was not
@@ -1848,7 +1848,9 @@ enable Update everything alone (`updatesReady`).
 The Updates page (`internal/views/updates.go`) owns no update state. Its
 header (`Env.pageHeader`) shares `Env.pageFacts` with Overview; during a
 local image job, it leads with the same live phase as the rail. The System
-image card keeps its button but not its earlier status while that job runs.
+image card keeps its button and any staged-image or queued-return notice,
+not the earlier check result. The header and the restart instructions also
+keep that deployment's restart state while the job runs.
 Check now (`updatesPage.checkNow`) calls `Refresh` on each source, just a
 local status read for the system image, and forgets the previous batch when
 the queue is idle. Update everything is disabled with a reason while jobs
@@ -1862,9 +1864,10 @@ its time, done, failed), else held for a held item or one that waits for a
 confirmation, else ready. The look for a system image is a step only while its
 job waits or runs, but it counts toward the run and its stage time. A stage's
 time adds each of its jobs once. The run count and last-run summary leave out
-feature switches, Flatpak uninstalls, automatic-update setting changes and
-jobs from outside the update sources. The bar animates without a percentage
-when the current update has no measured fraction. Then one card per
+feature switches, Flatpak uninstalls and default app installs, automatic-update
+setting changes, and Homebrew jobs other than package upgrades. The bar
+animates without a percentage when the current update has no measured
+fraction. Then one card per
 available source: its title, blurb,
 status (checking, its error, its note, when it was last checked), its
 `Extra`, "Update all" for its default jobs, and a row per item with the
@@ -1998,13 +2001,14 @@ fixed paths ([ADR-0017](../adr/0017-mygo-command-center-window.md)).
 its start: the running image (`<OS name> <version>` or `Running now <version>`),
 the update channel, the uptime, a restart-ready image (`<version> ready`,
 which opens Overview), and "Dry run: preview only" under `--dry-run`. At its end: the
-running job with the batch's progress (a click opens the console), the
-Updates button (when Updates is visible), "N problems" from `Problems.Summary`
-(opens Problems, in the warning tone when a problem needs attention), the free
+running job (a click opens the console) with the batch's progress only when
+that job reports a fraction, the Updates button (when Updates is visible),
+"N problems" from `Problems.Summary` (opens Problems, in the warning tone when a problem needs attention), the free
 space of the home folder's file system, and the shell's own Console item.
-The Updates button shows the count from `Store.UpdateCount`. When an image is
-ready for restart and no updates are counted, it says "Restart to finish", or
-"Shut down to finish" when firmware needs a shutdown.
+The Updates button shows the count from `Store.UpdateCount`. With a staged
+image or queued Go back and no counted updates, it says "Restart to finish",
+or "Shut down to finish" when firmware needs a shutdown. A retry does not
+hide the notice.
 The uptime and free-space inputs also follow Live, through memos that only
 change when the displayed item changes.
 The disk memo also follows `Jobs.Current`: it holds the previous status item
@@ -2030,8 +2034,8 @@ The footer is a non-live group named
 ordinary navigation. Buttons are named by their visible text, such as
 “1 update”, “Restart to finish” or “VERSION ready”, and describe their action,
 such as “Open Updates” or “Open Overview for restart instructions”. The running
-job's button also describes its progress. Updating these values no longer
-announces the whole footer, and Orca’s **Present status bar** command no
+job's button also describes its progress when measured. Updating these values
+no longer announces the whole footer, and Orca’s **Present status bar** command no
 longer reads it. Installing selected default apps from Apps still announces
 success or failure through a result toast.
 

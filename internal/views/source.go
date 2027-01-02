@@ -196,6 +196,10 @@ type SystemInfo struct {
 
 const unknownDeploymentVersion = "unknown version"
 
+// RestartReady reports a deployment waiting to start: an applicable stage
+// or the previous Snow selected by Go back. Neither is an available update.
+func (i SystemInfo) RestartReady() bool { return i.nextStart().Present }
+
 // nextStart is the deployment shown by the ready slot, not an update count.
 func (i SystemInfo) nextStart() Deployment {
 	if !i.returnTo.Present {

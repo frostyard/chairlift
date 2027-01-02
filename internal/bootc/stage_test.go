@@ -101,7 +101,7 @@ func TestStageUpdateCallsSystemImageAndReadsProgressUntilFinal(t *testing.T) {
 		defer func() { _ = conn.Close() }()
 		frame, _ := bufio.NewReader(conn).ReadString(0)
 		request <- strings.TrimSuffix(frame, "\x00")
-		_, _ = io.WriteString(conn, `{"continues":true,"parameters":{"step":"preparing","message":"Preparing."}}`+"\x00"+
+		_, _ = io.WriteString(conn, `{"continues":true,"parameters":{"step":"preparing","message":"Preparing to check for a system image update."}}`+"\x00"+
 			`{"continues":true,"parameters":{"step":"future-step","message":"Working."}}`+"\x00")
 		<-final
 		_, _ = io.WriteString(conn, `{"continues":false,"parameters":{"outcomes":["new","unlocked"],"message":"Unlocked."}}`+"\x00")
@@ -118,7 +118,7 @@ func TestStageUpdateCallsSystemImageAndReadsProgressUntilFinal(t *testing.T) {
 		result, err := StageUpdate(ctx, ch)
 		done <- answer{result, err}
 	}()
-	for _, want := range []string{"Preparing.", "Working."} {
+	for _, want := range []string{"Checking for a system image update and downloading it if available. This can take several minutes.", "Working."} {
 		select {
 		case event := <-ch:
 			if event.Type != EventMessage || event.Message != want {

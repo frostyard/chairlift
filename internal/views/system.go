@@ -722,7 +722,7 @@ func (s *System) stageJob() *frostui.Job {
 	res := &stageResult{}
 	// Disconnecting cannot stop the privileged stager, so the job is
 	// Unstoppable and has no deadline.
-	job := &frostui.Job{Source: string(SourceImage), Key: imageItemKey, Title: "Checking for a newer " + name + " image", Unstoppable: true}
+	job := &frostui.Job{Source: string(SourceImage), Key: imageItemKey, Title: "System update", Unstoppable: true}
 	job.Run = func(ctx context.Context, p *frostui.Progress) error {
 		p.Set(-1, updatesCheckingText)
 		res.before = s.sysupdateStatus().Check
@@ -851,15 +851,21 @@ func (src *imageSource) Blurb() string {
 
 func (src *imageSource) Status() SourceStatus {
 	s := src.s
-	if s.imageRunning || s.env.Jobs.currentImage() != nil {
-		return SourceStatus{Available: s.sourceAvailable(), Checking: s.checking, Running: true}
-	}
 	st := SourceStatus{
 		// Until the first load knows better, the image counts as being checked.
 		Available: s.sourceAvailable() || s.DeploymentsLoading(),
-		Checking:  s.checking, Note: s.imageNote(), Deferred: s.deps.record.Deferred,
-		Restart: s.deps.staged.Present, RollbackQueued: s.deps.returnPending(),
+		Checking:  s.checking,
+		Restart:   s.deps.staged.Present, RollbackQueued: s.deps.returnPending(),
 	}
+	if s.imageRunning || s.env.Jobs.currentImage() != nil {
+		st.Running = true
+		// A retry supersedes the last check, not what is set to start next.
+		if st.Restart || st.RollbackQueued {
+			st.Note = s.imageNote()
+		}
+		return st
+	}
+	st.Note, st.Deferred = s.imageNote(), s.deps.record.Deferred
 	// Only the stager's record says how its last check ended, and when.
 	switch {
 	case s.runCurrent, s.deps.held():

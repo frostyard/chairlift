@@ -96,6 +96,16 @@ func (q *sessionJobs) latestBatch() []*frostui.Job {
 	return q.lastBatch
 }
 
+// DisplayFraction is the batch bar's value, or -1 while the running job
+// has not reported a measurement. The count of finished jobs is no estimate
+// of how far an unmeasured job has got.
+func (q *sessionJobs) DisplayFraction() float64 {
+	if j := q.Current(); j != nil && j.Fraction < 0 {
+		return -1
+	}
+	return q.BatchFraction()
+}
+
 func (q *sessionJobs) currentImage() *frostui.Job {
 	if j := q.Current(); j != nil && isImageStageJob(j) {
 		return j

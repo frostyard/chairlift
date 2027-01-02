@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/frostyard/chairlift/internal/navigation"
 	"github.com/frostyard/chairlift/internal/views"
 	"github.com/frostyard/chairlift/internal/window"
 	"github.com/frostyard/frostui"
@@ -107,4 +108,28 @@ func statusButton(tt *ui.Tester, text string) *ui.AccessInfo {
 		}
 	}
 	return nil
+}
+
+func TestStatusBarKeepsReadyNoticeDuringImageCheck(t *testing.T) {
+	for _, scenario := range []string{"staged", "queued return"} {
+		t.Run(scenario, func(t *testing.T) {
+			st, wait := views.WaitingImageCheckFixture(t, scenario == "queued return")
+			m := window.NewMain(st.Env, st)
+			m.Navigate(navigation.Updates)
+			tt := ui.NewTester(m.View, 1040, 880)
+			t.Cleanup(tt.Close)
+			if err := tt.Click("Check and download"); err != nil {
+				t.Fatal(err)
+			}
+			wait()
+			tt.Frame()
+			if statusButton(tt, "Restart to finish") == nil || statusButton(tt, "0 updates") != nil {
+				t.Errorf("status bar lost the restart notice: %q", tt.Texts())
+			}
+			job := statusButton(tt, "System update")
+			if job == nil || job.Description != "Show the console" {
+				t.Errorf("job status button = %+v, want only its console description", job)
+			}
+		})
+	}
 }

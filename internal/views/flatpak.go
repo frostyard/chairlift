@@ -881,6 +881,8 @@ func (s fpSource) Extra()                             { s.f.autoUpdateRow() }
 
 // --- Keys and names ---------------------------------------------------------
 
+const fpAppKeyPrefix = "flatpak:"
+
 // fpKey is the key of an installed app or of its update, shared by the
 // Apps table and the Updates page so that a job shows on both:
 // "flatpak:user:<id>" or "flatpak:system:<id>", with "//<branch>" for a
@@ -890,7 +892,7 @@ func fpKey(user bool, appID, branch string) string {
 	if user {
 		installation = "user"
 	}
-	key := "flatpak:" + installation + ":" + appID
+	key := fpAppKeyPrefix + installation + ":" + appID
 	if branch != "" && branch != "stable" {
 		key += "//" + branch
 	}
