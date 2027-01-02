@@ -37,17 +37,6 @@ func TestReportingDescription(t *testing.T) {
 	}
 }
 
-// TestReportingWhat pins the privacy link.
-func TestReportingWhat(t *testing.T) {
-	got := ReportingWhat()
-	if got.Title != ReportingWhatTitle {
-		t.Errorf("ReportingWhat().Title = %q, want %q", got.Title, ReportingWhatTitle)
-	}
-	if !strings.HasPrefix(got.Subtitle, "https://") {
-		t.Errorf("ReportingWhat().Subtitle = %q, want a URL", got.Subtitle)
-	}
-}
-
 // TestSentRows proves the sent list: newest first, the date and the kind's
 // title, the report ID, and at most 50 rows.
 func TestSentRows(t *testing.T) {

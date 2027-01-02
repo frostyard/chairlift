@@ -18,7 +18,7 @@ var viewDomains = map[string][]string{
 	"whats-new":   {"whatsnew.go"},
 	"overview":    {"overview.go", "system.go", "system_watch.go", "snow_rollback_state.go", "live.go"},
 	"features":    {"features.go", "features_page.go", "phone_link.go", "update_start.go"},
-	"problems":    {"problems.go", "problems_dismiss_shown.go", "problems_reporting.go", "problems_view.go", "problems_watch.go"},
+	"problems":    {"problems.go", "problems_dismiss_shown.go", "problems_privacy.go", "problems_reporting.go", "problems_view.go", "problems_watch.go"},
 	"maintenance": {"maintenance.go", "maintenance_view.go", "maintenance_rollback.go"},
 }
 
@@ -130,7 +130,6 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 				"pageview.FilterProblems(",
 				"pageview.DismissShownLabel(",
 				"pageview.ReportingDescription(",
-				"pageview.ReportingWhat(",
 				"pageview.ReportingCountRow(",
 				"pageview.SentRows(",
 				"pageview.ReportOffered(",

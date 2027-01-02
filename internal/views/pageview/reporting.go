@@ -42,15 +42,13 @@ const (
 	ReportingSentTitle = "Sent reports"
 	// ReportingSentEmpty is the expander's description with no sent report.
 	ReportingSentEmpty = "No reports have been sent."
-	// ReportingWhatTitle is the row that links to the privacy page.
-	ReportingWhatTitle = "What is sent"
 	// ReportingCountTitle is the weekly count row in Ask mode.
 	ReportingCountTitle = "Weekly count"
 	// ReportingCountAction is the button that shows and sends the count.
 	ReportingCountAction = "Review…"
 	// ReportingCountSubtitle is the count row's subtitle when no count was
 	// sent this week.
-	ReportingCountSubtitle = "Sends the image age and the update channel once a week, with no detail of your problems."
+	ReportingCountSubtitle = "Sends the install age and the update channel once a week, with no detail of your problems."
 )
 
 // ReportingDescription returns the group's description: the switch's state.
@@ -70,11 +68,6 @@ func reportingModeText(mode reporting.Mode) string {
 		return ReportingModeAuto
 	}
 	return ReportingModeAsk
-}
-
-// ReportingWhat returns the "What is sent" row: the privacy page.
-func ReportingWhat() Row {
-	return Row{Title: ReportingWhatTitle, Subtitle: reporting.PrivacyURL}
 }
 
 // SentRows returns up to 50 sent reports, newest first: the send date and

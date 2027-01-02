@@ -151,8 +151,12 @@ func (w *FirstRun) stepView(step firstrun.Step) {
 		w.stepHero(firstrun.StepStyle, frostui.HeroIcon{Name: "applications-graphics"})
 		w.follow(w.styleStep)
 	case firstrun.StepReporting:
-		w.stepHero(firstrun.StepReporting, frostui.HeroIcon{Name: "send-to"})
-		w.follow(w.reportingStep)
+		ui.ScrollView().Style(s.Grow(1), s.Basis(0)).Children(func() {
+			ui.Column().Style(s.Gap(frostui.SpaceL), s.Align(s.Stretch)).Children(func() {
+				w.stepHero(firstrun.StepReporting, frostui.HeroIcon{Name: "send-to"})
+				w.follow(w.reportingStep)
+			})
+		})
 	case firstrun.StepApps:
 		w.stepHero(firstrun.StepApps, frostui.HeroIcon{Name: "system-software-install"})
 		w.appsStep()

@@ -1277,6 +1277,22 @@ func TestFirstRunReportingConsentIsOffAndSaves(t *testing.T) {
 	f.click(i18n.T(i18n.MsgNext))
 	f.wantStep(firstrun.StepReporting)
 	f.wantText(i18n.T(i18n.MsgReportingTitle), i18n.T(i18n.MsgReportingOff), i18n.T(i18n.MsgReportingWhat))
+	if err := f.tt.Focus(i18n.T(i18n.MsgReportingReportFields)); err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range []string{i18n.MsgReportingReportFields, i18n.MsgReportingCountFields, i18n.MsgReportingExcluded} {
+		text := i18n.T(msg)
+		if a, ok := f.tt.AccessByRole(ui.RoleText, text); !ok || !a.Focused || a.Bounds.Empty() {
+			t.Fatalf("paragraph %q missing, unfocused, or not visible: %+v", text, a)
+		}
+		f.tt.Key(0, ui.KeyTab)
+	}
+	if a, ok := f.tt.AccessByRole(ui.RoleLink, i18n.T(i18n.MsgReportingPrivacyPage)); !ok || !a.Focused {
+		t.Fatal("Tab after the last paragraph did not focus the optional link")
+	}
+	if got := f.tt.OpenedURLs(); len(got) != 0 {
+		t.Fatalf("reading the summary opened %v", got)
+	}
 	name := i18n.T(i18n.MsgReportingSwitch)
 	if info, ok := f.tt.AccessByRole(ui.RoleSwitch, name); !ok || info.Checked {
 		t.Fatalf("the consent switch is not off by default: %+v", info)
@@ -1296,7 +1312,7 @@ func TestFirstRunReportingConsentIsOffAndSaves(t *testing.T) {
 		t.Error("turning the switch off did not save off")
 	}
 
-	f.click(i18n.T(i18n.MsgReportingWhat))
+	f.click(i18n.T(i18n.MsgReportingPrivacyPage))
 	if !slices.Contains(f.tt.OpenedURLs(), reporting.PrivacyURL) {
 		t.Errorf("opened %v, want the privacy page", f.tt.OpenedURLs())
 	}
@@ -1322,7 +1338,7 @@ func TestFirstRunReportingDryRunSavesNothing(t *testing.T) {
 
 	opened := make(chan string, 1)
 	f.fr.SetExternalLaunchers(func(url string) error { opened <- url; return nil }, f.fr.launch)
-	f.click(i18n.T(i18n.MsgReportingWhat))
+	f.click(i18n.T(i18n.MsgReportingPrivacyPage))
 	select {
 	case got := <-opened:
 		if got != reporting.PrivacyURL {

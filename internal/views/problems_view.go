@@ -285,8 +285,7 @@ func (p *Problems) problemBody(it problems.Item, text pageview.ProblemCard) {
 }
 
 // reportsCard is the reporting card: the consent switch, the mode, the
-// limits, the send or weekly count action, the privacy link and the sent
-// reports.
+// limits, the send or weekly count action, the privacy summary and the sent reports.
 func (p *Problems) reportsCard(now time.Time, entry EntryFocus) {
 	consent := p.consentCopy()
 	state := p.stateCopy()
@@ -341,11 +340,7 @@ func (p *Problems) reportsCard(now time.Time, entry EntryFocus) {
 			})
 		}
 
-		what := pageview.ReportingWhat()
-		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
-			frostui.Icon("web-browser").Style(s.TextColor(s.Palette.TextMuted))
-			p.env.ExternalLink(what.Title, what.Subtitle).Tooltip(what.Subtitle)
-		})
+		ReportingPrivacy(p.env.ExternalLink)
 
 		frostui.RowDivider()
 		p.sentList(consent, state)
