@@ -163,7 +163,7 @@ func (s Setup) Inspect(sh Shell) State {
 		return State{}
 	}
 	st := State{Shell: sh, Path: s.startup(sh), Line: line(sh), Available: regular(s.snippet(sh, "load"))}
-	st.HasLodgeSetup = sh == Bash && s.hasLodgeSetup()
+	st.HasLodgeSetup = sh == Bash && s.HasLodgeSetup()
 	if !st.Available {
 		return st
 	}

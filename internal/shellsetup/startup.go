@@ -73,11 +73,14 @@ func (s Setup) openDirChecked(path string, create bool, rejectedMode uint32) (*o
 	return os.NewFile(uintptr(fd), path), nil
 }
 
-// hasLodgeSetup reads only the existence and type of Lodge's fixed marker,
+// HasLodgeSetup reads only the existence and type of Lodge's fixed marker,
 // never its contents. The directory walk pins each directory without following
 // links; the nonblocking, no-follow open rejects unreadable files and links,
 // and fstat accepts only an ordinary file without reading its contents.
-func (s Setup) hasLodgeSetup() bool {
+func (s Setup) HasLodgeSetup() bool {
+	if s.home == "" || os.Geteuid() == 0 {
+		return false
+	}
 	path := s.lodgeMarker()
 	dir, err := s.openLodgeDir(filepath.Dir(path))
 	if err != nil {

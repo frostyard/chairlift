@@ -20,6 +20,7 @@ import (
 	"github.com/frostyard/chairlift/internal/config"
 	"github.com/frostyard/chairlift/internal/homebrew"
 	"github.com/frostyard/chairlift/internal/navigation"
+	"github.com/frostyard/chairlift/internal/shellsetup"
 	"github.com/frostyard/chairlift/internal/views/trustmsg"
 )
 
@@ -555,6 +556,64 @@ func TestBrewFailedRefreshKeepsLastKnownRows(t *testing.T) {
 	h.idle()
 	if got := h.b.Source().Items(); len(got) != 0 || h.b.Source().Status().Err != "" {
 		t.Errorf("a check that worked did not replace the rows: %v", got)
+	}
+}
+
+func TestBrewUninstallLodgeReminder(t *testing.T) {
+	const reminder = "If this tool is in your Lodge setup, it stays there and Lodge can reinstall it. Use lodge remove to take it out of your setup."
+	for _, tc := range []struct {
+		name, key, title, body string
+		marker, wantReminder   bool
+	}{
+		{
+			name: "formula with Lodge", key: "formula:gh", title: "Uninstall gh?",
+			body:   "Homebrew will remove the formula gh and its package-managed files.",
+			marker: true, wantReminder: true,
+		},
+		{
+			name: "formula without Lodge", key: "formula:gh", title: "Uninstall gh?",
+			body: "Homebrew will remove the formula gh and its package-managed files.",
+		},
+		{
+			name: "cask with Lodge", key: "cask:font-inter", title: "Uninstall font-inter?",
+			body:   "Homebrew will remove the cask font-inter and its package-managed files.",
+			marker: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := startBrew(t, newFakeBrew(), groupBrew)
+			home := t.TempDir()
+			marker := filepath.Join(home, ".local", "share", "chezmoi", ".lodge.toml")
+			if tc.marker {
+				if os.Geteuid() == 0 {
+					t.Skip("the Lodge probe is disabled for root")
+				}
+				if err := os.MkdirAll(filepath.Dir(marker), 0700); err != nil {
+					t.Fatal(err)
+				}
+				// The marker's contents are not evidence of membership.
+				if err := os.WriteFile(marker, []byte("not TOML\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.b.be.shellSetup = func() shellsetup.Setup { return shellsetup.At(home, "", "", "", "") }
+			h.b.RefreshApps()
+			h.idle()
+
+			h.b.Act(tc.key, ActUninstall)
+			body := tc.body
+			if tc.wantReminder {
+				body += "\n\n" + reminder
+			}
+			want := []string{tc.title, tc.title, body, "Cancel", "Uninstall"}
+			if got := h.dialogTexts(); !slices.Equal(got, want) {
+				t.Errorf("confirmation = %q, want %q", got, want)
+			}
+			h.confirm("Cancel")
+			if h.env.Jobs.Busy() {
+				t.Error("cancel started a job")
+			}
+		})
 	}
 }
 

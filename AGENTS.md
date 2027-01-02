@@ -279,7 +279,11 @@ An agent must not break these:
   recheck the marker so a stale page cannot turn on a new Bash choice. The
   Fonts page hides both Bash icon switches but offers separate, named clear
   buttons for saved prompt and ls icon choices. The desktop font and the Zsh
-  and Fish controls do not depend on Lodge.
+  and Fish controls do not depend on Lodge. The Homebrew installed inventory
+  uses only the same marker probe: with a Lodge setup, formula uninstall
+  confirmations warn conditionally and point to `lodge remove`. Do not infer
+  membership from a setup marker. Cask confirmations and the uninstall action
+  itself do not change.
 - **First-run mode stays user-level, pure at its gate, and opt-in per image**
   ([ADR-0014](docs/adr/0014-first-run-mode.md)). `cmd/chairlift-first-run`
   imports no UI toolkit (no MyGo, no frostui, no GTK binding;
@@ -734,8 +738,8 @@ An agent must not break these:
   needed to distinguish known copies. An unreadable post-update commit read uses
   that captured name in the toast and row error and keeps its cause; diagnostic
   logs keep the ID. Rows, removal questions, activity details
-  and errors from Flatpak itself keep their existing identity text; Homebrew
-  messages do not change.
+  and errors from Flatpak itself keep their existing identity text. These
+  naming rules do not apply to Homebrew.
 - **Flatpak update reloads are generation-guarded and preserve known
   state.** `Flatpak.loadUpdates` (`internal/views/flatpak.go`) takes an
   `actionstate.RefreshGate` generation on the main thread and every publication
